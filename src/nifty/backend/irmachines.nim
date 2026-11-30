@@ -22,6 +22,7 @@ const
   DefaultArmUnsignedWords* = defined(nimkeyArmUnsignedWords) and
     not defined(nimkeyNoArmUnsignedWords)
   DefaultArmExtraIntegers* = not defined(nimkeyNoArmExtraIntegers)
+  DefaultArmIntegerSpills* = not defined(nimkeyNoArmIntegerSpills)
 
 type
   ValuePlace = object
@@ -227,7 +228,8 @@ proc emitArm64Ir*(module: ir.IrModule,
     branchPairs = DefaultArmBranchPairs,
     callSaves = DefaultArmCallSaves,
     coldCallSaves = DefaultArmColdCallSaves,
-    extraIntegers = DefaultArmExtraIntegers): IrMachineImage
+    extraIntegers = DefaultArmExtraIntegers,
+    integerSpills = DefaultArmIntegerSpills): IrMachineImage
     {.raises: [BackendError].} =
   ## Assigns physical locations only after the complete IR module is verified.
   let
@@ -471,6 +473,15 @@ proc emitArm64Ir*(module: ir.IrModule,
         code.addImmediate(Word64, destination, StackPointer, 0)
         code.loadImmediate(Word64, X17, offset)
         code.addRegister(Word64, destination, destination, X17)
+    proc integerFrameOperand(code: var machine.Assembler, offset: int,
+        scratch: machine.Register):
+        tuple[base: machine.Register, offset: int] =
+      ## Addresses full-width spill payloads directly when the ISA permits.
+      if integerSpills and DefaultArmIntegerSpills and offset >= 0 and
+          offset mod 8 == 0 and offset div 8 <= 4095:
+        return (StackPointer, offset)
+      code.address(scratch, offset)
+      (scratch, 0)
     proc integer(code: var machine.Assembler, value: ir.ValueId,
         destination: machine.Register) =
       ## Reads one assigned integer register or typed spill.
@@ -482,8 +493,8 @@ proc emitArm64Ir*(module: ir.IrModule,
         code.moveRegister(Word64, destination,
           machine.Register(place.register - 1))
       else:
-        code.address(X15, place.offset)
-        code.loadDouble(destination, X15)
+        let memory = code.integerFrameOperand(place.offset, X15)
+        code.loadDouble(destination, memory.base, memory.offset)
     proc floatFrameOperand(code: var machine.Assembler, offset: int,
         scratch: machine.Register, kind: ir.IrType):
         tuple[base: machine.Register, offset: int] =
@@ -591,8 +602,8 @@ proc emitArm64Ir*(module: ir.IrModule,
             return
         code.moveRegister(Word64, machine.Register(place.register - 1), source)
       else:
-        code.address(X15, place.offset)
-        code.storeDouble(source, X15)
+        let memory = code.integerFrameOperand(place.offset, X15)
+        code.storeDouble(source, memory.base, memory.offset)
     proc putFloat(code: var machine.Assembler, value: int, source: int) =
       ## Stores a floating definition without widening its value.
       let
@@ -643,20 +654,18 @@ proc emitArm64Ir*(module: ir.IrModule,
             else: item.destination
           single = item.valueType == ir.Float32Type
         if source >= StackCopyBase and destination >= StackCopyBase:
-          let input = code.floatFrameOperand(
-            source - StackCopyBase,
-            X13,
-            item.valueType
-          )
+          let input = if item.valueType.floating():
+              code.floatFrameOperand(source - StackCopyBase, X13,
+                item.valueType)
+            else: code.integerFrameOperand(source - StackCopyBase, X13)
           if single:
             code.loadWord(X12, input.base, input.offset)
           else:
             code.loadDouble(X12, input.base, input.offset)
-          let output = code.floatFrameOperand(
-            destination - StackCopyBase,
-            X13,
-            item.valueType
-          )
+          let output = if item.valueType.floating():
+              code.floatFrameOperand(destination - StackCopyBase, X13,
+                item.valueType)
+            else: code.integerFrameOperand(destination - StackCopyBase, X13)
           if single:
             code.storeWord(X12, output.base, output.offset)
           else:
@@ -690,11 +699,13 @@ proc emitArm64Ir*(module: ir.IrModule,
             code.floatUnary(0, destination - FloatCopyBase,
               source - FloatCopyBase, single)
         elif source >= StackCopyBase:
-          code.address(X13, source - StackCopyBase)
-          code.loadDouble(machine.Register(destination), X13)
+          let memory = code.integerFrameOperand(source - StackCopyBase, X13)
+          code.loadDouble(machine.Register(destination), memory.base,
+            memory.offset)
         elif destination >= StackCopyBase:
-          code.address(X13, destination - StackCopyBase)
-          code.storeDouble(machine.Register(source), X13)
+          let memory = code.integerFrameOperand(destination - StackCopyBase,
+            X13)
+          code.storeDouble(machine.Register(source), memory.base, memory.offset)
         else:
           code.moveRegister(Word64, machine.Register(destination),
             machine.Register(source))

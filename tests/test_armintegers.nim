@@ -118,14 +118,21 @@ for withCall in [false, true]:
   function.finish()
   module.functions.add(function)
 
+var distant = pressure
+distant.name = "distantSpills"
+distant.slots.add(IrSlot(byteCount: 32760, alignment: 8))
+module.functions.add(distant)
+
 verifyIr(module)
 let
   before = emitArm64Ir(module, MaxNativeBytes, extraIntegers = false)
   after = emitArm64Ir(module, MaxNativeBytes, extraIntegers = true)
+  indirect = emitArm64Ir(module, MaxNativeBytes, integerSpills = false)
   legacy = emitArm64Ir(module, MaxNativeBytes,
     extraIntegers = true, abiFloats = false)
 doAssert after.frameBytes[1] < before.frameBytes[1]
 doAssert after.frameBytes[2] < before.frameBytes[2]
+doAssert after.words.len < indirect.words.len
 doAssert legacy.frameBytes == after.frameBytes
 for extra in [false, true]:
   for mode in [(false, false), (false, true), (true, false), (true, true)]:
@@ -147,11 +154,12 @@ for extra in [false, true]:
           input[i] = int64((seed * 149 + i * 47) mod 8192) - 4096
         for flag in [0, 1]:
           input[12] = flag
-          let call = cast[Entry](cast[uint](buffer.entry()) +
-            uint(image.offsets[1]))
-          call(ctx.addr, input.addr, output.addr, copied.addr)
-          for i in 0 ..< 12:
-            doAssert output[i] == input[(i + ord(flag == 0)) mod 12]
+          for index in [1, 4]:
+            let call = cast[Entry](cast[uint](buffer.entry()) +
+              uint(image.offsets[index]))
+            call(ctx.addr, input.addr, output.addr, copied.addr)
+            for i in 0 ..< 12:
+              doAssert output[i] == input[(i + ord(flag == 0)) mod 12]
         for index in [2, 3]:
           let call = cast[Entry](cast[uint](buffer.entry()) +
             uint(image.offsets[index]))
