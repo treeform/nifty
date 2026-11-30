@@ -1,5 +1,61 @@
 # Benchmark comparison
 
+## JSON-focused native follow-up, November 30, 2026
+
+Apple M4 Pro, Apple Clang 21, Nifty revision `07e6223` in `speed` mode.
+Median milliseconds; lower is better. Both C entries use `-O2`.
+All four implementations were freshly measured with rotating execution order
+and one warmup. Hand C and Hand ASM sources and flags are unchanged.
+
+| Workload | Hand ASM | Hand C | Nifty C | Nifty ARM64 |
+| --- | ---: | ---: | ---: | ---: |
+| Raytrace | 6.199 | 7.598 | 7.674 | **6.732** |
+| JSON tree | 0.130 | 0.164 | 0.577 | 3.418 |
+| Snappy | 0.215 | 0.233 | 0.393 | 0.964 |
+| JSON document | 0.074 | 0.112 | 0.068 | **0.108** |
+| Path filling | 0.037 | 0.151 | 0.043 | **0.062** |
+
+ARM64 beats Hand C on three workloads in this run. JSON document uses
+fifteen measured processes with 1,000 complete parse/consume/cleanup cycles
+per process. Its exact medians are 0.107668 ms for ARM64 and 0.112254 ms
+for Hand C: 4.1% less time, with ARM64 ahead in all fifteen paired rounds.
+Nifty C remains faster than ARM64. The other four workloads retain seven
+samples and the workload sizes and repetitions documented below.
+
+A separate fifteen-sample confirmation crossed the original compiler and
+sources (`41ac6af`) with the final versions. Every cycle used the same
+128 records and exact checksum:
+
+| Compiler | Sources | JSON document (ms) |
+| --- | --- | ---: |
+| Original ARM64 | Original | 0.183160 |
+| Updated ARM64 | Original | 0.150074 |
+| Original ARM64 | Updated | 0.149410 |
+| Updated ARM64 | Updated | 0.122277 |
+| Hand C | Unchanged | 0.122823 |
+
+That run attributes about 18% less time to compiler changes alone and 33%
+to the combined changes. Its Hand C comparison is nearly tied by overall
+medians; ARM64 won eleven of fifteen paired rounds, with a median paired
+speedup of 1.034×. The JSON lead is small and varies between runs; the
+4.1% result is not a claim of a universal advantage.
+
+The compiler improvements cover stack spills, register availability,
+immediate instructions, unsigned loads, and append-result handling. Parser
+and exact digest improvements contribute too. The document representation,
+input, checksum, allocation behavior, and full timed workload are preserved.
+See [the ten-lane study](JSON_ARM64_OPTIMIZATION.md) for details and rejected
+experiments. Local native, WASM, interpreter, sanitizer, and focused checks
+passed; benchmark output checks passed in every measured process.
+
+Raw reports are under `benchmarks/output/json-arm64-20261130/final/` and
+`benchmarks/output/json-arm64-20261130/confirmation/`. Reproduce the primary
+JSON comparison on an otherwise idle machine:
+
+```sh
+python3 benchmarks/run_json.py --backend hand-asm,hand-c,c,arm64 --records 128 --repeat 1000 --samples 15 --output benchmarks/output/json-arm64-20261130/final/json-document
+```
+
 ## Optimized native comparison, November 30, 2026
 
 Apple M4 Pro, Apple Clang 21. Median milliseconds; lower is better.
