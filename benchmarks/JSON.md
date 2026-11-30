@@ -25,15 +25,16 @@ and macOS. Native runtime
 templates must be available beside the Nifty compiler or through the matching
 `NIFTY_RUNTIME_AMD64` / `NIFTY_RUNTIME_ARM64` environment variable.
 
-Hand ASM links a persisted, manually tuned Clang ARM64 core into the same
-C driver. It parses into the same node and byte pools as Hand C, with the
-same checksum, cleanup, and timing scope. It requires native macOS ARM64.
+Hand ASM links a persisted Clang ARM64 core into the same C driver. The
+document core comes from Nifty's optimized C output; the tree core retains
+its manual assembly tuning. Both preserve the input, checksum, complete
+parse/consume/cleanup timing scope, and require native macOS ARM64.
 `--hand-asm-source` selects an alternative document assembly listing;
 `--model both --backend hand-asm,hand-c` also runs the existing tree assembly.
 Both listings and their provenance are copied into each report's build
 directory, with source and assembly hashes retained in `results.json`.
 See [JSON document Hand ASM](JSON_DOCUMENT_HAND_ASM.md) for generation,
-manual edits, and differential validation. The separate Nifty allocation
+provenance, and differential validation. The separate Nifty allocation
 probe still requires the Nifty compiler even for standalone timing rows.
 
 WASM64 requires Wasmtime with memory64 support; `NIFTY_WASMTIME` can select

@@ -1,5 +1,42 @@
 # Benchmark comparison
 
+## JSON Hand ASM refreshed from Nifty C, November 30, 2026
+
+Apple M4 Pro, Apple Clang 21, Nifty source/compiler revision `9d276e1`.
+Median milliseconds; lower is better. All four JSON document entries were
+freshly measured with fifteen samples, one warmup, rotating execution order,
+128 records, and 1,000 complete cycles per process. The other four rows are
+retained from the preceding study below, not remeasured in this refresh.
+
+| Workload | Hand ASM | Hand C | Nifty C | Nifty ARM64 |
+| --- | ---: | ---: | ---: | ---: |
+| Raytrace | 6.199 | 7.598 | 7.674 | **6.732** |
+| JSON tree | 0.130 | 0.164 | 0.577 | 3.418 |
+| Snappy | 0.215 | 0.233 | 0.393 | 0.964 |
+| JSON document | **0.066694** | 0.111161 | 0.067216 | **0.106139** |
+| Path filling | 0.037 | 0.151 | 0.043 | **0.062** |
+
+JSON document Hand ASM now freezes Clang `-O2` output from Nifty's faster
+generated C parser and digest, with an ABI adapter for the existing C
+driver. It takes 40.0% less time than Hand C in this run and is effectively
+tied with Nifty C. The persisted assembly has no manual instruction edits;
+the gain comes from adopting the newer implementation. Hand C, benchmark
+input, exact checksum, and full parse/consume/cleanup timing are unchanged.
+
+A separate fifteen-round alternating comparison measured the previous
+Hand ASM at 0.070982 ms and the replacement at 0.065686 ms: 7.5% less time,
+with the replacement faster in all fifteen rounds. Raw reports, snapshots,
+commands, hashes, and samples are in
+`benchmarks/output/json-hand-asm-nifty-c-20261130/final/` and
+`benchmarks/output/json-hand-asm-nifty-c-20261130/previous-vs-new.json`.
+
+The frozen C snapshot reproduces from the recorded Nifty sources. Local
+validation passed 657 Python-oracle cases, 21,971 comparisons with two C
+references, guarded memory and ABI checks, 2,286 parse allocation failures,
+317 digest allocation failures, sanitizers, and runner checks. See
+[JSON document Hand ASM](JSON_DOCUMENT_HAND_ASM.md) for provenance and
+reproduction commands.
+
 ## JSON-focused native follow-up, November 30, 2026
 
 Apple M4 Pro, Apple Clang 21, Nifty revision `07e6223` in `speed` mode.

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Check pooled JSON assembly with C, Python, guards, and fault injection."""
+"""Check Nifty-derived JSON assembly with two C oracles and guarded inputs."""
 
 import argparse
 import os
@@ -25,9 +25,9 @@ Reference = r'''
 #define jsonParse referenceTreeParse
 #define jsonDigest referenceTreeDigest
 #define jsonDrop referenceTreeDrop
-#define jsonDocumentParse referenceParse
-#define jsonDocumentDigest referenceDigest
-#define jsonDocumentDrop referenceDrop
+#define jsonDocumentParse oracleParse
+#define jsonDocumentDigest oracleDigest
+#define jsonDocumentDrop oracleDrop
 #include "json_document_hand.c"
 #undef jsonParse
 #undef jsonDigest
@@ -39,6 +39,11 @@ extern bool jsonDocumentParse(const unsigned char *, size_t,
                               JsonDocument *, JsonError *);
 extern uint64_t jsonDocumentDigest(const JsonDocument *);
 extern void jsonDocumentDrop(JsonDocument *);
+/* The frozen generated-C adapter is compiled in a separate translation unit. */
+extern bool referenceParse(const unsigned char *, size_t,
+                           JsonDocument *, JsonError *);
+extern uint64_t referenceDigest(const JsonDocument *);
+extern void referenceDrop(JsonDocument *);
 '''
 
 Harness = r'''
@@ -49,14 +54,17 @@ struct Case {
   uint64_t digest;
 };
 CASES
-static size_t failureChecks, differentialChecks, guardChecks;
+static size_t failureChecks, digestFailureChecks, differentialChecks, guardChecks;
 
 /* Compare fields rather than structure padding, including all decoded bytes. */
 static void sameDocument(const JsonDocument *expected,
                          const JsonDocument *actual) {
   assert(expected->length == actual->length);
+  assert(expected->capacity == actual->capacity);
   assert(expected->byteLength == actual->byteLength);
-  assert(!memcmp(expected->bytes, actual->bytes, expected->byteLength));
+  assert(expected->byteCapacity == actual->byteCapacity);
+  assert(!expected->byteLength ||
+         !memcmp(expected->bytes, actual->bytes, expected->byteLength));
   for (size_t i = 0; i < expected->length; ++i) {
     const JsonDocumentNode *a = &expected->nodes[i], *b = &actual->nodes[i];
     assert(a->kind == b->kind && a->boolean == b->boolean);
@@ -64,8 +72,13 @@ static void sameDocument(const JsonDocument *expected,
     assert(a->nameOffset == b->nameOffset && a->nameLimit == b->nameLimit);
     assert(a->after == b->after);
   }
-  assert(referenceDigest(expected) == referenceDigest(actual));
-  assert(referenceDigest(expected) == jsonDocumentDigest(actual));
+}
+
+/* Diagnostic storage differs between C translation units; compare its text. */
+static void sameError(const JsonError *expected, const JsonError *actual) {
+  assert(expected->offset == actual->offset);
+  assert(!!expected->message == !!actual->message);
+  if (expected->message) assert(!strcmp(expected->message, actual->message));
 }
 
 /* Failed parses and repeated drops must leave no owned allocation. */
@@ -76,25 +89,71 @@ static void emptyDocument(const JsonDocument *doc) {
 
 /* Compare success, owned data, checksum, and precise syntax diagnostics. */
 static int differential(const unsigned char *data, size_t size) {
-  JsonDocument expected = {0}, actual = {0};
-  JsonError expectedError = {0}, actualError = {0};
+  JsonDocument expected = {0}, actual = {0}, oracle = {0};
+  JsonError expectedError = {0}, actualError = {0}, oracleError = {0};
   failAt = 0;
+  attempts = 0;
   int valid = referenceParse(data, size, &expected, &expectedError);
+  size_t parseAllocations = attempts;
+  attempts = 0;
   assert(jsonDocumentParse(data, size, &actual, &actualError) == valid);
-  if (valid) sameDocument(&expected, &actual);
+  assert(attempts == parseAllocations);
+  sameError(&expectedError, &actualError);
+  /* Hand C independently checks JSON semantics, not layout or diagnostics. */
+  assert(oracleParse(data, size, &oracle, &oracleError) == valid);
+  if (valid) {
+    sameDocument(&expected, &actual);
+    attempts = 0;
+    uint64_t digest = referenceDigest(&expected);
+    size_t digestAllocations = attempts;
+    attempts = 0;
+    assert(jsonDocumentDigest(&actual) == digest);
+    assert(attempts == digestAllocations);
+    assert(oracleDigest(&oracle) == digest);
+    assert(oracleDigest(&actual) == digest);
+  }
   else {
     emptyDocument(&expected);
     emptyDocument(&actual);
-    assert(expectedError.offset == actualError.offset);
     assert(expectedError.message && actualError.message);
-    assert(!strcmp(expectedError.message, actualError.message));
   }
   referenceDrop(&expected);
   jsonDocumentDrop(&actual);
+  oracleDrop(&oracle);
   emptyDocument(&actual);
   assert(live == 0);
   ++differentialChecks;
   return valid;
+}
+
+/* The generated digest owns a temporary stack and can fail independently. */
+static void digestFailures(JsonDocument *doc, uint64_t digest) {
+  JsonDocument before = *doc;
+  size_t owned = live;
+  attempts = 0;
+  failAt = 0;
+  assert(jsonDocumentDigest(doc) == digest);
+  size_t allocations = attempts;
+  attempts = 0;
+  assert(referenceDigest(doc) == digest);
+  assert(attempts == allocations && live == owned);
+  for (size_t failure = 1; failure <= allocations; ++failure) {
+    attempts = 0;
+    failAt = failure;
+    assert(jsonDocumentDigest(doc) == UINT64_MAX);
+    size_t failedAttempts = attempts;
+    assert(live == owned && !memcmp(&before, doc, sizeof(before)));
+    attempts = 0;
+    assert(referenceDigest(doc) == UINT64_MAX);
+    assert(attempts == failedAttempts && live == owned);
+    assert(!memcmp(&before, doc, sizeof(before)));
+    failAt = 0;
+    assert(oracleDigest(doc) == digest);
+    assert(jsonDocumentDigest(doc) == digest);
+    assert(live == owned);
+    ++digestFailureChecks;
+  }
+  failAt = 0;
 }
 
 /* Exercise the corpus against Python and every allocation failure point. */
@@ -117,7 +176,7 @@ static void check(struct Case test, size_t index) {
   /* A successful document owns both numeric spelling and decoded strings. */
   memset(input, 0xa5, test.size);
   free(input);
-  if (result) assert(jsonDocumentDigest(&doc) == test.digest);
+  if (result) digestFailures(&doc, test.digest);
   else {
     emptyDocument(&doc);
     assert(error.message && error.offset <= test.size);
@@ -149,6 +208,7 @@ static void check(struct Case test, size_t index) {
     attempts = 0;
     failAt = failure;
     assert(!jsonDocumentParse(test.data, test.size, &doc, &error));
+    size_t failedAttempts = attempts;
     emptyDocument(&doc);
     assert(error.message && error.offset <= test.size);
     jsonDocumentDrop(&doc);
@@ -157,9 +217,9 @@ static void check(struct Case test, size_t index) {
     JsonError expected = {0};
     attempts = 0;
     assert(!referenceParse(test.data, test.size, &reference, &expected));
+    assert(attempts == failedAttempts);
     emptyDocument(&reference);
-    assert(expected.offset == error.offset);
-    assert(expected.message && !strcmp(expected.message, error.message));
+    sameError(&expected, &error);
     referenceDrop(&reference);
     assert(live == 0);
     ++failureChecks;
@@ -209,20 +269,39 @@ static void randomCases(void) {
 
 /* Check reused documents, nullable diagnostics, and the exported ARM64 ABI. */
 static void lifecycle(void) {
-  JsonDocument doc = {0};
-  JsonError error = {0};
+  JsonDocument doc = {0}, reference = {0};
+  JsonError error = {0}, expected = {0};
   const unsigned char input[] = "{\"a\":[\"owned\",1,{}]}";
   assert(jsonDocumentParse(input, sizeof(input) - 1, &doc, NULL));
+  assert(referenceParse(input, sizeof(input) - 1, &reference, NULL));
+  sameDocument(&reference, &doc);
   assert(jsonDocumentParse((const unsigned char *)"true", 4, &doc, &error));
+  assert(referenceParse((const unsigned char *)"true", 4, &reference, &expected));
+  sameDocument(&reference, &doc);
+  sameError(&expected, &error);
   assert(doc.length == 1 && doc.nodes[0].kind == JsonBool);
   assert(jsonDocumentParse(input, sizeof(input) - 1, &doc, &error));
+  assert(referenceParse(input, sizeof(input) - 1, &reference, &expected));
+  sameDocument(&reference, &doc);
   assert(!jsonDocumentParse((const unsigned char *)"[", 1, &doc, NULL));
+  assert(!referenceParse((const unsigned char *)"[", 1, &reference, NULL));
+  emptyDocument(&reference);
   emptyDocument(&doc);
   assert(live == 0);
   assert(!jsonDocumentParse(NULL, 1, &doc, &error));
+  assert(!referenceParse(NULL, 1, &reference, &expected));
+  sameError(&expected, &error);
   assert(error.message && !strcmp(error.message, "Null input"));
   assert(!jsonDocumentParse(NULL, 0, &doc, &error));
+  assert(!referenceParse(NULL, 0, &reference, &expected));
+  sameError(&expected, &error);
+  assert(!jsonDocumentParse(input, SIZE_MAX, &doc, &error));
+  assert(!referenceParse(input, SIZE_MAX, &reference, &expected));
+  sameError(&expected, &error);
+  assert(error.offset == 0 && error.message);
+  emptyDocument(&reference);
   emptyDocument(&doc);
+  referenceDrop(&reference);
   assert(live == 0);
   assert(!jsonAbiProbe((void (*)(void))jsonDocumentParse,
     (uintptr_t)input, sizeof(input) - 1, (uintptr_t)&doc, (uintptr_t)&error));
@@ -245,10 +324,10 @@ int main(void) {
   randomCases();
   lifecycle();
   assert(live == 0);
-  printf("%zu Python-oracle cases; %zu C differential checks; "
-         "%zu guarded inputs; %zu allocation failures passed\n",
+  printf("%zu Python-oracle cases; %zu dual-C differential checks; "
+         "%zu guarded inputs; %zu parse and %zu digest allocation failures passed\n",
          sizeof(cases) / sizeof(cases[0]), differentialChecks,
-         guardChecks, failureChecks);
+         guardChecks, failureChecks, digestFailureChecks);
   puts("Moving allocations, ownership, exact nodes/bytes/errors "
        "and ARM64 ABI passed");
   return 0;
@@ -269,6 +348,15 @@ def cases():
                      straight.checksum(data)))
   data = b'[' + b','.join([straight.oracle.RecordText.encode()] * 128) + b']'
   result.append(('benchmark-fixture', data, straight.checksum(data)))
+  for depth in (1, 2, 5, 16, 128):
+    # Close several nested containers before processing the next sibling.
+    for data in (
+        b'[' + b'[' * depth + b'"tail"' + b']' * depth +
+        b',true,[],{},[false]]',
+        b'{"chain":' + b'{"k":' * depth + b'[]' + b'}' * depth +
+        b',"after":[{},[],null]}'):
+      result.append((f'closing-stack-{depth}-{len(data)}', data,
+                     straight.checksum(data)))
   return result
 
 
@@ -277,6 +365,9 @@ def main():
   parser = argparse.ArgumentParser(description=__doc__)
   parser.add_argument('--assembly', type=Path,
                       default=Root / 'arm64/json_document_hand.S')
+  parser.add_argument('--reference-c', type=Path,
+                      default=Root / 'arm64/json_document_nifty_adapter.c',
+                      help='Frozen generated-C adapter for exact comparison')
   parser.add_argument('--suite', type=Path,
                       help='Optional JSONTestSuite test_parsing directory')
   options = parser.parse_args()
@@ -319,11 +410,25 @@ def main():
     object_path = directory / 'implementation.o'
     subprocess.run([compiler, '-c', str(assembly), '-o', str(object_path)],
                    check=True, timeout=60)
+    reference_object = directory / 'reference.o'
+    reference_command = [compiler, '-std=c11', '-O1', '-g',
+                         '-fsanitize=address,undefined',
+                         '-fno-omit-frame-pointer', '-fno-strict-aliasing',
+                         '-DjsonDocumentParse=referenceParse',
+                         '-DjsonDocumentDigest=referenceDigest',
+                         '-DjsonDocumentDrop=referenceDrop',
+                         '-Dmalloc=jsonAsmTestMalloc',
+                         '-Drealloc=jsonAsmTestRealloc',
+                         '-Dfree=jsonAsmTestFree',
+                         '-c', str(options.reference_c),
+                         '-o', str(reference_object)]
+    subprocess.run(reference_command, check=True, timeout=120)
     executable = directory / 'harness'
     command = [compiler, '-std=c11', '-O1', '-g', '-Wall', '-Wextra',
                '-DJSON_HAND_ASM', '-D_DARWIN_C_SOURCE', '-I', str(Root),
                '-fsanitize=address,undefined', '-fno-omit-frame-pointer',
-               str(harness), str(object_path), '-o', str(executable)]
+               str(harness), str(object_path), str(reference_object),
+               '-o', str(executable)]
     subprocess.run(command, check=True, timeout=120)
     result = subprocess.run([str(executable)], capture_output=True,
                             text=True, timeout=120)
@@ -331,7 +436,7 @@ def main():
       raise AssertionError(f'harness exited {result.returncode}:\n' +
                            result.stdout + result.stderr)
     print(result.stdout.strip())
-    print('Address/undefined sanitizers: enabled for C oracle and harness')
+    print('Address/undefined sanitizers: enabled for both C oracles and harness')
 
 
 if __name__ == '__main__':

@@ -265,7 +265,7 @@ def markdown(report):
         lines += ["", "WASM64 uses Wasmtime with memory64 and the WASI monotonic clock. "
                   "Engine compilation and startup are outside the workload timer."]
     if any(result["backend"] == "hand-asm" for result in report["results"]):
-        lines += ["", "Hand ASM uses persisted, manually tuned Clang ARM64 output linked "
+        lines += ["", "Hand ASM uses persisted, compiler-derived ARM64 output linked "
                   "to the same C timing driver. Assembly and provenance are saved with each build."]
     lines += ["", "Allocation traffic from separate, untimed C builds:", "",
               "| Model | Allocation/reallocation calls | Total requested bytes |",
