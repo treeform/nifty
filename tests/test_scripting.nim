@@ -217,6 +217,32 @@ thread main() =
     let noisy = initRuntime(compile("thread main() =\n  echo \"hello\"\n", limits = limits))
     expect ExecutionLimitError: discard noisy.run()
 
+  test "variable host work shares an invocation's work limit":
+    var host = initHost()
+    var runtime: Runtime
+    var work = 600'i64
+    var completed = 0
+    host.addFunction("analyze", [], VoidValue, proc(args: openArray[Value]): Value =
+      expect ScriptError: runtime.chargeWork(-1)
+      let prior = runtime.workUsed()
+      runtime.chargeWork(work)
+      check runtime.workUsed() == prior + work
+      inc completed
+      Value())
+    var limits = defaultLimits()
+    limits.maxWork = 1000
+    runtime = newContext("thread main() =\n  analyze()\n  analyze()\n", host, limits)
+    expect ScriptError: runtime.chargeWork(0)
+    expect ExecutionLimitError: discard runtime.run()
+    check completed == 1
+    runtime.reset()
+    check runtime.workUsed() == 0
+    work = 400
+    let stats = runtime.run()
+    check completed == 3
+    check stats.work > 800
+    check runtime.workUsed() == stats.work
+
   test "memory, source and depth limits are enforced":
     var limits = defaultLimits()
     limits.maxMemoryBytes = 128 * 1024

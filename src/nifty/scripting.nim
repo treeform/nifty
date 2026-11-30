@@ -794,6 +794,18 @@ proc emit(runtime: Runtime, text: string) =
   runtime.outputBytes += int64(text.len)
   if runtime.print != nil: runtime.print(text)
 
+proc chargeWork*(runtime: Runtime, amount: int64) =
+  ## Bills application work against the active invocation before performing it.
+  if runtime == nil or not runtime.running:
+    fail("work can only be charged during a script invocation")
+  if amount < 0: fail("work charges must be nonnegative")
+  (addr runtime.budget).spend(amount)
+
+proc workUsed*(runtime: Runtime): int64 =
+  ## Reports work billed since the last reset or restart.
+  if runtime == nil: fail("nil scripting runtime")
+  runtime.budget.work
+
 proc executeHost(context: pointer, hostIndex: int, arguments: openArray[uint64],
     returns: var openArray[uint64]) {.nimcall, gcsafe.} =
   {.cast(gcsafe).}:

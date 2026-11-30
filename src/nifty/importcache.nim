@@ -1,5 +1,7 @@
 ## Immutable source downloads. Module identity remains the requested URL.
-import std/[os, osproc, streams, strutils, tables, json, uri, tempfiles, algorithm]
+import std/[os, strutils, tables, json, uri, tempfiles, algorithm]
+when not defined(emscripten):
+  import std/[osproc, streams]
 import common
 
 proc sourceHash*(data: string): string =
@@ -128,29 +130,32 @@ proc readRemote*(cache: var ImportCache, url: string, line: int): string =
   if not loaded:
     if offline:
       err(line, "module is not cached in offline mode: " & url)
-    let curl = findExe("curl")
-    if curl.len == 0:
-      err(line, "downloading URL imports requires curl; module is not cached: " & url)
-    createDir(cache.directory)
-    let temporary = createTempFile("download-", ".nifty", cache.directory)
-    temporary.cfile.close()
-    try:
-      let process = startProcess(curl, args = @["--fail", "--location",
-        "--silent", "--show-error", "--max-time", "30",
-        "--max-filesize", "16777216", "--proto", "=http,https",
-        "--output", temporary.path, "--url", url], options = {poStdErrToStdOut})
-      let output = process.outputStream.readAll()
-      let status = process.waitForExit()
-      process.close()
-      if status != 0:
-        err(line, "cannot download module " & url & ": " & output.strip())
-      result = readFile(temporary.path)
-      let hash = sourceHash(result)
-      if not update and url in cache.pins and cache.pins[url] != hash:
-        err(line, "module content differs from nifty.lock: " & url)
-      atomicWrite(path, result)
-    finally:
-      if fileExists(temporary.path): removeFile(temporary.path)
+    when defined(emscripten):
+      err(line, "URL import is not available from the local cache: " & url)
+    else:
+      let curl = findExe("curl")
+      if curl.len == 0:
+        err(line, "downloading URL imports requires curl; module is not cached: " & url)
+      createDir(cache.directory)
+      let temporary = createTempFile("download-", ".nifty", cache.directory)
+      temporary.cfile.close()
+      try:
+        let process = startProcess(curl, args = @["--fail", "--location",
+          "--silent", "--show-error", "--max-time", "30",
+          "--max-filesize", "16777216", "--proto", "=http,https",
+          "--output", temporary.path, "--url", url], options = {poStdErrToStdOut})
+        let output = process.outputStream.readAll()
+        let status = process.waitForExit()
+        process.close()
+        if status != 0:
+          err(line, "cannot download module " & url & ": " & output.strip())
+        result = readFile(temporary.path)
+        let hash = sourceHash(result)
+        if not update and url in cache.pins and cache.pins[url] != hash:
+          err(line, "module content differs from nifty.lock: " & url)
+        atomicWrite(path, result)
+      finally:
+        if fileExists(temporary.path): removeFile(temporary.path)
   let hash = sourceHash(result)
   if url in cache.pins and not update:
     if cache.pins[url] != hash:

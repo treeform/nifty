@@ -159,6 +159,10 @@ count is checked again after generic instances are made. Each of these may be
 raised up to 100,000 (tokens up to 4,000,000). Work counts IR instructions and terminators, byte operations, bridge
 string copies, allocations, conservative container traversal costs, and each
 callback's declared `workUnits`. Callback work is charged before entering Nim.
+Callbacks can also call `runtime.chargeWork(amount)` before variable-cost work.
+These charges count toward the same work limit as script instructions. A charge
+that exceeds the remaining budget raises `ExecutionLimitError` immediately.
+Use `runtime.workUsed()` to read the billed work during or after an invocation.
 Memory includes globals, the arena, interpreter frames, allocation records,
 owned payloads, and copied callback string inputs. `run` returns `RunStats` with
 work, peak logical memory, and output bytes.
