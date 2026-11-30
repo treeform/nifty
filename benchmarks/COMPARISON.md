@@ -1,5 +1,50 @@
 # Benchmark comparison
 
+## Native comparison, November 30, 2026
+
+Apple M4 Pro, Apple Clang 21. Median milliseconds; lower is better.
+Seven measured processes follow one warmup, with rotating backend order.
+Nifty uses revision `375ec61` in `speed` mode; both C entries use `-O2`.
+
+| Workload | Hand ASM | Hand C | Nifty C | Nifty ARM64 |
+| --- | ---: | ---: | ---: | ---: |
+| Raytrace | 6.133 | 7.586 | 7.596 | 7.904 |
+| JSON tree | 0.126 | 0.162 | 0.566 | 3.340 |
+| Snappy | 0.200 | 0.210 | 0.489 | 1.558 |
+| JSON document | 0.072 | 0.111 | 0.101 | 0.243 |
+| Path filling | 0.035 | 0.145 | 0.143 | 0.248 |
+
+The first three rows retain the earlier investigation run on the same
+revision. The last two were measured together with the new Hand ASM cores.
+Raytrace uses 256 by 256 pixels and 20 frames per process. Both JSON
+workloads use 128 records and 100 complete parse/consume/cleanup cycles.
+Snappy uses 256 KiB mixed input and 100 compression/decompression pairs.
+Path filling uses 128 by 128 pixels, 4x4 coverage sampling, and 256 fills.
+Every measured process passes the workload's correctness checks.
+
+Hand ASM is persisted Clang output with focused manual ARM64 edits, linked
+to the same C driver as Hand C. The new cores preserve the untuned assembly
+and provenance manifests. See [JSON document](JSON_DOCUMENT_HAND_ASM.md)
+and [path filling](PATH_FILL_HAND_ASM.md) for the edits and validation.
+JSON document tuning batches ASCII appends and checksum bytes. Path filling
+groups subpixel updates and vectorizes the weighted checksum. Hand C keeps
+its original implementation, including compile-time path dimensions.
+
+Raw reports are under `benchmarks/output/investigation-375ec61-20261130/`
+for the first three rows and `benchmarks/output/hand-asm-additions-20261130/`
+for the last two. A separate nine-sample rotated comparison against the
+untouched Clang listings is saved in the latter directory's
+`screen/comparison.json`: JSON document fell from 0.108702 to 0.071274 ms,
+and path filling from 0.151309 to 0.036135 ms. That screening used 1,000
+JSON cycles and 512 fills per process; it is distinct from the table above.
+
+```sh
+python3 benchmarks/run_json.py --backend hand-asm,hand-c,c,arm64 --records 128 --repeat 100 --samples 7 --output benchmarks/output/hand-asm-additions-20261130/json-document
+python3 benchmarks/run_path_fill.py --backend hand-asm,hand-c,c,arm64 --size 128 --repeat 256 --samples 7 --output benchmarks/output/hand-asm-additions-20261130/path-fill
+```
+
+## Historical full backend comparison, November 14, 2026
+
 Apple M4 Pro, macOS 15.1, November 14, 2026. Median milliseconds;
 lower is better. Each column measures the same work across implementations.
 

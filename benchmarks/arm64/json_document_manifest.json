@@ -1,0 +1,61 @@
+{
+  "name": "Hand ASM",
+  "target": "arm64-apple-darwin",
+  "platform": "macOS ARM64",
+  "source": "benchmarks/json_document_hand.c",
+  "source_sha256": "87883db2de5d1cb962d16267d8aab738e570556a8d8d413c670899da319bbe2c",
+  "included_source": "benchmarks/json_parser_straight.c",
+  "included_source_sha256": "47c699689bcaaf5413f73a8b9416fd26841aa79d8c5fac322a2845e82ad289cc",
+  "license": "LICENSE",
+  "compiler": "Apple clang version 21.0.0 (clang-2100.4.1.1)\nTarget: arm64-apple-darwin27.2.0\nThread model: posix\nInstalledDir: /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin",
+  "command": [
+    "cc",
+    "-O2",
+    "-pthread",
+    "-fno-strict-aliasing",
+    "-ffp-contract=off",
+    "-DJSON_DOCUMENT_NO_MAIN",
+    "-S",
+    "benchmarks/json_document_hand.c",
+    "-o",
+    "benchmarks/arm64/json_document_clang.s"
+  ],
+  "baseline_assembly_sha256": "c5c23d97655c01093809ec6ef9e43201d5a6caabd8693295bd14ff12faac88c6",
+  "hand_assembly_sha256": "3499f7288a4c61e694e276c2697280fb5929cc304c091246bf8e6cd6d80121fe",
+  "changes": [
+    {
+      "function": "docString",
+      "change": "Append bounded ASCII runs within the current byte-pool capacity. Stop before quotes, escapes, control bytes, UTF-8, input end, or growth. Preserve original allocation sizes, failure offsets, and Unicode paths."
+    },
+    {
+      "function": "docVisit",
+      "change": "Reduce four text/key checksum bytes together modulo 1000000007 using exact uint64 arithmetic. Retain all bytes, delimiters, and scalar tails in order."
+    },
+    {
+      "function": "object metadata",
+      "change": "Use the macOS 11 deployment marker with baseline ARM64 instructions."
+    }
+  ],
+  "abi": {
+    "JsonDocumentNode_size": 56,
+    "JsonDocumentNode_boolean": 8,
+    "JsonDocumentNode_offset": 16,
+    "JsonDocumentNode_limit": 24,
+    "JsonDocumentNode_nameOffset": 32,
+    "JsonDocumentNode_nameLimit": 40,
+    "JsonDocumentNode_after": 48,
+    "JsonDocument_size": 48,
+    "JsonDocument_length": 8,
+    "JsonDocument_capacity": 16,
+    "JsonDocument_bytes": 24,
+    "JsonDocument_byteLength": 32,
+    "JsonDocument_byteCapacity": 40,
+    "jsonDocumentParse": "bool (const unsigned char *data, size_t length, JsonDocument *doc, JsonError *error)",
+    "jsonDocumentDrop": "void (JsonDocument *doc)",
+    "jsonDocumentDigest": "uint64_t (const JsonDocument *doc)"
+  },
+  "checksum_four_byte_maximum": 4362470431520251906,
+  "scope": "General pooled-document JSON parser, strict UTF-8 and Unicode escapes, exact number spelling, ordered duplicate keys, 512-container depth limit, and failure cleanup. The included tree parser is retained unchanged in the compiler listing but is not called by the document benchmark.",
+  "timing": "Same C driver and input as Hand C, complete parse plus checksum plus freeing both pools. No input, output, parse-result, or checksum caching.",
+  "worktree_base_revision": "375ec615dac55bf01d57c4a2470e702c0f28366f"
+}

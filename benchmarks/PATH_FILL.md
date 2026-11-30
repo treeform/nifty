@@ -10,11 +10,27 @@ Build Nifty with `nim r tools/build.nim`, then run from the repository root:
 ```sh
 python benchmarks/run_path_fill.py
 python benchmarks/run_path_fill.py --size 128 --repeat 256 --samples 5
+python benchmarks/run_path_fill.py --backend hand-asm,hand-c --samples 7
 python benchmarks/run_path_fill.py --backend c,amd64
+python benchmarks/test_path_fill_runner.py
+python benchmarks/test_path_fill_hand_asm.py
 ```
 
 The default backends are Hand C, Nifty C, and the physical host's native
-backend. `--backend c,arm64` selects C and ARM64 on an ARM64 host. Optional
+backend, with Hand ASM first on native Apple Silicon macOS. Hand ASM uses
+the same C workload and timing driver with a persisted ARM64 rasterizer and
+checksum implementation. It starts from Clang output with focused manual
+tuning; see [the assembly details](PATH_FILL_HAND_ASM.md). Its Mach-O syntax
+requires native macOS ARM64, and translated Python runners are rejected.
+Standalone `hand-c` and `hand-asm` selections do not require Nifty.
+
+`--hand-asm-source` selects another listing, including the untuned
+`benchmarks/arm64/path_fill_clang.s` for comparisons. Reports preserve the
+selected assembly, its hash, and an adjacent `path_fill_manifest.json` when
+present. The original C baseline retains compile-time dimension specialization;
+the frozen assembly accepts the dimension at runtime for all supported sizes.
+
+`--backend c,arm64` selects C and ARM64 on an ARM64 host. Optional
 `wasm64` requires Wasmtime with memory64 support; `interp` uses Nifty's
 interpreter. These are explicit selections, excluded from the default run.
 `--compiler` and `--cc` select toolchains; `--opt none` disables native speed
@@ -51,9 +67,12 @@ Results go under `benchmarks/output/path-fill`, ignored by Git:
   and separate build times.
 - `results.json`: raw timings, clock fields, sample order, host/toolchain
   details, source/executable hashes, phase checksums, and coverage hashes.
+  Hand ASM also records assembly hashes, its provenance manifest, and the
+  verified executable architecture.
 - `path_fill.png`: the verified untranslated A, black on white, at the actual
   benchmark resolution.
 - `build/SIZE-rREPEAT/BACKEND/`: configured source, executable, and build output.
+  Hand ASM builds also retain the selected assembly and adjacent provenance.
 
 `--output` selects another directory. The runner changes workload constants
 and clock bindings only in generated copies; tracked sources stay unchanged.

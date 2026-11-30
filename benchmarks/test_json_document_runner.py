@@ -208,6 +208,53 @@ def testBackendReport():
             assert not (output / "results.md").exists()
 
 
+def testHandAsmBuild():
+    """Link the selected assembly and preserve its provenance and CPU checks."""
+    host = {"system": "Darwin", "physical_architecture": "arm64",
+            "runner_translated": False}
+    with tempfile.TemporaryDirectory() as temporary:
+        directory = Path(temporary)
+        assembly = directory / "custom.S"
+        assembly.write_bytes(b"// Test assembly.\n")
+        manifest = directory / "json_document_manifest.json"
+        manifest.write_text('{"origin": "test"}\n')
+        options = SimpleNamespace(output=directory / "output", records=1,
+                                  repeat=2, timeout=1, cc="test-cc",
+                                  hand_asm_source=assembly)
+        commands = []
+        artifact = nativeImage("arm64")
+
+        def compileAssembly(command, timeout, env):
+            """Capture the selected linker inputs and emit an inspectable header."""
+            commands.append(command)
+            Path(command[command.index("-o") + 1]).write_bytes(artifact)
+            return SimpleNamespace(stdout=b"", stderr=b""), 123
+
+        with patch.object(Compare.Ray, "runCommand", side_effect=compileAssembly), \
+             redirect_stdout(io.StringIO()):
+            for model, macro in (("document", "JSON_DOCUMENT_HAND_ASM"),
+                                 ("tree", "JSON_HAND_ASM")):
+                result = Compare.build(options, model, "hand-asm", host, {})
+                command = commands[-1]
+                assert "-D" + macro in command
+                assert command[command.index("-arch") + 1] == "arm64"
+                assert result["assembly"] in command
+                assert result["label"] == "Hand ASM (ARM64)"
+                assert result["execution_architecture"] == "arm64"
+                saved = Path(result["assembly"]).read_bytes()
+                assert result["assembly_sha256"] == hashlib.sha256(saved).hexdigest()
+                if model == "document":
+                    assert saved == assembly.read_bytes()
+                    assert result["assembly_provenance_data"] == {"origin": "test"}
+                    assert Path(result["assembly_provenance"]).read_bytes() == manifest.read_bytes()
+            artifact = nativeImage("amd64")
+            expectError(lambda: Compare.build(options, "document", "hand-asm", host, {}))
+            host["runner_translated"] = True
+            before = len(commands)
+            expectError(lambda: Compare.build(options, "document", "hand-asm", host, {}))
+            assert len(commands) == before
+
+
 def testUnavailableBackends():
     """Reject unavailable execution targets before compiling any workload."""
     with tempfile.TemporaryDirectory() as temporary:
@@ -226,6 +273,13 @@ def testUnavailableBackends():
             host.update(system="Linux", rosetta_available=True)
             expectError(lambda: Compare.main([
                 "--backend", "amd64", "--compiler", str(compiler)]), SystemExit)
+            for system, architecture, translated in (("Linux", "arm64", False),
+                                                       ("Darwin", "amd64", False),
+                                                       ("Darwin", "arm64", True)):
+                host.update(system=system, physical_architecture=architecture,
+                            runner_translated=translated)
+                expectError(lambda: Compare.main([
+                    "--backend", "hand-asm", "--compiler", str(compiler)]), SystemExit)
 
 
 def testWindowsArtifacts():
@@ -304,12 +358,33 @@ def testComparison():
         assert "not peak live memory" in (output / "results.md").read_text(encoding="utf-8")
 
 
+def testHandAsmComparison():
+    """Check both real assembly parsers against C and the independent oracle."""
+    host = Compare.Ray.hostInfo()
+    compiler = Root / "nifty"
+    if not Compare.handAsmSupported(host) or not compiler.is_file() or not shutil.which("cc"):
+        print("SKIP JSON Hand ASM comparison: native ARM64 or toolchain unavailable")
+        return
+    with tempfile.TemporaryDirectory(prefix="nifty-json-document-asm-") as temporary:
+        report = Compare.main([
+            "--model", "both", "--backend", "hand-asm,hand-c", "--records", "2",
+            "--repeat", "2", "--samples", "5", "--output", temporary])
+        assert len(report["results"]) == 4
+        for result in report["results"]:
+            assert len(result["samples"]) == 5
+            assert all(sample["checksums"] == [report["checksum"]] * 2
+                       for sample in result["samples"] + result["warmups"])
+        assert str(Root / "benchmarks/arm64/json_document_hand.S") in report["inputs_sha256"]
+
+
 if __name__ == "__main__":
     testSource()
     testBuild()
+    testHandAsmBuild()
     testBackendReport()
     testUnavailableBackends()
     testWindowsArtifacts()
     testAddedBackends()
     testComparison()
+    testHandAsmComparison()
     print("JSON document source, clocks, backends, oracle and reports passed")

@@ -1,6 +1,9 @@
 /* Pooled document baseline: fixed nodes, stable IDs and one byte pool.
  * Shares the original driver's input, Unicode rules and digest protocol. */
 #define JSON_STRAIGHT_NO_MAIN
+#ifdef JSON_DOCUMENT_HAND_ASM
+#define JSON_HAND_ASM
+#endif
 #include "json_parser_straight.c"
 
 typedef struct {
@@ -15,6 +18,19 @@ typedef struct {
   size_t byteLength, byteCapacity;
 } JsonDocument;
 
+#ifdef JSON_DOCUMENT_HAND_ASM
+/* The assembly core shares the C document layout and owned-storage API. */
+void jsonDocumentDrop(JsonDocument *doc);
+bool jsonDocumentParse(const unsigned char *data, size_t length,
+                       JsonDocument *doc, JsonError *error);
+uint64_t jsonDocumentDigest(const JsonDocument *doc);
+_Static_assert(sizeof(JsonDocumentNode) == 56 &&
+               offsetof(JsonDocumentNode, after) == 48,
+               "Assembly requires the ARM64 document node layout");
+_Static_assert(sizeof(JsonDocument) == 48 &&
+               offsetof(JsonDocument, bytes) == 24,
+               "Assembly requires the ARM64 document pool layout");
+#else
 void jsonDocumentDrop(JsonDocument *doc) {
   JSON_FREE(doc->nodes);
   JSON_FREE(doc->bytes);
@@ -229,6 +245,7 @@ static uint64_t docVisit(const JsonDocument *doc,size_t id,uint64_t value) {
   return value;
 }
 uint64_t jsonDocumentDigest(const JsonDocument *doc) { return docVisit(doc,0,0); }
+#endif
 
 #ifndef JSON_DOCUMENT_NO_MAIN
 #ifndef RECORDS

@@ -14,6 +14,7 @@ import time
 import run as Bench
 
 Root = Path(__file__).resolve().parent.parent
+StandaloneBackends = ("hand-asm", "hand-c")
 TimingScope = ("Each timed fill clears a reused coverage buffer, intersects and sorts "
                "line edges, fills even-odd spans at 4x4 sample centers, and reads every "
                "pixel into a position-weighted checksum. Sixteen quarter-pixel translations "
@@ -103,12 +104,13 @@ def configuredSource(text, size, repeat, system, backend):
 
 
 def build(backend, options, host, env):
+    """Build a frozen workload and verify its executable architecture."""
     directory = options.output / "build" / f"{options.size}-r{options.repeat}" / backend
     directory.mkdir(parents=True, exist_ok=True)
-    source = directory / ("path_fill.c" if backend == "hand-c" else "path_fill.nifty")
-    original = Root / "benchmarks" / ("path_fill_hand.c" if backend == "hand-c" else "path_fill.nifty")
+    source = directory / ("path_fill.c" if backend in StandaloneBackends else "path_fill.nifty")
+    original = Root / "benchmarks" / ("path_fill_hand.c" if backend in StandaloneBackends else "path_fill.nifty")
     text = original.read_text(encoding="utf-8")
-    if backend != "hand-c":
+    if backend not in StandaloneBackends:
         text = configuredSource(text, options.size, options.repeat, host["system"], backend)
     source.write_text(text, encoding="utf-8", newline="\n")
     result = dict(backend=backend, source=str(source),
@@ -120,10 +122,22 @@ def build(backend, options, host, env):
     executable = directory / ("path_fill.wasm" if backend == "wasm64" else
                               "path_fill.exe" if host["system"] == "Windows" else "path_fill")
     executable.unlink(missing_ok=True)
-    if backend == "hand-c":
+    if backend in StandaloneBackends:
         command = [options.cc] + Bench.StraightCFlags + [
             f"-DIMAGE_SIZE={options.size}", f"-DREPETITIONS={options.repeat}",
             f"-DCLOCK_ID={getattr(time, 'CLOCK_MONOTONIC', 1)}", str(source), "-o", str(executable)]
+        if backend == "hand-asm":
+            assembly = directory / "path_fill_hand.S"
+            assembly.write_bytes(options.hand_asm_bytes)
+            command += ["-arch", "arm64", "-DPATH_FILL_HAND_ASM", str(assembly)]
+            result.update(assembly=str(assembly),
+                          assembly_sha256=hashlib.sha256(options.hand_asm_bytes).hexdigest())
+            if options.hand_asm_manifest_bytes is not None:
+                manifest = directory / "path_fill_manifest.json"
+                manifest.write_bytes(options.hand_asm_manifest_bytes)
+                result.update(assembly_provenance=str(manifest),
+                              provenance_sha256=hashlib.sha256(options.hand_asm_manifest_bytes).hexdigest(),
+                              provenance=json.loads(options.hand_asm_manifest_bytes))
         if host["system"] == "Windows":
             command.append("-static")
     else:
@@ -133,8 +147,13 @@ def build(backend, options, host, env):
     (directory / "build.stdout").write_bytes(response.stdout)
     (directory / "build.stderr").write_bytes(response.stderr)
     print(f"Built {backend} in {elapsed / 1e9:.3f}s", flush=True)
-    execution_backend = host["physical_architecture"] if backend in ("hand-c", "c") else backend
+    execution_backend = ("arm64" if backend == "hand-asm" else
+                         host["physical_architecture"] if backend in ("hand-c", "c") else backend)
+    architectures = Bench.binaryArchitectures(executable)
+    if architectures != [execution_backend]:
+        raise Bench.BenchmarkError(f"Unexpected executable architecture for {backend}: {architectures}")
     return dict(result, compile_wall_ns=elapsed, build_command=command,
+                execution_architecture=execution_backend,
                 executable_sha256=hashlib.sha256(executable.read_bytes()).hexdigest(),
                 execution_command=Bench.executionCommand(execution_backend, executable, host, env))
 
@@ -180,7 +199,7 @@ def markdown(report):
     for result in report["results"]:
         timing = result["timing"]
         backend = result["backend"]
-        label = {"hand-c": "Hand C", "c": "Nifty C", "interp": "Interpreter", "wasm64": "WASM64"}.get(backend, backend.upper())
+        label = {"hand-asm": "Hand ASM (ARM64)", "hand-c": "Hand C", "c": "Nifty C", "interp": "Interpreter", "wasm64": "WASM64"}.get(backend, backend.upper())
         if backend == "amd64" and report["machine"]["physical_architecture"] == "arm64":
             label += " (Rosetta translated)"
         lines.append(f"| {label} | {Bench.compileMilliseconds(result['compile_wall_ns'])} | "
@@ -192,9 +211,18 @@ def markdown(report):
     return "\n".join(lines)
 
 
+def handAsmSupported(host):
+    """Only run the persisted assembly on native macOS ARM64 hosts."""
+    return (host["system"] == "Darwin" and
+            host["physical_architecture"] == "arm64" and
+            host.get("process_architecture", "arm64") == "arm64" and
+            not host.get("runner_translated", False))
+
+
 def main(arguments=None):
+    """Publish timings only after every complete coverage mask matches."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--backend", help="comma-separated hand-c,c,amd64,arm64,wasm64,interp")
+    parser.add_argument("--backend", help="comma-separated hand-asm,hand-c,c,amd64,arm64,wasm64,interp")
     parser.add_argument("--size", type=int, default=128)
     parser.add_argument("--repeat", type=int, default=256)
     parser.add_argument("--samples", type=int, default=5)
@@ -202,6 +230,8 @@ def main(arguments=None):
     parser.add_argument("--opt", choices=("none", "speed"), default="speed")
     parser.add_argument("--compiler", type=Path, default=Root / ("nifty.exe" if os.name == "nt" else "nifty"))
     parser.add_argument("--cc", default=os.environ.get("CC", "gcc" if os.name == "nt" else "cc"))
+    parser.add_argument("--hand-asm-source", type=Path,
+                        default=Root / "benchmarks/arm64/path_fill_hand.S")
     parser.add_argument("--output", type=Path, default=Root / "benchmarks/output/path-fill")
     parser.add_argument("--timeout", type=float, default=300)
     options = parser.parse_args(arguments)
@@ -215,26 +245,48 @@ def main(arguments=None):
         parser.error("Unsupported host")
     options.compiler = options.compiler.expanduser().resolve()
     options.output = options.output.expanduser().resolve()
+    options.hand_asm_source = options.hand_asm_source.expanduser().resolve()
     options.cc = shutil.which(options.cc)
-    backends = list(dict.fromkeys((options.backend or "hand-c,c," + host["physical_architecture"]).split(",")))
-    if any(backend not in ("hand-c",) + Bench.Backends for backend in backends):
+    default = "hand-c,c," + host["physical_architecture"]
+    if options.cc and handAsmSupported(host):
+        default = "hand-asm," + default
+    backends = list(dict.fromkeys((options.backend or default).split(",")))
+    if any(backend not in StandaloneBackends + Bench.Backends for backend in backends):
         parser.error("Unknown backend")
+    if "hand-asm" in backends and not handAsmSupported(host):
+        parser.error("Hand ASM requires native macOS ARM64")
     for backend in backends:
         if backend in ("arm64", "amd64") and backend != host["physical_architecture"] and not (
                 backend == "amd64" and host["rosetta_available"]):
             parser.error("Native backend cannot execute on this host: " + backend)
-    if any(backend != "hand-c" for backend in backends) and not options.compiler.is_file():
+    needsNifty = any(backend not in StandaloneBackends for backend in backends)
+    if needsNifty and not options.compiler.is_file():
         parser.error("Build the Nifty compiler first")
-    if any(backend in ("hand-c", "c") for backend in backends) and not options.cc:
+    if any(backend in StandaloneBackends + ("c",) for backend in backends) and not options.cc:
         parser.error("A C compiler is required")
     if "wasm64" in backends and not Bench.wasmtimeExecutable():
         parser.error("wasm64 requires Wasmtime; set NIFTY_WASMTIME")
+    options.hand_asm_bytes = None
+    options.hand_asm_manifest_bytes = None
+    manifest = options.hand_asm_source.with_name("path_fill_manifest.json")
+    if "hand-asm" in backends:
+        if not options.hand_asm_source.is_file():
+            parser.error("Hand ASM source does not exist: " + str(options.hand_asm_source))
+        options.hand_asm_bytes = options.hand_asm_source.read_bytes()
+        if manifest.is_file():
+            options.hand_asm_manifest_bytes = manifest.read_bytes()
     options.output.mkdir(parents=True, exist_ok=True)
     for name in ("results.json", "results.md", "path_fill.png"):
         (options.output / name).unlink(missing_ok=True)
-    inputs = [Root / "benchmarks/path_fill.nifty", Root / "benchmarks/path_fill_hand.c"]
-    if any(backend != "hand-c" for backend in backends):
-        inputs.append(options.compiler)
+    inputs = []
+    if any(backend in StandaloneBackends for backend in backends):
+        inputs.append(Root / "benchmarks/path_fill_hand.c")
+    if needsNifty:
+        inputs += [options.compiler, Root / "benchmarks/path_fill.nifty"]
+    if "hand-asm" in backends:
+        inputs.append(options.hand_asm_source)
+        if options.hand_asm_manifest_bytes is not None:
+            inputs.append(manifest)
     fingerprints = {str(path): hashlib.sha256(path.read_bytes()).hexdigest() for path in inputs}
     print(f"Checking independent coverage oracle at {options.size} x {options.size}...", flush=True)
     masks = reference(options.size)

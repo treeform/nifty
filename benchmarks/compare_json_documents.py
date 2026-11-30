@@ -25,6 +25,20 @@ ModelLibraries = {
     "document": ("jsondoc.nifty", "jsoncommon.nifty", "jsonstrings.nifty", "jsonnumbers.nifty"),
     "tree": ("json.nifty", "jsontypes.nifty", "jsoncommon.nifty", "jsonstrings.nifty", "jsonnumbers.nifty"),
 }
+HandAsmNames = {"document": "json_document", "tree": "json_parser"}
+
+
+def handAsmSupported(host):
+    """Select persisted Mach-O assembly only on native Apple ARM64 hosts."""
+    return (Json.handAsmSupported(host) and
+            not host.get("runner_translated", False))
+
+
+def handAsmSource(options, model):
+    """Resolve the document override or the existing tree assembly core."""
+    if model == "document":
+        return options.hand_asm_source
+    return Root / "benchmarks/arm64/json_parser_hand.S"
 
 WindowsClock = """extern "kernel32":
   proc QueryPerformanceCounter(value: var int64): int32
@@ -107,14 +121,36 @@ def build(options, model, backend, host, env):
     """Prepare source for interpretation or build and verify a target artifact."""
     directory = options.output / "build" / model / backend
     snapshot(directory, model)
-    if backend == "hand-c":
+    if backend in ("hand-c", "hand-asm"):
         for name in ("json_parser_straight.c", "json_document_hand.c"):
             (directory / name).write_bytes((Root / "benchmarks" / name).read_bytes())
         source = directory / ("json_document_hand.c" if model == "document" else "json_parser_straight.c")
         executable = directory / ("benchmark.exe" if host["system"] == "Windows" else "benchmark")
-        command = [options.cc] + Ray.StraightCFlags + [
+        flags = Ray.StraightCFlags.copy()
+        extra = []
+        metadata = {}
+        if backend == "hand-asm":
+            if not handAsmSupported(host):
+                raise Ray.BenchmarkError("Hand ASM requires native macOS ARM64")
+            name = HandAsmNames[model]
+            original = handAsmSource(options, model)
+            assembly = directory / (name + "_hand.S")
+            assembly.write_bytes(original.read_bytes())
+            flags += ["-arch", "arm64", "-D" +
+                      ("JSON_DOCUMENT_HAND_ASM" if model == "document" else "JSON_HAND_ASM")]
+            extra.append(str(assembly))
+            metadata = dict(assembly=str(assembly),
+                            assembly_sha256=hashlib.sha256(assembly.read_bytes()).hexdigest())
+            manifest = original.with_name(name + "_manifest.json")
+            if manifest.is_file():
+                provenance = directory / manifest.name
+                provenance.write_bytes(manifest.read_bytes())
+                metadata.update(assembly_provenance=str(provenance),
+                                assembly_provenance_sha256=hashlib.sha256(provenance.read_bytes()).hexdigest(),
+                                assembly_provenance_data=json.loads(provenance.read_bytes()))
+        command = [options.cc] + flags + [
             f"-DRECORDS={options.records}", f"-DREPETITIONS={options.repeat}",
-            f"-DCLOCK_ID={getattr(time, 'CLOCK_MONOTONIC', 1)}", str(source), "-o", str(executable)]
+            f"-DCLOCK_ID={getattr(time, 'CLOCK_MONOTONIC', 1)}", str(source)] + extra + ["-o", str(executable)]
         if host["system"] == "Windows": command.append("-static")
         response, elapsed = Ray.runCommand(command, options.timeout, env)
         (directory / "build.stdout").write_bytes(response.stdout)
@@ -122,13 +158,13 @@ def build(options, model, backend, host, env):
         print(f"Built {model}/{backend} in {elapsed / 1e9:.3f}s", flush=True)
         architecture = artifactArchitecture(executable, backend, host)
         return dict(model=model, backend=backend, compile_wall_ns=elapsed,
-                    label=Ray.backendLabel("c-straight", host, architecture),
+                    label=Ray.backendLabel("hand-asm" if backend == "hand-asm" else "c-straight", host, architecture),
                     execution_architecture=architecture,
                     build_command=command, executable=str(executable),
                     executable_sha256=hashlib.sha256(executable.read_bytes()).hexdigest(),
                     source_sha256=hashlib.sha256(source.read_bytes()).hexdigest(),
                     execution_command=Ray.executionCommand(architecture, executable, host, env),
-                    samples=[], warmups=[])
+                    samples=[], warmups=[], **metadata)
     original = Root / "benchmarks" / ("json_document.nifty" if model == "document" else "json_parser.nifty")
     source = directory / "benchmark.nifty"
     source.write_bytes(prepareSource(original.read_text(encoding="utf-8"), model,
@@ -161,7 +197,8 @@ def build(options, model, backend, host, env):
 def artifactArchitecture(executable, backend, host):
     """Reject a wrong CPU or WASM memory ABI before collecting timings."""
     architectures = Ray.binaryArchitectures(executable)
-    expected = host["physical_architecture"] if backend in ("hand-c", "c") else backend
+    expected = ("arm64" if backend == "hand-asm" else
+                host["physical_architecture"] if backend in ("hand-c", "c") else backend)
     if architectures != [expected]:
         raise Ray.BenchmarkError(f"Unexpected executable architecture for {backend}: {architectures}")
     return expected
@@ -227,6 +264,9 @@ def markdown(report):
     if any(result["backend"] == "wasm64" for result in report["results"]):
         lines += ["", "WASM64 uses Wasmtime with memory64 and the WASI monotonic clock. "
                   "Engine compilation and startup are outside the workload timer."]
+    if any(result["backend"] == "hand-asm" for result in report["results"]):
+        lines += ["", "Hand ASM uses persisted, manually tuned Clang ARM64 output linked "
+                  "to the same C timing driver. Assembly and provenance are saved with each build."]
     lines += ["", "Allocation traffic from separate, untimed C builds:", "",
               "| Model | Allocation/reallocation calls | Total requested bytes |",
               "| --- | ---: | ---: |"]
@@ -245,7 +285,10 @@ def main(arguments=None):
                         help="document is the main benchmark; tree/both are opt-in")
     parser.add_argument("--compiler", type=Path, default=Root / ("nifty.exe" if os.name == "nt" else "nifty"))
     parser.add_argument("--backend", default=None,
-                        help="comma-separated hand-c,c,arm64,amd64,wasm64,interp")
+                        help="comma-separated hand-asm,hand-c,c,arm64,amd64,wasm64,interp")
+    parser.add_argument("--hand-asm-source", type=Path,
+                        default=Root / "benchmarks/arm64/json_document_hand.S",
+                        help="alternate JSON document ARM64 listing; tree uses its existing core")
     parser.add_argument("--records", type=int, default=128)
     parser.add_argument("--repeat", type=int, default=50)
     parser.add_argument("--samples", type=int, default=7)
@@ -274,10 +317,18 @@ def main(arguments=None):
     options.cc = shutil.which(options.cc)
     if not options.cc:
         parser.error("A C compiler is required for the allocation probe")
-    backends = (options.backend or "hand-c,c," + host["physical_architecture"]).split(",")
-    if any(backend not in ("hand-c",) + Ray.Backends for backend in backends):
-        parser.error("Select hand-c,c,arm64,amd64,wasm64,interp")
+    default = (["hand-asm"] if handAsmSupported(host) else []) + ["hand-c", "c", host["physical_architecture"]]
+    backends = options.backend.split(",") if options.backend else default
+    if any(backend not in ("hand-asm", "hand-c") + Ray.Backends for backend in backends):
+        parser.error("Select hand-asm,hand-c,c,arm64,amd64,wasm64,interp")
     backends = list(dict.fromkeys(backends))
+    options.hand_asm_source = options.hand_asm_source.expanduser().resolve()
+    if "hand-asm" in backends:
+        if not handAsmSupported(host):
+            parser.error("Hand ASM requires native macOS ARM64")
+        for model in models:
+            if not handAsmSource(options, model).is_file():
+                parser.error("Hand ASM source does not exist: " + str(handAsmSource(options, model)))
     for backend in backends:
         if backend in ("arm64", "amd64") and backend != host["physical_architecture"] and not (
                 backend == "amd64" and host["system"] == "Darwin" and host["rosetta_available"]):
@@ -292,8 +343,15 @@ def main(arguments=None):
     expected = Json.expectedWorkload(options.records)
     inputs = [options.compiler] + [Root / "benchmarks" /
               ("json_document.nifty" if model == "document" else "json_parser.nifty") for model in models]
-    if "hand-c" in backends:
+    if any(backend in ("hand-c", "hand-asm") for backend in backends):
         inputs += [Root / "benchmarks/json_parser_straight.c", Root / "benchmarks/json_document_hand.c"]
+    if "hand-asm" in backends:
+        for model in models:
+            assembly = handAsmSource(options, model)
+            inputs.append(assembly)
+            manifest = assembly.with_name(HandAsmNames[model] + "_manifest.json")
+            if manifest.is_file():
+                inputs.append(manifest)
     inputs += [Root / "lib" / name for name in libraries]
     fingerprints = {path: hashlib.sha256(path.read_bytes()).hexdigest() for path in inputs}
     variants = [build(options, model, backend, host, env)
@@ -307,7 +365,7 @@ def main(arguments=None):
             response, wall = Ray.runCommand(result["execution_command"], options.timeout, env)
             if response.stderr:
                 raise Ray.BenchmarkError(response.stderr.decode("utf-8", "replace"))
-            data = response.stdout.replace(b"\r\n", b"\n") if result["backend"] == "hand-c" else response.stdout
+            data = response.stdout.replace(b"\r\n", b"\n") if result["backend"] in ("hand-c", "hand-asm") else response.stdout
             parsed = Json.parseOutput(data, options.records, options.repeat, expected)
             parsed["wall_ns"] = wall
             result["warmups" if index < options.warmups else "samples"].append(parsed)
@@ -325,6 +383,7 @@ def main(arguments=None):
                   compiler=str(options.compiler), cc=Ray.optionalCommand([options.cc, "--version"]),
                   source_sha256={str(path.relative_to(Root)): hashlib.sha256(path.read_bytes()).hexdigest()
                                  for path in [Root / "lib" / name for name in libraries]},
+                  inputs_sha256={str(path): digest for path, digest in fingerprints.items()},
                   timing_scope=TimingScope, sample_order=rounds, results=variants, allocations=counters,
                   wasm_engine=engine)
     (options.output / "input.json").write_bytes(expected["input"])

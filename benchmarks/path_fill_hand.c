@@ -24,6 +24,7 @@
 typedef struct { int64_t x, y, dx, dy; } Edge;
 typedef struct { int64_t sec, nsec; } Stamp;
 
+#ifndef PATH_FILL_NO_MAIN
 static int benchmark_clock(Stamp *value) {
 #ifdef _WIN32
   LARGE_INTEGER frequency, counter;
@@ -61,8 +62,33 @@ static void glyph(Edge edges[EDGES]) {
   edges[9] = edge(32, 17, 38, 35);
   edges[10] = edge(38, 35, 26, 35);
 }
+#endif
 
-static int fill(uint8_t pixels[PIXELS], const Edge edges[EDGES], int phase) {
+#ifdef PATH_FILL_HAND_ASM
+int pathFill(uint8_t *pixels, const Edge *edges, int phase, int size);
+int64_t pathDigest(const uint8_t *pixels, int size);
+#define fill(pixels, edges, phase) pathFill(pixels, edges, phase, IMAGE_SIZE)
+#define digest(pixels) pathDigest(pixels, IMAGE_SIZE)
+#else
+/* Keep the original Hand C specialization; frozen assembly accepts any size. */
+#ifdef PATH_FILL_NO_MAIN
+#undef PIXELS
+#undef SUB_SIZE
+#define PIXELS (size * size)
+#define SUB_SIZE (size * 4)
+#define FILL_SIGNATURE \
+  int pathFill(uint8_t *pixels, const Edge *edges, int phase, int size)
+#define DIGEST_SIGNATURE int64_t pathDigest(const uint8_t *pixels, int size)
+#else
+#define FILL_SIGNATURE \
+  static int fill(uint8_t pixels[PIXELS], const Edge edges[EDGES], int phase)
+#define DIGEST_SIGNATURE static int64_t digest(const uint8_t pixels[PIXELS])
+#endif
+
+FILL_SIGNATURE {
+#ifdef PATH_FILL_NO_MAIN
+  if (size < 1 || size > 512 || phase < 0 || phase > 15) return 0;
+#endif
   int64_t shift_x = (phase % 4) * 16, shift_y = (phase / 4) * 16;
   for (int i = 0; i < PIXELS; ++i) pixels[i] = 0;
   for (int row = 0; row < SUB_SIZE; ++row) {
@@ -96,7 +122,7 @@ static int fill(uint8_t pixels[PIXELS], const Edge edges[EDGES], int phase) {
     for (int pair = 0; pair < EDGES / 2; ++pair) {
       if (pair * 2 + 1 < count) {
         for (int64_t x = crossings[pair * 2]; x < crossings[pair * 2 + 1]; ++x) {
-          int64_t pixel = (row / 4) * IMAGE_SIZE + x / 4;
+          int64_t pixel = (row / 4) * (SUB_SIZE / 4) + x / 4;
           if (pixel >= 0 && pixel < PIXELS) {
             uint8_t previous = pixels[pixel];
             if (previous < 16) pixels[pixel] = previous + 1;
@@ -109,7 +135,10 @@ static int fill(uint8_t pixels[PIXELS], const Edge edges[EDGES], int phase) {
   return 1;
 }
 
-static int64_t digest(const uint8_t pixels[PIXELS]) {
+DIGEST_SIGNATURE {
+#ifdef PATH_FILL_NO_MAIN
+  if (size < 1 || size > 512) return 0;
+#endif
   int64_t checksum = 0;
   for (int i = 0; i < PIXELS; ++i) {
     uint8_t coverage = pixels[i];
@@ -120,7 +149,9 @@ static int64_t digest(const uint8_t pixels[PIXELS]) {
   }
   return checksum;
 }
+#endif
 
+#ifndef PATH_FILL_NO_MAIN
 int main(void) {
   Edge edges[EDGES];
   glyph(edges);
@@ -149,3 +180,4 @@ int main(void) {
   }
   return 0;
 }
+#endif

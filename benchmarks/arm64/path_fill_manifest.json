@@ -1,0 +1,50 @@
+{
+  "name": "Hand ASM",
+  "target": "arm64-apple-darwin",
+  "platform": "macOS ARM64",
+  "source": "benchmarks/path_fill_hand.c",
+  "source_sha256": "5e3913ba0d1795172ea2f38260864b949f714d9e008541289cb5d0b1651a0ce1",
+  "compiler": "Apple clang version 21.0.0 (clang-2100.4.1.1)\nTarget: arm64-apple-darwin27.2.0\nThread model: posix\nInstalledDir: /Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin",
+  "command": [
+    "cc",
+    "-O2",
+    "-pthread",
+    "-fno-strict-aliasing",
+    "-ffp-contract=off",
+    "-DPATH_FILL_NO_MAIN",
+    "-S",
+    "benchmarks/path_fill_hand.c",
+    "-o",
+    "benchmarks/arm64/path_fill_clang.s"
+  ],
+  "baseline_assembly_sha256": "0fa1cbe35f1de7307795362b7109e6445cebaafe9211879a71c02f1db8c74fbe",
+  "hand_assembly_sha256": "bedb4ee34c5539c59e1120e1a0764d0fcc45b3ce6eca5f18bcb41fce90823d2e",
+  "changes": [
+    {
+      "function": "pathFill",
+      "change": "Group up to four contiguous subsamples of one pixel into one checked coverage update. Sorted and clipped crossings prove output addressing stays within size squared bytes. Preserve the scalar partial output on coverage overflow."
+    },
+    {
+      "function": "pathDigest",
+      "change": "Process 16 coverage bytes with NEON, mask invalid coverage above 16, multiply exact position weights, and accumulate into 64-bit lanes. Retain scalar tails and prove the checksum cap from the accepted size and coverage bounds."
+    },
+    {
+      "function": "object metadata",
+      "change": "Use macOS 11 deployment marker and baseline ARM64 instructions."
+    }
+  ],
+  "abi": {
+    "Edge_size": 32,
+    "Edge_x": 0,
+    "Edge_y": 8,
+    "Edge_dx": 16,
+    "Edge_dy": 24,
+    "pathFill": "int (uint8_t *pixels, const Edge *edges, int phase, int size)",
+    "pathDigest": "int64_t (const uint8_t *pixels, int size)"
+  },
+  "scope": "Runtime square sizes 1 through 512, phase 0 through 15, exactly eleven edges; same integer crossings, insertion sort, even-odd rule, and 4x4 sample coverage as C. Edge coordinates must keep the original signed C arithmetic defined; this is not an unrestricted int64 geometry API.",
+  "hand_c_baseline": "The default C build keeps its original compile-time IMAGE_SIZE specialization. PATH_FILL_NO_MAIN exposes runtime-size functions for assembly generation and differential testing; Hand ASM receives IMAGE_SIZE through the shared driver.",
+  "original_hand_c_sha256": "267c5e95fef37704ab018326d20d3ea891165dac93e59a5b4e119e9cc0754aaf",
+  "validation": "test_path_fill_hand_asm.py compares all coverage bytes and digests with an ASan/UBSan C oracle, guarded buffers, bounded random edges, invalid dimensions/phases, and preserved registers. Runner independently validates every pixel of all sixteen phases.",
+  "worktree_base_revision": "375ec615dac55bf01d57c4a2470e702c0f28366f"
+}
