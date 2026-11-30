@@ -132,7 +132,13 @@ thread main() =
 
 def sourceFor(tests, raw):
   """Generate calls only; all codec work remains in the Nifty library."""
-  return Prelude + f'''  for testIndex in 0 ..< {len(tests)}:
+  widths = (Root / 'tests/snappy/read_widths.nifty').read_text().split('\n', 1)[1]
+  widths = widths.replace('thread main() =', 'proc checkReadWidths() =')
+  prelude = Prelude.replace('import "lib/snappy"\n',
+      'import "lib/snappy"\nimport "lib/snappydecompress"\n')
+  prelude = prelude.replace('thread main() =',
+      widths + '\nthread main() =\n  checkReadWidths()')
+  return prelude + f'''  for testIndex in 0 ..< {len(tests)}:
     load(readCount(), input)
     let limit = readCount() - 1
     discard output.add("stale")
@@ -157,6 +163,9 @@ def inputPayload(tests, raw):
 def checkOutput(output, tests, raw):
   """Require exact framing, complete bytes, output clearing, and error resets."""
   rows = iter(output.decode('ascii').splitlines())
+  for expected in (Root / 'tests/snappy/read_widths.txt').read_text().splitlines():
+    actual = next(rows, None)
+    assert actual == expected, ('Snappy width/cursor check', expected, actual)
   def record():
     ok = next(rows)
     assert ok in ('true', 'false')
