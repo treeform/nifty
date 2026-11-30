@@ -1,0 +1,25 @@
+import "../../lib/snappydecompress"
+
+proc show(input: string, start: int, count: 0 .. 4) =
+  # Preserve the cursor on truncation and read each legal integer width.
+  var position = start
+  let value = snappyReadLittle(input, position, count)
+  echo value.ok, " ", value.or(-1), " ", position
+
+thread main() =
+  var input: string
+  discard input.addByte(1)
+  discard input.addByte(2)
+  discard input.addByte(128)
+  discard input.addByte(255)
+  for count in 0 ..< 5:
+    show(input, 0, count)
+  for count in 1 ..< 5:
+    show(input, 5 - count, count)
+  show(input, 1, 3)
+  show(input, 2, 2)
+  show(input, 3, 1)
+  show(input, -1, 0)
+  show(input, -1, 1)
+  show(input, 9223372036854775807, 0)
+  show(input, 9223372036854775807, 1)

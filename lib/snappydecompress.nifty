@@ -2,30 +2,46 @@
 import snappytypes
 
 proc snappyReadLittle(input: string, position: var int, count: 0 .. 4): int? =
-  # Reads a little-endian unsigned integer without speculative reads.
-  var cursor = position
-  var value: 0 .. 4294967295 = 0
-  var multiplier: 1 .. 16777216 = 1
-  for i in 0 ..< count:
-    if cursor < 0:
-      return none
-    if cursor >= input.len:
-      return none
-    let byte = input[cursor]
-    if value > 4294967295 - byte * multiplier:
-      return none
-    let nextValue = value + byte * multiplier
-    if nextValue > 4294967295:
-      return none
-    value = nextValue
-    if cursor >= 9223372036854775807:
-      return none
-    cursor = cursor + 1
-    if i < 3:
-      if multiplier <= 65536:
-        multiplier = multiplier * 256
-  position = cursor
-  return value
+  # Reads an exact-width little-endian integer without speculative reads.
+  let cursor = position
+  if count == 0:
+    return 0
+  if cursor < 0 or cursor > input.len:
+    return none
+  if count > input.len - cursor:
+    return none
+  if cursor >= input.len or cursor >= 9223372036854775807:
+    return none
+  let byte0 = input[cursor]
+  if count == 1:
+    position = cursor + 1
+    return byte0
+  if cursor > 9223372036854775805:
+    return none
+  let cursor1 = cursor + 1
+  if cursor1 >= input.len:
+    return none
+  let value2 = byte0 + input[cursor1] * 256
+  if count == 2:
+    position = cursor + 2
+    return value2
+  if cursor > 9223372036854775804:
+    return none
+  let cursor2 = cursor + 2
+  if cursor2 >= input.len:
+    return none
+  let value3 = value2 + input[cursor2] * 65536
+  if count == 3:
+    position = cursor + 3
+    return value3
+  if cursor > 9223372036854775803:
+    return none
+  let cursor3 = cursor + 3
+  if cursor3 >= input.len:
+    return none
+  let value4 = value3 + input[cursor3] * 16777216
+  position = cursor + 4
+  return value4
 
 proc snappyUncompressBody(input: string, output: var string, maxOutput: int, error: var SnappyError): bool =
   # Validates and expands one raw Snappy block with overlapping copies.
@@ -97,28 +113,35 @@ proc snappyUncompressBody(input: string, output: var string, maxOutput: int, err
           return snappyFail(error, tagOffset, SnappyFormatError, "Invalid literal length")
         length = literalValue + 1
     else:
-      var count: 1 .. 4 = 1
+      # Decode the common short offsets directly without an optional call.
       if kind == 1:
         length = tag / 4 % 8 + 4
+        if position < 0 or position >= input.len:
+          return snappyFail(error, position, SnappyFormatError, "Truncated copy offset")
+        distance = input[position] + tag / 32 * 256
+        if position >= 9223372036854775807:
+          return snappyFail(error, position, SnappyFormatError, "Truncated copy offset")
+        position = position + 1
       elif kind == 2:
         length = tag / 4 + 1
-        count = 2
+        if position < 0 or position > input.len - 2:
+          return snappyFail(error, position, SnappyFormatError, "Truncated copy offset")
+        if position > 9223372036854775805:
+          return snappyFail(error, position, SnappyFormatError, "Truncated copy offset")
+        let second = position + 1
+        if position >= input.len or second >= input.len:
+          return snappyFail(error, position, SnappyFormatError, "Truncated copy offset")
+        distance = input[position] + input[second] * 256
+        position = position + 2
       else:
         length = tag / 4 + 1
-        count = 4
-      let offset = snappyReadLittle(input, position, count)
-      if not offset.ok:
-        return snappyFail(error, position, SnappyFormatError, "Truncated copy offset")
-      let offsetValue = offset.or(0)
-      if offsetValue < 0:
-        return snappyFail(error, tagOffset, SnappyFormatError, "Invalid copy offset")
-      if offsetValue > 4294967295:
-        return snappyFail(error, tagOffset, SnappyFormatError, "Invalid copy offset")
-      distance = offsetValue
-      if kind == 1:
-        if distance > 255:
-          return snappyFail(error, tagOffset, SnappyFormatError, "Invalid short copy offset")
-        distance = distance + tag / 32 * 256
+        let offset = snappyReadLittle(input, position, 4)
+        if not offset.ok:
+          return snappyFail(error, position, SnappyFormatError, "Truncated copy offset")
+        let offsetValue = offset.or(0)
+        if offsetValue < 0 or offsetValue > 4294967295:
+          return snappyFail(error, tagOffset, SnappyFormatError, "Invalid copy offset")
+        distance = offsetValue
       if distance == 0:
         return snappyFail(error, tagOffset, SnappyFormatError, "Invalid copy distance")
       if distance > produced:
@@ -134,30 +157,31 @@ proc snappyUncompressBody(input: string, output: var string, maxOutput: int, err
         return snappyFail(error, position, SnappyFormatError, "Truncated literal")
       if length > input.len - position:
         return snappyFail(error, position, SnappyFormatError, "Truncated literal")
-    for i in 0 ..< length:
-      if produced < 0:
-        return snappyFail(error, tagOffset, SnappyFormatError, "Output exceeds declared length")
-      if produced >= output.len:
-        return snappyFail(error, tagOffset, SnappyFormatError, "Output exceeds declared length")
-      if kind == 0:
-        if position < 0:
+    let finish = produced + length
+    if finish > 4294967295:
+      return snappyFail(error, tagOffset, SnappyFormatError, "Output length overflow")
+    if kind == 0:
+      # Keep literal copying separate from overlapping match expansion.
+      for destination in produced ..< finish:
+        if destination >= output.len:
+          return snappyFail(error, tagOffset, SnappyFormatError, "Output exceeds declared length")
+        if position < 0 or position >= input.len:
           return snappyFail(error, position, SnappyFormatError, "Truncated literal")
-        if position >= input.len:
-          return snappyFail(error, position, SnappyFormatError, "Truncated literal")
-        output[produced] = input[position]
+        output[destination] = input[position]
         if position >= 9223372036854775807:
           return snappyFail(error, position, SnappyFormatError, "Input position overflow")
         position = position + 1
-      else:
-        let source = produced - distance
-        if source < 0:
+    else:
+      # A forward loop preserves short-distance overlapping copy semantics.
+      for destination in produced ..< finish:
+        if destination >= output.len:
+          return snappyFail(error, tagOffset, SnappyFormatError, "Output exceeds declared length")
+        let source = destination - distance
+        if source < 0 or source >= output.len:
           return snappyFail(error, tagOffset, SnappyFormatError, "Invalid copy source")
-        if source >= output.len:
-          return snappyFail(error, tagOffset, SnappyFormatError, "Invalid copy source")
-        output[produced] = output[source]
-      if produced >= 4294967295:
-        return snappyFail(error, tagOffset, SnappyFormatError, "Output length overflow")
-      produced = produced + 1
+        output[destination] = output[source]
+    produced = finish
+
   if produced != expected:
     return snappyFail(error, position, SnappyFormatError, "Output length mismatch")
   if position != input.len:
