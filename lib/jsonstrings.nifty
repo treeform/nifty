@@ -77,8 +77,24 @@ proc jsonStringScanBody(text: string, start: int, output: var string, error: var
     if position >= text.len:
       discard jsonFail(error, position, JsonSyntaxError, "Unterminated string")
       return none
-    let byte = text[position]
-    let offset = position
+    if remaining == 0:
+      # ASCII runs bypass Unicode and escape state without changing growth.
+      for i in position ..< text.len:
+        let ascii = text[i]
+        if ascii < 32 or ascii >= 128 or ascii == 34 or ascii == 92:
+          break
+        if not output.addByte(ascii):
+          discard jsonFail(error, i, JsonAllocationError, "String allocation failed")
+          return none
+        if i >= 9223372036854775807:
+          return none
+        position = i + 1
+    let cursor = position
+    if cursor < 0 or cursor >= text.len:
+      discard jsonFail(error, cursor, JsonSyntaxError, "Unterminated string")
+      return none
+    let byte = text[cursor]
+    let offset = cursor
     if position >= 9223372036854775807:
       return none
     position = position + 1

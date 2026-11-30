@@ -75,8 +75,7 @@ proc jsonDocumentBody(text: string, doc: var JsonDocument, error: var JsonError,
           if id < 0 or id >= doc.nodes.len:
             return jsonFail(error, position, JsonSyntaxError, "Invalid JSON node")
           doc.nodes[id].after = doc.nodes.len
-          if not frames.resize(top):
-            return jsonFail(error, position, JsonAllocationError, "Cannot close JSON frame")
+          discard frames.pop()
           if position >= 9223372036854775807:
             return jsonFail(error, position, JsonSyntaxError, "JSON offset overflow")
           position = position + 1

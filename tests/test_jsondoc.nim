@@ -49,6 +49,11 @@ var valid = @[
   "{\"\":\"\",\"\\u0000\":[{\"key\":\"\\u00e9\"},2]}",
   "\"" & repeat("x", 65536) & "\""
 ]
+for count in [0, 1, 7, 8, 9, 15, 16, 17, 31, 32, 33, 255, 256, 257]:
+  let prefix = "\"" & repeat("x", count)
+  valid.add prefix & "\""
+  valid.add prefix & "\\n\\u00e9" & repeat("y", count) & "\""
+  valid.add prefix & "\xc3\xa9\xf0\x9f\x98\x80" & repeat("y", count) & "\""
 proc randomValue(rng: var Rand, depth: int): JsonNode =
   case rng.rand(if depth > 0: 5 else: 3)
   of 0: result = newJNull()
@@ -148,6 +153,16 @@ for text in invalid:
   harness.add "assert(error.m_code != 0 && error.m_offset >= 0 && error.m_offset <= text.m_len);\n"
   harness.add "assert(doc.m_root == -1 && !doc.m_nodes.m_len && !doc.m_bytes.m_len);\n"
   harness.add "ni_drop_oJsonDocument(&doc); ni_drop_ds(&text); assert(live == 0); }\n"
+for count in [0, 1, 7, 8, 9, 15, 16, 17, 31, 32, 33, 255, 256, 257]:
+  let prefix = "\"" & repeat("x", count)
+  for suffix in ["\n\"", "\xc0\xaf\"", "\\x20\""]:
+    let text = prefix & suffix
+    harness.add "{ NS_ds text = {0}; input_bytes(&text, " & cString(text) &
+      ", " & $text.len & "); S_JsonDocument doc = {0}; S_JsonError error = {0};\n"
+    harness.add "assert(!f_parseJsonDocument(&text, &doc, &error));\n"
+    harness.add "assert(error.m_offset == " & $prefix.len & ");\n"
+    harness.add "assert(doc.m_root == -1 && !doc.m_nodes.m_len && !doc.m_bytes.m_len);\n"
+    harness.add "ni_drop_oJsonDocument(&doc); ni_drop_ds(&text); assert(live == 0); }\n"
 harness.add """
 {
   S_JsonDocument doc = {0};
