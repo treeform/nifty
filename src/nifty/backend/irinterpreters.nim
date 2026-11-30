@@ -227,6 +227,13 @@ proc convert(value: uint64, source, target: IrType,
       result = uint64(number)
   result = normalize(result, target)
 
+proc frameCharge*(plan: IrInterpreterPlan, functionIndex: int): int64 {.inline.} =
+  ## The logical memory required by one interpreter activation.
+  let layout = addr plan.frames[functionIndex]
+  int64(max(1, layout.bytes + layout.alignment)) +
+    (int64(plan.module.functions[functionIndex].values.len) +
+      int64(max(1, layout.scratch))) * 8 + 256
+
 proc interpret*(plan: ptr IrInterpreterPlan, entry: int,
     arguments: openArray[uint64], host: IrHostCallback,
     context: pointer = nil, budget: ptr ExecutionBudget = nil): seq[uint64] =
@@ -245,8 +252,7 @@ proc interpret*(plan: ptr IrInterpreterPlan, entry: int,
     let layout = addr plan.frames[target]
     if budget != nil and frames.len >= budget.maxDepth:
       raise newException(ExecutionLimitError, "script call depth limit exceeded")
-    let charged = int64(max(1, layout.bytes + layout.alignment)) +
-      int64(function.values.len + max(1, layout.scratch)) * 8 + 256
+    let charged = plan[].frameCharge(target)
     budget.acquire(charged)
     chargedFrames += charged
     var frame = InterpreterFrame(function: target,

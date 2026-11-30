@@ -1,14 +1,20 @@
 ## Capability-based embedding of checked Nifty source in a Nim application.
 ## No filesystem, network, native library loading, or OS workers are implicit.
-import std/[tables, sets, strutils]
+import std/[algorithm, tables, sets, strutils]
 import common, lexer, loader, parser, checker, types, lowering, nativefiles,
   nativecontainers, interpreterffi
-import backend/[irs, context, irinterpreters]
+import backend/[irs, context, irinterpreters, memories]
+
+when NativeSupported:
+  import backend/engine
+  import scriptnativeir, scriptnativechecks
 
 export ExecutionLimitError, IrType
 
 type
   ScriptError* = object of NiftyError
+  ScriptBackend* = enum
+    InterpretScript, AutoScript, Arm64Script, Amd64Script
   ValueKind* = enum
     VoidValue, IntValue, FloatValue, BoolValue, StringValue
   Value* = object
@@ -20,6 +26,7 @@ type
     of VoidValue: discard
   HostProc* = proc(args: openArray[Value]): Value {.closure.}
   IntHostProc* = proc(args: openArray[int64]): int64 {.closure.}
+  Int32HostProc* = proc(args: openArray[int32]): int32 {.closure.}
   PrintProc* = proc(text: string) {.closure.}
   Limits* = object
     maxSourceBytes*, maxWork*, maxMemoryBytes*, maxOutputBytes*: int64
@@ -30,6 +37,8 @@ type
     parameters: seq[ValueKind]
     returns: ValueKind
     callback: HostProc
+    integer: IntHostProc
+    integer32: Int32HostProc
     query: bool
     workUnits: int64
   HostData = object
@@ -49,18 +58,32 @@ type
   Global = object
     offset, layout: int
     readonly: bool
+  Input = object
+    storage: Global
+    stringSlot: int
   Program* = ref object
     plan: NativePlan
     interpreter: IrInterpreterPlan
     host: Host
+    hostCallbacks: seq[int]
     globals: Table[string, Global]
-    inputs: Table[string, Global]
+    inputs: Table[string, int]
+    inputSlots: seq[Input]
+    stringInputs: seq[int]
+    resetRanges: seq[tuple[offset, bytes: int]]
     limits: Limits
+    executionBackend: ScriptBackend
+    when NativeSupported:
+      nativeCode: CodeBuffer
+      nativeEntry: proc(context, arguments, output, arena: pointer) {.cdecl.}
+      nativeHosts: seq[pointer]
+      nativeFrameBytes: int64
   Allocation = object
     address: pointer
     bytes: int64
   MemoryPool = object
     allocations: seq[Allocation]
+    touchedSlots: int
     budget: ptr ExecutionBudget
     liveBytes: int64
     failed: bool
@@ -73,11 +96,25 @@ type
     budget: ExecutionBudget
     pool: MemoryPool
     globals, arena: seq[byte]
+    inputStrings: seq[string]
     prefix: RuntimeContext
     foreign: seq[ForeignCall]
     running, failed, finished: bool
     outputBytes: int64
     print: PrintProc
+    when NativeSupported:
+      nativeContext: ScriptNativeContext
+      nativeError: ref Exception
+
+proc backend*(program: Program): ScriptBackend =
+  program.executionBackend
+
+proc backend*(runtime: Runtime): ScriptBackend =
+  runtime.program.backend()
+
+proc fixedRuntimeBytes(plan: NativePlan, limits: Limits): int64 =
+  int64(plan.globalBytes) + int64(plan.threads[0].arenaBytes) +
+    int64(limits.maxAllocations) * 16 + 1056
 
 proc defaultLimits*(): Limits =
   Limits(maxSourceBytes: 1024 * 1024, maxWork: 10_000_000,
@@ -155,44 +192,48 @@ proc addData*(host: var Host, name: string, v: SomeFloat) = host.addData(name, v
 proc addData*(host: var Host, name: string, v: bool) = host.addData(name, value(v))
 proc addData*(host: var Host, name, v: string) = host.addData(name, value(v))
 
-proc addCallable(host: var Host, name: string, parameters: openArray[ValueKind],
-    returns: ValueKind, callback: HostProc, query: bool, workUnits: int64) =
-  host.ensureFree(name)
-  if callback == nil or workUnits < 1 or parameters.len > 64:
+const MaxHostArguments = 64
+
+proc addCallable(host: var Host, entry: sink HostFunction) =
+  host.ensureFree(entry.name)
+  if (entry.callback == nil and entry.integer == nil and entry.integer32 == nil) or
+      entry.workUnits < 1 or entry.parameters.len > MaxHostArguments:
     fail("invalid host callback")
-  for kind in parameters:
+  for kind in entry.parameters:
     if kind == VoidValue: fail("host parameters cannot be void")
-  host.functions.add(HostFunction(name: name, parameters: @parameters,
-    returns: returns, callback: callback, query: query, workUnits: workUnits))
+  host.functions.add(entry)
 
 proc addFunction*(host: var Host, name: string, parameters: openArray[ValueKind],
     returns: ValueKind, callback: HostProc, workUnits = 1'i64) =
-  host.addCallable(name, parameters, returns, callback, false, workUnits)
+  host.addCallable(HostFunction(name: name, parameters: @parameters, returns: returns,
+    callback: callback, workUnits: workUnits))
 
 proc addQuery*(host: var Host, name: string, parameters: openArray[ValueKind],
     returns: ValueKind, callback: HostProc, workUnits = 1'i64) =
-  host.addCallable(name, parameters, returns, callback, true, workUnits)
+  host.addCallable(HostFunction(name: name, parameters: @parameters, returns: returns,
+    callback: callback, query: true, workUnits: workUnits))
 
-proc integerCallback(callback: IntHostProc): HostProc =
-  if callback == nil: fail("nil host callback")
-  result = proc(args: openArray[Value]): Value =
-    var numbers = newSeq[int64](args.len)
-    for i, arg in args: numbers[i] = arg.asInt()
-    value(callback(numbers))
+proc integerParameters(arity: int): seq[ValueKind] =
+  if arity notin 0 .. MaxHostArguments: fail("invalid host arity")
+  result = newSeq[ValueKind](arity)
+  for p in result.mitems: p = IntValue
 
 proc addFunction*(host: var Host, name: string, arity: int,
     callback: IntHostProc, workUnits = 1'i64) =
-  if arity < 0 or arity > 64: fail("invalid host arity")
-  var params = newSeq[ValueKind](arity)
-  for p in params.mitems: p = IntValue
-  host.addFunction(name, params, IntValue, integerCallback(callback), workUnits)
+  host.addCallable(HostFunction(name: name, parameters: integerParameters(arity),
+    returns: IntValue, integer: callback, workUnits: workUnits))
 
 proc addQuery*(host: var Host, name: string, arity: int,
     callback: IntHostProc, workUnits = 1'i64) =
-  if arity < 0 or arity > 64: fail("invalid host arity")
-  var params = newSeq[ValueKind](arity)
-  for p in params.mitems: p = IntValue
-  host.addQuery(name, params, IntValue, integerCallback(callback), workUnits)
+  host.addCallable(HostFunction(name: name, parameters: integerParameters(arity),
+    returns: IntValue, integer: callback, query: true, workUnits: workUnits))
+
+proc addInt32Function*(host: var Host, name: string, arity: int,
+    callback: Int32HostProc, workUnits = 1'i64) =
+  ## Exposes an integer callback. Arguments outside int32 raise ScriptError
+  ## before the callback runs. The script signature still uses Nifty int.
+  host.addCallable(HostFunction(name: name, parameters: integerParameters(arity),
+    returns: IntValue, integer32: callback, workUnits: workUnits))
 
 proc modulePath(parent, request: string, bare: bool): string =
   ## Virtual POSIX paths; never consult the filesystem or environment.
@@ -474,11 +515,24 @@ proc compileSource(source: string, host: Host,
   if instructions > limits.maxCodeInstructions: fail("script code size limit exceeded")
   if result.plan.lockOffsets.len > 0 or result.plan.channelOffsets.len > 0:
     fail("scripts cannot create OS synchronization")
+  var callbackIndices: Table[string, int]
+  for i, callback in host.functions:
+    callbackIndices[callback.name] = i
+  result.hostCallbacks = newSeq[int](result.plan.hosts.len)
+  for binding, entry in result.plan.hosts:
+    if entry.kind == EmbeddedHost:
+      if entry.operation.startsWith("$"):
+        result.hostCallbacks[binding] = -1
+      else:
+        let callback = callbackIndices.getOrDefault(entry.operation, -1)
+        if callback < 0: fail("host callback is not registered: " & entry.operation)
+        result.hostCallbacks[binding] = callback
   # Index globals and layouts once; scripts may declare many globals.
   # Later entries win, matching a scan without an early exit.
   var
     offsets: Table[string, int]
     layouts: Table[(TypKind, int64, bool, int64, bool, int64, int64), int]
+    inputStorage: Table[string, Global]
   for irGlobal in result.plan.module.globals:
     offsets[irGlobal.name] = int(irGlobal.offset)
   # All host/global layouts are canonicalized by the lowering pass.
@@ -494,14 +548,76 @@ proc compileSource(source: string, host: Host,
       continue
     let descriptor = Global(offset: offsets[g.name],
       layout: layouts[key], readonly: g.name in dataNames)
-    if g.name in dataNames: result.inputs[dataNames[g.name]] = descriptor
+    if g.name in dataNames: inputStorage[dataNames[g.name]] = descriptor
     else: result.globals[g.name] = descriptor
+  var retained: seq[tuple[offset, bytes: int]]
+  for i, data in host.data:
+    if data.name notin inputStorage: fail("missing host data layout: " & data.name)
+    let storage = inputStorage[data.name]
+    result.inputs[data.name] = i
+    var stringSlot = -1
+    if data.value.kind == StringValue:
+      stringSlot = result.stringInputs.len
+      result.stringInputs.add(i)
+    else:
+      retained.add((storage.offset, int(result.plan.layouts[storage.layout].bytes)))
+    result.inputSlots.add(Input(storage: storage, stringSlot: stringSlot))
+  # The script cannot mutate host inputs. Fixed scalar data can stay in its
+  # original storage, while strings must be restored after their allocations
+  # are released along with the script-owned allocations.
+  retained.sort()
+  var next = 0
+  for (offset, bytes) in retained:
+    if offset > next: result.resetRanges.add((next, offset - next))
+    next = offset + bytes
+  if next < result.plan.globalBytes:
+    result.resetRanges.add((next, result.plan.globalBytes - next))
   result.interpreter = prepareInterpreter(result.plan.module)
 
+when NativeSupported:
+  proc scriptHost(context: ptr ScriptNativeContext, binding: int64,
+      receiver, args, output: pointer) {.cdecl, raises: [].}
+
+  proc prepareNative(program: Program, requested: ScriptBackend) =
+    const local = when Arm64Supported: Arm64Script else: Amd64Script
+    if requested notin {AutoScript, local}:
+      fail("the requested scripting backend does not match this host CPU")
+    let limits = program.limits
+    let available = limits.maxMemoryBytes - fixedRuntimeBytes(program.plan, limits)
+    let bounds = scriptNativeLimits(program.plan, program.interpreter,
+      limits.maxCallDepth, available)
+    let reason = if program.stringInputs.len > 0:
+        "native policies require fixed scalar host inputs"
+      else: bounds.reason
+    if reason.len > 0:
+      if requested != AutoScript: fail(reason)
+      return
+    try:
+      const target = when Arm64Supported: Arm64Target else: Amd64Target
+      let metered = meterScriptModule(program.plan.module)
+      let image = emitNative(metered, target)
+      if not scriptNativeStackFits(program.plan, image):
+        fail("native script stack exceeds limits")
+      let entryOffset = image.offsets[program.plan.threads[0].functionIndex]
+      program.nativeHosts = newSeq[pointer](program.plan.hosts.len)
+      for address in program.nativeHosts.mitems: address = cast[pointer](scriptHost)
+      program.nativeCode = initCodeBuffer(image.bytes)
+      program.nativeEntry = cast[typeof(program.nativeEntry)](
+        cast[uint](program.nativeCode.entry) + entryOffset.uint)
+      program.nativeFrameBytes = bounds.frameBytes
+      program.executionBackend = local
+    except NiftyError:
+      if requested != AutoScript: raise
+
 proc compile*(source: string, host: Host = initHost(),
-    limits = defaultLimits(), filename = "script.nifty"): Program =
+    limits = defaultLimits(), filename = "script.nifty",
+    backend = InterpretScript): Program =
   try:
     result = compileSource(source, host, limits, filename)
+    if backend != InterpretScript:
+      when NativeSupported: result.prepareNative(backend)
+      else:
+        if backend != AutoScript: fail("native scripting is unavailable on this platform")
   except ScriptError:
     raise
   except NiftyError as error:
@@ -523,8 +639,8 @@ proc echoFloat(number: float64): string =
   if count > 0: copyMem(addr result[0], addr buffer[0], count)
 
 proc `=destroy`(pool: var MemoryPool) =
-  for allocation in pool.allocations:
-    if allocation.address != nil: cFree(allocation.address)
+  for i in 0 ..< pool.touchedSlots:
+    if pool.allocations[i].address != nil: cFree(pool.allocations[i].address)
   `=destroy`(pool.allocations)
 
 var activePool {.threadvar.}: ptr MemoryPool
@@ -559,6 +675,7 @@ proc trackedReallocate(address: pointer, bytes: csize_t): pointer
     pool.failed = true
     return
   pool.allocations[slot] = Allocation(address: result, bytes: size)
+  if result != nil: pool.touchedSlots = max(pool.touchedSlots, slot + 1)
   pool.liveBytes += growth
   pool.budget.memory += growth
   pool.budget.peakMemory = max(pool.budget.peakMemory, pool.budget.memory)
@@ -645,14 +762,17 @@ proc writeValue(runtime: Runtime, address: pointer, layout: NativeLayout, v: Val
 
 proc global(runtime: Runtime, name: string): Global =
   if name in runtime.program.globals: return runtime.program.globals[name]
-  if name in runtime.program.inputs: return runtime.program.inputs[name]
+  if name in runtime.program.inputs:
+    return runtime.program.inputSlots[runtime.program.inputs[name]].storage
   if name.startsWith("host.") and name[5 .. ^1] in runtime.program.inputs:
-    return runtime.program.inputs[name[5 .. ^1]]
+    return runtime.program.inputSlots[runtime.program.inputs[name[5 .. ^1]]].storage
   fail("unknown script global: " & name)
 
-proc input(runtime: Runtime, name: string): Global =
-  if name notin runtime.program.inputs: fail("unknown host data: " & name)
-  runtime.program.inputs[name]
+proc inputId*(program: Program, name: string): int =
+  ## Resolves a host input ID for reuse with this compiled program's runtimes.
+  if program == nil: fail("nil scripting program")
+  result = program.inputs.getOrDefault(name, -1)
+  if result < 0: fail("unknown host data: " & name)
 
 proc getGlobal*(runtime: Runtime, name: string): Value =
   runtime.idle()
@@ -667,20 +787,29 @@ proc setGlobal*(runtime: Runtime, name: string, v: Value) =
   if g.readonly: fail("host data is read-only; use setData")
   runtime.writeValue(at(runtime.prefix.globals, g.offset), runtime.program.plan.layouts[g.layout], v)
 
+proc setData*(runtime: Runtime, id: int, v: Value) =
+  ## Updates a host input using its registration index or a prebound inputId.
+  runtime.idle()
+  if runtime.failed: fail("reset the runtime after a failed invocation")
+  if id < 0 or id >= runtime.program.inputSlots.len: fail("unknown host data id")
+  let slot = runtime.program.inputSlots[id]
+  let g = slot.storage
+  runtime.writeValue(at(runtime.prefix.globals, g.offset), runtime.program.plan.layouts[g.layout], v)
+  if slot.stringSlot >= 0: runtime.inputStrings[slot.stringSlot] = v.asString()
+
 proc setData*(runtime: Runtime, name: string, v: Value) =
   runtime.idle()
   if runtime.failed: fail("reset the runtime after a failed invocation")
-  let g = runtime.input(name)
-  runtime.writeValue(at(runtime.prefix.globals, g.offset), runtime.program.plan.layouts[g.layout], v)
-  for data in runtime.host.data.mitems:
-    if data.name == name: data.value = v
+  runtime.setData(runtime.program.inputId(name), v)
 
 proc reset*(runtime: Runtime) =
   ## Clears globals and abandoned allocations, preserving host data/callbacks.
   runtime.idle()
-  for allocation in runtime.pool.allocations.mitems:
+  for i in 0 ..< runtime.pool.touchedSlots:
+    template allocation: untyped = runtime.pool.allocations[i]
     if allocation.address != nil: cFree(allocation.address)
     allocation = Allocation()
+  runtime.pool.touchedSlots = 0
   runtime.budget.memory -= runtime.pool.liveBytes
   runtime.pool.liveBytes = 0
   runtime.pool.failed = false
@@ -689,13 +818,14 @@ proc reset*(runtime: Runtime) =
   runtime.outputBytes = 0
   runtime.failed = false
   runtime.finished = false
-  zeroMem(runtime.prefix.globals, runtime.program.plan.globalBytes)
-  if runtime.program.plan.initialData.len > 0:
-    copyMem(runtime.prefix.globals, unsafeAddr runtime.program.plan.initialData[0],
-      runtime.program.plan.initialData.len)
-  for data in runtime.host.data:
-    let g = runtime.input(data.name)
-    runtime.writeValue(at(runtime.prefix.globals, g.offset), runtime.program.plan.layouts[g.layout], data.value)
+  let program = runtime.program
+  for (offset, bytes) in program.resetRanges:
+    copyMem(at(runtime.prefix.globals, offset), unsafeAddr program.plan.initialData[offset], bytes)
+  for i in program.stringInputs:
+    let slot = program.inputSlots[i]
+    let g = slot.storage
+    runtime.writeValue(at(runtime.prefix.globals, g.offset), program.plan.layouts[g.layout],
+      value(runtime.inputStrings[slot.stringSlot]))
   runtime.budget.work = 0
 
 proc restart*(runtime: Runtime) =
@@ -720,15 +850,28 @@ proc initRuntimeWithHost(program: Program, host: Host): Runtime =
     maxMemory: limits.maxMemoryBytes, maxDepth: limits.maxCallDepth)
   result.pool.budget = addr result.budget
   # Account for both backing storage and allocation records before allocating.
-  let fixed = int64(program.plan.globalBytes) +
-    int64(program.plan.threads[0].arenaBytes) + int64(limits.maxAllocations) * 16 + 1056
-  (addr result.budget).acquire(fixed)
+  (addr result.budget).acquire(fixedRuntimeBytes(program.plan, limits))
   result.globals = newSeq[byte](program.plan.globalBytes + 16)
   result.arena = newSeq[byte](program.plan.threads[0].arenaBytes + 16)
   result.pool.allocations = newSeq[Allocation](limits.maxAllocations)
   result.prefix.globals = alignedAddress(result.globals)
+  when NativeSupported:
+    if program.nativeEntry != nil:
+      result.nativeContext = ScriptNativeContext(
+        prefix: RuntimeContext(globals: result.prefix.globals,
+          hosts: if program.nativeHosts.len > 0: unsafeAddr program.nativeHosts[0] else: nil),
+        work: addr result.budget.work, maxWork: limits.maxWork,
+        user: cast[pointer](result))
+  result.inputStrings = newSeq[string](program.stringInputs.len)
+  for data in host.data:
+    let slot = program.inputSlots[program.inputId(data.name)]
+    if slot.stringSlot >= 0:
+      result.inputStrings[slot.stringSlot] = data.value.asString()
+    else:
+      let g = slot.storage
+      result.writeValue(at(result.prefix.globals, g.offset), program.plan.layouts[g.layout], data.value)
   for i, irHost in program.plan.module.hosts:
-    let host = program.plan.hosts[int(irHost.binding)]
+    let host = addr program.plan.hosts[int(irHost.binding)]
     if host.kind == ExternHost:
       if result.foreign.len == 0:
         result.foreign = newSeq[ForeignCall](program.plan.module.hosts.len)
@@ -752,25 +895,29 @@ proc initRuntime*(program: Program, host: Host): Runtime =
   if host.functions.len != program.host.functions.len or
       host.data.len != program.host.data.len:
     fail("host schema does not match the compiled program")
-  for expected in program.host.functions:
+  var ordered = host
+  ordered.functions = newSeq[HostFunction](host.functions.len)
+  for index, expected in program.host.functions:
     var found = false
     for actual in host.functions:
       if actual.name == expected.name and actual.parameters == expected.parameters and
           actual.returns == expected.returns and actual.query == expected.query and
           actual.workUnits == expected.workUnits:
+        ordered.functions[index] = actual
         found = true
+        break
     if not found: fail("host function schema mismatch: " & expected.name)
   for expected in program.host.data:
     var found = false
     for actual in host.data:
       if actual.name == expected.name and actual.value.kind == expected.value.kind: found = true
     if not found: fail("host data schema mismatch: " & expected.name)
-  initRuntimeWithHost(program, host)
+  initRuntimeWithHost(program, ordered)
 
 proc newContext*(source: string, host: Host = initHost(),
-    limits = defaultLimits()): Runtime =
+    limits = defaultLimits(), backend = InterpretScript): Runtime =
   ## Convenience form for applications that do not need to share a Program.
-  initRuntime(compile(source, host, limits))
+  initRuntime(compile(source, host, limits, backend = backend))
 
 proc setData*(host: var Host, name: string, v: Value) =
   for data in host.data.mitems:
@@ -782,6 +929,8 @@ proc setData*(host: var Host, name: string, v: Value) =
 
 proc setData*[T: SomeInteger | SomeFloat | bool | string](runtime: Runtime, name: string, v: T) =
   runtime.setData(name, value(v))
+proc setData*[T: SomeInteger | SomeFloat | bool | string](runtime: Runtime, id: int, v: T) =
+  runtime.setData(id, value(v))
 proc setGlobal*[T: SomeInteger | SomeFloat | bool | string](runtime: Runtime, name: string, v: T) =
   runtime.setGlobal(name, value(v))
 proc setData*[T: SomeInteger | SomeFloat | bool | string](host: var Host, name: string, v: T) =
@@ -806,11 +955,79 @@ proc workUsed*(runtime: Runtime): int64 =
   if runtime == nil: fail("nil scripting runtime")
   runtime.budget.work
 
+proc callInteger(runtime: Runtime, host: ptr NativeHost, callback: ptr HostFunction,
+    args, output: pointer) =
+  ## Integer callbacks' synthetic declarations use only by-value Nifty ints.
+  ## Keep a private copy of arguments so no VM address reaches the callback.
+  (addr runtime.budget).spend(callback.workUnits)
+  let count = host.paramOffsets.len
+  let answer = if callback.integer32 != nil:
+    var values {.noInit.}: array[MaxHostArguments, int32]
+    for i, offset in host.paramOffsets:
+      let number = cast[ptr int64](at(args, offset))[]
+      if number notin int32.low.int64 .. int32.high.int64:
+        fail(callback.name & " argument is outside the 32-bit integer range")
+      values[i] = number.int32
+    callback.integer32(values.toOpenArray(0, count - 1)).int64
+  else:
+    var values {.noInit.}: array[MaxHostArguments, int64]
+    for i, offset in host.paramOffsets:
+      values[i] = cast[ptr int64](at(args, offset))[]
+    callback.integer(values.toOpenArray(0, count - 1))
+  cast[ptr int64](output)[] = answer
+
+proc callValues(runtime: Runtime, host: ptr NativeHost, callback: ptr HostFunction,
+    args, output: pointer, values: var openArray[Value]) =
+  var bridgeBytes = 0'i64
+  defer: (addr runtime.budget).release(bridgeBytes)
+  for i, typ in host.paramTypes:
+    var address = at(args, host.paramOffsets[i])
+    if host.paramVars[i]: address = cast[ptr pointer](address)[]
+    let layout = addr runtime.program.plan.layouts[typ]
+    if layout.kind == StringType:
+      let length = cast[ptr int64](address)[]
+      (addr runtime.budget).spend(length)
+      (addr runtime.budget).acquire(length)
+      bridgeBytes += length
+    values[i] = runtime.readValue(address, layout[])
+  if callback == nil:
+    case host.operation
+    of "$echoStart": discard
+    of "$echoFinish": runtime.emit("\n")
+    of "$echoText": runtime.emit(values[0].asString())
+    of "$echoInt": runtime.emit($values[0].asInt())
+    of "$echoFloat": runtime.emit(echoFloat(values[0].asFloat()))
+    of "$echoBool": runtime.emit(if values[0].asBool(): "true" else: "false")
+    of "$echoChar": runtime.emit($char(values[0].asInt()))
+    else: fail("invalid internal script callback")
+  else:
+    (addr runtime.budget).spend(callback.workUnits)
+    let returned = callback.callback(values)
+    if returned.kind != callback.returns:
+      fail("host callback returned the wrong type: " & callback.name)
+    if host.resultType >= 0:
+      runtime.writeValue(output, runtime.program.plan.layouts[host.resultType], returned)
+
+proc callEmbedded(runtime: Runtime, host: ptr NativeHost, binding: int,
+    args, output: pointer) =
+  let index = runtime.program.hostCallbacks[binding]
+  let callback = if index < 0: nil else: addr runtime.host.functions[index]
+  let count = host.paramTypes.len
+  if callback != nil and (callback.integer != nil or callback.integer32 != nil):
+    runtime.callInteger(host, callback, args, output)
+  elif count <= 8:
+    var values: array[8, Value]
+    runtime.callValues(host, callback, args, output, values.toOpenArray(0, count - 1))
+  else:
+    var values = newSeq[Value](count)
+    runtime.callValues(host, callback, args, output, values)
+
 proc executeHost(context: pointer, hostIndex: int, arguments: openArray[uint64],
     returns: var openArray[uint64]) {.nimcall, gcsafe.} =
   {.cast(gcsafe).}:
     let runtime = cast[Runtime](context)
-    let host = runtime.program.plan.hosts[int(runtime.program.plan.module.hosts[hostIndex].binding)]
+    let binding = int(runtime.program.plan.module.hosts[hostIndex].binding)
+    let host = addr runtime.program.plan.hosts[binding]
     case host.kind
     of ExternHost:
       (addr runtime.budget).spend()
@@ -820,49 +1037,44 @@ proc executeHost(context: pointer, hostIndex: int, arguments: openArray[uint64],
       # Allocation callbacks additionally charge requested allocation bytes.
       let cost = runtime.program.plan.layouts[host.receiverType].bytes + runtime.pool.liveBytes
       (addr runtime.budget).spend(max(1'i64, cost))
-      executeContainer(host, runtime.program.plan.layouts, cast[pointer](arguments[2]),
+      executeContainer(host[], runtime.program.plan.layouts, cast[pointer](arguments[2]),
         cast[pointer](arguments[3]), cast[pointer](arguments[4]), scriptMemory)
       runtime.checkAllocation()
     of EmbeddedHost:
-      let args = cast[pointer](arguments[3])
-      var values: seq[Value]
-      var bridgeBytes = 0'i64
-      defer: (addr runtime.budget).release(bridgeBytes)
-      for i, typ in host.paramTypes:
-        var address = at(args, host.paramOffsets[i])
-        if host.paramVars[i]: address = cast[ptr pointer](address)[]
-        let layout = runtime.program.plan.layouts[typ]
-        if layout.kind == StringType:
-          let length = cast[ptr int64](address)[]
-          (addr runtime.budget).spend(length)
-          (addr runtime.budget).acquire(length)
-          bridgeBytes += length
-        values.add runtime.readValue(address, runtime.program.plan.layouts[typ])
-      if host.operation.startsWith("$"):
-        case host.operation
-        of "$echoStart": discard
-        of "$echoFinish": runtime.emit("\n")
-        of "$echoText": runtime.emit(values[0].asString())
-        of "$echoInt": runtime.emit($values[0].asInt())
-        of "$echoFloat": runtime.emit(echoFloat(values[0].asFloat()))
-        of "$echoBool": runtime.emit(if values[0].asBool(): "true" else: "false")
-        of "$echoChar": runtime.emit($char(values[0].asInt()))
-        else: fail("invalid internal script callback")
-      else:
-        var found = false
-        for f in runtime.host.functions:
-          if f.name == host.operation:
-            found = true
-            (addr runtime.budget).spend(f.workUnits)
-            let returned = f.callback(values)
-            if returned.kind != f.returns: fail("host callback returned the wrong type: " & f.name)
-            if host.resultType >= 0:
-              runtime.writeValue(cast[pointer](arguments[4]),
-                runtime.program.plan.layouts[host.resultType], returned)
-            break
-        if not found: fail("host callback is not registered: " & host.operation)
+      runtime.callEmbedded(host, binding, cast[pointer](arguments[3]), cast[pointer](arguments[4]))
     of ReservedHost, LockHost:
       fail("unsupported service in a script")
+
+when NativeSupported:
+  proc scriptHost(context: ptr ScriptNativeContext, binding: int64,
+      receiver, args, output: pointer) {.cdecl, raises: [].} =
+    ## Returns normally through generated code when the host raises.
+    let runtime = cast[Runtime](context.user)
+    try:
+      runtime.callEmbedded(addr runtime.program.plan.hosts[binding.int],
+        binding.int, args, output)
+    except Exception as error:
+      runtime.nativeError = error
+      context.failure = 2
+
+  proc runNativeScript(runtime: Runtime) =
+    let program = runtime.program
+    (addr runtime.budget).acquire(program.nativeFrameBytes)
+    defer: (addr runtime.budget).release(program.nativeFrameBytes)
+    runtime.nativeContext.failure = 0
+    program.nativeEntry(addr runtime.nativeContext, nil, nil, alignedAddress(runtime.arena))
+    if runtime.nativeError != nil:
+      let error = move(runtime.nativeError)
+      raise error
+    if runtime.nativeContext.failure != 0:
+      raise newException(ExecutionLimitError, "script work limit exceeded")
+
+proc runInterpreter(runtime: Runtime) =
+  discard interpret(addr runtime.program.interpreter,
+    runtime.program.plan.threads[0].functionIndex,
+    [cast[uint64](addr runtime.prefix), 0'u64, 0'u64,
+      cast[uint64](alignedAddress(runtime.arena))], executeHost,
+    cast[pointer](runtime), addr runtime.budget)
 
 proc run*(runtime: Runtime, print: PrintProc = nil): RunStats =
   ## Runs one invocation. Callback exceptions return to the Nim caller.
@@ -880,11 +1092,11 @@ proc run*(runtime: Runtime, print: PrintProc = nil): RunStats =
     runtime.pool.meterWork = false
     runtime.print = nil
   try:
-    discard interpret(addr runtime.program.interpreter,
-      runtime.program.plan.threads[0].functionIndex,
-      [cast[uint64](addr runtime.prefix), 0'u64, 0'u64,
-        cast[uint64](alignedAddress(runtime.arena))], executeHost,
-      cast[pointer](runtime), addr runtime.budget)
+    when NativeSupported:
+      if runtime.program.nativeEntry != nil: runtime.runNativeScript()
+      else: runtime.runInterpreter()
+    else:
+      runtime.runInterpreter()
     runtime.checkAllocation()
     runtime.finished = true
   except CatchableError:

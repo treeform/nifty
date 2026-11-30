@@ -35,6 +35,40 @@ thread main() =
     discard second.run()
     check second.getGlobal("answer").asInt() == 6
 
+  test "prebound input IDs retain typed values through reset with reordered hosts":
+    var first = initHost()
+    first.addData("delta", 3)
+    first.addData("message", "first")
+    first.addData("enabled", true)
+    let program = compile("""
+var answer: int
+thread main() =
+  if enabled:
+    answer = delta
+  echo message
+""", first)
+    var alternate = initHost()
+    alternate.addData("enabled", false)
+    alternate.addData("message", "second")
+    alternate.addData("delta", 8)
+    let runtime = initRuntime(program, alternate)
+    check runtime.getGlobal("delta").asInt() == 8
+    check runtime.getGlobal("message").asString() == "second"
+    check not runtime.getGlobal("enabled").asBool()
+    runtime.setData(program.inputId("delta"), 11)
+    runtime.setData(program.inputId("message"), "retained")
+    runtime.setData(program.inputId("enabled"), true)
+    for _ in 0 ..< 2:
+      check runtime.getGlobal("answer").asInt() == 0
+      var output = ""
+      discard runtime.run(proc(text: string) = output.add text)
+      check output == "retained\n"
+      check runtime.getGlobal("answer").asInt() == 11
+      runtime.reset()
+    expect ScriptError: discard program.inputId("missing")
+    expect ScriptError: runtime.setData(-1, 2)
+    expect ScriptError: runtime.setData(program.inputId("delta"), false)
+
   test "typed queries and copied string results need no libffi":
     var host = initHost()
     host.addData("greeting", "hello")
@@ -372,16 +406,19 @@ thread main() =
     var first = initHost()
     first.addData("input", 2)
     first.addFunction("calculate", 1, proc(args: openArray[int64]): int64 = args[0] * 2)
-    let program = compile("thread main() =\n  echo calculate(input)\n", first)
+    first.addFunction("base", 0, proc(args: openArray[int64]): int64 = 7)
+    let program = compile("thread main() =\n  echo calculate(input), base()\n", first)
     var second = initHost()
     second.addData("input", 3)
+    second.addFunction("base", [], IntValue, proc(args: openArray[Value]): Value = value(5))
     second.addFunction("calculate", 1, proc(args: openArray[int64]): int64 = args[0] * 3)
     let runtime = initRuntime(program, second)
     var output = ""
     discard runtime.run(proc(text: string) = output.add text)
-    check output == "9\n"
+    check output == "95\n"
     var wrong = initHost()
     wrong.addData("input", 3)
+    wrong.addFunction("base", 0, proc(args: openArray[int64]): int64 = 5)
     wrong.addFunction("calculate", 2, proc(args: openArray[int64]): int64 = 0)
     expect ScriptError: discard initRuntime(program, wrong)
     let nested = newContext("thread main() =\n  var text: string\n  discard text.add(\"inner\")\n")
@@ -394,6 +431,27 @@ thread main() =
     output = ""
     discard context.run(proc(text: string) = output.add text)
     check output == "outer\n"
+
+  test "32-bit integer callbacks receive checked arguments":
+    var host = initHost()
+    var calls = 0
+    host.addData("input", int32.low)
+    host.addInt32Function("choose", 2, proc(args: openArray[int32]): int32 =
+      inc calls
+      check args[1] == int32.high
+      args[0])
+    let runtime = newContext("var answer: int\nthread main() =\n  answer = choose(input, 2147483647)\n", host)
+    discard runtime.run()
+    check runtime.getGlobal("answer").asInt() == int32.low
+    runtime.restart()
+    runtime.setData("input", int32.low.int64 - 1)
+    expect ScriptError: discard runtime.run()
+    check calls == 1
+    runtime.reset()
+    runtime.setData("input", int32.high)
+    discard runtime.run()
+    check calls == 2
+    check runtime.getGlobal("answer").asInt() == int32.high
 
   test "host work is charged before entering a callback":
     var host = initHost()

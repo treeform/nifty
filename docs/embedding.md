@@ -56,7 +56,10 @@ callback arguments nor results expose VM addresses: strings are copied in both
 directions. Safe callback names are unique within a host.
 
 The integer convenience overload above accepts `openArray[int64]` and returns
-`int64`. Typed callbacks use `Value`:
+`int64`. `addInt32Function` accepts `openArray[int32]` and returns `int32` for
+hosts with 32-bit integer APIs. Its Nifty signature uses `int`, and arguments
+outside the `int32` range raise `ScriptError` before entering the callback.
+The following example uses `Value` for typed callbacks.
 
 ```nim
 host.addQuery("greet", [StringValue], StringValue,
@@ -107,6 +110,21 @@ reserved for the host prelude.
 source. A `Program` keeps its checked IR private. Only source compilation creates
 one; this API does not execute arbitrary serialized IR or native images.
 
+`compile(..., backend = AutoScript)` and `newContext(..., backend = AutoScript)`
+enable native execution for eligible scripts. The current host CPU selects
+`Arm64Script` or `Amd64Script`. Numeric policies with fixed storage and scalar
+callbacks can use native code. Scripts that need other facilities, including
+strings or owned containers, run in the interpreter under `AutoScript`, as do
+builds without a supported native backend. `InterpretScript` is the default.
+Request `Arm64Script` or `Amd64Script` explicitly to require that backend and
+receive a compile error if the host or script cannot use it. `backend()` on a
+program or runtime reports the selected backend.
+
+Native scripts run on the calling thread and charge the same logical work at
+callback boundaries. When work runs out or a callback raises, generated code
+returns through its call frames before the runtime raises in Nim. Native peak
+memory statistics include a conservative bound on the script's call frames.
+
 `initRuntime(program)` creates independent globals and owned allocations.
 `initRuntime(program, otherHost)` permits different callbacks and input defaults
 with the same function/data schema. Closures can deliberately capture shared
@@ -123,6 +141,9 @@ Aggregates and optional globals should be exposed through script accessors or
 copied into scalar globals. Host input names use `setData`, not `setGlobal`.
 When a script global shadows an input name, `getGlobal("host.name")` explicitly
 reads the input; `setData("name", value)` always targets the host input.
+For repeated updates, resolve `program.inputId("name")` once and pass that ID
+to `setData`. IDs follow host registration order and work in any runtime
+created from the compiled program, including with a schema-compatible host.
 
 Compilation errors raise `ScriptError`. Resource exhaustion raises
 `ExecutionLimitError`; other runtime errors and Nim callback exceptions return
