@@ -6,13 +6,14 @@ type NativeOptimization* = enum
 
 proc optimizeNative*(plan: NativePlan,
     optimization = SpeedOptimization,
-    specializeMath = true, fastMultiplyHigh = false): NativePlan =
+    specializeMath = true, fastMultiplyHigh = false,
+    directArm64Sqrt = false): NativePlan =
   ## Simplifies storage, expands bounded calls, then cleans the resulting CFG.
   result = plan
   verifyIr(result.module)
   if optimization == SpeedOptimization:
     if specializeMath:
-      discard result.specializeNativeMaths()
+      discard result.specializeNativeMaths(directArm64Sqrt)
     optimizeIr(result.module, fastMultiplyHigh = fastMultiplyHigh)
     var config = defaultInlineConfig()
     for round in 0 ..< 3:

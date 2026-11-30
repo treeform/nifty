@@ -131,6 +131,9 @@ proc evaluate(function: IrFunction, instruction: IrInstruction,
         return decimal(bits, kind).classify notin {fcNan, fcInf, fcNegInf}
     return false
   if floating:
+    # Square roots must use the runtime rounding mode and raise its flags.
+    if instruction.op == SqrtOp:
+      return false
     let
       x = decimal(a, source)
       y = decimal(b, source)
@@ -138,8 +141,6 @@ proc evaluate(function: IrFunction, instruction: IrInstruction,
         y.classify in {fcNan, fcInf, fcNegInf}:
       return false
     if instruction.op == DivideOp and y == 0:
-      return false
-    if instruction.op == SqrtOp and x < 0:
       return false
     var number: float64
     if kind == Float32Type:
@@ -152,7 +153,6 @@ proc evaluate(function: IrFunction, instruction: IrInstruction,
         of MultiplyOp: left * right
         of DivideOp: left / right
         of NegateOp: -left
-        of SqrtOp: sqrt(left)
         of FloorOp: floor(left)
         of RoundOp: roundSingle(left)
         else: return false).float64
@@ -163,7 +163,6 @@ proc evaluate(function: IrFunction, instruction: IrInstruction,
         of MultiplyOp: x * y
         of DivideOp: x / y
         of NegateOp: -x
-        of SqrtOp: sqrt(x)
         else: return false
     if number.classify in {fcNan, fcInf, fcNegInf}:
       return false

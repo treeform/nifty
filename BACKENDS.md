@@ -265,10 +265,14 @@ than 2,147,483,647 bytes are rejected with a target-limit diagnostic. The C
 backend can retain larger representable layouts.
 
 Standard `m.sqrt` and `m.sqrtf` declarations with their exact scalar signatures
-have a guarded hardware path. Integer bit classification accepts nonnegative
-numbers and negative zero; negative arguments and NaNs still call libm. Tests
-compare results, errno, floating exceptions, and rounding modes. Other external
-libraries and signatures retain ordinary calls.
+use direct hardware square roots on macOS ARM64. The platform libm wrappers
+use the same instruction for all inputs, including negative values and NaNs.
+Other native targets retain a guarded path: integer classification accepts
+nonnegative numbers and negative zero; negative arguments and NaNs call libm.
+Tests compare exact result bits, errno, floating exceptions, and all rounding
+modes. Calls prevent square-root reuse across a possible floating-environment
+change, and unused or constant square roots retain their runtime exception
+effects. Other external libraries and signatures retain ordinary calls.
 
 On macOS, exact float64 `m.floor` and `m.round` signatures also have native paths
 for numeric arguments, with NaNs sent to libm. ARM64 uses rounding instructions;

@@ -109,8 +109,9 @@ proc safeArgument(function: var IrFunction, blockIndex: int,
   function.emitValue(blockIndex, CompareOp, BoolType,
     [magnitude, infinity], location, comparison = LessEqualComparison)
 
-proc specializeNativeMaths*(plan: var NativePlan): int =
-  ## Guards libm operations with exact paths for supported numeric arguments.
+proc specializeNativeMaths*(plan: var NativePlan,
+    directArm64Sqrt = false): int =
+  ## Selects exact platform instructions or guarded numeric libm fast paths.
   for functionIndex in 0 ..< plan.module.functions.len:
     let original = plan.module.functions[functionIndex]
     var found = false
@@ -132,6 +133,18 @@ proc specializeNativeMaths*(plan: var NativePlan): int =
           function.emit(current, instruction)
           continue
         inc result
+        let opcode = case operation
+          of SqrtMath: SqrtOp
+          of FloorMath: FloorOp
+          of RoundMath: RoundOp
+          of NoMath: SqrtOp
+        when defined(macosx):
+          if directArm64Sqrt and operation == SqrtMath:
+            # Darwin ARM64 sqrt and sqrtf preserve all bits and flags via FSQRT.
+            function.emit(current, IrInstruction(op: opcode,
+              results: instruction.results, arguments: instruction.arguments,
+              location: instruction.location))
+            continue
         let
           argument = original.operands[instruction.arguments.first]
           output = instruction.results.first
@@ -152,11 +165,6 @@ proc specializeNativeMaths*(plan: var NativePlan): int =
           kind: BranchTerminator,
           arguments: function.arguments([safe]),
           edges: Span(first: first, count: 2), location: location)
-        let opcode = case operation
-          of SqrtMath: SqrtOp
-          of FloorMath: FloorOp
-          of RoundMath: RoundOp
-          of NoMath: SqrtOp
         let root = function.emitValue(fast, opcode, kind,
           [argument], location)
         function.blocks[fast].terminator = IrTerminator(

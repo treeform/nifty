@@ -528,17 +528,26 @@ proc pure(op: IrOpcode): bool {.raises: [].} =
 
 proc reuse(function: var IrFunction) =
   ## Reuses identical scalar instructions within one basic block.
+  type Expression = tuple[op: IrOpcode, kind: IrType, bits: uint64,
+    comparison: IrComparison, conversion: IrConversion,
+    count: int32, a, b, target, storage: int32, offset: int64]
   var
     aliases = function.identityAliases()
     instructions: seq[IrInstruction]
-    seen = initTable[tuple[op: IrOpcode, kind: IrType, bits: uint64,
-      comparison: IrComparison, conversion: IrConversion,
-      count: int32, a, b, target, storage: int32, offset: int64], int32]()
+    seen = initTable[Expression, int32]()
   for data in function.blocks.mitems:
     let first = instructions.len
     seen.clear()
     for i in data.instructions.indices:
       let instruction = function.instructions[i]
+      if instruction.op in {CallOp, HostCallOp, IndirectCallOp}:
+        # Calls can change rounding or clear the root's sticky exception flags.
+        var invalid: seq[Expression]
+        for key in seen.keys:
+          if key.op == SqrtOp:
+            invalid.add(key)
+        for key in invalid:
+          seen.del(key)
       for j in instruction.arguments.indices:
         function.operands[j] = aliases[int32(function.operands[j])]
       var shared = false
@@ -693,7 +702,7 @@ proc removeDead(function: var IrFunction, removableLoads: seq[bool] = @[]) =
   proc removable(index: int): bool =
     ## Includes only memory reads whose validity was established separately.
     let item = old.instructions[index]
-    (item.op.pure() and item.op notin {DivideOp, RemainderOp} and
+    (item.op.pure() and item.op notin {DivideOp, RemainderOp, SqrtOp} and
       not (item.op == ConvertOp and
         item.conversion == FloatIntegerConversion)) or
       (removableLoads.len > 0 and removableLoads[index])
@@ -1106,6 +1115,14 @@ proc reuseDominating(function: var IrFunction) =
     numbers = function.identityAliases()
     constants = initTable[tuple[kind: IrType, storage: int32, bits: uint64],
       ValueId]()
+  # A root cannot cross an opaque call without a floating-environment proof.
+  var calls = false
+  for item in old.instructions:
+    if item.op in {CallOp, HostCallOp, IndirectCallOp}:
+      calls = true
+  for data in old.blocks:
+    if data.terminator.kind in {InvokeTerminator, InvokeHostTerminator}:
+      calls = true
   for item in old.instructions:
     if item.op == ConstantOp:
       let
@@ -1132,6 +1149,7 @@ proc reuseDominating(function: var IrFunction) =
       keep[i] = true
       if not item.op.pure() or
           item.op in {ConstantOp, FrameSizeOp} or item.volatile or
+          (calls and item.op == SqrtOp) or
           item.results.count != 1 or item.arguments.count > 2:
           continue
       let

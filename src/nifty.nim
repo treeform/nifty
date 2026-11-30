@@ -220,7 +220,8 @@ options:
           validateWasmOutput(path, srcPath)
         writeFile(path, optimizeNative(plan, optimization,
           specializeMath = backend != "wasm64",
-          fastMultiplyHigh = backend in ["arm64", "amd64"]).module.dumpModule())
+          fastMultiplyHigh = backend in ["arm64", "amd64"],
+          directArm64Sqrt = backend == "arm64").module.dumpModule())
         echo path
         quit(0)
       if backend == "wasm64":

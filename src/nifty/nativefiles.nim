@@ -181,7 +181,8 @@ proc buildNativeProgram*(plan: NativePlan,
     raise newException(NiftyError,
       "native compilation requires the host operating system ABI")
   result.platform = platform
-  result.plan = optimizeNative(plan, optimization, fastMultiplyHigh = true)
+  result.plan = optimizeNative(plan, optimization, fastMultiplyHigh = true,
+    directArm64Sqrt = platform == MacosPlatform and target == Arm64Target)
   result.image = emitNative(result.plan.module, target)
   result.validateNative()
 
