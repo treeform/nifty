@@ -145,18 +145,18 @@ proc jsonDocumentBody(text: string, doc: var JsonDocument, error: var JsonError,
           node.offset = position
           node.limit = end
           position = end
-        elif jsonLiteral(text, position, "true"):
+        elif byte == 116 and jsonLiteral(text, position, "true"):
           node.kind = JsonDocBool
           node.boolean = true
           if position > 9223372036854775803:
             return jsonFail(error, position, JsonSyntaxError, "JSON offset overflow")
           position = position + 4
-        elif jsonLiteral(text, position, "false"):
+        elif byte == 102 and jsonLiteral(text, position, "false"):
           node.kind = JsonDocBool
           if position > 9223372036854775802:
             return jsonFail(error, position, JsonSyntaxError, "JSON offset overflow")
           position = position + 5
-        elif jsonLiteral(text, position, "null"):
+        elif byte == 110 and jsonLiteral(text, position, "null"):
           node.kind = JsonDocNull
           if position > 9223372036854775803:
             return jsonFail(error, position, JsonSyntaxError, "JSON offset overflow")
