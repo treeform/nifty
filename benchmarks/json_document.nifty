@@ -37,55 +37,77 @@ func documentDigestText(bytes: string, begin: int, limit: int, checksum: int): i
       if position < bytes.len and second < bytes.len and third < bytes.len and fourth < bytes.len:
         value = (value * 4362470401 + bytes[position] * 16974593 + bytes[second] * 66049 + bytes[third] * 257 + bytes[fourth]) % 1000000007
       position = position + 4
-  for i in position ..< limit:
-    if i >= 0 and i < bytes.len:
-      value = (value * 257 + bytes[i]) % 1000000007
+  # The zero delimiter is another base-257 digit. Combine it with the
+  # last zero to three bytes instead of reducing every remaining byte.
+  let remaining = limit - position
+  if remaining == 3 and position >= 0 and position <= 9223372036854775805:
+    let second = position + 1
+    let third = position + 2
+    if position < bytes.len and second < bytes.len and third < bytes.len:
+      return (value * 4362470401 + bytes[position] * 16974593 + bytes[second] * 66049 + bytes[third] * 257) % 1000000007
+  elif remaining == 2 and position >= 0 and position <= 9223372036854775806:
+    let second = position + 1
+    if position < bytes.len and second < bytes.len:
+      return (value * 16974593 + bytes[position] * 66049 + bytes[second] * 257) % 1000000007
+  elif remaining == 1 and position >= 0 and position < bytes.len:
+    return (value * 66049 + bytes[position] * 257) % 1000000007
   return (value * 257) % 1000000007
 
 proc digestDocument(doc: JsonDocument): int =
   # Preorder nodes stream directly into the original typed-tree checksum.
-  # End indices emit container delimiters without recursive owning values.
+  # Only inspect the end stack when the next container actually closes.
   var ends: seq[int]
+  var nextEnd: int = doc.nodes.len
   var value: 0 .. 1000000006 = 0
   for id in 0 ..< doc.nodes.len:
-    for close in 0 ..< doc.nodes.len:
-      if ends.len == 0:
-        break
-      let top = ends.len - 1
-      if top >= 0 and top < ends.len:
-        if ends[top] != id:
+    if id == nextEnd:
+      nextEnd = doc.nodes.len
+      for close in 0 ..< ends.len:
+        if ends.len == 0:
           break
-        if ends.len > 0:
-          discard ends.pop()
-        value = feed(value, 255)
+        let top = ends.len - 1
+        if top >= 0 and top < ends.len:
+          let after = ends[top]
+          if after != id:
+            nextEnd = after
+            break
+          if ends.len > 0:
+            discard ends.pop()
+          value = feed(value, 255)
     if id >= 0 and id < doc.nodes.len:
       # Object keys live after the retained input prefix; zero means no key.
-      if doc.nodes[id].nameOffset > 0:
-        let next = documentDigestText(doc.bytes, doc.nodes[id].nameOffset, doc.nodes[id].nameLimit, value)
+      let nameOffset = doc.nodes[id].nameOffset
+      if nameOffset > 0:
+        let next = documentDigestText(doc.bytes, nameOffset, doc.nodes[id].nameLimit, value)
         if next < 0 or next >= 1000000007:
           return -1
         value = next
-      value = feed(value, doc.nodes[id].kind + 1)
-      if doc.nodes[id].kind == JsonDocBool:
+      let kind = doc.nodes[id].kind
+      if kind == JsonDocBool:
+        # Kind and Boolean payload are two consecutive checksum digits.
         if doc.nodes[id].boolean:
-          value = feed(value, 1)
+          value = (value * 66049 + ((JsonDocBool + 1) * 257 + 1)) % 1000000007
         else:
-          value = feed(value, 0)
-      elif doc.nodes[id].kind == JsonDocNumber or doc.nodes[id].kind == JsonDocString:
-        let next = documentDigestText(doc.bytes, doc.nodes[id].offset, doc.nodes[id].limit, value)
-        if next < 0 or next >= 1000000007:
-          return -1
-        value = next
-      elif doc.nodes[id].kind == JsonDocArray or doc.nodes[id].kind == JsonDocObject:
-        if doc.nodes[id].after <= id or doc.nodes[id].after > doc.nodes.len:
-          return -1
-        if not ends.add(doc.nodes[id].after):
-          return -1
-  for close in 0 ..< doc.nodes.len:
-    if ends.len == 0:
-      break
-    if ends.len > 0:
-      discard ends.pop()
+          value = (value * 66049 + (JsonDocBool + 1) * 257) % 1000000007
+      else:
+        value = feed(value, kind + 1)
+        if kind == JsonDocNumber or kind == JsonDocString:
+          let next = documentDigestText(doc.bytes, doc.nodes[id].offset, doc.nodes[id].limit, value)
+          if next < 0 or next >= 1000000007:
+            return -1
+          value = next
+        elif kind == JsonDocArray or kind == JsonDocObject:
+          let after = doc.nodes[id].after
+          if after <= id or after > doc.nodes.len:
+            return -1
+          if after == id + 1:
+            value = feed(value, 255)
+          else:
+            if not ends.add(after):
+              return -1
+            nextEnd = after
+  # Each remaining entry contributes the same closing delimiter.
+  for close in 0 ..< ends.len:
     value = feed(value, 255)
   return value
 

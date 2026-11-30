@@ -67,6 +67,13 @@ def fixtures():
               '{"a\\u0000b":"\\u0000\\u00e9\\uD83D\\uDE03"}',
               '[' * 128 + '"tail"' + ']' * 128]
     corpus += [json.dumps("x" * size) for size in (1, 2, 3, 4, 5, 7, 8, 9, 65, 4097)]
+    # Drain several container ends before a sibling, not just at document end.
+    for depth in (1, 2, 5, 16, 128):
+        corpus += [
+            "[" + "[" * depth + '"tail"' + "]" * depth + ',true,[],{},[false]]',
+            '{"chain":' + '{"k":' * depth + '[]' + "}" * depth +
+            ',"after":[{},[],null]}',
+        ]
     rng = random.Random(672)
 
     def value(depth):
@@ -85,7 +92,29 @@ def fixtures():
                             parse_float=Oracle.Number, object_pairs_hook=Oracle.Object)
         expected.append(Oracle.digest(parsed))
         body.append("  inspect(" + quoted(text) + ")")
-    body += ["", "thread main() =", "  runText()", "  runDocuments()", ""]
+    # The traversal shortcuts must keep rejecting malformed node ranges.
+    malformed = [
+        ("[]", 0, "after", 0),
+        ("[]", 0, "after", 2),
+        ("[[]]", 1, "after", 1),
+        ("[[]]", 1, "after", 3),
+        ('"abc"', 0, "offset", -1),
+        ('"abc"', 0, "limit", -1),
+        ('"abc"', 0, "limit", 9223372036854775807),
+        ('{"key":"value"}', 1, "nameOffset", 9223372036854775807),
+        ('{"key":"value"}', 1, "nameLimit", -1),
+        ('{"key":"value"}', 1, "nameLimit", 9223372036854775807),
+    ]
+    body += ["", "proc runMalformedDocuments() ="]
+    for text, index, field, replacement in malformed:
+        body += ["  block:", "    var doc: JsonDocument", "    var error: JsonError",
+                 "    if parseJsonDocument(" + quoted(text) + ", doc, error):",
+                 f"      if doc.nodes.len > {index}:",
+                 f"        doc.nodes[{index}].{field} = {replacement}",
+                 "        echo digestDocument(doc)"]
+        expected.append(-1)
+    body += ["", "thread main() =", "  runText()", "  runDocuments()",
+             "  runMalformedDocuments()", ""]
     return "\n".join(body), expected
 
 
