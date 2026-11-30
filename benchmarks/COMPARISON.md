@@ -1,6 +1,56 @@
 # Benchmark comparison
 
-## Native comparison, November 30, 2026
+## Optimized native comparison, November 30, 2026
+
+Apple M4 Pro, Apple Clang 21. Median milliseconds; lower is better.
+Seven measured processes follow one warmup, with rotating backend order.
+Nifty uses revision `127c073` in `speed` mode; both C entries use `-O2`.
+Hand C and Hand ASM sources and flags are unchanged from the table below.
+
+| Workload | Hand ASM | Hand C | Nifty C | Nifty ARM64 |
+| --- | ---: | ---: | ---: | ---: |
+| Raytrace | 5.996 | 7.298 | 7.484 | **7.122** |
+| JSON tree | 0.119 | 0.153 | 0.546 | 3.214 |
+| Snappy | 0.161 | 0.177 | 0.337 | 0.978 |
+| JSON document | 0.071 | 0.109 | 0.079 | 0.165 |
+| Path filling | 0.035 | 0.144 | 0.041 | **0.079** |
+
+ARM64 beats Hand C on raytrace by 2.4% and path filling by 45.3% in
+elapsed time (1.02× and 1.83× speedups). Raytrace benefits from compiler
+changes with unchanged benchmark source. Path filling combines a source
+improvement—grouping coverage updates by pixel—with better register
+allocation. JSON and Snappy improve but remain behind Hand C.
+See the [ten-lane optimization study](ARM64_OPTIMIZATION.md) for scope,
+implementation commits, rejected candidates, and validation.
+
+The same workload sizes and timing boundaries are retained: raytrace uses
+256×256 pixels and 20 frames per process; both JSON workloads use 128
+records and 100 parse/consume/cleanup cycles; Snappy uses 256 KiB mixed
+input and 100 compression/decompression pairs; path filling uses 128×128
+pixels, 4×4 sampling, and 256 fills across sixteen translation phases.
+Every measured process passes its correctness checks.
+
+A separate raytrace confirmation used fifteen measured processes with
+100 frames per process, rotating Hand C and ARM64 order. Medians were
+7.338 ms for Hand C and 7.111 ms for ARM64; ARM64 was faster in all fifteen
+paired rounds. The median paired speedup was 1.024×. These longer samples
+confirm the small lead; they do not replace the seven-sample table.
+
+Raw reports, source and executable hashes, commands, and individual samples
+are saved under `benchmarks/output/arm64-wins-20261130/final/` and
+`benchmarks/output/arm64-wins-20261130/ray-confirmation/`. Run the commands
+sequentially without other builds or tests running:
+
+```sh
+python3 benchmarks/run.py --backend hand-asm,hand-c,c,arm64 --size 256 --repeat 20 --samples 7 --check --output benchmarks/output/arm64-wins-20261130/final/raytrace
+python3 benchmarks/run_json_tree.py --backend hand-asm,hand-c,c,arm64 --records 128 --repeat 100 --samples 7 --output benchmarks/output/arm64-wins-20261130/final/json-tree
+python3 benchmarks/run_snappy.py --backend hand-asm,hand-c,c,arm64 --size 262144 --repeat 100 --samples 7 --output benchmarks/output/arm64-wins-20261130/final/snappy
+python3 benchmarks/run_json.py --backend hand-asm,hand-c,c,arm64 --records 128 --repeat 100 --samples 7 --output benchmarks/output/arm64-wins-20261130/final/json-document
+python3 benchmarks/run_path_fill.py --backend hand-asm,hand-c,c,arm64 --size 128 --repeat 256 --samples 7 --output benchmarks/output/arm64-wins-20261130/final/path-fill
+python3 benchmarks/run.py --backend hand-c,arm64 --size 256 --repeat 100 --samples 15 --check --output benchmarks/output/arm64-wins-20261130/ray-confirmation
+```
+
+## Before optimization, November 30, 2026
 
 Apple M4 Pro, Apple Clang 21. Median milliseconds; lower is better.
 Seven measured processes follow one warmup, with rotating backend order.
