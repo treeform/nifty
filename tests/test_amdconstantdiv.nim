@@ -1,6 +1,7 @@
 ## Shared reciprocal division agrees with hardware division across uint64.
 import std/sequtils
-import nifty/backend/[engine, memories, iroptimizations, irinterpreters, irconstants]
+import nifty/backend/[context, engine, memories, iroptimizations,
+  irinterpreters, irconstants]
 
 when defined(amd64) or defined(arm64):
   type Entry = proc(context, arguments, returned, reserved: pointer) {.cdecl.}
@@ -22,10 +23,19 @@ when defined(amd64) or defined(arm64):
   for i in 0 ..< 128:
     seed = seed * 6364136223846793005'u64 + 1442695040888963407'u64
     inputs.add(seed)
+  var divisors = @[1'u64, 2, 3, 5, 7, 10, 16, 257, 1000000007,
+    0x7fffffffffffffff'u64, 0x8000000000000001'u64,
+    uint64.high - 2, uint64.high]
+  for shift in 2 ..< 64:
+    let power = 1'u64 shl shift
+    divisors.add(power - 1)
+    divisors.add(power + 1)
+  for i in 0 ..< 128:
+    seed = seed * 6364136223846793005'u64 + 1442695040888963407'u64
+    divisors.add(seed or 1)
   var checks = 0
   for kind in [Int64Type, UInt64Type]:
-    for divisor in [1'u64, 2, 3, 5, 7, 10, 16, 1000000007, 0x7fffffffffffffff'u64,
-        0x8000000000000001'u64, uint64.high - 2, uint64.high]:
+    for divisor in divisors:
       var f = IrFunction(name: "constant-divide", failureMode: NoFailCall,
         signature: IrSignature(parameters: @[AddressType, AddressType, AddressType, AddressType]))
       for i in 0 ..< 4: f.values.add(IrValue(valueType: AddressType))
@@ -48,17 +58,29 @@ when defined(amd64) or defined(arm64):
       optimizeIr(module, fastMultiplyHigh = true)
       if kind == UInt64Type:
         doAssert not module.functions[0].instructions.anyIt(it.op in {DivideOp, RemainderOp})
+        if divisor in [3'u64, 5, 10, 257, 1000000007]:
+          doAssert not module.functions[0].instructions.anyIt(
+            it.op in {CompareOp, SelectOp})
       # Cross-emit too; execute the current CPU and the portable interpreter.
       discard emitNative(module, Arm64Target)
       let target = when defined(amd64): Amd64Target else: Arm64Target
       let image = emitNative(module, target)
       var interpreter = prepareInterpreter(module)
       var memory = initCodeBuffer(image.bytes)
+      var context: RuntimeContext
       let entry = cast[Entry](cast[uint](memory.entry()) + uint(image.offsets[0]))
-      for bits in inputs:
+      var boundaries = inputs
+      # Exact multiples and their neighbors expose reciprocal rounding errors.
+      let maximumMultiple = uint64.high - uint64.high mod divisor
+      for multiple in [divisor, maximumMultiple]:
+        boundaries.add(multiple - 1)
+        boundaries.add(multiple)
+        if multiple < uint64.high:
+          boundaries.add(multiple + 1)
+      for bits in boundaries:
         var input = bits
         var output: array[3, uint64]
-        entry(nil, addr input, addr output, nil)
+        entry(addr context, addr input, addr output, nil)
         if kind == UInt64Type:
           doAssert output == [bits div divisor, bits mod divisor, multiplyHigh(bits, divisor)]
         else:
@@ -71,7 +93,8 @@ when defined(amd64) or defined(arm64):
         if checks mod 16 == 0:
           var interpreted: array[3, uint64]
           discard interpret(addr interpreter, 0,
-            [0'u64, cast[uint64](addr input), cast[uint64](addr interpreted), 0'u64], nil)
+            [cast[uint64](addr context), cast[uint64](addr input),
+              cast[uint64](addr interpreted), 0'u64], nil)
           doAssert interpreted == output
         inc checks
       memory.release()

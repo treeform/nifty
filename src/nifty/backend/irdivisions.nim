@@ -51,6 +51,34 @@ proc emit(function: var IrFunction, instructions: var seq[IrInstruction],
       count: int32(inputs.len))))
   function.operands.add(inputs)
 
+proc shiftedReciprocal(divisor: uint64, multiplier: var uint64,
+    shift: var uint64): bool {.raises: [].} =
+  ## Finds a rounded-up reciprocal whose error needs no quotient correction.
+  var
+    power = 1'u64
+    quotient = 0'u64
+  shift = 0
+  while power <= divisor shr 1:
+    power = power shl 1
+    inc shift
+  # Divide 2^(64+shift) by divisor without requiring a 128-bit host type.
+  # Keeping the remainder below divisor makes both subtraction arms exact.
+  var remainder = power
+  for bit in 0 ..< 64:
+    quotient = quotient shl 1
+    let distance = divisor - remainder
+    if remainder >= distance:
+      remainder = remainder - distance
+      quotient = quotient or 1
+    else:
+      remainder = remainder + remainder
+  if divisor - remainder >= power:
+    return false
+  # With error < 2^shift, the rounded-up product gives floor(n/divisor)
+  # for every uint64 numerator after shifting its upper word by shift.
+  multiplier = quotient + 1
+  true
+
 proc reduceDivisions*(function: var IrFunction,
     fastMultiplyHigh = false) {.raises: [].} =
   ## Uses shifts for powers of two and exact reciprocals on capable targets.
@@ -95,6 +123,31 @@ proc reduceDivisions*(function: var IrFunction,
         output = ValueId(item.results.first)
       if fastMultiplyHigh and kind == UInt64Type and bits > 1 and
           (bits and (bits - 1)) != 0:
+        var
+          multiplier: uint64
+          shift: uint64
+        if shiftedReciprocal(bits, multiplier, shift):
+          let
+            reciprocal = function.emit(instructions, ConstantOp, kind, [],
+              item.location, multiplier)
+            amount = function.emit(instructions, ConstantOp, kind, [],
+              item.location, shift)
+            upper = function.emit(instructions, MultiplyHighOp, kind,
+              [input, reciprocal], item.location)
+          if item.op == DivideOp:
+            discard function.emit(instructions, ShiftRightOp, kind,
+              [upper, amount], item.location, output = output)
+          else:
+            let
+              quotient = function.emit(instructions, ShiftRightOp, kind,
+                [upper, amount], item.location)
+              divisorValue = function.emit(instructions, ConstantOp, kind,
+                [], item.location, bits)
+              product = function.emit(instructions, MultiplyOp, kind,
+                [quotient, divisorValue], item.location)
+            discard function.emit(instructions, SubtractOp, kind,
+              [input, product], item.location, output = output)
+          continue
         # floor(2^64/d) gives a quotient at most one too small. The residual
         # needs one unsigned correction; CSE can share the work for / and %.
         let
