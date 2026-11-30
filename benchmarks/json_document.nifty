@@ -10,7 +10,7 @@ object Timespec =
 
 object ParseResult =
   ok: bool
-  checksum: int
+  checksum: -1 .. 1000000006
   error: JsonError
 
 extern "libc":
@@ -20,31 +20,41 @@ func feed(checksum: 0 .. 1000000006, byte: 0 .. 255): 0 .. 1000000006 =
   # Typed inputs prove this exact recurrence cannot overflow.
   return (checksum * 257 + byte) % 1000000007
 
-func documentDigestText(bytes: string, begin: int, limit: int, checksum: int): int =
+func documentDigestTextBody(bytes: string, begin: int, limit: int, checksum: 0 .. 1000000006): -1 .. 1000000006 =
   # Four exact base-257 digits share one modulo without overflowing int64.
-  if begin < 0 or limit < 0 or limit < begin or limit > bytes.len:
+  if begin < 0 or limit < 0 or limit > bytes.len:
     return -1
-  if checksum < 0 or checksum >= 1000000007:
+  # Guard the computed length so its later division is unsigned.
+  let length = limit - begin
+  if length < 0:
     return -1
+  if length == 0:
+    return (checksum * 257) % 1000000007
   var value: 0 .. 1000000006 = checksum
   var position = begin
-  let groups = (limit - begin) / 4
+  let groups = (length - 1) / 4
   for group in 0 ..< groups:
     if position >= 0 and position <= 9223372036854775803 and position <= limit - 4 and position <= bytes.len - 4:
       let second = position + 1
       let third = position + 2
       let fourth = position + 3
       if position < bytes.len and second < bytes.len and third < bytes.len and fourth < bytes.len:
-        value = (value * 4362470401 + bytes[position] * 16974593 + bytes[second] * 66049 + bytes[third] * 257 + bytes[fourth]) % 1000000007
+        value = (value * (4362470401 % 1000000007) + bytes[position] * 16974593 + bytes[second] * 66049 + bytes[third] * 257 + bytes[fourth]) % 1000000007
       position = position + 4
-  # The zero delimiter is another base-257 digit. Combine it with the
-  # last zero to three bytes instead of reducing every remaining byte.
+  # Reserve one to four bytes for the final group including its zero
+  # delimiter. Reduce fixed coefficients so five digits still fit int64.
   let remaining = limit - position
-  if remaining == 3 and position >= 0 and position <= 9223372036854775805:
+  if remaining == 4 and position >= 0 and position <= 9223372036854775804:
+    let second = position + 1
+    let third = position + 2
+    let fourth = position + 3
+    if position < bytes.len and second < bytes.len and third < bytes.len and fourth < bytes.len:
+      return (value * (4362470401 * 257 % 1000000007) + bytes[position] * (4362470401 % 1000000007) + bytes[second] * 16974593 + bytes[third] * 66049 + bytes[fourth] * 257) % 1000000007
+  elif remaining == 3 and position >= 0 and position <= 9223372036854775805:
     let second = position + 1
     let third = position + 2
     if position < bytes.len and second < bytes.len and third < bytes.len:
-      return (value * 4362470401 + bytes[position] * 16974593 + bytes[second] * 66049 + bytes[third] * 257) % 1000000007
+      return (value * (4362470401 % 1000000007) + bytes[position] * 16974593 + bytes[second] * 66049 + bytes[third] * 257) % 1000000007
   elif remaining == 2 and position >= 0 and position <= 9223372036854775806:
     let second = position + 1
     if position < bytes.len and second < bytes.len:
@@ -53,7 +63,13 @@ func documentDigestText(bytes: string, begin: int, limit: int, checksum: int): i
     return (value * 66049 + bytes[position] * 257) % 1000000007
   return (value * 257) % 1000000007
 
-proc digestDocument(doc: JsonDocument): int =
+func documentDigestText(bytes: string, begin: int, limit: int, checksum: int): -1 .. 1000000006 =
+  # Keep the general entry's seed validation; traversal has typed seeds.
+  if checksum < 0 or checksum >= 1000000007:
+    return -1
+  return documentDigestTextBody(bytes, begin, limit, checksum)
+
+proc digestDocument(doc: JsonDocument): -1 .. 1000000006 =
   # Preorder nodes stream directly into the original typed-tree checksum.
   # Only inspect the end stack when the next container actually closes.
   var ends: seq[int]
@@ -78,8 +94,8 @@ proc digestDocument(doc: JsonDocument): int =
       # Object keys live after the retained input prefix; zero means no key.
       let nameOffset = doc.nodes[id].nameOffset
       if nameOffset > 0:
-        let next = documentDigestText(doc.bytes, nameOffset, doc.nodes[id].nameLimit, value)
-        if next < 0 or next >= 1000000007:
+        let next = documentDigestTextBody(doc.bytes, nameOffset, doc.nodes[id].nameLimit, value)
+        if next < 0:
           return -1
         value = next
       let kind = doc.nodes[id].kind
@@ -92,8 +108,8 @@ proc digestDocument(doc: JsonDocument): int =
       else:
         value = feed(value, kind + 1)
         if kind == JsonDocNumber or kind == JsonDocString:
-          let next = documentDigestText(doc.bytes, doc.nodes[id].offset, doc.nodes[id].limit, value)
-          if next < 0 or next >= 1000000007:
+          let next = documentDigestTextBody(doc.bytes, doc.nodes[id].offset, doc.nodes[id].limit, value)
+          if next < 0:
             return -1
           value = next
         elif kind == JsonDocArray or kind == JsonDocObject:
