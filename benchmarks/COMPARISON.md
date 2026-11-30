@@ -1,5 +1,50 @@
 # Benchmark comparison
 
+## Nifty C and ARM64 refresh, November 30, 2026
+
+Rebuilt Nifty from `c15e30f` and reran both Nifty columns on the Apple M4 Pro
+with Apple Clang 21. Median milliseconds; lower is better. Hand ASM and
+Hand C retain the latest saved measurements, including the refreshed
+JSON document assembly; they were not rerun in this comparison. These
+are newer reference measurements than the earlier `127c073` table.
+
+| Workload | Hand ASM | Hand C | Nifty C | Nifty ARM64 |
+| --- | ---: | ---: | ---: | ---: |
+| Raytrace | 6.1992 | 7.5985 | 7.4568 | 6.5857 |
+| JSON tree | 0.1297 | 0.1637 | 0.5987 | 3.3675 |
+| Snappy | 0.2155 | 0.2334 | 0.3341 | 0.8339 |
+| JSON document | 0.0667 | 0.1112 | 0.0648 | 0.1054 |
+| Path filling | 0.0367 | 0.1506 | 0.0423 | 0.0604 |
+
+Benchmarks ran sequentially with rotating C/ARM64 execution order and one
+warmup per variant. Raytrace uses 256×256 pixels and 20 frames per process;
+JSON tree uses 128 records and 100 complete cycles; Snappy uses 256 KiB
+mixed input and 100 compression-plus-decompression pairs; path filling
+uses 128×128 pixels and 256 fills across sixteen phases. Those four use
+seven measured processes. JSON document uses 128 records, 1,000 complete
+cycles per process, and fifteen measured processes. Nifty uses `speed`
+optimization and C uses `-O2` with the existing benchmark flags.
+
+All output checks passed: raytrace RGB agreement and small golden images,
+JSON checksums, exact Snappy decoding, and path-fill coverage in every
+phase. Comparing against retained baselines does not control for machine
+conditions between runs; small timing differences should not be treated
+as established speedups.
+
+Raw reports, generated images, source/executable hashes, and the combined
+per-cell provenance are saved under
+`benchmarks/output/nifty-backends-c15e30f-20261130/`, including
+`comparison.json`. Reproduce sequentially:
+
+```sh
+nim c -d:release -o:nifty src/nifty.nim
+python3 benchmarks/run.py --backend c,arm64 --size 256 --repeat 20 --samples 7 --check --output benchmarks/output/nifty-backends-c15e30f-20261130/raytrace
+python3 benchmarks/run_json_tree.py --backend c,arm64 --records 128 --repeat 100 --samples 7 --output benchmarks/output/nifty-backends-c15e30f-20261130/json-tree
+python3 benchmarks/run_snappy.py --backend c,arm64 --size 262144 --repeat 100 --samples 7 --output benchmarks/output/nifty-backends-c15e30f-20261130/snappy
+python3 benchmarks/run_json.py --backend c,arm64 --records 128 --repeat 1000 --samples 15 --output benchmarks/output/nifty-backends-c15e30f-20261130/json-document
+python3 benchmarks/run_path_fill.py --backend c,arm64 --size 128 --repeat 256 --samples 7 --output benchmarks/output/nifty-backends-c15e30f-20261130/path-fill
+```
+
 ## JSON Hand ASM refreshed from Nifty C, November 30, 2026
 
 Apple M4 Pro, Apple Clang 21, Nifty source/compiler revision `9d276e1`.
