@@ -10,25 +10,32 @@ func jsonStringHex(byte: int): int =
     return byte - 87
   return -1
 
-proc jsonStringQuad(text: string, position: var int): int? =
-  # Reads exactly four hexadecimal digits without unchecked offsets.
+proc jsonStringQuadValue(text: string, position: var int): int =
+  # Reads four hexadecimal digits, returning minus one without advancing on failure.
   var cursor = position
   var value: 0 .. 65535 = 0
   for digitIndex in 0 ..< 4:
     if cursor < 0:
-      return none
+      return -1
     if cursor >= text.len:
-      return none
+      return -1
     let digit = jsonStringHex(text[cursor])
     if digit < 0 or digit > 15:
-      return none
+      return -1
     if value > 4095:
-      return none
+      return -1
     value = value * 16 + digit
     if cursor >= 9223372036854775807:
-      return none
+      return -1
     cursor = cursor + 1
   position = cursor
+  return value
+
+proc jsonStringQuad(text: string, position: var int): int? =
+  # Retain the optional public helper while the scanner uses a scalar result.
+  let value = jsonStringQuadValue(text, position)
+  if value < 0:
+    return none
   return value
 
 proc jsonStringEncode(output: var string, scalar: 0 .. 1114111): bool =
@@ -122,11 +129,10 @@ proc jsonStringScanBody(text: string, start: int, output: var string, error: var
         return none
       position = position + 1
       if escape == 117:
-        let quad = jsonStringQuad(text, position)
-        if not quad.ok:
+        let first = jsonStringQuadValue(text, position)
+        if first < 0:
           discard jsonFail(error, position, JsonUnicodeError, "Expected four hex digits")
           return none
-        let first = quad.or(0)
         var scalar: 0 .. 1114111 = 0
         if first >= 55296 and first <= 56319:
           if position < 0:
@@ -153,11 +159,10 @@ proc jsonStringScanBody(text: string, start: int, output: var string, error: var
           if position >= 9223372036854775807:
             return none
           position = position + 1
-          let lowQuad = jsonStringQuad(text, position)
-          if not lowQuad.ok:
+          let low = jsonStringQuadValue(text, position)
+          if low < 0:
             discard jsonFail(error, position, JsonUnicodeError, "Invalid low surrogate")
             return none
-          let low = lowQuad.or(0)
           if low < 56320 or low > 57343:
             discard jsonFail(error, position, JsonUnicodeError, "Invalid low surrogate")
             return none
