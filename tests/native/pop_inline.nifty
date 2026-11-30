@@ -1,0 +1,46 @@
+object Frame =
+  small: int8
+  flag: bool
+  real: float32
+  optional: int8?
+
+proc discardFrame(frames: var seq[Frame]) =
+  if frames.len > 0:
+    discard frames.pop()
+
+thread main() =
+  let optionalNone: int8? = none
+  var frames: seq[Frame]
+  discard frames.add(Frame(-128, true, -1.25, optionalNone))
+  if frames.len > 0:
+    let optionalSeven: int8? = 7
+    let captured = frames.pop()
+    discard frames.add(Frame(127, false, 2.5, optionalSeven))
+    echo captured.small == -128 and captured.flag
+    echo captured.real == -1.25 and not captured.optional.ok
+  discardFrame(frames)
+  echo frames.len == 0
+  var bytes: seq[uint8]
+  discard bytes.add(255)
+  if bytes.len > 0:
+    echo bytes.pop() == 255 and bytes.len == 0
+  var narrow: seq[int8]
+  discard narrow.add(-128)
+  if narrow.len > 0:
+    echo narrow.pop() == -128 and narrow.len == 0
+  var dynamic: seq[int8?]
+  discard dynamic.add(none)
+  discard dynamic.add(-7)
+  if dynamic.len > 0:
+    let present = dynamic.pop()
+    echo present.ok and present.or(0) == -7
+  if dynamic.len > 0:
+    let absent = dynamic.pop()
+    echo not absent.ok
+  var fixed: seq[2, int8?]
+  fixed.add(none)
+  fixed.add(-7)
+  let present = fixed.pop()
+  let absent = fixed.pop()
+  echo present.ok and present.or(0) == -7 and not absent.ok
+  echo fixed.len == 0

@@ -401,10 +401,25 @@ proc borrowedView(g: var Lower, source: ValueId, t: Typ): ValueId =
   g.store(g.offset(result, 8), g.constant(layout.capacity))
   g.store(g.offset(result, 16), g.offset(source, layout.dataOffset))
 
-proc methodCall(g: var Lower, e: Expr): ValueId =
+proc methodCall(g: var Lower, e: Expr, discardResult = false): ValueId =
   ## Dispatches total bounded container operations over fixed layouts.
   let bt = e.kids[0].typ
   let receiver = g.path(e.kids[0])
+  when not defined(nimkeyNoIrInlinePops):
+    if bt.kind == SeqType and e.sval == "pop" and not hasOwned(bt.elem):
+      # Checking proves a nonempty sequence before permitting pop.
+      # Discarded nonowning payloads need no copy or element read.
+      let index = g.binary(SubtractOp, g.load(receiver), g.constant(1))
+      g.store(receiver, index)
+      if discardResult:
+        return NoValue
+      let displacement = g.binary(MultiplyOp, index,
+        g.constant(g.size(bt.elem)))
+      let source = g.emit(IrInstruction(op: OffsetAddressOp),
+        [g.data(receiver, bt), displacement], AddressType)
+      let output = g.allocType(e.typ)
+      g.copy(output, g.read(source, e.typ), e.typ)
+      return g.read(output, e.typ)
   var host = NativeHost(kind: ContainerHost, operation: e.sval,
     receiverType: g.layout(bt), resultType: g.layout(e.typ))
   let args = g.packed(e.kids[1 .. ^1], host)
@@ -1021,7 +1036,12 @@ proc statement(g: var Lower, s: Stmt, initialize = true) =
   of EchoStmt:
     raise newException(NiftyError, "echo must be expanded before native lowering")
   of DiscardStmt, CallStmt:
-    discard g.expression(s.value)
+    if s.kind == DiscardStmt and s.value.kind == MethodExpr and
+      s.value.sval == "pop":
+        g.line = s.value.line
+        discard g.methodCall(s.value, discardResult = true)
+    else:
+      discard g.expression(s.value)
   of BlockStmt:
     let entry = g.arena
     g.statements(s.body, s.bodyScope)
