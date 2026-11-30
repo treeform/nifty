@@ -16,25 +16,37 @@ object ParseResult =
 extern "libc":
   proc clock_gettime(clock: int32, value: var Timespec): int32
 
-func feed(checksum: int, byte: int): int =
-  if checksum >= 0 and checksum < 1000000007 and byte >= 0 and byte <= 255:
-    return (checksum * 257 + byte) % 1000000007
-  return -1
+func feed(checksum: 0 .. 1000000006, byte: 0 .. 255): 0 .. 1000000006 =
+  # Typed inputs prove this exact recurrence cannot overflow.
+  return (checksum * 257 + byte) % 1000000007
 
 func documentDigestText(bytes: string, begin: int, limit: int, checksum: int): int =
-  if begin < 0 or limit < begin or limit > bytes.len:
+  # Four exact base-257 digits share one modulo without overflowing int64.
+  if begin < 0 or limit < 0 or limit < begin or limit > bytes.len:
     return -1
-  var value = checksum
-  for i in begin ..< limit:
+  if checksum < 0 or checksum >= 1000000007:
+    return -1
+  var value: 0 .. 1000000006 = checksum
+  var position = begin
+  let groups = (limit - begin) / 4
+  for group in 0 ..< groups:
+    if position >= 0 and position <= 9223372036854775803 and position <= limit - 4 and position <= bytes.len - 4:
+      let second = position + 1
+      let third = position + 2
+      let fourth = position + 3
+      if position < bytes.len and second < bytes.len and third < bytes.len and fourth < bytes.len:
+        value = (value * 4362470401 + bytes[position] * 16974593 + bytes[second] * 66049 + bytes[third] * 257 + bytes[fourth]) % 1000000007
+      position = position + 4
+  for i in position ..< limit:
     if i >= 0 and i < bytes.len:
-      value = feed(value, bytes[i])
-  return feed(value, 0)
+      value = (value * 257 + bytes[i]) % 1000000007
+  return (value * 257) % 1000000007
 
 proc digestDocument(doc: JsonDocument): int =
   # Preorder nodes stream directly into the original typed-tree checksum.
   # End indices emit container delimiters without recursive owning values.
   var ends: seq[int]
-  var value = 0
+  var value: 0 .. 1000000006 = 0
   for id in 0 ..< doc.nodes.len:
     for close in 0 ..< doc.nodes.len:
       if ends.len == 0:
@@ -47,22 +59,27 @@ proc digestDocument(doc: JsonDocument): int =
           discard ends.pop()
         value = feed(value, 255)
     if id >= 0 and id < doc.nodes.len:
-      let node = doc.nodes[id]
       # Object keys live after the retained input prefix; zero means no key.
-      if node.nameOffset > 0:
-        value = documentDigestText(doc.bytes, node.nameOffset, node.nameLimit, value)
-      value = feed(value, node.kind + 1)
-      if node.kind == JsonDocBool:
-        if node.boolean:
+      if doc.nodes[id].nameOffset > 0:
+        let next = documentDigestText(doc.bytes, doc.nodes[id].nameOffset, doc.nodes[id].nameLimit, value)
+        if next < 0 or next >= 1000000007:
+          return -1
+        value = next
+      value = feed(value, doc.nodes[id].kind + 1)
+      if doc.nodes[id].kind == JsonDocBool:
+        if doc.nodes[id].boolean:
           value = feed(value, 1)
         else:
           value = feed(value, 0)
-      elif node.kind == JsonDocNumber or node.kind == JsonDocString:
-        value = documentDigestText(doc.bytes, node.offset, node.limit, value)
-      elif node.kind == JsonDocArray or node.kind == JsonDocObject:
-        if node.after <= id or node.after > doc.nodes.len:
+      elif doc.nodes[id].kind == JsonDocNumber or doc.nodes[id].kind == JsonDocString:
+        let next = documentDigestText(doc.bytes, doc.nodes[id].offset, doc.nodes[id].limit, value)
+        if next < 0 or next >= 1000000007:
           return -1
-        if not ends.add(node.after):
+        value = next
+      elif doc.nodes[id].kind == JsonDocArray or doc.nodes[id].kind == JsonDocObject:
+        if doc.nodes[id].after <= id or doc.nodes[id].after > doc.nodes.len:
+          return -1
+        if not ends.add(doc.nodes[id].after):
           return -1
   for close in 0 ..< doc.nodes.len:
     if ends.len == 0:
