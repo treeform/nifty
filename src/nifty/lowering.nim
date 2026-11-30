@@ -323,11 +323,12 @@ proc live(g: Lower): bool =
   g.plan.module.functions[g.fn].blocks[g.current].terminator.kind ==
     UnsetTerminator
 
-proc jump(g: var Lower, target: int) =
-  ## Terminates the active path with a direct control flow edge.
+proc jump(g: var Lower, target: int, values: openArray[ValueId] = []) =
+  ## Terminates the active path with a direct edge and optional SSA arguments.
   if not g.live: return
   let first = g.plan.module.functions[g.fn].edges.len
-  g.plan.module.functions[g.fn].edges.add(IrEdge(target: BlockId(target)))
+  g.plan.module.functions[g.fn].edges.add(IrEdge(target: BlockId(target),
+    arguments: g.operands(values)))
   g.plan.module.functions[g.fn].blocks[g.current].terminator =
     IrTerminator(kind: JumpTerminator,
       edges: Span(first: int32(first), count: 1))
@@ -422,13 +423,14 @@ proc methodCall(g: var Lower, e: Expr, discardResult = false): ValueId =
       return g.read(output, e.typ)
   var host = NativeHost(kind: ContainerHost, operation: e.sval,
     receiverType: g.layout(bt), resultType: g.layout(e.typ))
-  let args = g.packed(e.kids[1 .. ^1], host)
-  let output = if e.typ.isNil: g.null else: g.allocType(e.typ)
   when not defined(nimkeyNoIrInlineAppends):
     let directByte = bt.kind == StringType and bt.dynamic and e.sval == "addByte"
     let directItem = bt.kind == SeqType and bt.dynamic and
       e.sval in ["add", "push"] and not hasOwned(bt.elem)
     if directByte or directItem:
+      # Evaluate/capture once, before observing the receiver's capacity.
+      # The ABI argument copy is needed only when growth calls the runtime.
+      let value = g.expression(e.kids[1])
       # Reserved-capacity appends store the payload and update the length.
       # Keep the existing fallible runtime operation for growth/owned items.
       let count = g.load(receiver)
@@ -436,6 +438,11 @@ proc methodCall(g: var Lower, e: Expr, discardResult = false): ValueId =
       let fast = g.blockId
       let slow = g.blockId
       let done = g.blockId
+      # The fast result stays scalar; only the runtime needs output storage.
+      let success = ValueId(g.plan.module.functions[g.fn].values.len)
+      g.plan.module.functions[g.fn].values.add(IrValue(valueType: BoolType))
+      g.plan.module.functions[g.fn].blocks[done].parameters =
+        Span(first: int32(success), count: 1)
       g.branch(g.compare(LessComparison, count, capacity), fast, slow)
       g.current = fast
       let displacement = if directByte: count else:
@@ -443,19 +450,27 @@ proc methodCall(g: var Lower, e: Expr, discardResult = false): ValueId =
       let destination = g.emit(IrInstruction(op: OffsetAddressOp),
         [g.data(receiver, bt), displacement], AddressType)
       if directByte:
-        let value = g.load(args, scalar(e.kids[1].typ))
         g.store(destination, g.convert(value, UInt8Type))
       else:
-        g.copy(destination, g.read(args, e.kids[1].typ), bt.elem)
+        g.copy(destination, value, bt.elem)
       g.store(receiver, g.emit(IrInstruction(op: AddOp),
         [count, g.constant(1)], Int64Type))
-      g.store(output, g.constant(1, BoolType))
-      g.jump(done)
+      g.jump(done, [g.constant(1, BoolType)])
       g.current = slow
+      let argumentType = if e.kids[1].typ.kind == StringLitType:
+          Typ(kind: StringType, len: int64(e.kids[1].sval.len))
+        else: e.kids[1].typ
+      host.paramTypes = @[g.layout(argumentType)]
+      host.paramOffsets = @[0]
+      let args = g.allocate(g.size(argumentType))
+      g.copy(args, value, argumentType)
+      let output = g.allocType(e.typ)
       g.hostCall(host, receiver, args, output)
-      g.jump(done)
+      g.jump(done, [g.read(output, e.typ)])
       g.current = done
-      return g.read(output, e.typ)
+      return success
+  let args = g.packed(e.kids[1 .. ^1], host)
+  let output = if e.typ.isNil: g.null else: g.allocType(e.typ)
   g.hostCall(host, receiver, args, output)
   if e.typ.isNil: NoValue else: g.read(output, e.typ)
 

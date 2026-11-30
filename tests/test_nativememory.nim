@@ -142,6 +142,41 @@ thread main() =
   discard text.add("b")
   echo text
 """
+  AppendCaptureSource = """
+object Frame =
+  small: int8
+  flag: bool
+  real: float32
+  optional: int8?
+
+proc capture(frame: var Frame): Frame =
+  let saved = frame
+  frame.small = 127
+  return saved
+
+thread main() =
+  let absent: int8? = none
+  var frame = Frame(-128, true, -1.25, absent)
+  var frames: seq[Frame]
+  echo frames.add(capture(frame))
+  echo frame.small == 127
+  for i in 0 ..< 7:
+    discard frames.push(capture(frame))
+  echo frames.len == 8
+  let seven: int8? = 7
+  frame = Frame(-7, false, 2.5, seven)
+  let appended = frames.add(capture(frame))
+  echo appended
+  echo frame.small == 127
+  if frames.len > 0:
+    let first = frames[0]
+    echo first.small == -128 and first.flag and first.real == -1.25 and not first.optional.ok
+  if frames.len == 9:
+    let last = frames[8]
+    echo last.small == -7 and not last.flag and last.real == 2.5 and last.optional.or(0) == 7
+  else:
+    echo frames.len == 8 and frames.cap == 8
+"""
 
 const GuardBytes = 16
 
@@ -332,6 +367,12 @@ for optimization in NativeOptimization:
     "true\nfff\ntrue\nfff!"
   let binary = runSource(BinarySource, "binary", optimization)
   doAssert binary == "a\0b", binary.escape()
+  doAssert runSource(AppendCaptureSource, "append_capture", optimization) ==
+    "true\ntrue\ntrue\ntrue\ntrue\ntrue\ntrue"
+  doAssert allocationAttempts == 2 and movedAllocations == 1
+  doAssert runSource(AppendCaptureSource, "append_capture_failure",
+    optimization, 1) == "true\ntrue\ntrue\nfalse\ntrue\ntrue\ntrue"
+  doAssert allocationAttempts == 2 and failedAllocations == 1
   let ray = runSource(raySource, "ray_memory", optimization)
   doAssert allocationAttempts == 0, "Ray renderer allocated owned storage"
   var actualPixels = ""
