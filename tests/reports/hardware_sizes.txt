@@ -13,4 +13,4 @@ arena per thread (exact; big locals, allocated up front):
   main: 8208 bytes (main -> niftyEchoSupport_echoFinish -> niftyEchoSupport_echoText -> niftyEchoSupport_consoleWrite)
 
 worst-case abstract ops per thread:
-  main: 30 ops total
+  main: 29 ops total
