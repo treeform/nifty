@@ -31,6 +31,11 @@ object JsonDocFrame =
   nameOffset: int
   nameLimit: int
 
+proc jsonDocumentKey(frame: var JsonDocFrame, begin: int, limit: int) =
+  frame.state = 5
+  frame.nameOffset = begin
+  frame.nameLimit = limit
+
 proc clearJsonDocument(doc: var JsonDocument) =
   doc.nodes.clear()
   doc.bytes.clear()
@@ -53,24 +58,19 @@ proc jsonDocumentBody(text: string, doc: var JsonDocument, error: var JsonError,
     if position < 0 or position >= text.len:
       break
     let byte = text[position]
-    if byte == 32 or byte == 9 or byte == 10 or byte == 13:
+    if byte <= 32 and (byte == 32 or byte == 9 or byte == 10 or byte == 13):
       if position >= 9223372036854775807:
         return jsonFail(error, position, JsonSyntaxError, "JSON offset overflow")
       position = position + 1
     else:
-      if rootDone and frames.len == 0:
-        return jsonFail(error, position, JsonSyntaxError, "Trailing JSON content")
       var state = -1
-      if frames.len > 0:
-        let top = frames.len - 1
-        if top >= 0 and top < frames.len:
-          state = frames[top].state
       var consumed = false
       if frames.len > 0:
         let top = frames.len - 1
         if top < 0 or top >= frames.len:
           return jsonFail(error, position, JsonSyntaxError, "Invalid JSON stack")
-        if (state == 0 or state == 2) and byte == 93 or (state == 3 or state == 7) and byte == 125:
+        state = frames[top].state
+        if byte == 93 and (state == 0 or state == 2) or byte == 125 and (state == 3 or state == 7):
           let id = frames[top].node
           if id < 0 or id >= doc.nodes.len:
             return jsonFail(error, position, JsonSyntaxError, "Invalid JSON node")
@@ -100,11 +100,7 @@ proc jsonDocumentBody(text: string, doc: var JsonDocument, error: var JsonError,
             return false
           position = next
           if top >= 0 and top < frames.len:
-            var updated = frames[top]
-            updated.state = 5
-            updated.nameOffset = begin
-            updated.nameLimit = doc.bytes.len
-            frames[top] = updated
+            jsonDocumentKey(frames[top], begin, doc.bytes.len)
           consumed = true
         elif state == 5:
           if byte != 58:
@@ -114,6 +110,8 @@ proc jsonDocumentBody(text: string, doc: var JsonDocument, error: var JsonError,
             return jsonFail(error, position, JsonSyntaxError, "JSON offset overflow")
           position = position + 1
           consumed = true
+      elif rootDone:
+        return jsonFail(error, position, JsonSyntaxError, "Trailing JSON content")
       if not consumed:
         var node: JsonDocNode
         var open = false
@@ -171,11 +169,11 @@ proc jsonDocumentBody(text: string, doc: var JsonDocument, error: var JsonError,
           let top = frames.len - 1
           if top < 0 or top >= frames.len:
             return jsonFail(error, position, JsonSyntaxError, "Invalid JSON stack")
-          node.nameOffset = frames[top].nameOffset
-          node.nameLimit = frames[top].nameLimit
-          if frames[top].state == 0 or frames[top].state == 1:
+          if state == 0 or state == 1:
             frames[top].state = 2
           else:
+            node.nameOffset = frames[top].nameOffset
+            node.nameLimit = frames[top].nameLimit
             frames[top].state = 7
         else:
           doc.root = id

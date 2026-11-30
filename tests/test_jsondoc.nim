@@ -72,6 +72,7 @@ var rng = initRand(619)
 for i in 0 ..< 100: valid.add $randomValue(rng, 4)
 let invalid = @[
   "", " \t\n", "x", "TRUE", "nul", "truefalse", "null x", "[]{}", "[", "{",
+  "\x0bnull", "\x0cnull", "null\x0b", "null\x0c",
   "[1", "{\"x\":", "[1,]", "{\"x\":1,}", "[,1]", "[1 2]", "{x:1}",
   "{\"x\" 1}", "{\"x\":1 \"y\":2}", "+1", "01", "-01", "-", ".1", "1.",
   "1e", "1e+", "1e-", "NaN", "Infinity", "\"", "\"\\\"", "\"\\x20\"",
