@@ -88,14 +88,30 @@ proc fill(pixels: var array[PixelCount, uint8], edges: array[EdgeCount, Edge], p
       if pair * 2 + 1 < count:
         let left = crossings[pair * 2]
         let right = crossings[pair * 2 + 1]
-        for sampleX in left ..< right:
-          let pixel = (row / 4) * ImageSize + sampleX / 4
-          if pixel >= 0 and pixel < PixelCount:
-            let previous = pixels[pixel]
-            if previous < 16:
-              pixels[pixel] = previous + 1
-            else:
-              return false
+        if left < right:
+          let first = left / 4
+          let last = (right - 1) / 4
+          # Consecutive subsamples of one pixel share one checked update.
+          for column in first .. last:
+            var amount = 4
+            if column == first:
+              amount = amount - left % 4
+            if column == last:
+              amount = amount - (3 - (right - 1) % 4)
+            let pixel = (row / 4) * ImageSize + column
+            if pixel >= 0 and pixel < PixelCount:
+              if amount > 0 and amount <= 4:
+                let previous = pixels[pixel]
+                if previous < 16:
+                  let next = previous + amount
+                  if next <= 16:
+                    pixels[pixel] = next
+                  else:
+                    # Preserve scalar updates completed before overflow.
+                    pixels[pixel] = 16
+                    return false
+                else:
+                  return false
   return true
 
 func digest(pixels: array[PixelCount, uint8]): 0 .. MaxChecksum =
