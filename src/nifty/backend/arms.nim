@@ -231,11 +231,14 @@ proc loadImmediate*(assembler: var Assembler, width: Width,
 
 proc arithmeticImmediate(assembler: var Assembler, base: uint32, width: Width,
     destination, source: Register, value: int) {.raises: [BackendError].} =
-  ## Encodes an add or subtract with a 12-bit unsigned immediate.
-  if value < 0 or value > 4095:
+  ## Encodes an unsigned 12-bit immediate, optionally shifted left by 12.
+  if value < 0 or (value > 4095 and
+      (value mod 4096 != 0 or value div 4096 > 4095)):
     fail("assembler immediate is out of range")
+  let encoded = if value <= 4095: uint32(value) shl 10
+    else: 0x00400000'u32 or (uint32(value div 4096) shl 10)
   assembler.emit(
-    base or width.sizeBit or (uint32(value) shl 10) or
+    base or width.sizeBit or encoded or
       (source.number shl 5) or destination.number
   )
 
@@ -258,6 +261,15 @@ proc compareImmediate*(assembler: var Assembler, width: Width,
   ## Sets flags from a subtraction, discarding the difference.
   assembler.arithmeticImmediate(
     0x71000000'u32, width, ZeroRegister, source, value
+  )
+
+proc compareNegativeImmediate*(assembler: var Assembler, width: Width,
+    source: Register, magnitude: int) {.raises: [BackendError].} =
+  ## Compares against a negative nonzero constant using the equivalent CMN.
+  if magnitude == 0:
+    fail("assembler negative comparison requires a nonzero magnitude")
+  assembler.arithmeticImmediate(
+    0x31000000'u32, width, ZeroRegister, source, magnitude
   )
 
 proc arithmeticRegister(assembler: var Assembler, base: uint32, width: Width,

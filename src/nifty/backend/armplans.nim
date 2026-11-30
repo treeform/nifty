@@ -130,6 +130,8 @@ proc floatZeroComparisons*(function: IrFunction, enabled = true):
 proc integerWidth(kind: IrType): int {.raises: [].} =
   ## Limits immediate selection to ordinary fixed-width integer values.
   case kind
+  of BoolType: 1
+  of CharType: 8
   of Int8Type, UInt8Type: 8
   of Int16Type, UInt16Type: 16
   of Int32Type, UInt32Type: 32
@@ -155,8 +157,7 @@ proc integerImmediates*(function: IrFunction): ArmImmediatePlan
   result.omitted = newSeq[bool](function.values.len)
   for side in result.sides.mitems:
     side = -1
-  when defined(nimkeyArmIntegerImmediates) and
-    not defined(nimkeyNoArmIntegerImmediates):
+  when not defined(nimkeyNoArmIntegerImmediates):
     var
       known = newSeq[bool](function.values.len)
       literals = newSeq[uint64](function.values.len)
@@ -218,17 +219,27 @@ proc integerImmediates*(function: IrFunction): ArmImmediatePlan
     for data in function.blocks:
       for i in data.instructions.indices:
         let item = function.instructions[i]
-        if item.op notin {AndOp, OrOp, XorOp, ShiftLeftOp, ShiftRightOp,
-          ArithmeticRightOp} or item.arguments.count != 2:
+        const selectedOps = when defined(nimkeyArmIntegerImmediates):
+            {AddOp, SubtractOp, CompareOp, AndOp, OrOp, XorOp,
+              ShiftLeftOp, ShiftRightOp, ArithmeticRightOp}
+          else:
+            {AddOp, SubtractOp, CompareOp}
+        if item.op notin selectedOps or item.arguments.count != 2:
             continue
         for side in countdown(1, 0):
-          if side == 0 and item.op notin {AndOp, OrOp, XorOp}:
+          if side == 0 and item.op notin {AddOp, AndOp, OrOp, XorOp}:
             break
           let value = int32(function.operands[item.arguments.first + side])
           if not known[value]:
             continue
           let literal = literals[value]
-          if item.op in {AndOp, OrOp, XorOp}:
+          if item.op in {AddOp, SubtractOp, CompareOp}:
+            let magnitude = if cast[int64](literal) < 0:
+                0'u64 - literal else: literal
+            if magnitude > 4095 and
+                (magnitude mod 4096 != 0 or magnitude div 4096 > 4095):
+              continue
+          elif item.op in {AndOp, OrOp, XorOp}:
             if logicalEncoding(Word64, literal) < 0:
               continue
           elif literal >= 64:

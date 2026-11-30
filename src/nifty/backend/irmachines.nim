@@ -1145,10 +1145,17 @@ proc emitArm64Ir*(module: ir.IrModule,
               )
               code.compareFloat(left, right, operandKind(0) == ir.Float32Type)
           else:
-            let
-              left = code.integerOperand(operand(0), X12)
-              right = code.integerOperand(operand(1), X13)
-            code.compareRegister(Word64, left, right)
+            let left = code.integerOperand(operand(0), X12)
+            if immediates.sides[instructionIndex] == 1:
+              let literal = immediates.bits[instructionIndex]
+              if cast[int64](literal) < 0:
+                code.compareNegativeImmediate(Word64, left,
+                  int(0'u64 - literal))
+              else:
+                code.compareImmediate(Word64, left, int(literal))
+            else:
+              let right = code.integerOperand(operand(1), X13)
+              code.compareRegister(Word64, left, right)
           if branches.conditions[resultId] or selections.conditions[resultId]:
             continue
           integerResult = integerDestination(resultId)
@@ -1189,6 +1196,8 @@ proc emitArm64Ir*(module: ir.IrModule,
             let
               side = immediates.sides[instructionIndex]
               literal = immediates.bits[instructionIndex]
+              word = unsignedWords and resultKind == ir.UInt32Type and
+                item.op in {ir.AddOp, ir.SubtractOp}
             var source = code.integerOperand(operand(1 - side), X12)
             if item.op == ir.ShiftRightOp and
                 resultKind in {ir.Int8Type, ir.Int16Type, ir.Int32Type}:
@@ -1198,6 +1207,18 @@ proc emitArm64Ir*(module: ir.IrModule,
               source = X12
             integerResult = integerDestination(resultId)
             case item.op
+            of ir.AddOp, ir.SubtractOp:
+              let
+                negative = cast[int64](literal) < 0
+                magnitude = int(if negative: 0'u64 - literal else: literal)
+                subtract = (item.op == ir.SubtractOp) xor negative
+              if subtract:
+                code.subtractImmediate(
+                  if word: Word32 else: Word64,
+                  integerResult, source, magnitude)
+              else:
+                code.addImmediate(if word: Word32 else: Word64,
+                  integerResult, source, magnitude)
             of ir.AndOp, ir.OrOp, ir.XorOp:
               let operation = case item.op
                 of ir.AndOp: AndOperation
@@ -1220,7 +1241,8 @@ proc emitArm64Ir*(module: ir.IrModule,
               )
             else:
               error("Invalid ARM64 immediate operand plan")
-            code.normalize(resultKind, integerResult)
+            if not word:
+              code.normalize(resultKind, integerResult)
           else:
             var left = code.integerOperand(operand(0), X12)
             if item.op == ir.ShiftRightOp and
