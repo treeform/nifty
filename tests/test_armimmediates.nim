@@ -84,6 +84,12 @@ for kind in [BoolType, CharType, Int8Type, UInt8Type, Int16Type, UInt16Type,
     for index, output in outputs:
       discard function.instruction(StoreOp, [ValueId(2), output], kind,
         offset = int64(index * 8))
+    let widened = function.instruction(ConvertOp, [input], UInt64Type)
+    function.instructions[^1].conversion =
+      if kind in {Int8Type, Int16Type, Int32Type, Int64Type}:
+        SignExtendConversion else: ZeroExtendConversion
+    discard function.instruction(StoreOp, [ValueId(2), widened], UInt64Type,
+      offset = 9 * 8)
     let plan = integerImmediates(function)
     when not defined(nimkeyNoArmIntegerImmediates):
       doAssert plan.omitted[int32(constant)] == fits(canonical(literal, kind))
@@ -116,7 +122,7 @@ for words in [false, true]:
       for bits in inputs:
         var
           input = bits
-          output: array[9, uint64]
+          output: array[10, uint64]
           expected: seq[uint64]
         let left = canonical(bits, fixture.kind)
         if fixture.kind notin {BoolType, CharType}:
@@ -132,6 +138,7 @@ for words in [false, true]:
           uint64(less or equal), uint64(not less and not equal),
           uint64(not less)])
         call(ctx.addr, input.addr, output.addr, nil)
+        doAssert output[9] == left
         for position, value in expected:
           doAssert output[position] == value,
             $fixture & " input=" & $bits & " position=" & $position

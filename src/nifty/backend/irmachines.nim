@@ -928,9 +928,16 @@ proc emitArm64Ir*(module: ir.IrModule,
               code.loadDouble(integerResult, base, displacement)
             else:
               code.storeDouble(integerSource, base, displacement)
-          if item.op == ir.LoadOp and not kind.floating() and
-            not (unsignedWords and kind == ir.UInt32Type):
-              code.normalize(kind, integerResult)
+          if item.op == ir.LoadOp and not kind.floating():
+            when defined(nimkeyNoArmUnsignedLoads):
+              if not (unsignedWords and kind == ir.UInt32Type):
+                code.normalize(kind, integerResult)
+            else:
+              # LDRB/LDRH/LDR W already clear every bit above the loaded width.
+              # Bool still needs its one-bit mask; signed loads need extension.
+              if kind notin {ir.CharType, ir.UInt8Type, ir.UInt16Type,
+                  ir.UInt32Type}:
+                code.normalize(kind, integerResult)
         of ir.ConvertOp:
           if contexts[resultId] and contexts[int32(operand(0))]:
             continue
