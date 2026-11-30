@@ -21,6 +21,7 @@ const
     not defined(nimkeyNoArmGlobalBindings)
   DefaultArmUnsignedWords* = defined(nimkeyArmUnsignedWords) and
     not defined(nimkeyNoArmUnsignedWords)
+  DefaultArmExtraIntegers* = not defined(nimkeyNoArmExtraIntegers)
 
 type
   ValuePlace = object
@@ -225,7 +226,8 @@ proc emitArm64Ir*(module: ir.IrModule,
     unusedCopies = DefaultIrUnusedCopies,
     branchPairs = DefaultArmBranchPairs,
     callSaves = DefaultArmCallSaves,
-    coldCallSaves = DefaultArmColdCallSaves): IrMachineImage
+    coldCallSaves = DefaultArmColdCallSaves,
+    extraIntegers = DefaultArmExtraIntegers): IrMachineImage
     {.raises: [BackendError].} =
   ## Assigns physical locations only after the complete IR module is verified.
   let
@@ -234,6 +236,8 @@ proc emitArm64Ir*(module: ir.IrModule,
     scratchFloat = if useAbiFloats: 6 else: 0
     scratchFloat2 = if useAbiFloats: 7 else: 1
     volatileFloats = if useAbiFloats: 22 else: 16
+    # X12..X17 remain scratch; X18 is platform-owned and X19..X20 hold context.
+    volatileIntegers = if extraIntegers: 9 else: 6
   verifyIr(module)
   verifyReturnAbi(module)
   if module.functions.len == 0 or maxBytes < 1:
@@ -330,14 +334,14 @@ proc emitArm64Ir*(module: ir.IrModule,
               preservedFloats = 0xff'u64 shl volatileFloats
           when not defined(nimkeyNoArmPreservedIntegers):
             if not function.values[value].valueType.floating():
-              integerMask = 0x3fc0'u64
+              integerMask = 0xff'u64 shl volatileIntegers
       let preferences = if useAbiFloats: floatAbiPreferences(function)
         else: @[]
       let offeredFloats = volatileFloats +
         (if preservedFloats != 0: 8 else: 0)
       allocation = allocateRegisters(
         function,
-        integers = (if integerMask != 0: 14 else: 6),
+        integers = volatileIntegers + (if integerMask != 0: 8 else: 0),
         floats = offeredFloats,
         preservedFloats = if useCallSaves:
             (1'u64 shl offeredFloats) - 1 else: preservedFloats,
@@ -352,13 +356,16 @@ proc emitArm64Ir*(module: ir.IrModule,
       floatLoads and DefaultArmFloatLoads)
     var preserved, preservedIntegers: seq[int]
     for register in volatileFloats ..< volatileFloats + 8:
-      if int32(register) in allocation.registers:
-        preserved.add(register - volatileFloats + 8)
-    for register in 6 ..< 14:
+      for value, assigned in allocation.registers:
+        if assigned == int32(register) and
+          function.values[value].valueType.floating():
+            preserved.add(register - volatileFloats + 8)
+            break
+    for register in volatileIntegers ..< volatileIntegers + 8:
       for value, assigned in allocation.registers:
         if assigned == int32(register) and
           not function.values[value].valueType.floating():
-            preservedIntegers.add(register + 15)
+            preservedIntegers.add(register - volatileIntegers + 21)
             break
     let
       integerHeader = ArgumentHeaderBytes + preserved.len * 8
@@ -407,7 +414,8 @@ proc emitArm64Ir*(module: ir.IrModule,
             else:
               if register < 16: register + 17 else: register - 7)
           else:
-            (if register < 6: register + 4 else: register + 16)
+            (if register < volatileIntegers: register + 4
+              else: register - volatileIntegers + 22)
       else:
         places[value].offset = frameBytes
         frameBytes += 8
