@@ -127,17 +127,21 @@ verifyIr(module)
 let
   before = emitArm64Ir(module, MaxNativeBytes, extraIntegers = false)
   after = emitArm64Ir(module, MaxNativeBytes, extraIntegers = true)
+  limited = emitArm64Ir(module, MaxNativeBytes, argumentIntegers = false)
   indirect = emitArm64Ir(module, MaxNativeBytes, integerSpills = false)
   legacy = emitArm64Ir(module, MaxNativeBytes,
     extraIntegers = true, abiFloats = false)
 doAssert after.frameBytes[1] < before.frameBytes[1]
 doAssert after.frameBytes[2] < before.frameBytes[2]
+doAssert after.frameBytes[1] < limited.frameBytes[1]
+doAssert after.frameBytes[2] < limited.frameBytes[2]
 doAssert after.words.len < indirect.words.len
 doAssert legacy.frameBytes == after.frameBytes
-for extra in [false, true]:
+for registers in [(false, false), (true, false), (false, true), (true, true)]:
   for mode in [(false, false), (false, true), (true, false), (true, true)]:
     let image = emitArm64Ir(module, MaxNativeBytes,
-      extraIntegers = extra, leafFrames = mode[0], abiFloats = mode[1])
+      extraIntegers = registers[0], argumentIntegers = registers[1],
+      leafFrames = mode[0], abiFloats = mode[1])
     when defined(arm64):
       var bytes: seq[byte]
       for word in image.words:

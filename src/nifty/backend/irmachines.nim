@@ -22,6 +22,7 @@ const
   DefaultArmUnsignedWords* = defined(nimkeyArmUnsignedWords) and
     not defined(nimkeyNoArmUnsignedWords)
   DefaultArmExtraIntegers* = not defined(nimkeyNoArmExtraIntegers)
+  DefaultArmArgumentIntegers* = not defined(nimkeyNoArmArgumentIntegers)
   DefaultArmIntegerSpills* = not defined(nimkeyNoArmIntegerSpills)
 
 type
@@ -229,6 +230,7 @@ proc emitArm64Ir*(module: ir.IrModule,
     callSaves = DefaultArmCallSaves,
     coldCallSaves = DefaultArmColdCallSaves,
     extraIntegers = DefaultArmExtraIntegers,
+    argumentIntegers = DefaultArmArgumentIntegers,
     integerSpills = DefaultArmIntegerSpills): IrMachineImage
     {.raises: [BackendError].} =
   ## Assigns physical locations only after the complete IR module is verified.
@@ -238,8 +240,10 @@ proc emitArm64Ir*(module: ir.IrModule,
     scratchFloat = if useAbiFloats: 6 else: 0
     scratchFloat2 = if useAbiFloats: 7 else: 1
     volatileFloats = if useAbiFloats: 22 else: 16
-    # X12..X17 remain scratch; X18 is platform-owned and X19..X20 hold context.
-    volatileIntegers = if extraIntegers: 9 else: 6
+    # X1..X2 can hold values between calls because argument copies are parallel.
+    # X0 remains context/return, X12..X17 scratch, and X18 platform-owned.
+    ordinaryIntegers = if extraIntegers: 9 else: 6
+    volatileIntegers = ordinaryIntegers + (if argumentIntegers: 2 else: 0)
   verifyIr(module)
   verifyReturnAbi(module)
   if module.functions.len == 0 or maxBytes < 1:
@@ -416,7 +420,8 @@ proc emitArm64Ir*(module: ir.IrModule,
             else:
               if register < 16: register + 17 else: register - 7)
           else:
-            (if register < volatileIntegers: register + 4
+            (if register < ordinaryIntegers: register + 4
+              elif register < volatileIntegers: register - ordinaryIntegers + 2
               else: register - volatileIntegers + 22)
       else:
         places[value].offset = frameBytes
