@@ -77,6 +77,14 @@ def inputs():
                  257, 1024, 65535, 65536, 65537, 131073):
     result.extend((rng.randbytes(length), bytes(rng.randrange(4) for _ in range(length)),
                    (b'abcd\0' * ((length + 4) // 5))[:length]))
+  # Word matching must stop at each mismatching lane and exact fragment tail.
+  for lane in range(4):
+    data = bytearray(b'abcdefgh' * 256)
+    data[1024 + lane] ^= 0x80
+    result.append(bytes(data))
+  for tail in range(8):
+    length = 65536 + tail
+    result.append((b'abcdefgh' * ((length + 7) // 8))[:length])
   return result
 
 

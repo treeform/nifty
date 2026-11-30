@@ -10,10 +10,14 @@ func snappyInputByte(input: string, pos: int): 0 .. 255 =
 func snappyWord(input: string, pos: int): 0 .. 4294967295 =
   # Loads a little-endian word from a guarded position.
   if pos >= 0 and pos <= 4294967295 and pos < input.len - 3:
-    return snappyInputByte(input, pos) + snappyInputByte(input, pos + 1) * 256 + snappyInputByte(input, pos + 2) * 65536 + snappyInputByte(input, pos + 3) * 16777216
+    let b = pos + 1
+    let c = pos + 2
+    let d = pos + 3
+    if pos < input.len and b < input.len and c < input.len and d < input.len:
+      return input[pos] + input[b] * 256 + input[c] * 65536 + input[d] * 16777216
   return 0
 
-func snappyHash(word: 0 .. 4294967295, divisor: 262144 .. 16777216): int =
+func snappyHash(word: 0 .. 4294967295, divisor: 262144 .. 16777216): 0 .. 16383 =
   # Computes the original wrapping 32-bit multiplicative hash.
   return ((word * 506832829) % 4294967296) / divisor
 
@@ -50,13 +54,15 @@ proc snappyLiteral(input: string, output: var string, pos: var int, start: int, 
       n = n / 256
   if start < 0 or start > 4294967295 or start > input.len - count:
     return false
+  var cursor = pos
   for i in 0 ..< count:
     let index = start + i
-    if index >= 0 and index < input.len:
-      if not snappyByte(output, pos, input[index]):
-        return false
-    else:
+    if index < 0 or index >= input.len or cursor < 0 or cursor >= output.len or cursor >= 9223372036854775807:
+      pos = cursor
       return false
+    output[cursor] = input[index]
+    cursor = cursor + 1
+  pos = cursor
   return true
 
 proc snappyCopyPart(output: var string, pos: var int, offset: int, count: int): bool =
@@ -155,6 +161,15 @@ proc snappyFragment(input: string, output: var string, pos: var int, start: int,
         if ip < start or ip > finish - 4 or candidate < start or candidate >= ip:
           return false
         var matched: 4 .. 65536 = 4
+        # Compare complete words, then locate a mismatch or tail byte exactly.
+        while matched <= finish - ip - 4 max 16384:
+          let a = ip + matched
+          let b = candidate + matched
+          if snappyWord(input, a) != snappyWord(input, b):
+            break
+          if matched > 65532:
+            return false
+          matched = matched + 4
         while matched < finish - ip max 65536:
           let a = ip + matched
           let b = candidate + matched
