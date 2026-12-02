@@ -1,3 +1,0 @@
-thread main() =
-  var text: string?
-  echo text.ok

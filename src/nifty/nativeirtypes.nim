@@ -64,12 +64,24 @@ proc layoutStorage*(plan: var NativePlan, mapping: var seq[int32],
   var members: seq[IrField]
   if data.optional:
     # Optional layouts retain their base payload followed by a presence byte.
-    var base = data
-    base.optional = false
-    base.bytes = int64(data.okOffset)
-    base.okOffset = -1
-    let baseIndex = plan.layouts.len
-    plan.layouts.add(base)
+    var baseIndex = -1
+    for i, candidate in plan.layouts:
+      if not candidate.optional and candidate.kind == data.kind and
+          candidate.bytes == int64(data.okOffset) and
+          candidate.dynamic == data.dynamic and
+          candidate.typeId == data.typeId and
+          candidate.elem == data.elem and
+          candidate.fields == data.fields and
+          candidate.members == data.members:
+        baseIndex = i
+        break
+    if baseIndex < 0:
+      var base = data
+      base.optional = false
+      base.bytes = int64(data.okOffset)
+      base.okOffset = -1
+      baseIndex = plan.layouts.len
+      plan.layouts.add(base)
     let payload = plan.layoutStorage(mapping, baseIndex)
     members.add(IrField(name: "value", storage: payload))
     let present = plan.addStorage(IrStorage(kind: ScalarStorage,

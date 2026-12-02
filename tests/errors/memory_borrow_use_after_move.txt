@@ -1,0 +1,1 @@
+memory_borrow_use_after_move.nifty:8: cannot use 's' after its ownership was transferred

@@ -114,9 +114,10 @@ thread main() =
 ```
 
 There is no public `alloc` or `free`, and no implicit copy of an owner.
-The caller retains ownership while a `var` parameter borrows the value.
-Nifty routines cannot return owning values; fill a mutable output parameter
-owned by the caller.
+Parameters borrow owned values (`var` borrows exclusively), while returning an
+owning value from a `proc` (`proc build(): seq[int]` or `seq[int]?`) transfers
+ownership to the caller at compile time with no reference counting, leaving
+cleanup to the final owner's scope exit.
 
 ## Five ways to execute
 

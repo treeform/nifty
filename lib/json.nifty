@@ -4,41 +4,92 @@ import jsonnumbers
 
 # States 0/1/2: array initial value or end, value after comma, comma or end.
 # States 3/4/5/6/7: object key or end, key after comma, colon, value, comma or end.
-object JsonFrame =
-  node: JsonNode
-  name: string
-  state: int
 
-# Appends a child through a stable union root.
-proc jsonAppend(node: var JsonNode, name: string, child: JsonNode): bool =
+proc jsonParseKey(text: string, position: var int, ok: var bool, error: var JsonError): string =
+  var key: string
+  let next = jsonScanString(text, position, key, error)
+  if not next.ok:
+    ok = false
+    return key
+  position = next
+  ok = true
+  return key
+
+proc jsonParseLeaf(text: string, byte: int, position: var int, ok: var bool, error: var JsonError): JsonNode =
+  let start = position
+  if byte == 34:
+    var value: string
+    let next = jsonScanString(text, start, value, error)
+    if not next.ok:
+      ok = false
+      return NullNode()
+    position = next
+    ok = true
+    return StrNode(value)
+  if byte == 45 or byte >= 48 and byte <= 57:
+    let end = jsonScanNumber(text, start, error)
+    if end < 0:
+      ok = false
+      return NullNode()
+    var digits: string
+    if not digits.copyRange(text, start, end):
+      ok = jsonFail(error, start, JsonAllocationError, "Cannot copy JSON number")
+      return NullNode()
+    position = end
+    ok = true
+    return NumNode(digits)
+  if jsonLiteral(text, start, "true"):
+    if start > 9223372036854775803:
+      ok = jsonFail(error, start, JsonSyntaxError, "JSON offset overflow")
+      return NullNode()
+    position = start + 4
+    ok = true
+    return BoolNode(true)
+  if jsonLiteral(text, start, "false"):
+    if start > 9223372036854775802:
+      ok = jsonFail(error, start, JsonSyntaxError, "JSON offset overflow")
+      return NullNode()
+    position = start + 5
+    ok = true
+    return BoolNode(false)
+  if jsonLiteral(text, start, "null"):
+    if start > 9223372036854775803:
+      ok = jsonFail(error, start, JsonSyntaxError, "JSON offset overflow")
+      return NullNode()
+    position = start + 4
+    ok = true
+    return NullNode()
+  ok = jsonFail(error, start, JsonSyntaxError, "Expected JSON value")
+  return NullNode()
+
+proc jsonAttachStage(node: var JsonNode, keys: var seq[string], stage: var seq[JsonNode]): bool =
+  if stage.len <= 0:
+    return false
   if type(node) == ArrNode:
-    return node.items.add(child)
+    return node.items.add(stage.pop())
   if type(node) == ObjNode:
-    var field: JsonField
-    if not field.name.copyFrom(name):
+    if keys.len <= 0:
       return false
-    if not jsonCopy(field.value, child):
-      return false
-    return node.fields.add(field)
+    return node.fields.add(JsonField(keys.pop(), stage.pop()))
   return false
 
-# Attaches a value and advances its parent's grammar state.
-proc jsonAttach(frame: var JsonFrame, child: JsonNode): bool =
-  var key: string
-  if not key.copyFrom(frame.name):
-    return false
-  if not jsonAppend(frame.node, key, child):
-    return false
-  if frame.state == 0 or frame.state == 1:
-    frame.state = 2
-  else:
-    frame.state = 7
-  return true
+proc jsonAttachLeaf(node: var JsonNode, keys: var seq[string], text: string, byte: int, position: var int, leafOk: var bool, error: var JsonError): bool =
+  if type(node) == ArrNode:
+    return node.items.add(jsonParseLeaf(text, byte, position, leafOk, error))
+  if type(node) == ObjNode:
+    if keys.len <= 0:
+      leafOk = jsonFail(error, position, JsonSyntaxError, "Invalid JSON stack")
+      return false
+    return node.fields.add(JsonField(keys.pop(), jsonParseLeaf(text, byte, position, leafOk, error)))
+  leafOk = jsonFail(error, position, JsonSyntaxError, "Invalid JSON stack")
+  return false
 
-# Parses with an explicit stack; every step consumes at least one byte.
-# Closing containers copies subtrees, costing O(depth * input size).
+# Parses with an explicit stack and transfers completed nodes without copying subtrees.
 proc jsonParseBody(text: string, output: var JsonNode, error: var JsonError, maxDepth: int): bool =
-  var frames: seq[JsonFrame]
+  var nodes: seq[JsonNode]
+  var keys: seq[string]
+  var states: seq[int]
+  var stage: seq[JsonNode]
   var position = 0
   var rootDone = false
   for step in 0 ..< text.len:
@@ -55,31 +106,36 @@ proc jsonParseBody(text: string, output: var JsonNode, error: var JsonError, max
       if rootDone:
         return jsonFail(error, position, JsonSyntaxError, "Trailing JSON content")
       var state = -1
-      if frames.len > 0:
-        let top = frames.len - 1
-        if top >= 0 and top < frames.len:
-          state = frames[top].state
+      if states.len > 0:
+        let top = states.len - 1
+        if top >= 0 and top < states.len:
+          state = states[top]
       var consumed = false
-      if frames.len > 0:
-        let top = frames.len - 1
-        if top < 0 or top >= frames.len:
+      if states.len > 0:
+        let top = states.len - 1
+        if top < 0 or top >= states.len or nodes.len == 0:
           return jsonFail(error, position, JsonSyntaxError, "Invalid JSON stack")
         if (state == 0 or state == 2) and byte == 93 or (state == 3 or state == 7) and byte == 125:
-          var completed: JsonNode
-          if not jsonCopy(completed, frames[top].node):
-            return jsonFail(error, position, JsonAllocationError, "Cannot copy JSON container")
-          if not frames.resize(top):
-            return jsonFail(error, position, JsonAllocationError, "Cannot close JSON container")
-          if frames.len == 0:
-            if not jsonCopy(output, completed):
-              return jsonFail(error, position, JsonAllocationError, "Cannot copy JSON root")
+          discard states.pop()
+          if nodes.len == 1:
+            output = nodes.pop()
             rootDone = true
-          else:
-            let parent = frames.len - 1
-            if parent < 0 or parent >= frames.len:
+          elif nodes.len > 1:
+            if not stage.add(nodes.pop()):
+              return jsonFail(error, position, JsonAllocationError, "Cannot close JSON container")
+            let parent = nodes.len - 1
+            if parent < 0 or parent >= nodes.len or parent >= states.len:
               return jsonFail(error, position, JsonSyntaxError, "Invalid JSON stack")
-            if not jsonAttach(frames[parent], completed):
+            if not jsonAttachStage(nodes[parent], keys, stage):
               return jsonFail(error, position, JsonAllocationError, "Cannot append JSON container")
+            if parent >= 0 and parent < states.len:
+              let pstate = states[parent]
+              if pstate == 0 or pstate == 1:
+                states[parent] = 2
+              else:
+                states[parent] = 7
+          else:
+            return jsonFail(error, position, JsonSyntaxError, "Invalid JSON stack")
           if position >= 9223372036854775807:
             return jsonFail(error, position, JsonSyntaxError, "JSON offset overflow")
           position = position + 1
@@ -88,9 +144,9 @@ proc jsonParseBody(text: string, output: var JsonNode, error: var JsonError, max
           if byte != 44:
             return jsonFail(error, position, JsonSyntaxError, "Expected comma or container end")
           if state == 2:
-            frames[top].state = 1
+            states[top] = 1
           else:
-            frames[top].state = 4
+            states[top] = 4
           if position >= 9223372036854775807:
             return jsonFail(error, position, JsonSyntaxError, "JSON offset overflow")
           position = position + 1
@@ -98,86 +154,63 @@ proc jsonParseBody(text: string, output: var JsonNode, error: var JsonError, max
         elif state == 3 or state == 4:
           if byte != 34:
             return jsonFail(error, position, JsonSyntaxError, "Expected object key")
-          let next = jsonScanString(text, position, frames[top].name, error)
-          if not next.ok:
+          var keyOk = false
+          let keyAdded = keys.add(jsonParseKey(text, position, keyOk, error))
+          if not keyOk:
             return false
-          position = next
-          if top >= 0 and top < frames.len:
-            frames[top].state = 5
+          if not keyAdded:
+            return jsonFail(error, position, JsonAllocationError, "Cannot store JSON key")
+          if top >= 0 and top < states.len:
+            states[top] = 5
           consumed = true
         elif state == 5:
           if byte != 58:
             return jsonFail(error, position, JsonSyntaxError, "Expected colon")
-          frames[top].state = 6
+          states[top] = 6
           if position >= 9223372036854775807:
             return jsonFail(error, position, JsonSyntaxError, "JSON offset overflow")
           position = position + 1
           consumed = true
       if not consumed:
         if byte == 91 or byte == 123:
-          if frames.len >= maxDepth:
+          if nodes.len >= maxDepth:
             return jsonFail(error, position, JsonDepthError, "JSON nesting depth exceeded")
-          var frame: JsonFrame
           if byte == 91:
-            frame.node = ArrNode()
-            frame.state = 0
+            if not nodes.add(ArrNode()):
+              return jsonFail(error, position, JsonAllocationError, "Cannot grow JSON stack")
+            if not states.add(0):
+              return jsonFail(error, position, JsonAllocationError, "Cannot grow JSON stack")
           else:
-            frame.node = ObjNode()
-            frame.state = 3
-          if not frames.add(frame):
-            return jsonFail(error, position, JsonAllocationError, "Cannot grow JSON stack")
+            if not nodes.add(ObjNode()):
+              return jsonFail(error, position, JsonAllocationError, "Cannot grow JSON stack")
+            if not states.add(3):
+              return jsonFail(error, position, JsonAllocationError, "Cannot grow JSON stack")
           if position >= 9223372036854775807:
             return jsonFail(error, position, JsonSyntaxError, "JSON offset overflow")
           position = position + 1
         else:
-          var child: JsonNode
-          if byte == 34:
-            var value: string
-            let next = jsonScanString(text, position, value, error)
-            if not next.ok:
+          var leafOk = false
+          if nodes.len == 0:
+            output = jsonParseLeaf(text, byte, position, leafOk, error)
+            if not leafOk:
               return false
-            child = StrNode()
-            if type(child) == StrNode:
-              if not child.value.copyFrom(value):
-                return jsonFail(error, position, JsonAllocationError, "Cannot copy JSON string")
-            position = next
-          elif byte == 45 or byte >= 48 and byte <= 57:
-            let end = jsonScanNumber(text, position, error)
-            if end < 0:
-              return false
-            child = NumNode()
-            if type(child) == NumNode:
-              if not child.text.copyRange(text, position, end):
-                return jsonFail(error, position, JsonAllocationError, "Cannot copy JSON number")
-            position = end
-          elif jsonLiteral(text, position, "true"):
-            child = BoolNode(true)
-            if position > 9223372036854775803:
-              return jsonFail(error, position, JsonSyntaxError, "JSON offset overflow")
-            position = position + 4
-          elif jsonLiteral(text, position, "false"):
-            child = BoolNode(false)
-            if position > 9223372036854775802:
-              return jsonFail(error, position, JsonSyntaxError, "JSON offset overflow")
-            position = position + 5
-          elif jsonLiteral(text, position, "null"):
-            child = NullNode()
-            if position > 9223372036854775803:
-              return jsonFail(error, position, JsonSyntaxError, "JSON offset overflow")
-            position = position + 4
-          else:
-            return jsonFail(error, position, JsonSyntaxError, "Expected JSON value")
-          if frames.len == 0:
-            if not jsonCopy(output, child):
-              return jsonFail(error, position, JsonAllocationError, "Cannot copy JSON root")
             rootDone = true
           else:
-            let parent = frames.len - 1
-            if parent < 0 or parent >= frames.len:
+            let parent = nodes.len - 1
+            if parent < 0 or parent >= nodes.len or parent >= states.len:
               return jsonFail(error, position, JsonSyntaxError, "Invalid JSON stack")
-            if not jsonAttach(frames[parent], child):
+            let added = jsonAttachLeaf(nodes[parent], keys, text, byte, position, leafOk, error)
+            if not leafOk:
+              return false
+            if not added:
               return jsonFail(error, position, JsonAllocationError, "Cannot append JSON value")
-  if not rootDone or frames.len != 0:
+            if parent >= 0 and parent < states.len:
+              let pstate = states[parent]
+              if pstate == 0 or pstate == 1:
+                states[parent] = 2
+              else:
+                states[parent] = 7
+  if not rootDone or nodes.len != 0 or states.len != 0:
     return jsonFail(error, position, JsonSyntaxError, "Incomplete JSON input")
   return true
 
@@ -199,3 +232,10 @@ proc parseJsonWithDepth(text: string, output: var JsonNode, error: var JsonError
 # Parses strict JSON with a default nesting limit of 512 containers.
 proc parseJson(text: string, output: var JsonNode, error: var JsonError): bool =
   return parseJsonWithDepth(text, output, error, JsonDefaultDepth)
+
+# Parses strict JSON and transfers ownership of the decoded tree to the caller.
+proc parseJsonOwned(text: string, error: var JsonError): JsonNode? =
+  var tree: JsonNode
+  if parseJsonWithDepth(text, tree, error, JsonDefaultDepth):
+    return tree
+  return none

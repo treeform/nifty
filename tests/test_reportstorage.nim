@@ -33,6 +33,15 @@ thread main() =
   discard text.add("owned")
   echo text
 """, "main"),
+  ("transfer", """
+proc make(): string =
+  var text: string
+  discard text.add("owned")
+  return text
+thread main() =
+  let kept = make()
+  echo kept
+""", "main"),
   ("console", """
 import console
 thread main() =
@@ -60,6 +69,10 @@ for (name, source, label) in cases:
     doAssert "main: 2 ops total" in value
   if name == "dynamic":
     doAssert "local main.text: string (declaration scope)" in value
+    doAssert "main: runtime-dependent" in value
+  if name == "transfer":
+    doAssert "local make.text: string (transferred to caller)" in value
+    doAssert "local main.kept: string (declaration scope)" in value
     doAssert "main: runtime-dependent" in value
   doAssert checked.semantics.bindings.len == bindings
   doAssert checked.routines.len == routines

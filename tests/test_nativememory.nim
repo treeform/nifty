@@ -177,6 +177,22 @@ thread main() =
   else:
     echo frames.len == 8 and frames.cap == 8
 """
+  MoveAppendSource = """
+proc makeOwned(seed: string[16]): string =
+  var out: string
+  discard out.add(seed)
+  return out
+
+thread main() =
+  var items: seq[string]
+  let ok = items.add(makeOwned("first"))
+  echo ok
+  echo items.len
+  if items.len == 1:
+    let taken = items.pop()
+    echo taken
+    echo items.len
+"""
 
 const GuardBytes = 16
 
@@ -324,7 +340,8 @@ let rayPixels = readFile(root / "benchmarks" / "reference" / "4.rgb")
 for optimization in NativeOptimization:
   for name in ["memory_cleanup", "memory_arena", "memory_nested",
       "memory_seqs", "memory_strings", "memory_large",
-      "memory_large_get", "memory_generics"]:
+      "memory_large_get", "memory_generics", "memory_owner_return",
+      "memory_owner_optional", "memory_owner_pop"]:
     let expected = readFile(scripts / name & ".txt").replace("\r\n", "\n").strip()
     doAssert runSource(readFile(scripts / name & ".nifty"), name,
       optimization) == expected, name
@@ -372,6 +389,12 @@ for optimization in NativeOptimization:
   doAssert allocationAttempts == 2 and movedAllocations == 1
   doAssert runSource(AppendCaptureSource, "append_capture_failure",
     optimization, 1) == "true\ntrue\ntrue\nfalse\ntrue\ntrue\ntrue"
+  doAssert allocationAttempts == 2 and failedAllocations == 1
+  doAssert runSource(MoveAppendSource, "move_append", optimization) ==
+    "true\n1\nfirst\n0"
+  doAssert allocationAttempts == 2 and movedAllocations == 0
+  doAssert runSource(MoveAppendSource, "move_append_failure",
+    optimization, 1) == "false\n0"
   doAssert allocationAttempts == 2 and failedAllocations == 1
   let ray = runSource(raySource, "ray_memory", optimization)
   doAssert allocationAttempts == 0, "Ray renderer allocated owned storage"

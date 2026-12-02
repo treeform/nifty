@@ -24,6 +24,7 @@ type
     typ: Typ
     mutable: bool
     isVarParam: bool
+    isBorrowLocal: bool
   Ctx = object
     module: Module
     namedTypes: Table[string, Typ]
@@ -41,6 +42,10 @@ type
     routineAccess: Table[string, HashSet[string]] # routine -> globals it touches
     cstringInitializer: Expr # Only a direct local initializer may allocate a cstring.
     allowBigRet: bool        # true only for a call that IS a store target
+    inReturnTransfer: bool   # true where local owners transfer into a return value
+    movedOwners: HashSet[string] # local owners transferred on the current path
+    iteratingOwners: HashSet[string] # containers borrowed by an active for-in loop
+    noInitOwnedVars: HashSet[string] # default-empty owned vars eligible for return move
     heldLocks: seq[string]     # Lock names currently held (lexical with-stack)
     varDecls: Table[string, int]   # var locals/params -> declaration line
     modified: HashSet[string]      # names actually modified this routine
@@ -216,6 +221,8 @@ proc coerceOpt(c: var Ctx, e: Expr, target: Typ): bool =
         if typeEq(member, e.typ):
           let child = Expr()
           child[] = e[]
+          if hasOwned(child.typ):
+            child.consumedOwner = true
           e[] = Expr(kind: UnionWrapExpr, line: e.line,
             kids: @[child], typ: union)[]
           injected = true
@@ -383,8 +390,6 @@ proc validateOwnedType(t: Typ, line: int) =
     if t == nil or cast[pointer](t) in visited:
       return
     visited.incl cast[pointer](t)
-    if t.opt and hasOwned(t) and t.kind != CStringType:
-      err(line, "an owning string or seq cannot be optional; use an empty owner")
     if t.kind in {QueueType, ChannelType, DenseMapType, SparseMapType} and
         hasOwned(t):
       err(line, "owning strings and seqs cannot be stored in queues, channels, " &
@@ -1277,8 +1282,16 @@ proc typeRangeFits(a, b: Typ): bool =
     typeRangeFits(a.val, b.val)
   else: true
 
+proc markConsumedOwner(e: Expr) =
+  ## Marks an owned rvalue as claimed by its destination owner.
+  if e.isNil or not hasOwned(e.typ):
+    return
+  e.consumedOwner = true
+  if e.kind == UnionProjectExpr and e.kids.len > 0:
+    markConsumedOwner(e.kids[0])
+
 proc freshOwnedValue(e: Expr): bool =
-  ## Allows construction of new owners while forbidding descriptor copies.
+  ## Allows construction and return transfer of owners while forbidding copies.
   if not hasOwned(e.typ):
     return true
   if e.freshHostValue:
@@ -1287,14 +1300,25 @@ proc freshOwnedValue(e: Expr): bool =
     return e.kind == NoneExpr or
       (e.typ.opt and e.kind in {MethodExpr, FieldExpr} and
         e.sval == "toCString")
-  if e.kind == UnionWrapExpr:
-    return freshOwnedValue(e.kids[0])
-  if e.kind == ObjectExpr:
+  case e.kind
+  of NoneExpr:
+    true
+  of IdentExpr:
+    e.movedLocal
+  of UnionProjectExpr, UnionWrapExpr:
+    freshOwnedValue(e.kids[0])
+  of ObjectExpr:
     for child in e.kids:
       if not freshOwnedValue(child):
         return false
-    return true
-  false
+    true
+  of CallExpr:
+    true
+  of MethodExpr, FieldExpr:
+    e.sval == "pop" and e.kids.len > 0 and e.kids[0].typ != nil and
+      e.kids[0].typ.kind == SeqType and e.kids[0].typ.dynamic
+  else:
+    false
 
 proc checkCopyRange(e: Expr, target: Typ) =
   ## Copied payloads must preserve ranges; plain ints use flow facts instead.
@@ -1340,7 +1364,11 @@ proc checkDynamicMethod(c: var Ctx, e: Expr, bt: Typ): Typ =
   if e.sval in mutMethods:
     if c.cur.kind == FuncRoutine:
       err(e.line, "growable storage can only be mutated in a proc or thread")
+    let keepOptOk = e.kids[0].unwrapOpt and root.kind == IdentExpr and
+      (root.sval & "@ok") in c.facts
     c.delFacts (if path != "": path else: root.sval)
+    if keepOptOk:
+      c.facts[root.sval & "@ok"] = Fact(lo: 1, hi: 1)
   template arity(n: int) =
     if count != n:
       err(e.line, e.sval & " takes " & $n & " argument(s)")
@@ -1400,13 +1428,14 @@ proc checkDynamicMethod(c: var Ctx, e: Expr, bt: Typ): Typ =
       if bt.elem.kind == IntType and not exprFact(e.kids[1]).fits(bt.elem):
         err(e.line, "cannot prove value fits element range " & $bt.elem)
       checkCopyRange(e.kids[1], bt.elem)
+      if hasOwned(bt.elem) and freshOwnedValue(e.kids[1]):
+        markConsumedOwner(e.kids[1])
+        e.moveAppend = true
     result = Typ(kind: BoolType)
   of "pop":
     arity(0)
     if bt.kind != SeqType:
       err(e.line, "pop requires a sequence")
-    if hasOwned(bt.elem):
-      err(e.line, "cannot pop an owning element; shrink the sequence instead")
     if bigRet(bt.elem):
       err(e.line, "pop cannot copy a large element; use guarded indexing " &
         "and pass the element to a child procedure")
@@ -1480,6 +1509,8 @@ proc checkDynamicMethod(c: var Ctx, e: Expr, bt: Typ): Typ =
 include checker_dispatch
 
 proc checkExpr(c: var Ctx, e: Expr): Typ =
+  let transferHere = c.inReturnTransfer
+  c.inReturnTransfer = false
   case e.kind
   of ObjectExpr:
     let target = e.typ
@@ -1488,7 +1519,9 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
     if e.kids.len != target.fields.len:
       err(e.line, "object constructor needs one value per field")
     for i, field in target.fields:
+      c.inReturnTransfer = transferHere and hasOwned(field.typ)
       var actual = c.expectVal(e.kids[i])
+      c.inReturnTransfer = false
       if c.coerceOpt(e.kids[i], field.typ) or
           c.coerceStrLit(e.kids[i], field.typ) or
           coerceFloatLit(e.kids[i], field.typ):
@@ -1499,8 +1532,10 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
           not exprFact(e.kids[i]).fits(field.typ):
         err(e.line, "cannot prove constructor value fits field '" & field.name & "'")
       checkCopyRange(e.kids[i], field.typ)
-      if hasOwned(field.typ) and not freshOwnedValue(e.kids[i]):
-        err(e.line, "cannot copy owning field '" & field.name & "'")
+      if hasOwned(field.typ):
+        if not freshOwnedValue(e.kids[i]):
+          err(e.line, "cannot copy owning field '" & field.name & "'")
+        markConsumedOwner(e.kids[i])
   of UnionWrapExpr, UnionProjectExpr, TypeIdExpr:
     discard
   of FloatExpr:
@@ -1525,6 +1560,22 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
       e.setFact Fact(lo: e.ival, hi: e.ival)
       return e.typ
     c.resolveIdent(e)
+    if e.symKind == LocalSym and e.sval in c.movedOwners:
+      err(e.line, "cannot use '" & e.sval & "' after its ownership was transferred")
+    var isBorrowLocal = false
+    if e.symKind == LocalSym:
+      for i in countdown(c.scopes.len - 1, 0):
+        if e.sval in c.scopes[i]:
+          isBorrowLocal = c.scopes[i][e.sval].isBorrowLocal
+          break
+    if transferHere and hasOwned(e.typ) and e.typ.kind != CStringType and
+        e.symKind == LocalSym and not isBorrowLocal:
+      if e.sval in c.iteratingOwners:
+        err(e.line, "cannot move '" & e.sval & "' while it is borrowed by iteration")
+      e.movedLocal = true
+      c.movedOwners.incl e.sval
+      if e.sval in c.noInitOwnedVars:
+        c.modified.incl e.sval
     if e.typ != nil and e.typ.opt and c.factEligibleIdent(e) and
         (e.sval & "@ok") in c.facts:
       # Proven present: the name acts as its base type from here.
@@ -2338,6 +2389,7 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
     if name in c.namedTypes and c.namedTypes[name].kind == ObjectType:
       e.kind = ObjectExpr
       e.typ = c.namedTypes[name]
+      c.inReturnTransfer = transferHere
       return c.checkExpr(e)
     if name == "type":
       if e.kids.len != 1:
@@ -2544,7 +2596,11 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
                   "' to '" & name & "': it accesses global '" & gname &
                   "' of the same type, which '" & root.sval &
                   "' might alias")
+        let keepOptOk = arg.unwrapOpt and not pt.typ.opt and
+          root.kind == IdentExpr and (root.sval & "@ok") in c.facts
         c.delFacts root.sval
+        if keepOptOk:
+          c.facts[root.sval & "@ok"] = Fact(lo: 1, hi: 1)
       else:
         if pt.typ.opt and at != nil and at.opt and
             not typeRangeFits(at, pt.typ):
@@ -2636,6 +2692,8 @@ proc checkBody(c: var Ctx, body: seq[Stmt]) =
     c.checkStmt(s, false)
   for name in c.scopes[^1].keys:
     c.delFacts name
+    c.movedOwners.excl name
+    c.noInitOwnedVars.excl name
   discard c.scopes.pop
 
 proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
@@ -2689,9 +2747,11 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
         err(s.line, "'" & s.name & "' is zero-initialized, but 0 is not in " &
           $t & "; add an initializer")
     validateOwnedType(t, s.line)
-    if hasOwned(t) and s.init != nil and not freshOwnedValue(s.init):
-      err(s.line, "owning strings and seqs cannot be copied or initialized " &
-        "from a value; declare empty storage and use copyFrom")
+    if hasOwned(t) and s.init != nil:
+      if not freshOwnedValue(s.init):
+        err(s.line, "owning strings and seqs cannot be copied or initialized " &
+          "from a value; declare empty storage and use copyFrom")
+      markConsumedOwner(s.init)
     if t.kind == UnionType and (not t.opt or
         (s.init != nil and (s.init.wrapOpt or s.init.unwrapOpt))):
       let selected = if s.init == nil: t.members[0]
@@ -2707,6 +2767,8 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
     c.scopes[^1][s.name] = Sym(kind: LocalSym, typ: t, mutable: s.kind == VarStmt)
     if s.kind == VarStmt:
       c.varDecls[s.name] = s.line
+      if s.init == nil and hasOwned(t):
+        c.noInitOwnedVars.incl s.name
     if t.opt:
       # Only a DEFINITE initializer grants ok: a wrapped plain value or a
       # proven optional. An unproven optional (or none) grants nothing.
@@ -2857,8 +2919,10 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
                 "into var parameter '" & root.sval & "': '" & callee &
                 "' accesses global '" & gname & "' of the same type, " &
                 "which '" & root.sval & "' might alias; store to a local first")
-    if hasOwned(lt) and not freshOwnedValue(s.rhs):
-      err(s.line, "owning strings and seqs cannot be assigned; use copyFrom")
+    if hasOwned(lt):
+      if not freshOwnedValue(s.rhs):
+        err(s.line, "owning strings and seqs cannot be assigned; use copyFrom")
+      markConsumedOwner(s.rhs)
     if not typeEq(lt, rt):
       err(s.line, "type mismatch: cannot assign " & $rt & " to " & $lt)
     if lt.kind in {ArrayType, SeqType, QueueType, DenseMapType,
@@ -2902,15 +2966,21 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
         for key in stale:
           c.facts.del key
       else:
+        let keepOptOk = root.unwrapOpt and root.kind == IdentExpr and
+          (root.sval & "@ok") in c.facts
         c.delFacts root.sval
+        if keepOptOk:
+          c.facts[root.sval & "@ok"] = Fact(lo: 1, hi: 1)
       if lt != nil and lt.opt and s.lhs.kind == FieldExpr:
         if path != "" and (s.rhs.wrapOpt or s.rhs.unwrapOpt):
           c.facts[path & "@ok"] = Fact(lo: 1, hi: 1)
   of IfStmt:
+    let baseMoved = c.movedOwners
     var negAcc = c.facts
     var branchFacts: seq[Table[string, Fact]]
     for i, br in s.elifs:
       c.facts = negAcc
+      c.movedOwners = baseMoved
       if i > 0:
         inc c.mutBan # elif conditions may be skipped at runtime
       if c.expectVal(br.cond).kind != BoolType:
@@ -2926,15 +2996,18 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
       if not alwaysExits(br.body):
         branchFacts.add c.facts
       c.facts = negAcc
+      c.movedOwners = baseMoved
       c.addCondFacts(br.cond, negated = true)
       negAcc = c.facts
     if s.elseBody.len > 0:
       c.facts = negAcc
+      c.movedOwners = baseMoved
       c.checkBody(s.elseBody)
       if not alwaysExits(s.elseBody):
         branchFacts.add c.facts
     else:
       branchFacts.add negAcc # the fall-through path
+    c.movedOwners = baseMoved
     if branchFacts.len == 0:
       c.facts = negAcc # everything after is unreachable
     elif branchFacts.len == 1:
@@ -2981,9 +3054,11 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
     for n, f in widenedOut:
       dropped[n] = f
     c.addCondFacts(s.cond)
+    let savedMoved = c.movedOwners
     c.loopWiths.add c.withDepth
     c.checkBody(s.body)
     discard c.loopWiths.pop
+    c.movedOwners = savedMoved
     c.facts = dropped
     # After the loop the condition is false - but only if the loop cannot
     # leave any other way (break, or the max cap).
@@ -3050,11 +3125,13 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
         let key = c.indexFactKey(s.hi.kids[0], index)
         if key != "":
           c.facts[key] = Fact(lo: 1, hi: 1)
+    let savedMoved = c.movedOwners
     c.loopWiths.add c.withDepth
     for st in s.body:
       c.checkStmt(st, false)
     discard c.loopWiths.pop
     discard c.scopes.pop
+    c.movedOwners = savedMoved
     c.facts = dropped
     c.facts.del s.name
   of LoopStmt:
@@ -3062,9 +3139,11 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
       err(s.line, "loop is only allowed at the top level of a thread body")
     c.dropAssigned(s.body)
     let dropped = c.facts
+    let savedMoved = c.movedOwners
     c.loopWiths.add c.withDepth
     c.checkBody(s.body)
     discard c.loopWiths.pop
+    c.movedOwners = savedMoved
     c.facts = dropped
   of BlockStmt:
     c.checkBody(s.body)
@@ -3110,19 +3189,27 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
     for n, f in widenedIn:
       c.facts[n] = f
     c.scopes.add initTable[string, Sym]()
-    c.scopes[^1][s.name] = Sym(kind: LocalSym, typ: elemT, mutable: false)
+    c.scopes[^1][s.name] = Sym(kind: LocalSym, typ: elemT, mutable: false,
+      isBorrowLocal: hasOwned(elemT))
     if s.name2.len > 0:
       if c.isDeclared(s.name2):
         err(s.line, "'" & s.name2 & "' is already declared")
-      c.scopes[^1][s.name2] = Sym(kind: LocalSym, typ: t.val, mutable: false)
+      c.scopes[^1][s.name2] = Sym(kind: LocalSym, typ: t.val, mutable: false,
+        isBorrowLocal: hasOwned(t.val))
     if t.kind in {DenseMapType, SparseMapType} and s.value.kind == IdentExpr and
         c.factEligibleIdent(s.value):
       # The loop key is contained by construction, and the map cannot
       # change during iteration.
       c.facts[s.value.sval & "@" & s.name] = Fact(lo: 1, hi: 1)
+    let savedMoved = c.movedOwners
+    let addedIter = root.sval notin c.iteratingOwners
+    c.iteratingOwners.incl root.sval
     c.loopWiths.add c.withDepth
     for st in s.body:
       c.checkStmt(st, false)
+    if addedIter:
+      c.iteratingOwners.excl root.sval
+    c.movedOwners = savedMoved
     c.collectAssigned(s.body, assigned)
     if root.sval in assigned:
       err(s.line, "cannot modify '" & root.sval & "' while iterating it")
@@ -3245,7 +3332,9 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
       else:
         if s.value.kind in {CallExpr, MethodExpr}:
           c.allowBigRet = true
+        c.inReturnTransfer = hasOwned(c.cur.ret)
         t = c.expectVal(s.value)
+        c.inReturnTransfer = false
         if c.coerceOpt(s.value, c.cur.ret):
           t = c.cur.ret
         elif coerceFloatLit(s.value, c.cur.ret):
@@ -3262,6 +3351,35 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
           err(s.line, "cannot prove return value (" & rangeStr(rf) &
             ") fits " & $c.cur.ret & "; guard or clamp first")
       checkCopyRange(s.value, c.cur.ret)
+      if hasOwned(c.cur.ret):
+        if not freshOwnedValue(s.value):
+          var target = s.value
+          while target.kind in {UnionWrapExpr, UnionProjectExpr} and
+              target.kids.len > 0:
+            target = target.kids[0]
+          if target.kind == IdentExpr:
+            case target.symKind
+            of ParamSym:
+              err(s.line, "borrowed parameter '" & target.sval &
+                "' cannot be returned")
+            of GlobalSym:
+              err(s.line, "global owner '" & target.sval &
+                "' cannot be moved or returned")
+            else:
+              err(s.line, "borrowed value '" & target.sval &
+                "' cannot be returned")
+          if target.kind == StrExpr:
+            err(s.line, "cannot return a string literal as an owning string; " &
+              "allocate into a local string first")
+          if target.kind in {FieldExpr, IndexExpr}:
+            let root = target.rootIdent
+            let owner = if root.kind == IdentExpr: "'" & root.sval & "'"
+              else: "an owner"
+            err(s.line, "cannot move a field or element out of " & owner &
+              "; return the whole owner or copy with copyFrom")
+          err(s.line, "cannot copy owning value on return; " &
+            "return a local owner or fresh value")
+        markConsumedOwner(s.value)
   of BreakStmt:
     if c.loopWiths.len == 0:
       err(s.line, "break outside a loop")
@@ -3461,9 +3579,10 @@ proc checkSmallestScope(body: seq[Stmt]) =
     checkSmallestScope(s.elseBody)
 
 proc checkRoutine(c: var Ctx, r: Routine) =
-  if hasOwned(r.ret):
-    err(r.line, "owning strings and seqs cannot be returned; " &
-      "fill a var parameter owned by the caller")
+  if r.ret != nil and r.ret.kind == CStringType:
+    err(r.line, "cstring cannot be returned; " &
+      "convert with toCString() in the calling scope")
+  validateOwnedType(r.ret, r.line)
   c.cur = r
   c.withDepth = 0
   c.loopWiths = @[]
@@ -3472,6 +3591,10 @@ proc checkRoutine(c: var Ctx, r: Routine) =
   c.varDecls = initTable[string, int]()
   c.modified = initHashSet[string]()
   c.allowBigRet = false
+  c.inReturnTransfer = false
+  c.movedOwners = initHashSet[string]()
+  c.iteratingOwners = initHashSet[string]()
+  c.noInitOwnedVars = initHashSet[string]()
   case r.kind
   of ThreadRoutine:
     if r.params.len > 0:
@@ -3540,7 +3663,7 @@ proc mangleTyp(t: Typ): string =
     of SeqType:
       (if t.dynamic: "seqdyn_" else: "seq" & $t.len & "_") &
         mangleTyp(t.elem)
-    of ObjectType, OpaqueType: t.name
+    of ObjectType, UnionType, OpaqueType: t.name
     of ArrayType: "arr" & $t.len & "_" & mangleTyp(t.elem)
     else: "x"
   if t.opt:
@@ -3616,7 +3739,7 @@ proc typToToks(t: Typ, line: int, gname: string): seq[Token] =
     if not t.dynamic:
       result.add @[Token(kind: IntToken, text: $t.len, line: line), op(",")]
     result.add typToToks(t.elem, line, gname) & @[op("]")]
-  of ObjectType, OpaqueType:
+  of ObjectType, UnionType, OpaqueType:
     result = @[idt(t.name)]
   of ArrayType:
     result = @[idt("array"), op("["),
@@ -3768,7 +3891,7 @@ proc instantiate(c: var Ctx, e: Expr, ats: seq[Typ]): string =
   var aliasSerial = 0
   proc bindType(typ: Typ) =
     if typ == nil: return
-    if typ.kind in {ObjectType, OpaqueType} and typ.name notin nominalAliases:
+    if typ.kind in {ObjectType, UnionType, OpaqueType} and typ.name notin nominalAliases:
       var alias = ""
       while alias.len == 0 or alias in occupied or
           (gr.scope != nil and alias in gr.scope.types):
@@ -3844,6 +3967,10 @@ proc instantiate(c: var Ctx, e: Expr, ats: seq[Typ]): string =
   let savedVarDecls = c.varDecls
   let savedModified = c.modified
   let savedBigRet = c.allowBigRet
+  let savedReturnTransfer = c.inReturnTransfer
+  let savedMoved = c.movedOwners
+  let savedIterating = c.iteratingOwners
+  let savedNoInit = c.noInitOwnedVars
   c.instStack.add gname
   try:
     c.scanNoGlobals(gname, inst.body)
@@ -3864,6 +3991,10 @@ proc instantiate(c: var Ctx, e: Expr, ats: seq[Typ]): string =
     c.varDecls = savedVarDecls
     c.modified = savedModified
     c.allowBigRet = savedBigRet
+    c.inReturnTransfer = savedReturnTransfer
+    c.movedOwners = savedMoved
+    c.iteratingOwners = savedIterating
+    c.noInitOwnedVars = savedNoInit
   c.instCache[key] = mangled
   c.instances.mgetOrPut(gname, @[]).add inst
   e.sval = mangled

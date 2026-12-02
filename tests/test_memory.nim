@@ -176,10 +176,34 @@ proc copyFailure(): bool =
     return output[0].startsWith("first") and output[1].endsWith("second")
   return false
 
+proc makeOwned(seed: string[16]): string =
+  var out: string
+  discard out.add(seed)
+  return out
+
+proc moveFailure(): bool =
+  var items: seq[string]
+  failAfter(1)
+  let ok = items.add(makeOwned("moved"))
+  failAfter(-1)
+  if ok or items.len != 0:
+    return false
+  discard expect(0)
+  if not items.add(makeOwned("kept")):
+    return false
+  discard expect(2)
+  if items.len == 1:
+    let popped = items.pop()
+    discard expect(2)
+    return items.len == 0 and popped.startsWith("kept")
+  return false
+
 thread main() =
   echo growFailure()
   discard expect(0)
   echo copyFailure()
+  discard expect(0)
+  echo moveFailure()
   discard expect(0)
 """
 
@@ -268,7 +292,7 @@ proc runMemoryTests*(): tuple[passed, failed: int] =
   echo "Memory integration tests", (if sanitize: " (ASan/UBSan)" else: ""), ":"
   for test in [
     ("cleanup", CleanupSource, "131\nouter\ncleanup ok"),
-    ("failure", FailureSource, "true\ntrue"),
+    ("failure", FailureSource, "true\ntrue\ntrue"),
     ("global", GlobalSource, "global 1"),
     ("foreign", ForeignSource, "true\nffi\ntrue\nffi!"),
     ("binary", BinarySource, "a\0b")

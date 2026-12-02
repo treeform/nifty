@@ -45,6 +45,7 @@ type
     typ*: Typ
     mode*: BindingMode
     kind*: SymKind
+    transferred*: bool
   SemanticScope* = object
     drops*: seq[BindingId]
   LockProof* = object
@@ -80,6 +81,9 @@ type
     borrowedView*: bool # Checked fixed storage to growable readonly view.
     directCall*: bool # Synthesized call already has a resolved callee.
     freshHostValue*: bool # An owning value copied from a trusted Nim callback.
+    movedLocal*: bool # Return transfers this local owner's storage to the caller.
+    consumedOwner*: bool # Enclosing owner destination claims this rvalue.
+    moveAppend*: bool # Growable seq add/push moves an owned rvalue in place.
     symKind*: SymKind
     isVarParam*: bool
     mut*: bool
@@ -237,6 +241,32 @@ proc hasOwned*(t: Typ): bool =
         return true
     false
   visit(t)
+
+proc producesHeapOwner*(e: Expr): bool =
+  ## Whether evaluating `e` produces a live heap-capable owner value that
+  ## must either be claimed (`consumedOwner`) or dropped as a temporary.
+  if e.isNil or not hasOwned(e.typ):
+    return false
+  case e.kind
+  of NoneExpr, StrExpr:
+    false
+  of IdentExpr:
+    e.movedLocal
+  of UnionProjectExpr, UnionWrapExpr:
+    e.kids.len > 0 and producesHeapOwner(e.kids[0])
+  of ObjectExpr:
+    for child in e.kids:
+      if producesHeapOwner(child):
+        return true
+    false
+  of CallExpr:
+    true
+  of MethodExpr, FieldExpr:
+    (e.sval == "pop" and e.kids.len > 0 and e.kids[0].typ != nil and
+      e.kids[0].typ.kind == SeqType and e.kids[0].typ.dynamic) or
+    (e.sval == "toCString" and e.typ.kind == CStringType)
+  else:
+    false
 
 proc intType*(lo = low(int64), hi = high(int64)): Typ =
   ## An int type, optionally restricted to a declared range.

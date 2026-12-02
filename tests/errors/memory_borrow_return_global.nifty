@@ -1,0 +1,8 @@
+var shared: string
+
+proc bad(): string =
+  discard shared.add("x")
+  return shared
+
+thread main() =
+  echo bad()

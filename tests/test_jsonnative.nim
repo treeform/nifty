@@ -74,6 +74,12 @@ thread main() =
     echo not parseJsonWithDepth(input, output, error, 1)
     echo error.code == JsonDepthError and type(output) == NullNode
     echo parseJsonWithDepth(input, output, error, 2)
+    let owned = parseJsonOwned(input, error)
+    if owned.ok:
+      echo type(owned) == ArrNode
+    input.clear()
+    let badOwned = parseJsonOwned(input, error)
+    echo not badOwned.ok
   echo load("false", output, error)
   echo error.code == 0
   if type(output) == BoolNode:
@@ -236,7 +242,7 @@ proc runProgram(program: NativeProgram, name: string, failure = -1): string =
 for optimization in NativeOptimization:
   let program = compileSource(Source, "json_native", optimization)
   let output = runProgram(program, "json_native")
-  doAssert output.splitLines().len == 39, output
+  doAssert output.splitLines().len == 41, output
   for line in output.splitLines():
     doAssert line == "true", output
   let failures = compileSource(FailureSource, "json_native_failures",

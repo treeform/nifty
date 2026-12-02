@@ -1,0 +1,9 @@
+hello!
+inline
+4
+0:empty:none
+3:hi!:world
+[leaf] 42
+shortcircuit ok
+or ok
+arena 7 9

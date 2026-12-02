@@ -1,0 +1,1 @@
+memory_borrow_return_foreach.nifty:3: borrowed value 'item' cannot be returned

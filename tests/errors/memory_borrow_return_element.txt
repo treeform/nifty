@@ -1,0 +1,1 @@
+memory_borrow_return_element.nifty:5: cannot move a field or element out of 'items'; return the whole owner or copy with copyFrom

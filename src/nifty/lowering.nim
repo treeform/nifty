@@ -24,6 +24,7 @@ type
     calls: seq[seq[int]]
     patches: seq[int]
     breaks: seq[int]
+    tempDrops: seq[tuple[typ: Typ, address: ValueId]]
 
 proc aligned(n, a: int): int =
   ## Rounds storage to its concrete alignment.
@@ -385,6 +386,16 @@ proc null(g: var Lower): ValueId =
   ## Defines a null address for absent ABI payloads.
   g.constant(0, AddressType)
 
+proc markDropFloor(g: Lower): int =
+  g.tempDrops.len
+
+proc flushTempDrops(g: var Lower, floor = 0) =
+  while g.tempDrops.len > floor:
+    let item = g.tempDrops.pop()
+    let host = NativeHost(kind: ContainerHost, operation: "drop",
+      receiverType: g.layout(item.typ), resultType: -1)
+    g.hostCall(host, item.address, g.null, g.null)
+
 proc data(g: var Lower, base: ValueId, t: Typ): ValueId =
   ## Finds container elements in inline or heap storage.
   let layout = g.plan.layouts[g.layout(t)]
@@ -421,7 +432,8 @@ proc methodCall(g: var Lower, e: Expr, discardResult = false): ValueId =
       let output = g.allocType(e.typ)
       g.copy(output, g.read(source, e.typ), e.typ)
       return g.read(output, e.typ)
-  var host = NativeHost(kind: ContainerHost, operation: e.sval,
+  var host = NativeHost(kind: ContainerHost,
+    operation: (if e.moveAppend: "pushMove" else: e.sval),
     receiverType: g.layout(bt), resultType: g.layout(e.typ))
   when not defined(nimkeyNoIrInlineAppends):
     let directByte = bt.kind == StringType and bt.dynamic and e.sval == "addByte"
@@ -472,6 +484,8 @@ proc methodCall(g: var Lower, e: Expr, discardResult = false): ValueId =
   let args = g.packed(e.kids[1 .. ^1], host)
   let output = if e.typ.isNil: g.null else: g.allocType(e.typ)
   g.hostCall(host, receiver, args, output)
+  if producesHeapOwner(e) and not e.consumedOwner:
+    g.tempDrops.add((e.typ, output))
   if e.typ.isNil: NoValue else: g.read(output, e.typ)
 
 proc floatInt(g: var Lower, value: ValueId): ValueId =
@@ -609,6 +623,8 @@ proc routineCall(g: var Lower, e: Expr, dest = NoValue): ValueId =
           storage
     discard g.emit(IrInstruction(op: CallOp, target: int32(index)), passed)
     g.calls[g.fn].add(index)
+  if producesHeapOwner(e) and not e.consumedOwner:
+    g.tempDrops.add((r.ret, output))
   if r.ret.isNil: NoValue else: g.read(output, r.ret)
 
 proc path(g: var Lower, e: Expr): ValueId =
@@ -626,6 +642,8 @@ proc path(g: var Lower, e: Expr): ValueId =
         g.storage(e.typ))
     else:
       result = g.bindings[e.binding].address
+    if e.unwrapOpt:
+      result = g.fieldAddress(result, "value", 0)
   of FieldExpr:
     if not e.isOptOk and e.kids[0].typ.kind != ObjectType:
       return g.expression(e)
@@ -633,11 +651,12 @@ proc path(g: var Lower, e: Expr): ValueId =
     let l = g.plan.layouts[g.layout(e.kids[0].typ)]
     if e.isOptOk:
       return g.fieldAddress(p, "ok", l.okOffset)
-    if e.kids[0].typ.opt or e.kids[0].unwrapOpt:
-      p = g.fieldAddress(p, "value", 0)
     for f in l.fields:
       if f.name == e.sval:
-        return g.fieldAddress(p, f.name, f.offset)
+        result = g.fieldAddress(p, f.name, f.offset)
+        if e.unwrapOpt:
+          result = g.fieldAddress(result, "value", 0)
+        return result
     raise newException(NiftyError,
       "Internal compiler error: native field unavailable: " & e.sval)
   of IndexExpr:
@@ -677,16 +696,21 @@ proc expression(g: var Lower, e: Expr): ValueId =
   g.line = e.line
   if e.wrapOpt:
     let saved = e.typ
+    let wasConsumed = e.consumedOwner
     e.typ = e.wrapSource
     e.wrapOpt = false
+    e.consumedOwner = true
     let value = g.expression(e)
     e.typ = saved
     e.wrapOpt = true
+    e.consumedOwner = wasConsumed
     let output = g.allocType(saved)
     g.clear(output, g.size(saved))
     g.copy(output, value, deOpt(saved))
     g.store(g.offset(output, g.plan.layouts[g.layout(saved)].okOffset),
       g.constant(1, irs.BoolType))
+    if producesHeapOwner(e) and not wasConsumed:
+      g.tempDrops.add((saved, output))
     return output
   case e.kind
   of ObjectExpr:
@@ -703,12 +727,16 @@ proc expression(g: var Lower, e: Expr): ValueId =
         let field = layout.fields[i]
         g.assignExpression(g.fieldAddress(result, field.name, field.offset),
           child, e.typ.fields[i].typ)
+    if producesHeapOwner(e) and not e.consumedOwner:
+      g.tempDrops.add((e.typ, result))
   of UnionWrapExpr:
     result = g.allocType(e.typ)
     g.clear(result, g.size(e.typ))
     g.assignExpression(g.offset(result, int(unionPayloadOffset(e.typ))),
       e.kids[0], e.kids[0].typ)
     g.store(result, g.constant(e.kids[0].typ.typeId))
+    if producesHeapOwner(e) and not e.consumedOwner:
+      g.tempDrops.add((e.typ, result))
   of UnionProjectExpr:
     result = g.read(g.path(e), e.typ)
     if aggregate(e.typ):
@@ -781,7 +809,9 @@ proc expression(g: var Lower, e: Expr): ValueId =
       if e.sval == "and": g.branch(a, rhs, done)
       else: g.branch(a, done, rhs)
       g.current = rhs
+      let rhsFloor = g.markDropFloor()
       g.store(output, g.expression(e.kids[1]))
+      g.flushTempDrops(rhsFloor)
       g.jump(done)
       g.current = done
       return g.load(output, irs.BoolType)
@@ -940,6 +970,7 @@ proc initialized(g: var Lower, body: seq[Stmt], index: int): bool =
 proc statement(g: var Lower, s: Stmt, initialize = true) =
   ## Lowers statements to explicit mutation and structured branches.
   g.line = s.line
+  let stmtFloor = g.markDropFloor()
   case s.kind
   of VarStmt, LetStmt:
     let p = g.allocType(s.typ)
@@ -953,6 +984,7 @@ proc statement(g: var Lower, s: Stmt, initialize = true) =
           g.hostCall(host, p, g.null, g.null)
     else:
       g.assignExpression(p, s.init, s.typ)
+    g.flushTempDrops(stmtFloor)
     g.arena = retained
     g.bindings[s.binding] = Binding(address: p, typ: s.typ)
   of AssignStmt:
@@ -975,12 +1007,15 @@ proc statement(g: var Lower, s: Stmt, initialize = true) =
         g.copy(p, value, s.lhs.typ)
       else:
         g.assignExpression(p, s.rhs, s.lhs.typ)
+    g.flushTempDrops(stmtFloor)
   of IfStmt:
     let done = g.blockId
     for br in s.elifs:
       let yes = g.blockId
       let no = g.blockId
+      let condFloor = g.markDropFloor()
       let cond = g.expression(br.cond)
+      g.flushTempDrops(condFloor)
       g.branch(cond, yes, no)
       g.current = yes
       g.statements(br.body, br.scope)
@@ -1003,7 +1038,9 @@ proc statement(g: var Lower, s: Stmt, initialize = true) =
         g.constant(s.maxTrips)), check, done)
       g.current = check
     if s.kind == WhileStmt:
+      let condFloor = g.markDropFloor()
       let cond = g.expression(s.cond)
+      g.flushTempDrops(condFloor)
       g.branch(cond, run, done)
     else:
       g.jump(run)
@@ -1019,6 +1056,7 @@ proc statement(g: var Lower, s: Stmt, initialize = true) =
     let p = g.allocate(8)
     g.store(p, g.expression(s.lo))
     let bound = g.expression(s.hi)
+    g.flushTempDrops(stmtFloor)
     g.bindings[s.binding] = Binding(address: p, typ: intType())
     let test = g.blockId
     let run = g.blockId
@@ -1042,6 +1080,7 @@ proc statement(g: var Lower, s: Stmt, initialize = true) =
   of ReturnStmt:
     if s.value != nil:
       g.assignExpression(ValueId(2), s.value, g.routine.ret)
+    g.flushTempDrops(stmtFloor)
     g.cleanup(s.drops)
     g.plan.module.functions[g.fn].blocks[g.current].terminator =
       IrTerminator(kind: ReturnTerminator)
@@ -1057,6 +1096,7 @@ proc statement(g: var Lower, s: Stmt, initialize = true) =
         discard g.methodCall(s.value, discardResult = true)
     else:
       discard g.expression(s.value)
+    g.flushTempDrops(stmtFloor)
   of BlockStmt:
     let entry = g.arena
     g.statements(s.body, s.bodyScope)
@@ -1250,6 +1290,7 @@ proc lowerNative*(checked: Module, filename = "",
     g.arena = 0
     g.highArena = 0
     g.patches.setLen(0)
+    g.tempDrops.setLen(0)
     g.bindings.clear()
     for i in 0 ..< 4:
       g.plan.module.functions[fn].values.add(IrValue(valueType: AddressType,

@@ -145,6 +145,8 @@ proc runtimeStmt(s: Stmt, costs: Table[string, bool],
     return true
   if s.kind == AssignStmt and s.lhs != nil and s.lhs.typ.hasOwned:
     return true
+  if s.kind == ReturnStmt and s.value != nil and s.value.typ.hasOwned:
+    return true
   if s.kind in {WhileStmt, ForStmt, ForEachStmt} and s.tripBound < 0:
     return true
   if s.kind == ForEachStmt and s.value != nil and s.value.typ.hasOwned:
@@ -188,8 +190,10 @@ proc ownerLines*(m: Module): seq[string] =
       result.add "  global " & binding.name & ": " & $binding.typ &
         " (program lifetime; freed after threads finish)"
     else:
+      let lifetime = if binding.transferred: " (transferred to caller)"
+        else: " (declaration scope)"
       result.add "  local " & binding.routine & "." & binding.name & ": " &
-        $binding.typ & " (declaration scope)"
+        $binding.typ & lifetime
 
 proc unionLines*(m: Module): seq[string] =
   ## Describes checked union storage without counting heap payloads twice.

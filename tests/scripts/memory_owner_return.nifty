@@ -1,0 +1,82 @@
+object Pair =
+  count: int
+  left: string
+  right: string
+
+object BigPacket =
+  tag: string
+  padding: array[40, int]
+
+object WordNode =
+  word: string
+
+object CountNode =
+  total: int
+
+type Node = WordNode or CountNode
+
+proc makeWord(seed: string[16]): string =
+  var out: string
+  discard out.add(seed)
+  return out
+
+proc decorate(seed: string[16]): string =
+  var mid = makeWord(seed)
+  discard mid.add("!")
+  return mid
+
+proc buildPair(abortEarly: bool): Pair =
+  let left = decorate("hi")
+  var scratch = makeWord("temp")
+  if abortEarly:
+    return Pair(0, makeWord("empty"), makeWord("none"))
+  discard scratch.add("?")
+  return Pair(left.len, left, makeWord("world"))
+
+func borrowLen(text: string): int =
+  return text.len
+
+proc render(node: WordNode): string =
+  var out: string
+  discard out.add("[")
+  discard out.add(node.word)
+  discard out.add("]")
+  return out
+
+proc render(node: CountNode): string =
+  var out: string
+  discard out.addNum(node.total)
+  return out
+
+proc makeNode(useWord: bool): Node =
+  let w = makeWord("leaf")
+  if useWord:
+    return WordNode(w)
+  return CountNode(42)
+
+proc makeBig(label: string[16]): BigPacket =
+  let tag = makeWord(label)
+  var pad: array[40, int]
+  pad[0] = 7
+  pad[39] = 9
+  return BigPacket(tag, pad)
+
+thread main() =
+  let text = decorate("hello")
+  echo text
+  discard makeWord("dropped")
+  echo makeWord("inline")
+  echo borrowLen(makeWord("abcd"))
+  let p1 = buildPair(true)
+  echo p1.count, ":", p1.left, ":", p1.right
+  let p2 = buildPair(false)
+  echo p2.count, ":", p2.left, ":", p2.right
+  let n1 = makeNode(true)
+  let n2 = makeNode(false)
+  echo render(n1), " ", render(n2)
+  if borrowLen(makeWord("a")) == 1 and borrowLen(makeWord("bb")) == 2:
+    echo "shortcircuit ok"
+  if borrowLen(makeWord("x")) == 1 or borrowLen(makeWord("skipped")) == 99:
+    echo "or ok"
+  let big = makeBig("arena")
+  echo big.tag, " ", big.padding[0], " ", big.padding[39]

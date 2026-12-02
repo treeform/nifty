@@ -33,9 +33,10 @@ TimingScope = ("Each timed cycle parses the complete input, consumes the decoded
                "translation within the loop remain timed.")
 ComparisonScope = ("Hand C is an independent handwritten parser that builds "
                    "an owned tree and transfers children into their parents. "
-                   "Nifty's parser currently copies completed subtrees. Timing "
-                   "differences reflect parser implementation and ownership "
-                   "costs as well as code generation. Hand ASM starts from Clang-generated "
+                   "Nifty's parser also transfers completed nodes and keys "
+                   "into their parents without copying subtrees. Timing "
+                   "differences reflect parser implementation as well as "
+                   "code generation. Hand ASM starts from Clang-generated "
                    "C parser assembly with manually tuned string and checksum code.")
 
 

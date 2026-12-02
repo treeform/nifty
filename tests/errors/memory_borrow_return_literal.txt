@@ -1,0 +1,1 @@
+memory_borrow_return_literal.nifty:2: cannot return a string literal as an owning string; allocate into a local string first

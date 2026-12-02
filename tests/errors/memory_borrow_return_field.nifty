@@ -1,0 +1,10 @@
+object Holder =
+  text: string
+
+proc bad(): string =
+  var h: Holder
+  discard h.text.add("x")
+  return h.text
+
+thread main() =
+  echo bad()
