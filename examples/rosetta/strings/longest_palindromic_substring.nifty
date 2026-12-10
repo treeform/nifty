@@ -1,0 +1,66 @@
+# Rosetta Code: Longest palindromic substring
+# https://rosettacode.org/wiki/Palindrome_detection
+#
+# Expand-around-center O(N^2) search returning an owned `string?`.
+
+proc longestPalin(s: string[64]): string? =
+  if s.len == 0:
+    return none
+  var bestStart: 0 ..< 64 = 0
+  var bestLen: 1 .. 64 = 1
+
+  for center in 0 ..< s.len:
+    # Odd-length palindromes
+    var lo: 0 .. 64 = center
+    var hi: 0 .. 64 = center
+    while hi < s.len max 64:
+      if lo < s.len and s[lo] == s[hi]:
+        if hi >= lo:
+          let curLen = hi - lo + 1
+          if curLen > bestLen and curLen <= 64 and lo < 64:
+            bestLen = curLen
+            bestStart = lo
+        if lo > 0 and hi < 63:
+          lo = lo - 1
+          hi = hi + 1
+        else:
+          break
+      else:
+        break
+
+    # Even-length palindromes
+    lo = center
+    hi = center + 1
+    while hi < s.len max 64:
+      if lo < s.len and s[lo] == s[hi]:
+        if hi >= lo:
+          let curLen = hi - lo + 1
+          if curLen > bestLen and curLen <= 64 and lo < 64:
+            bestLen = curLen
+            bestStart = lo
+        if lo > 0 and hi < 63:
+          lo = lo - 1
+          hi = hi + 1
+        else:
+          break
+      else:
+        break
+
+  var outStr: string
+  for off in 0 ..< bestLen:
+    let idx = bestStart + off
+    if idx < s.len:
+      if not outStr.addByte(s[idx]):
+        return none
+  return outStr
+
+proc show(s: string[64]) =
+  let res = longestPalin(s)
+  if res.ok:
+    echo s, " -> ", res
+
+thread main() =
+  show("babad")
+  show("cbbd")
+  show("forgeeksskeegfor")
+  show("abacdfgdcaba")

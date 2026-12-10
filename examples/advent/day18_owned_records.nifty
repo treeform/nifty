@@ -1,0 +1,51 @@
+# Advent-style Day 18: Owned Records Pipeline (Borrow Checker & Drop Order)
+# Builds owned `Record` structs containing an owned `string` and `seq[0 .. 100]`,
+# stores them in a `seq[Record]`, and returns an owned `Record?`.
+
+object Record =
+  name: string
+  scores: seq[0 .. 100]
+
+proc makeRecord(label: string[16], s0, s1, s2: 0 .. 100): Record? =
+  var name: string
+  if not name.add(label):
+    return none
+  var scores: seq[0 .. 100]
+  if not scores.add(s0):
+    return none
+  if not scores.add(s1):
+    return none
+  if not scores.add(s2):
+    return none
+  return Record(name, scores)
+
+func sumScores(r: Record): 0 .. 1000 =
+  var total: 0 .. 1000 = 0
+  for i in 0 ..< r.scores.len:
+    let v = r.scores[i]
+    if total <= 1000 - v:
+      total = total + v
+  return total
+
+thread main() =
+  var records: seq[Record]
+  let r1 = makeRecord("alpha", 10, 20, 30)
+  if r1.ok:
+    discard records.add(r1)
+  let r2 = makeRecord("beta", 40, 50, 15)
+  if r2.ok:
+    discard records.add(r2)
+  let r3 = makeRecord("gamma", 25, 25, 25)
+  if r3.ok:
+    discard records.add(r3)
+
+  var bestIdx: 0 .. 10 = 0
+  var bestSum: 0 .. 1000 = 0
+  for i in 0 ..< records.len:
+    let s = sumScores(records[i])
+    echo records[i].name, " -> ", s
+    if s > bestSum and i <= 10:
+      bestSum = s
+      bestIdx = i
+  if bestIdx < records.len:
+    echo "winner: ", records[bestIdx].name, " (", bestSum, ")"

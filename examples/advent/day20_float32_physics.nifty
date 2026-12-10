@@ -1,0 +1,24 @@
+# Advent-style Day 20: Float32 Spring-Damper Physics Simulation
+# Exercises `float32` arithmetic, arrays, and `float32` <-> `float64` conversions.
+
+thread main() =
+  var pos: array[3, float32]
+  var vel: array[3, float32]
+  pos[0] = float32(10.0)
+  pos[1] = float32(-5.0)
+  pos[2] = float32(2.5)
+
+  let dt: float32 = float32(0.05)
+  let k: float32 = float32(2.0)
+  let damp: float32 = float32(0.25)
+
+  for step in 0 ..< 40:
+    for i in 0 ..< 3:
+      let acc = -k * pos[i] - damp * vel[i]
+      vel[i] = vel[i] + acc * dt
+      pos[i] = pos[i] + vel[i] * dt
+
+  for i in 0 ..< 3:
+    let p64 = float64(pos[i])
+    let scaled = (p64 * 1000.0).toInt
+    echo "p[", i, "]*1000 = ", scaled

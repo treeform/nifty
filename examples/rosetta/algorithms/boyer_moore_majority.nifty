@@ -1,0 +1,45 @@
+# Rosetta Code: Boyer-Moore majority vote algorithm
+# https://rosettacode.org/wiki/Boyer-Moore_majority_vote_algorithm
+#
+# Finds the strict majority element (> N/2 occurrences) in O(N) time and O(1) space.
+
+const N = 9
+
+func findMajority(a: array[N, 0 .. 100]): 0 .. 100? =
+  var cand: 0 .. 100 = 0
+  var votes: 0 .. N = 0
+  for x in a:
+    if votes == 0:
+      cand = x
+      votes = 1
+    elif x == cand:
+      if votes < N:
+        votes = votes + 1
+    else:
+      votes = votes - 1
+
+  var count: 0 .. N = 0
+  for x in a:
+    if x == cand and count < N:
+      count = count + 1
+  if count * 2 > N:
+    return cand
+  return none
+
+thread main() =
+  var a: array[N, 0 .. 100]
+  a[0] = 2
+  a[1] = 2
+  a[2] = 1
+  a[3] = 1
+  a[4] = 1
+  a[5] = 2
+  a[6] = 2
+  a[7] = 3
+  a[8] = 2
+
+  let m = findMajority(a)
+  if m.ok:
+    echo "majority = ", m
+  else:
+    echo "no majority"

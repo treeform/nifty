@@ -1,0 +1,50 @@
+# Project Euler #22: Names scores
+# https://projecteuler.net/problem=22
+# Lexicographically sorts names and computes sum of (1-based rank * alpha value).
+
+func strLess(a, b: string[16]): bool =
+  var i: 0 .. 16 = 0
+  while i < a.len and i < b.len max 16:
+    if a[i] != b[i]:
+      return a[i] < b[i]
+    if i < 16:
+      i = i + 1
+  return a.len < b.len
+
+func nameValue(s: string[16]): 0 .. 500 =
+  var total: 0 .. 500 = 0
+  for b in s:
+    if b >= 65 and b <= 90:
+      let v = b - 64
+      if total <= 500 - v:
+        total = total + v
+  return total
+
+thread main() =
+  var names: array[6, string[16]]
+  names[0] = "COLIN"
+  names[1] = "ALICE"
+  names[2] = "ZOE"
+  names[3] = "BOB"
+  names[4] = "MARY"
+  names[5] = "PATRICIA"
+
+  # Insertion sort lexicographically
+  for i in 1 ..< 6:
+    let key = names[i]
+    var j: 0 .. 6 = i
+    while j > 0 max 6:
+      if strLess(key, names[j - 1]):
+        names[j] = names[j - 1]
+        j = j - 1
+      else:
+        break
+    names[j] = key
+
+  var totalScore: 0 .. 100000 = 0
+  for i in 0 ..< 6:
+    let score = (i + 1) * nameValue(names[i])
+    if totalScore <= 100000 - score:
+      totalScore = totalScore + score
+    echo i + 1, ": ", names[i], " -> ", score
+  echo "Euler #22 (sample) = ", totalScore

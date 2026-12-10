@@ -1,0 +1,48 @@
+# Rosetta Code: Dutch national flag problem
+# https://rosettacode.org/wiki/Dutch_national_flag_problem
+#
+# In-place 3-way partition of {0, 1, 2} in a single linear pass.
+
+const N = 12
+
+thread main() =
+  var a: array[N, 0 .. 2]
+  a[0] = 2
+  a[1] = 0
+  a[2] = 1
+  a[3] = 2
+  a[4] = 1
+  a[5] = 0
+  a[6] = 0
+  a[7] = 2
+  a[8] = 1
+  a[9] = 0
+  a[10] = 2
+  a[11] = 1
+
+  var lo: 0 .. N = 0
+  var mid: 0 .. N = 0
+  var hi: -1 ..< N = N - 1
+
+  while mid <= hi max N:
+    if mid < N and hi >= 0:
+      let v = a[mid]
+      if v == 0:
+        if lo < N:
+          let tmp = a[lo]
+          a[lo] = a[mid]
+          a[mid] = tmp
+          lo = lo + 1
+          mid = mid + 1
+      elif v == 1:
+        mid = mid + 1
+      else:
+        let tmp = a[mid]
+        a[mid] = a[hi]
+        a[hi] = tmp
+        hi = hi - 1
+    else:
+      break
+
+  for x in a:
+    echo x

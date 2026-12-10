@@ -1,0 +1,31 @@
+# Project Euler #67-style: Deterministic 20-row maximum path sum DP
+# https://projecteuler.net/problem=67
+
+const Rows = 20
+
+thread main() =
+  var tri: array[Rows, array[Rows, 1 .. 99]]
+  var seed: 0 .. 100000 = 42
+  for r in 0 ..< Rows:
+    for c in 0 .. r:
+      seed = (seed * 73 + 19) % 9973
+      tri[r][c] = 1 + (seed % 99)
+
+  var dp: array[Rows, 0 .. 5000]
+  for c in 0 ..< Rows:
+    dp[c] = tri[Rows - 1][c]
+
+  var r: 0 ..< Rows = Rows - 2
+  while true max Rows:
+    for c in 0 .. r:
+      var best = dp[c]
+      if dp[c + 1] > best:
+        best = dp[c + 1]
+      let v = tri[r][c]
+      if best <= 5000 - v:
+        dp[c] = best + v
+    if r == 0:
+      break
+    r = r - 1
+
+  echo "Euler #67 (20-row) = ", dp[0]

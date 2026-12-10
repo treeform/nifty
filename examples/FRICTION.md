@@ -41,3 +41,11 @@ Friction points observed while porting Project Euler (`examples/euler/`) and Adv
 10. **`bitor` upper bound rounds up to the next `2^k - 1` even when operands are disjoint**
     - Observed in: `examples/advent/day12_packet_parser.nifty`
     - `(value shl 4) bitor grp` with `value <= 62500000` (`value shl 4 <= 1000000000`) gets upper bound `bitMask(1000000000) = 1073741823`, slightly exceeding a decimal range bound like `0 .. 1000000000`.
+
+11. **Chaining fallible `.add()` / `.addByte()` calls in `if not a.add(x) or not a.add(y):` is rejected**
+    - Observed in: `examples/advent/day18_owned_records.nifty`
+    - Mutating methods are disallowed on the RHS of short-circuit `or`/`and` (`this position may not run exactly once`), requiring separate `if not a.add(...): return none` blocks for each insertion.
+
+12. **No `swap(a, b)` builtin for in-place element swaps**
+    - Observed in: `examples/rosetta/algorithms/dutch_national_flag.nifty` (and sorting examples)
+    - Swapping two array/seq elements always requires a 3-line `tmp` dance.

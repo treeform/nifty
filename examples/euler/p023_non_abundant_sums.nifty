@@ -1,0 +1,39 @@
+# Project Euler #23: Non-abundant sums (up to 2000)
+# https://projecteuler.net/problem=23
+# Finds sum of positive integers <= 2000 that are not the sum of two abundant numbers.
+
+const Limit = 2000
+
+thread main() =
+  var divSum: array[Limit + 1, 0 .. 10000]
+  for d in 1 .. Limit / 2:
+    var m: 0 .. Limit = d * 2
+    while m <= Limit max Limit:
+      if divSum[m] <= 10000 - d:
+        divSum[m] = divSum[m] + d
+      if m <= Limit - d:
+        m = m + d
+      else:
+        break
+
+  var abundants: seq[Limit, 1 .. Limit]
+  for n in 12 .. Limit:
+    if divSum[n] > n:
+      discard abundants.push(n)
+
+  var isSum: set[0 .. Limit]
+  for i in 0 ..< abundants.len:
+    let a = abundants[i]
+    for j in i ..< abundants.len:
+      let b = abundants[j]
+      let s = a + b
+      if s <= Limit:
+        isSum.incl(s)
+      else:
+        break
+
+  var total: 0 .. 10000000 = 0
+  for n in 1 .. Limit:
+    if not isSum.contains(n) and total <= 10000000 - n:
+      total = total + n
+  echo "Euler #23 (<= 2000) = ", total

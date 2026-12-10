@@ -1,6 +1,6 @@
 # Project Euler Examples in Nifty
 
-18 classic [Project Euler](https://projecteuler.net/) problems written in idiomatic Nifty with compile-time overflow proofs, bounded loops, and bitset sieves.
+24 classic [Project Euler](https://projecteuler.net/) problems written in idiomatic Nifty with compile-time overflow proofs, bounded loops, and bitset sieves.
 
 ## Running
 

@@ -1,0 +1,53 @@
+# Project Euler #11: Largest product in a grid (4 adjacent in any direction)
+# https://projecteuler.net/problem=11
+# Scans horizontal, vertical, down-right, and down-left diagonals on an 8x8 grid.
+
+const N = 8
+
+proc loadRow(g: var array[N, array[N, 0 .. 99]], r: 0 ..< N, line: string[40]) =
+  var col: 0 ..< N = 0
+  var num: 0 .. 99 = 0
+  var hasNum = false
+  for b in line:
+    if b >= 48 and b <= 57:
+      let d = b - 48
+      if num <= 9:
+        num = num * 10 + d
+      hasNum = true
+    elif hasNum:
+      g[r][col] = num
+      num = 0
+      hasNum = false
+      if col < N - 1:
+        col = col + 1
+  if hasNum:
+    g[r][col] = num
+
+thread main() =
+  var g: array[N, array[N, 0 .. 99]]
+  loadRow(g, 0, "08 02 22 97 38 15 00 40")
+  loadRow(g, 1, "49 49 99 40 17 81 18 57")
+  loadRow(g, 2, "81 49 31 73 55 79 14 29")
+  loadRow(g, 3, "52 70 95 23 04 60 11 42")
+  loadRow(g, 4, "22 31 16 71 51 67 63 89")
+  loadRow(g, 5, "24 47 32 60 99 03 45 02")
+  loadRow(g, 6, "32 98 81 28 64 23 67 10")
+  loadRow(g, 7, "67 26 20 68 02 62 12 20")
+
+  var best: 0 .. 100000000 = 0
+  for r in 0 ..< N:
+    for c in 0 ..< N:
+      if c + 3 < N:
+        let p = g[r][c] * g[r][c + 1] * g[r][c + 2] * g[r][c + 3]
+        if p > best: best = p
+      if r + 3 < N:
+        let p = g[r][c] * g[r + 1][c] * g[r + 2][c] * g[r + 3][c]
+        if p > best: best = p
+      if r + 3 < N and c + 3 < N:
+        let p = g[r][c] * g[r + 1][c + 1] * g[r + 2][c + 2] * g[r + 3][c + 3]
+        if p > best: best = p
+      if r + 3 < N and c >= 3:
+        let p = g[r][c] * g[r + 1][c - 1] * g[r + 2][c - 2] * g[r + 3][c - 3]
+        if p > best: best = p
+
+  echo "Euler #11 (8x8) = ", best

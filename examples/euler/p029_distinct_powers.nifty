@@ -1,0 +1,41 @@
+# Project Euler #29: Distinct powers (a^b for 2 <= a <= 15, 2 <= b <= 15)
+# https://projecteuler.net/problem=29
+# Canonicalizes each a^b as a reduced base^exp key in a sparse string map.
+
+proc appendInt(s: var string[24], n: 0 .. 1000) =
+  var x: 0 .. 1000 = n
+  var buf: seq[8, 0 .. 9]
+  if x == 0:
+    discard buf.push(0)
+  while x > 0 max 8:
+    discard buf.push(x % 10)
+    x = x / 10
+  while buf.len > 0 max 8:
+    let d = buf.pop()
+    if s.len < 24:
+      s.addByte(48 + d)
+
+thread main() =
+  var seen: map[256, string[24], 0 .. 1]
+  for a in 2 .. 15:
+    # Reduce a = root^k where root is smallest possible base
+    var root: 2 .. 15 = a
+    var mult: 1 .. 4 = 1
+    if a == 4:
+      root = 2
+      mult = 2
+    elif a == 8:
+      root = 2
+      mult = 3
+    elif a == 9:
+      root = 3
+      mult = 2
+    for b in 2 .. 15:
+      var key: string[24]
+      appendInt(key, root)
+      if key.len < 24:
+        key.addByte(94)  # '^'
+      appendInt(key, b * mult)
+      discard seen.put(key, 1)
+
+  echo "Euler #29 (2..15) = ", seen.len

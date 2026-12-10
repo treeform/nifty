@@ -1,0 +1,34 @@
+# Rosetta Code: Bloom filter
+# https://rosettacode.org/wiki/Bloom_filter
+#
+# 256-bit Bloom filter backed by `set[0 .. 255]` with 3 bitwise hash functions.
+
+func hashWithSeed(s: string[32], seed: 1 .. 10000): 0 .. 255 =
+  var h: 0 .. 65535 = seed
+  for b in s:
+    h = ((h shl 5) + h + b) bitand 65535
+    h = h bitxor (h shr 7)
+  return h bitand 255
+
+proc bloomAdd(bf: var set[0 .. 255], word: string[32]) =
+  bf.incl(hashWithSeed(word, 17))
+  bf.incl(hashWithSeed(word, 257))
+  bf.incl(hashWithSeed(word, 4099))
+
+func bloomCheck(bf: set[0 .. 255], word: string[32]): bool =
+  return bf.contains(hashWithSeed(word, 17)) and
+    bf.contains(hashWithSeed(word, 257)) and
+    bf.contains(hashWithSeed(word, 4099))
+
+thread main() =
+  var bf: set[0 .. 255]
+  bloomAdd(bf, "nifty")
+  bloomAdd(bf, "rosetta")
+  bloomAdd(bf, "wasm64")
+  bloomAdd(bf, "arm64")
+
+  echo "nifty   -> ", bloomCheck(bf, "nifty")
+  echo "rosetta -> ", bloomCheck(bf, "rosetta")
+  echo "wasm64  -> ", bloomCheck(bf, "wasm64")
+  echo "python  -> ", bloomCheck(bf, "python")
+  echo "cobol   -> ", bloomCheck(bf, "cobol")

@@ -1,0 +1,48 @@
+# Advent-style Day 19: Signed Register VM with Optional Tagged Unions
+# Exercises `Union?` returns, `type(x) == T`, and signed negative `/` and `%`.
+
+object LoadOp =
+  reg: 0 .. 3
+  val: -1000 .. 1000
+
+object AddOp =
+  dst: 0 .. 3
+  src: 0 .. 3
+
+object DivModOp =
+  dstQ: 0 .. 3
+  dstR: 0 .. 3
+  lhs: 0 .. 3
+  rhs: 0 .. 3
+
+type Op = LoadOp or AddOp or DivModOp
+
+func fetchOp(pc: 0 .. 10): Op? =
+  if pc == 0: return LoadOp(0, -17)
+  if pc == 1: return LoadOp(1, 5)
+  if pc == 2: return DivModOp(2, 3, 0, 1)  # -17 / 5 = -3, -17 % 5 = -2
+  if pc == 3: return AddOp(2, 3)           # -3 + (-2) = -5
+  if pc == 4: return LoadOp(1, -3)
+  if pc == 5: return DivModOp(0, 1, 0, 1)  # -17 / -3 = 5, -17 % -3 = -2
+  return none
+
+thread main() =
+  var regs: array[4, -10000 .. 10000]
+  for pc in 0 .. 10:
+    let op = fetchOp(pc)
+    if not op.ok:
+      break
+    if type(op) == LoadOp:
+      regs[op.reg] = op.val
+    elif type(op) == AddOp:
+      let s = regs[op.dst] + regs[op.src]
+      if s >= -10000 and s <= 10000:
+        regs[op.dst] = s
+    else:
+      let denom = regs[op.rhs]
+      if denom != 0:
+        let num = regs[op.lhs]
+        regs[op.dstQ] = num / denom
+        regs[op.dstR] = num % denom
+
+  echo "regs = ", regs[0], " ", regs[1], " ", regs[2], " ", regs[3]

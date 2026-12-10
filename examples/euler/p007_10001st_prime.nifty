@@ -1,0 +1,26 @@
+# Project Euler #7: 10001st prime
+# https://projecteuler.net/problem=7
+# Answer: 104743
+
+const SieveLimit = 110000
+
+thread main() =
+  var composite: set[0 .. SieveLimit]
+  for p in 2 .. 331:
+    if not composite.contains(p):
+      var m: 0 .. SieveLimit = p * p
+      while m <= SieveLimit max SieveLimit:
+        composite.incl(m)
+        if m <= SieveLimit - p:
+          m = m + p
+        else:
+          break
+
+  var count: 0 .. 20000 = 0
+  for n in 2 .. SieveLimit:
+    if not composite.contains(n):
+      if count < 20000:
+        count = count + 1
+      if count == 10001:
+        echo "Euler #7 = ", n
+        break

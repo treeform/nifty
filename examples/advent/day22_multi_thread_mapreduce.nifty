@@ -1,0 +1,35 @@
+# Advent-style Day 22: 4-Thread Map-Reduce with Channel & Lock
+# Four worker threads compute partial sums of cubes, update a lock-protected
+# completion counter, and send results over a shared channel.
+
+var doneLock: Lock
+var finishedWorkers: 0 .. 4
+var partials: channel[8, 0 .. 10000000]
+
+proc runSlice(lo, hi: 1 .. 50) =
+  var acc: 0 .. 10000000 = 0
+  for n in lo .. hi:
+    let cube = n * n * n
+    if acc <= 10000000 - cube:
+      acc = acc + cube
+  with doneLock:
+    if finishedWorkers < 4:
+      finishedWorkers = finishedWorkers + 1
+  partials.send(acc)
+
+thread w1() = runSlice(1, 10)
+thread w2() = runSlice(11, 20)
+thread w3() = runSlice(21, 30)
+thread w4() = runSlice(31, 40)
+
+thread main() =
+  var total: 0 .. 10000000 = 0
+  for i in 0 ..< 4:
+    let part = partials.recv()
+    if total <= 10000000 - part:
+      total = total + part
+  var doneCount: 0 .. 4 = 0
+  with doneLock:
+    doneCount = finishedWorkers
+  # Sum of cubes 1..40 = (40*41/2)^2 = 820^2 = 672400
+  echo "workers=", doneCount, " sum_cubes(1..40)=", total

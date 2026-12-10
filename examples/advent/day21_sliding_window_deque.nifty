@@ -1,0 +1,39 @@
+# Advent-style Day 21: Sliding Window Maximum (Monotonic Deque)
+# Computes the maximum in every window of size K=3 over an array in O(N).
+
+const N = 10
+const K = 3
+
+thread main() =
+  var arr: array[N, -100 .. 100]
+  arr[0] = 1
+  arr[1] = 3
+  arr[2] = -1
+  arr[3] = -3
+  arr[4] = 5
+  arr[5] = 3
+  arr[6] = 6
+  arr[7] = 7
+  arr[8] = 2
+  arr[9] = 4
+
+  var dq: array[N, 0 ..< N]
+  var head: 0 .. N = 0
+  var tail: 0 .. N = 0
+
+  for i in 0 ..< N:
+    while head < tail max N:
+      if head < N and dq[head] + K <= i:
+        head = head + 1
+      else:
+        break
+    while head < tail max N:
+      if tail > 0 and tail <= N and arr[dq[tail - 1]] <= arr[i]:
+        tail = tail - 1
+      else:
+        break
+    if tail < N:
+      dq[tail] = i
+      tail = tail + 1
+    if i >= K - 1 and head < N:
+      echo "win[", i - K + 1, "] max = ", arr[dq[head]]

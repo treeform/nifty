@@ -1,0 +1,38 @@
+# Rosetta Code: Numerical integration (Composite Simpson's Rule)
+# https://rosettacode.org/wiki/Numerical_integration
+#
+# Integrates f(x) = x^3 on [0, 1] (exact = 0.25) and g(x) = 4 / (1 + x^2) on [0, 1] (exact = pi).
+
+func fCube(x: float64): float64 =
+  return x * x * x
+
+func fPi(x: float64): float64 =
+  return 4.0 / (1.0 + x * x)
+
+func simpsonCube(n: 2 .. 1000): float64 =
+  let h = 1.0 / float64(n)
+  var s = fCube(0.0) + fCube(1.0)
+  for i in 1 ..< n:
+    let x = float64(i) * h
+    if i bitand 1 == 1:
+      s = s + 4.0 * fCube(x)
+    else:
+      s = s + 2.0 * fCube(x)
+  return s * h / 3.0
+
+func simpsonPi(n: 2 .. 1000): float64 =
+  let h = 1.0 / float64(n)
+  var s = fPi(0.0) + fPi(1.0)
+  for i in 1 ..< n:
+    let x = float64(i) * h
+    if i bitand 1 == 1:
+      s = s + 4.0 * fPi(x)
+    else:
+      s = s + 2.0 * fPi(x)
+  return s * h / 3.0
+
+thread main() =
+  let c = simpsonCube(100)
+  let p = simpsonPi(100)
+  echo "int(x^3, 0..1)*100000 = ", (c * 100000.0 + 0.5).toInt
+  echo "int(4/(1+x^2), 0..1)*100000 = ", (p * 100000.0 + 0.5).toInt

@@ -1,0 +1,32 @@
+# Advent-style Day 17: JSAbacusFramework (Signed JSON Number Sum)
+# Scans a JSON-like string for signed integers and parses them with `.toInt`.
+
+proc sumJsonNumbers(s: string[128]): -1000000 .. 1000000 =
+  var total: -1000000 .. 1000000 = 0
+  var tok: string[16]
+  for i in 0 ..< s.len:
+    let b = s[i]
+    let isNumChar = (b >= 48 and b <= 57) or (b == 45 and tok.len == 0)
+    if isNumChar:
+      if tok.len < 16:
+        tok.addByte(b)
+    else:
+      if tok.len > 0:
+        let parsed = tok.toInt
+        if parsed.ok and parsed >= -100000 and parsed <= 100000:
+          let next = total + parsed
+          if next >= -1000000 and next <= 1000000:
+            total = next
+        tok.clear()
+  if tok.len > 0:
+    let parsed = tok.toInt
+    if parsed.ok and parsed >= -100000 and parsed <= 100000:
+      let next = total + parsed
+      if next >= -1000000 and next <= 1000000:
+        total = next
+  return total
+
+thread main() =
+  echo sumJsonNumbers("[1,2,3]")
+  echo sumJsonNumbers("{\"a\":{\"b\":4},\"c\":-1}")
+  echo sumJsonNumbers("{\"a\":[-1,1],\"d\":-15,\"e\":42}")
