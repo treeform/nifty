@@ -742,7 +742,9 @@ proc collectCallees(body: seq[Stmt], into: var HashSet[string]) =
 proc genCond(g: var Gen, e: Expr): string =
   ## A condition wrapped in exactly one set of parentheses.
   let s = g.genExpr(e)
-  if e.kind in {BinExpr, NotExpr, NegExpr}: s
+  if e.kind in {BinExpr, NotExpr, NegExpr} or
+      (e.kind == FieldExpr and e.kids[0].typ != nil and
+        e.kids[0].typ.kind == OpaqueType and e.sval == "isNull"): s
   else: "(" & s & ")"
 
 proc genStmt(g: var Gen, s: Stmt)

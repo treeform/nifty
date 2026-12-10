@@ -537,11 +537,13 @@ proc factEligibleIdent(c: Ctx, e: Expr): bool =
     false
 
 proc factName(c: Ctx, e: Expr): string =
-  ## The name an int flow fact can attach to.
-  if e.typ != nil and e.typ.kind == IntType and c.factEligibleIdent(e):
-    e.sval
-  else:
-    ""
+  ## The name an int flow fact can attach to (idents and stable indexed elements).
+  if e.typ != nil and e.typ.kind == IntType:
+    if e.kind == IdentExpr and c.factEligibleIdent(e):
+      return e.sval
+    if e.kind == IndexExpr:
+      return c.stablePathName(e)
+  ""
 
 
 proc lenPathName(c: Ctx, e: Expr): string =
@@ -586,8 +588,12 @@ proc stablePathName(c: Ctx, e: Expr): string =
       inner = c.stablePathName(e.kids[0])
       index = c.tryConstEval(e.kids[1])
     if inner != "" and index.known and
-        e.kids[0].typ.kind in {ArrayType, SeqType}:
+        e.kids[0].typ.kind in {ArrayType, SeqType, StringType}:
       inner & ".[" & $index.val & "]"
+    elif inner != "" and e.kids[1].kind == IdentExpr and
+        c.factEligibleIdent(e.kids[1]) and
+        e.kids[0].typ.kind in {ArrayType, SeqType, StringType}:
+      inner & ".[@" & e.kids[1].sval & "]"
     else:
       ""
   of FieldExpr:
@@ -638,7 +644,8 @@ proc delFacts(c: var Ctx, name: string) =
   var stale: seq[string]
   for k in c.facts.keys:
     if k.startsWith(name & "@") or k.startsWith(name & ".") or
-        k.endsWith("@" & name):
+        k.endsWith("@" & name) or ("@" & name & "]") in k or
+        ("@diff@" & name) in k:
       stale.add k
   for k in stale:
     c.facts.del k
@@ -802,6 +809,41 @@ proc addCondFacts(c: var Ctx, e: Expr, negated = false) =
     let key = c.indexFactKey(right.kids[0], left)
     if key != "":
       c.facts[key] = Fact(lo: 1, hi: 1)
+  # Record relational difference bounds between two fact-eligible values
+  # (e.g., `c >= w` proves `c - w >= 0`).
+  let
+    ln = c.factOrLenName(left)
+    rn = c.factOrLenName(right)
+  if ln != "" and rn != "" and ln != rn:
+    proc refineDiff(c: var Ctx, key: string, lo = IntLow, hi = IntHigh,
+        nz = false) =
+      var d = c.facts.getOrDefault(key, fullFact())
+      d.lo = max(d.lo, lo)
+      d.hi = min(d.hi, hi)
+      if nz or d.lo > 0 or d.hi < 0:
+        d.notZero = true
+      c.facts[key] = d
+    case relation
+    of ">=":
+      c.refineDiff(ln & "@diff@" & rn, lo = 0)
+      c.refineDiff(rn & "@diff@" & ln, hi = 0)
+    of ">":
+      c.refineDiff(ln & "@diff@" & rn, lo = 1, nz = true)
+      c.refineDiff(rn & "@diff@" & ln, hi = -1, nz = true)
+    of "<=":
+      c.refineDiff(rn & "@diff@" & ln, lo = 0)
+      c.refineDiff(ln & "@diff@" & rn, hi = 0)
+    of "<":
+      c.refineDiff(rn & "@diff@" & ln, lo = 1, nz = true)
+      c.refineDiff(ln & "@diff@" & rn, hi = -1, nz = true)
+    of "==":
+      c.refineDiff(ln & "@diff@" & rn, lo = 0, hi = 0)
+      c.refineDiff(rn & "@diff@" & ln, lo = 0, hi = 0)
+    of "!=":
+      c.refineDiff(ln & "@diff@" & rn, nz = true)
+      c.refineDiff(rn & "@diff@" & ln, nz = true)
+    else:
+      discard
   let f = c.cmpFact(e)
   if f.name == "":
     return
@@ -817,14 +859,20 @@ proc joinFacts(c: Ctx, tabs: seq[Table[string, Fact]]): Table[string, Fact] =
       names.incl k
   for n in names:
     if "@" in n:
-      # Containment predicates are all-or-nothing: keep only if proven
-      # on every path.
+      # Predicates and relational/indexed facts are kept only if proven
+      # on every joining path.
       var everywhere = true
       for t in tabs:
         if n notin t:
           everywhere = false
       if everywhere:
-        result[n] = tabs[0][n]
+        var f = tabs[0][n]
+        for i in 1 ..< tabs.len:
+          let g = tabs[i][n]
+          f.lo = min(f.lo, g.lo)
+          f.hi = max(f.hi, g.hi)
+          f.notZero = f.notZero and g.notZero
+        result[n] = f
       continue
     var f = tabs[0].getOrDefault(n, c.declFactByName(n))
     for i in 1 ..< tabs.len:
@@ -1343,6 +1391,8 @@ proc zeroOk(t: Typ): bool =
       if not zeroOk(f.typ):
         return false
     true
+  of UnionType:
+    t.members.len > 0 and zeroOk(t.members[0])
   else: true
 
 proc rejectOwnerEffects(c: Ctx, owner, expr: Expr, borrowedView = false) =
@@ -1511,6 +1561,9 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
   of ObjectExpr:
     let target = e.typ
     if e.kids.len == 0:
+      if not zeroOk(target):
+        err(e.line, "default constructor '" & target.name &
+          "()' requires zero-initializable fields; pass all field values")
       return target
     if e.kids.len != target.fields.len:
       err(e.line, "object constructor needs one value per field")
@@ -1655,10 +1708,19 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
               " + " & rangeStr(bf) & "; narrow the ranges or guard first")
           e.setFact r.f
         of "-":
-          let r = subF(af, bf)
+          var r = subF(af, bf)
           if r.ov:
             err(e.line, "cannot prove '-' does not overflow: " & rangeStr(af) &
               " - " & rangeStr(bf) & "; narrow the ranges or guard first")
+          let
+            ln = c.factOrLenName(e.kids[0])
+            rn = c.factOrLenName(e.kids[1])
+          if ln != "" and rn != "" and (ln & "@diff@" & rn) in c.facts:
+            let df = c.facts[ln & "@diff@" & rn]
+            if df.lo > r.f.lo: r.f.lo = df.lo
+            if df.hi < r.f.hi: r.f.hi = df.hi
+            if df.notZero or r.f.lo > 0 or r.f.hi < 0:
+              r.f.notZero = true
           e.setFact r.f
         of "*":
           let r = mulF(af, bf)
@@ -1748,7 +1810,15 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
           rangeStr(f) & ", length is at least " & $lf.lo &
           "); test .len first")
       e.typ = if base.kind == SeqType: base.elem else: intType(0, 255)
-    e.setFact typeFact(e.typ)
+    let idxPath = c.stablePathName(e)
+    var tf = typeFact(e.typ)
+    if e.typ.kind == IntType and idxPath != "" and idxPath in c.facts:
+      let cf = c.facts[idxPath]
+      tf.lo = max(tf.lo, cf.lo)
+      tf.hi = min(tf.hi, cf.hi)
+      if cf.notZero or tf.lo > 0 or tf.hi < 0:
+        tf.notZero = true
+    e.setFact tf
   of FieldExpr:
     var base = c.expectVal(e.kids[0])
     if e.sval == "ok" and e.kids[0].kind == UnionProjectExpr and
@@ -1901,10 +1971,8 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
           "may not run exactly once (loop conditions re-run; elif and " &
           "and/or right sides may be skipped); do it in its own statement")
       let mutationRoot = e.kids[0].rootIdent
-      if e.kids[0].kind != IdentExpr and not bt.dynamic:
-        err(e.line, "mutate a seq/string through a plain variable name")
       if mutationRoot.kind != IdentExpr or pathHasMapIndex(e.kids[0]):
-        err(e.line, "mutate growable storage through a variable path")
+        err(e.line, "mutate container storage through a variable path")
       if not mutationRoot.mut:
         err(e.line, "cannot mutate immutable '" & mutationRoot.sval &
           "' (declared with let; make it var if it must change)")
@@ -1913,8 +1981,9 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
       # fact ("m@base"): that predicate is about its old value.
       var staleKeys: seq[string]
       for fk in c.facts.keys:
-        if fk.endsWith("@" & e.kids[0].sval) or
-            fk.startsWith(mutationRoot.sval & "@index"):
+        if fk.endsWith("@" & mutationRoot.sval) or
+            fk.startsWith(mutationRoot.sval & "@index") or
+            fk.startsWith(mutationRoot.sval & ".["):
           staleKeys.add fk
       for fk in staleKeys:
         c.facts.del fk
@@ -1925,14 +1994,17 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
           "a variable before using it")
       return e.typ
     var key = ""
-    if e.kids[0].kind == IdentExpr and c.factEligibleIdent(e.kids[0]):
-      key = e.kids[0].sval & ".len"
+    let recvPath = c.stablePathName(e.kids[0])
+    if recvPath != "":
+      key = recvPath & ".len"
     var lf = Fact(lo: 0, hi: (
       if bt.kind in {SeqType, StringType, QueueType, SparseMapType}: bt.len
       elif bt.kind in {SetType, DenseMapType}: bt.setSize
       else: 0))
-    if key != "":
-      lf = c.curFact(key)
+    if key != "" and key in c.facts:
+      let cf = c.facts[key]
+      lf.lo = max(lf.lo, cf.lo)
+      lf.hi = min(lf.hi, cf.hi)
     case bt.kind
     of SeqType, QueueType:
       if hasOwned(bt.elem) and e.sval in ["add", "push", "pop"]:
@@ -2921,15 +2993,16 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
       # Indexed writes can overlap any constant-index tag proof, while
       # element replacement leaves the container's length unchanged.
       let path = c.stablePathName(s.lhs)
-      if path != "":
-        c.delFacts path
-      elif s.lhs.kind == IndexExpr:
+      if s.lhs.kind == IndexExpr:
         var stale: seq[string]
         for key in c.facts.keys:
-          if key.startsWith(root.sval & ".") and "@union" in key:
+          if key.startsWith(root.sval & ".") and
+              ("@union" in key or key.startsWith(root.sval & ".[")):
             stale.add key
         for key in stale:
           c.facts.del key
+      elif path != "":
+        c.delFacts path
       else:
         c.delFacts root.sval
       if lt != nil and lt.opt and s.lhs.kind == FieldExpr:
@@ -3976,9 +4049,6 @@ proc check*(m: Module) =
     if td.name in used:
       err(td.line, "duplicate name: '" & td.name & "'")
     used.incl td.name
-    if not zeroOk(td.typ):
-      err(td.line, "object '" & td.name & "' has a field range that does " &
-        "not include 0 (objects are zero-initialized)")
   for cd in m.consts:
     if cd.name in used:
       err(cd.line, "duplicate name: '" & cd.name & "'")
