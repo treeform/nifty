@@ -1,0 +1,46 @@
+# Rosetta Code: Matrix determinant (Gaussian elimination with partial pivoting)
+# Computes the determinant of a 4x4 `float64` matrix (exact det = 50).
+
+const N = 4
+
+func det4(matIn: array[N * N, float64]): float64 =
+  var m = matIn
+  var sign: float64 = 1.0
+  for col in 0 ..< N:
+    # Partial pivot
+    var pivot: 0 .. N - 1 = col
+    var bestAbs: float64 = m[col * N + col]
+    if bestAbs < 0.0:
+      bestAbs = -bestAbs
+    for row in col + 1 ..< N:
+      var v = m[row * N + col]
+      if v < 0.0:
+        v = -v
+      if v > bestAbs:
+        bestAbs = v
+        pivot = row
+    if bestAbs == 0.0:
+      return 0.0
+    if pivot != col:
+      for k in 0 ..< N:
+        swap(m[col * N + k], m[pivot * N + k])
+      sign = -sign
+    let diag = m[col * N + col]
+    for row in col + 1 ..< N:
+      let factor = m[row * N + col] / diag
+      for k in col ..< N:
+        m[row * N + k] = m[row * N + k] - factor * m[col * N + k]
+  var det: float64 = sign
+  for i in 0 ..< N:
+    det = det * m[i * N + i]
+  return det
+
+thread main() =
+  let a: array[N * N, float64] = [
+    1.0, 2.0, 0.0, 1.0,
+    0.0, 3.0, 1.0, 2.0,
+    2.0, 1.0, 4.0, 0.0,
+    1.0, 0.0, 2.0, 3.0
+  ]
+  let d = det4(a)
+  echo "det*100 = ", (d * 100.0 + 0.5).toInt

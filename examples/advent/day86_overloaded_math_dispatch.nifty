@@ -1,0 +1,29 @@
+# Advent-style Day 86: Overloaded Math Dispatch (`scale`, `mag2`)
+# Exercises compile-time overload resolution across `int`, `float32`, `float64`,
+# and custom `Vec2` structs.
+
+object Vec2 =
+  x: float64
+  y: float64
+
+func mag2(x: -1000 .. 1000, y: -1000 .. 1000): -2000000 .. 2000000 =
+  return x * x + y * y
+
+func mag2(v: Vec2): float64 =
+  return v.x * v.x + v.y * v.y
+
+func scale(v: float32, k: float32): float32 =
+  return v * k
+
+func scale(v: Vec2, k: float64): Vec2 =
+  return Vec2(v.x * k, v.y * k)
+
+thread main() =
+  let im = mag2(3, -4)
+  let v = Vec2(1.5, 2.0)
+  let vs = scale(v, 2.0)
+  let vm = mag2(vs)
+  let f32: float32 = 2.5
+  let fs = scale(f32, float32(4.0))
+
+  echo "int mag2=", im, " vec mag2*100=", (vm * 100.0 + 0.5).toInt, " f32*10=", (fs * 10.0).toInt

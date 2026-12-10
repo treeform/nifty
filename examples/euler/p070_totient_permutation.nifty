@@ -1,0 +1,59 @@
+# Project Euler #70: Totient Permutation
+# Find n (1 < n < 10^7) for which phi(n) is a permutation of n and n / phi(n)
+# is minimized. Optimal n is a semiprime p*q with p, q near sqrt(10^7) ~= 3162.
+# Expected answer: 8319823
+
+const MaxP = 5000
+const Limit = 10000000
+
+func digitSig(n: 0 .. Limit): 0 .. 1099511627775 =
+  var counts: array[10, 0 .. 15]
+  var t: 0 .. Limit = n
+  while t > 0 max 10:
+    let d = t % 10
+    if counts[d] < 15:
+      counts[d] = counts[d] + 1
+    t = t / 10
+  var sig: 0 .. 1099511627775 = 0
+  for d in 0 .. 9:
+    sig = (sig * 16 + counts[d]) bitand 1099511627775
+  return sig
+
+thread main() =
+  var isComp: set[0 .. MaxP]
+  isComp.incl(0)
+  isComp.incl(1)
+  for p in 2 .. 70:
+    if not isComp.contains(p):
+      var m: 0 .. MaxP = p * p
+      while m <= MaxP max MaxP:
+        isComp.incl(m)
+        if m <= MaxP - p:
+          m = m + p
+        else:
+          break
+
+  var primes: seq[400, 2000 .. MaxP]
+  for p in 2000 .. MaxP:
+    if not isComp.contains(p):
+      discard primes.push(p)
+
+  var bestN: 1 .. Limit = 1
+  var bestPhi: 1 .. Limit = 1
+  var found = false
+
+  for i in 0 ..< primes.len:
+    let p = primes[i]
+    for j in i ..< primes.len:
+      let q = primes[j]
+      let n = p * q
+      if n >= Limit:
+        break
+      let phi = (p - 1) * (q - 1)
+      if phi <= Limit and digitSig(n) == digitSig(phi):
+        if not found or n * bestPhi < bestN * phi:
+          bestN = n
+          bestPhi = phi
+          found = true
+
+  echo "Euler #70 = ", bestN

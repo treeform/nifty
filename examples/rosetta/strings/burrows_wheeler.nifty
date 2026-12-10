@@ -1,0 +1,61 @@
+# Rosetta Code: Burrows-Wheeler transform (forward + inverse)
+# Transforms "BANANA$" by sorting cyclic rotations (using `swap`), then
+# reconstructs the original string using LF-mapping.
+
+const Len = 7
+
+func rotLess(s: string[Len], a: 0 .. Len - 1, b: 0 .. Len - 1): bool =
+  for k in 0 ..< Len:
+    let ia = (a + k) % Len
+    let ib = (b + k) % Len
+    if ia < s.len and ib < s.len:
+      let ca = s[ia]
+      let cb = s[ib]
+      if ca != cb:
+        return ca < cb
+  return false
+
+thread main() =
+  let src: string[Len] = "BANANA$"
+  var idx: array[Len, 0 .. Len - 1]
+  for i in 0 ..< Len:
+    idx[i] = i
+
+  # Sort rotation start indices lexicographically
+  for i in 0 ..< Len:
+    for j in i + 1 ..< Len:
+      if rotLess(src, idx[j], idx[i]):
+        swap(idx[i], idx[j])
+
+  # Last column of sorted rotations is the BWT
+  var bwt: string[Len]
+  var primaryRow: 0 .. Len - 1 = 0
+  for i in 0 ..< Len:
+    if idx[i] == 0:
+      primaryRow = i
+    let lastPos = (idx[i] + Len - 1) % Len
+    if bwt.len < Len and lastPos < src.len:
+      discard bwt.addByte(src[lastPos])
+
+  # Inverse BWT via LF-mapping
+  var firstCol: array[Len, 0 .. 255]
+  var lfNext: array[Len, 0 .. Len - 1]
+  for i in 0 ..< Len:
+    if i < bwt.len:
+      firstCol[i] = bwt[i]
+      lfNext[i] = i
+  # Stable bubble sort on (firstCol, lfNext)
+  for i in 0 ..< Len:
+    for j in 0 ..< Len - 1:
+      if firstCol[j] > firstCol[j + 1]:
+        swap(firstCol[j], firstCol[j + 1])
+        swap(lfNext[j], lfNext[j + 1])
+
+  var decoded: string[Len]
+  var cur: 0 .. Len - 1 = primaryRow
+  for step in 0 ..< Len:
+    cur = lfNext[cur]
+    if cur < bwt.len and decoded.len < Len:
+      discard decoded.addByte(bwt[cur])
+
+  echo "bwt=", bwt, " row=", primaryRow, " decoded=", decoded

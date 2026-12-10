@@ -1,0 +1,38 @@
+# Rosetta Code: Greedy Activity Selection (Interval Scheduling)
+# Sorts activities by finish time using `swap`, then greedily selects the
+# maximum number of mutually non-overlapping activities.
+
+const N = 8
+
+object Activity =
+  id: 1 .. 20
+  startT: 0 .. 100
+  endT: 0 .. 100
+
+thread main() =
+  var acts: array[N, Activity] = [
+    Activity(1, 1, 4),
+    Activity(2, 3, 5),
+    Activity(3, 0, 6),
+    Activity(4, 5, 7),
+    Activity(5, 3, 9),
+    Activity(6, 5, 9),
+    Activity(7, 6, 10),
+    Activity(8, 8, 11)
+  ]
+
+  # Sort by endT ascending
+  for i in 0 ..< N:
+    for j in i + 1 ..< N:
+      if acts[j].endT < acts[i].endT:
+        swap(acts[i], acts[j])
+
+  var lastEnd: 0 .. 100 = 0
+  var picked: 0 .. N = 0
+  for i in 0 ..< N:
+    if acts[i].startT >= lastEnd:
+      echo "pick id=", acts[i].id, " [", acts[i].startT, ",", acts[i].endT, "]"
+      lastEnd = acts[i].endT
+      if picked < N:
+        picked = picked + 1
+  echo "total picked = ", picked

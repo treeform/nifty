@@ -1,0 +1,37 @@
+# Advent-style Day 84: Mutable Borrows (`var string`, `var seq[...]`) Across Helpers
+# Passes heap-owning `string` and `seq[0 .. 100]` by `var` into helper procs
+# that append, filter, and summarize in-place.
+
+proc appendKv(dst: var string, key: string[16], val: 0 .. 100) =
+  discard dst.add(key)
+  discard dst.add("=")
+  if val >= 10:
+    discard dst.addByte(48 + val / 10)
+  discard dst.addByte(48 + val % 10)
+  discard dst.add(";")
+
+proc filterGt(src: seq[0 .. 100], thresh: 0 .. 100, dst: var seq[0 .. 100]) =
+  for i in 0 ..< src.len:
+    if src[i] > thresh:
+      discard dst.push(src[i])
+
+thread main() =
+  var raw: seq[0 .. 100]
+  let vals = [12, 55, 7, 83, 40, 91, 28, 64]
+  for v in vals:
+    discard raw.push(v)
+
+  var filtered: seq[0 .. 100]
+  filterGt(raw, 45, filtered)
+
+  var sum: 0 .. 1000 = 0
+  for i in 0 ..< filtered.len:
+    let v = filtered[i]
+    if sum <= 1000 - v:
+      sum = sum + v
+
+  var report: string
+  if filtered.len <= 100:
+    appendKv(report, "count", filtered.len)
+  appendKv(report, "first", 55)
+  echo report, " sum=", sum

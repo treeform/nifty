@@ -1,0 +1,33 @@
+# Rosetta Code: Sorting algorithms/Odd-even sort (brick sort)
+# Alternates odd-indexed and even-indexed adjacent comparisons using `swap`.
+
+const N = 10
+
+proc oddEvenSort(a: var array[N, -100 .. 100]) =
+  var sorted = false
+  while not sorted max N * 2:
+    sorted = true
+    var i: 0 .. N = 1
+    while i < N - 1 max N:
+      if a[i] > a[i + 1]:
+        swap(a[i], a[i + 1])
+        sorted = false
+      if i <= N - 2:
+        i = i + 2
+      else:
+        break
+    var j: 0 .. N = 0
+    while j < N - 1 max N:
+      if a[j] > a[j + 1]:
+        swap(a[j], a[j + 1])
+        sorted = false
+      if j <= N - 2:
+        j = j + 2
+      else:
+        break
+
+thread main() =
+  var data: array[N, -100 .. 100] = [19, -4, 7, 0, 22, -11, 7, 3, -1, 15]
+  oddEvenSort(data)
+  for i in 0 ..< N:
+    echo data[i]

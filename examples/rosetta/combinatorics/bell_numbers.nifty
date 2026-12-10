@@ -1,0 +1,20 @@
+# Rosetta Code: Bell numbers (Aitken's / Bell triangle)
+# Computes Bell numbers B_0 .. B_12 using the Bell triangle recurrence.
+
+const MaxN = 12
+
+thread main() =
+  var prev: array[MaxN + 1, 0 .. 10000000]
+  var curr: array[MaxN + 1, 0 .. 10000000]
+  prev[0] = 1
+  echo "B(0) = 1"
+
+  for n in 1 .. MaxN:
+    curr[0] = prev[n - 1]
+    for k in 1 .. n:
+      let a = curr[k - 1]
+      let b = prev[k - 1]
+      if a <= 10000000 - b:
+        curr[k] = a + b
+    echo "B(", n, ") = ", curr[0]
+    prev = curr

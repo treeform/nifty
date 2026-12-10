@@ -1,0 +1,45 @@
+# Advent-style Day 88: Bellman-Ford Negative-Weight Cycle Detection
+# Runs N-1 relaxation passes plus an Nth pass to detect reachable negative
+# cycles in a directed weighted graph.
+
+const N = 4
+const E = 5
+const Inf = 100000
+
+object WEdge =
+  u: 0 .. N - 1
+  v: 0 .. N - 1
+  w: -100 .. 100
+
+func hasNegCycle(edges: array[E, WEdge]): bool =
+  var dist: array[N, -100000 .. 100000]
+  for i in 0 ..< N:
+    dist[i] = Inf
+  dist[0] = 0
+
+  for pass in 0 ..< N - 1:
+    for i in 0 ..< E:
+      let e = edges[i]
+      if dist[e.u] < Inf:
+        let cand = dist[e.u] + e.w
+        if cand >= -100000 and cand <= 100000 and cand < dist[e.v]:
+          dist[e.v] = cand
+
+  for i in 0 ..< E:
+    let e = edges[i]
+    if dist[e.u] < Inf:
+      let cand = dist[e.u] + e.w
+      if cand < dist[e.v]:
+        return true
+  return false
+
+thread main() =
+  let okGraph = [
+    WEdge(0, 1, 4), WEdge(0, 2, 5), WEdge(1, 2, -2),
+    WEdge(2, 3, 3), WEdge(3, 1, 2)
+  ]
+  let negGraph = [
+    WEdge(0, 1, 4), WEdge(0, 2, 5), WEdge(1, 2, -2),
+    WEdge(2, 3, 3), WEdge(3, 1, -3)
+  ]
+  echo "okGraph negCycle=", hasNegCycle(okGraph), " negGraph negCycle=", hasNegCycle(negGraph)

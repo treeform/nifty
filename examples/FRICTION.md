@@ -95,3 +95,7 @@ Friction points observed while porting Project Euler (`examples/euler/`) and Adv
 25. **`for i in 0 ..< s.len - 1:` does not prove `i < s.len`**
     - Observed in: `examples/rosetta/strings/boyer_moore_horspool.nifty`
     - While `for i in 0 ..< s.len:` proves `s[i]` is in-bounds, subtracting 1 from the upper bound (`0 ..< pat.len - 1`) loses the `pat@index@i` predicate, requiring a redundant `if i < pat.len:` guard inside the loop.
+
+26. **Squaring a signed variable (`x * x`) does not prove `>= 0`**
+    - Observed in: `examples/advent/day86_overloaded_math_dispatch.nifty`
+    - Interval multiplication treats `x * x` for `x: -1000 .. 1000` as two independent operands (`-1000000 .. 1000000`), so `return x * x + y * y` fails to fit a non-negative return range `0 .. 2000000` without widening the return range or adding a redundant `>= 0` guard.

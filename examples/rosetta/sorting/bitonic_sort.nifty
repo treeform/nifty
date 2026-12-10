@@ -1,0 +1,27 @@
+# Rosetta Code: Sorting algorithms/Bitonic sort
+# Iterative bitonic sorting network on a power-of-2 array (N = 8) using `swap`.
+
+const N = 8
+
+proc bitonicSort(a: var array[N, -100 .. 100]) =
+  var k: 2 .. N * 2 = 2
+  while k <= N max 8:
+    var j: 0 .. N = k / 2
+    while j > 0 max 8:
+      for i in 0 ..< N:
+        let ixj = i bitxor j
+        if ixj > i and ixj < N:
+          let asc = (i bitand k) == 0
+          if (asc and a[i] > a[ixj]) or (not asc and a[i] < a[ixj]):
+            swap(a[i], a[ixj])
+      j = j / 2
+    if k <= N:
+      k = k * 2
+    else:
+      break
+
+thread main() =
+  var data: array[N, -100 .. 100] = [10, 30, 11, 20, 4, 33, 2, 1]
+  bitonicSort(data)
+  for i in 0 ..< N:
+    echo data[i]

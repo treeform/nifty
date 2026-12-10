@@ -1,0 +1,40 @@
+# Advent-style Day 85: 3-Level Nested Structs Mutated via `var` & `swap`
+# Exercises `Entity -> Transform -> Vec3` nested value structs with `var`
+# mutation helpers and `swap` on `array[3, Entity]`.
+
+object Vec3 =
+  x: -1000 .. 1000
+  y: -1000 .. 1000
+  z: -1000 .. 1000
+
+object Transform =
+  pos: Vec3
+  scale: 1 .. 10
+
+object Entity =
+  id: 0 .. 100
+  xf: Transform
+
+proc translate(e: var Entity, dx: -100 .. 100, dy: -100 .. 100, dz: -100 .. 100) =
+  let nx = e.xf.pos.x + dx
+  let ny = e.xf.pos.y + dy
+  let nz = e.xf.pos.z + dz
+  if nx >= -1000 and nx <= 1000 and ny >= -1000 and ny <= 1000 and nz >= -1000 and nz <= 1000:
+    e.xf.pos.x = nx
+    e.xf.pos.y = ny
+    e.xf.pos.z = nz
+
+thread main() =
+  var ents: array[3, Entity] = [
+    Entity(1, Transform(Vec3(10, 20, 30), 2)),
+    Entity(2, Transform(Vec3(-5, 0, 15), 1)),
+    Entity(3, Transform(Vec3(100, -50, 0), 3))
+  ]
+
+  translate(ents[0], 5, -10, 2)
+  translate(ents[1], 15, 25, -5)
+  swap(ents[0], ents[2])
+
+  for i in 0 ..< 3:
+    let e = ents[i]
+    echo "id=", e.id, " pos=(", e.xf.pos.x, ",", e.xf.pos.y, ",", e.xf.pos.z, ") s=", e.xf.scale

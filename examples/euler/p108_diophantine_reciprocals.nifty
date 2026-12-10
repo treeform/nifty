@@ -1,0 +1,49 @@
+# Project Euler #108: Diophantine Reciprocals I
+# Find the least value of n for which the number of distinct solutions to
+# 1/x + 1/y = 1/n exceeds one thousand.
+# Number of solutions is (d(n^2) + 1) / 2, where d(n^2) = prod(2*e_i + 1).
+# Expected answer: 180180
+
+func countSolutions(n: 1 .. 250000): 1 .. 10000 =
+  var t: 1 .. 250000 = n
+  var divs: 1 .. 20000 = 1
+  var p: 2 .. 510 = 2
+  while p * p <= t max 510:
+    var exp: 0 .. 20 = 0
+    while t % p == 0 max 20:
+      let nt = t / p
+      if nt >= 1:
+        t = nt
+      if exp < 20:
+        exp = exp + 1
+    if exp > 0:
+      let factor = 2 * exp + 1
+      let nd = divs * factor
+      if nd <= 20000:
+        divs = nd
+    if p < 510:
+      p = p + 1
+    else:
+      break
+  if t > 1:
+    let nd = divs * 3
+    if nd <= 20000:
+      divs = nd
+  let sol = (divs + 1) / 2
+  if sol >= 1 and sol <= 10000:
+    return sol
+  return 10000
+
+thread main() =
+  # Optimal n is divisible by 2*3*5*7 = 210, so step by 210
+  var answer: 0 .. 250000 = 0
+  var n: 210 .. 250000 = 210
+  while n <= 250000 max 1500:
+    if countSolutions(n) > 1000:
+      answer = n
+      break
+    if n <= 250000 - 210:
+      n = n + 210
+    else:
+      break
+  echo "Euler #108 = ", answer

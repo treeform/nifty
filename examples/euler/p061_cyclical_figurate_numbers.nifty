@@ -1,0 +1,97 @@
+# Project Euler #61: Cyclical Figurate Numbers
+# Find the sum of the only ordered set of six cyclic 4-digit numbers for
+# which each polygonal type (triangle..octagon) is represented by a different number.
+# Expected answer: 28684
+
+const MaxPerType = 100
+
+func polyVal(kind: 0 .. 5, n: 1 .. 200): 0 .. 120000 =
+  if kind == 0:
+    return n * (n + 1) / 2
+  elif kind == 1:
+    return n * n
+  elif kind == 2:
+    return n * (3 * n - 1) / 2
+  elif kind == 3:
+    return n * (2 * n - 1)
+  elif kind == 4:
+    return n * (5 * n - 3) / 2
+  else:
+    return n * (3 * n - 2)
+
+thread main() =
+  var nums: array[6 * MaxPerType, 0 .. 9999]
+  var cnt: array[6, 0 .. MaxPerType]
+
+  for k in 0 ..< 6:
+    for n in 1 .. 200:
+      let v = polyVal(k, n)
+      if v >= 1000 and v <= 9999 and (v % 100) >= 10:
+        let c = cnt[k]
+        if c < MaxPerType:
+          nums[k * MaxPerType + c] = v
+          cnt[k] = c + 1
+
+  # Iterative DFS starting from octagonals (kind 5) to break cyclic symmetry
+  var pathVal: array[6, 0 .. 9999]
+  var pathKind: array[6, 0 .. 5]
+  var iterKind: array[6, 0 .. 6]
+  var iterIdx: array[6, 0 .. MaxPerType]
+  var answer: 0 .. 100000 = 0
+
+  for startIdx in 0 ..< cnt[5]:
+    pathVal[0] = nums[5 * MaxPerType + startIdx]
+    pathKind[0] = 5
+    var usedMask: 0 .. 63 = 32
+    var depth: 0 .. 5 = 1
+    iterKind[1] = 0
+    iterIdx[1] = 0
+
+    while depth >= 1 max 10000:
+      let needPrefix = pathVal[depth - 1] % 100
+      var advanced = false
+      while iterKind[depth] < 6 max 8:
+        let k = iterKind[depth]
+        let bit = 1 shl k
+        if (usedMask bitand bit) == 0:
+          while iterIdx[depth] < cnt[k] max MaxPerType:
+            let idx = iterIdx[depth]
+            if idx >= MaxPerType:
+              break
+            iterIdx[depth] = idx + 1
+            let cand = nums[k * MaxPerType + idx]
+            if cand / 100 == needPrefix:
+              if depth == 5:
+                if cand % 100 == pathVal[0] / 100:
+                  pathVal[5] = cand
+                  var s: 0 .. 100000 = 0
+                  for p in 0 ..< 6:
+                    if s <= 100000 - pathVal[p]:
+                      s = s + pathVal[p]
+                  answer = s
+                  break
+              else:
+                pathVal[depth] = cand
+                pathKind[depth] = k
+                usedMask = usedMask bitor bit
+                depth = depth + 1
+                iterKind[depth] = 0
+                iterIdx[depth] = 0
+                advanced = true
+                break
+          if answer != 0 or advanced:
+            break
+        if iterKind[depth] < 6:
+          iterKind[depth] = iterKind[depth] + 1
+        iterIdx[depth] = 0
+      if answer != 0:
+        break
+      if not advanced and depth >= 1:
+        depth = depth - 1
+        if depth >= 1:
+          let pk = pathKind[depth]
+          usedMask = usedMask bitxor (1 shl pk)
+    if answer != 0:
+      break
+
+  echo "Euler #61 = ", answer

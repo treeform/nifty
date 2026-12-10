@@ -1,0 +1,17 @@
+# Advent-style Day 87: Negative & Positive Float-to-Int Truncation Parity
+# Verifies `.toInt` truncation toward zero for negative and positive `float32`
+# and `float64` values across C, ARM64, WASM64, and Interpreter.
+
+thread main() =
+  let d1: float64 = 3.9
+  let d2: float64 = -3.9
+  let d3: float64 = -0.5
+  let d4: float64 = 0.5
+  let d5: float64 = -123.75
+
+  let f1: float32 = 7.8
+  let f2: float32 = -7.8
+  let f3: float32 = -0.25
+
+  echo "f64: ", d1.toInt, " ", d2.toInt, " ", d3.toInt, " ", d4.toInt, " ", d5.toInt
+  echo "f32: ", f1.toInt, " ", f2.toInt, " ", f3.toInt

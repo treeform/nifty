@@ -1,0 +1,48 @@
+# Project Euler #113: Non-bouncy Numbers
+# How many numbers below a googol (10^100) are not bouncy?
+# Uses DP over digit length (1..100) and last digit (0..9) for increasing
+# and decreasing numbers, subtracting flat numbers counted twice.
+# Expected answer: 51161058134250
+
+const MaxDigits = 100
+
+thread main() =
+  var incDp: array[10, 0 .. 100000000000000]
+  var decDp: array[10, 0 .. 100000000000000]
+  for d in 1 .. 9:
+    incDp[d] = 1
+    decDp[d] = 1
+
+  var total: 0 .. 100000000000000 = 9
+
+  for length in 2 .. MaxDigits:
+    var nextInc: array[10, 0 .. 100000000000000]
+    var nextDec: array[10, 0 .. 100000000000000]
+
+    for d in 1 .. 9:
+      for prev in 1 .. d:
+        let v = incDp[prev]
+        if nextInc[d] <= 100000000000000 - v:
+          nextInc[d] = nextInc[d] + v
+
+    for d in 0 .. 9:
+      for prev in d .. 9:
+        let v = decDp[prev]
+        if nextDec[d] <= 100000000000000 - v:
+          nextDec[d] = nextDec[d] + v
+
+    incDp = nextInc
+    decDp = nextDec
+
+    for d in 0 .. 9:
+      let vi = incDp[d]
+      if total <= 100000000000000 - vi:
+        total = total + vi
+      let vd = decDp[d]
+      if total <= 100000000000000 - vd:
+        total = total + vd
+    # Subtract the 9 constant-digit numbers (11..1, ..., 99..9) counted twice
+    if total >= 9:
+      total = total - 9
+
+  echo "Euler #113 = ", total

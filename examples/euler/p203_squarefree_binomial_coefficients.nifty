@@ -1,0 +1,40 @@
+# Project Euler #203: Squarefree Binomial Coefficients
+# Find the sum of the distinct squarefree numbers in the first 51 rows of
+# Pascal's triangle (rows 0 .. 50).
+# Since max prime factor of C(50, k) is <= 47, check divisibility by p^2
+# for all primes p <= 47.
+# Expected answer: 34029210557338
+
+const MaxVal = 200000000000000
+
+func isSquarefree(v: 1 .. MaxVal): bool =
+  let p2 = [4, 9, 25, 49, 121, 169, 289, 361, 529, 841, 961, 1369, 1681, 1849, 2209]
+  for i in 0 ..< 15:
+    if v % p2[i] == 0:
+      return false
+  return true
+
+thread main() =
+  var row: array[51, 0 .. MaxVal]
+  var seen: map[2048, 1 .. MaxVal, 0 .. 1]
+  var total: 0 .. 1000000000000000 = 0
+
+  for n in 0 .. 50:
+    var nxt: array[51, 0 .. MaxVal]
+    nxt[0] = 1
+    nxt[n] = 1
+    for k in 1 ..< n:
+      let a = row[k - 1]
+      let b = row[k]
+      if a <= MaxVal - b:
+        nxt[k] = a + b
+    row = nxt
+    for k in 0 .. n:
+      let v = row[k]
+      if v >= 1 and isSquarefree(v):
+        if not seen.contains(v):
+          discard seen.put(v, 1)
+          if total <= 1000000000000000 - v:
+            total = total + v
+
+  echo "Euler #203 = ", total

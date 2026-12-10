@@ -1,0 +1,43 @@
+# Advent-style Day 83: Bounded `queue[8, ...]` Circular Wraparound Stress
+# Pushes and pops 200 items in alternating bursts of 5 and 3 through a capacity-8
+# queue, verifying exact FIFO ordering and sum across many wraparounds.
+
+thread main() =
+  var q: queue[8, 0 .. 1000]
+  var nextPush: 1 .. 1000 = 1
+  var expectedPop: 1 .. 1000 = 1
+  var mismatches: 0 .. 1000 = 0
+  var totalSum: 0 .. 100000 = 0
+
+  for round in 0 ..< 40:
+    # Push 5 items
+    for k in 0 ..< 5:
+      if q.len < 8 and nextPush <= 200:
+        discard q.push(nextPush)
+        if nextPush < 1000:
+          nextPush = nextPush + 1
+    # Pop 3 items (or drain on final round)
+    var toPop: 0 .. 8 = 3
+    if round == 39:
+      toPop = q.len
+    for k in 0 ..< toPop:
+      if q.len > 0:
+        let v = q.pop()
+        if v != expectedPop and mismatches < 1000:
+          mismatches = mismatches + 1
+        if expectedPop < 1000:
+          expectedPop = expectedPop + 1
+        if totalSum <= 100000 - v:
+          totalSum = totalSum + v
+
+  # Drain remaining
+  while q.len > 0 max 8:
+    let v = q.pop()
+    if v != expectedPop and mismatches < 1000:
+      mismatches = mismatches + 1
+    if expectedPop < 1000:
+      expectedPop = expectedPop + 1
+    if totalSum <= 100000 - v:
+      totalSum = totalSum + v
+
+  echo "popped=", expectedPop - 1, " mismatches=", mismatches, " sum=", totalSum
