@@ -1,0 +1,168 @@
+# Core byte-order (endian), hex, and Base64 utilities over byte strings.
+
+func readU16LE(s: string, off: 0 .. 10000000): uint16? =
+  if off + 1 >= s.len:
+    return none
+  return s[off] bitor (s[off + 1] shl 8)
+
+func readU16BE(s: string, off: 0 .. 10000000): uint16? =
+  if off + 1 >= s.len:
+    return none
+  return (s[off] shl 8) bitor s[off + 1]
+
+func readU32LE(s: string, off: 0 .. 10000000): uint32? =
+  if off + 3 >= s.len:
+    return none
+  let b0 = s[off]
+  let b1 = s[off + 1]
+  let b2 = s[off + 2]
+  let b3 = s[off + 3]
+  return b0 bitor (b1 shl 8) bitor (b2 shl 16) bitor (b3 shl 24)
+
+func readU32BE(s: string, off: 0 .. 10000000): uint32? =
+  if off + 3 >= s.len:
+    return none
+  let b0 = s[off]
+  let b1 = s[off + 1]
+  let b2 = s[off + 2]
+  let b3 = s[off + 3]
+  return (b0 shl 24) bitor (b1 shl 16) bitor (b2 shl 8) bitor b3
+
+proc writeU16LE(dst: var string, v: uint16) =
+  discard dst.addByte(v bitand 255)
+  discard dst.addByte((v shr 8) bitand 255)
+
+proc writeU16BE(dst: var string, v: uint16) =
+  discard dst.addByte((v shr 8) bitand 255)
+  discard dst.addByte(v bitand 255)
+
+proc writeU32LE(dst: var string, v: uint32) =
+  discard dst.addByte(v bitand 255)
+  discard dst.addByte((v shr 8) bitand 255)
+  discard dst.addByte((v shr 16) bitand 255)
+  discard dst.addByte((v shr 24) bitand 255)
+
+proc writeU32BE(dst: var string, v: uint32) =
+  discard dst.addByte((v shr 24) bitand 255)
+  discard dst.addByte((v shr 16) bitand 255)
+  discard dst.addByte((v shr 8) bitand 255)
+  discard dst.addByte(v bitand 255)
+
+func hexNib(v: 0 .. 15): 0 .. 255 =
+  if v < 10:
+    return 48 + v
+  return 87 + v
+
+func parseHexNib(b: 0 .. 255): -1 .. 15 =
+  if b >= 48 and b <= 57:
+    return b - 48
+  if b >= 97 and b <= 102:
+    return b - 87
+  if b >= 65 and b <= 70:
+    return b - 55
+  return -1
+
+proc hexEncode(src: string): string =
+  var outStr: string
+  for i in 0 ..< src.len:
+    let b = src[i]
+    discard outStr.addByte(hexNib(b shr 4))
+    discard outStr.addByte(hexNib(b bitand 15))
+  return outStr
+
+proc hexDecode(src: string): string? =
+  if src.len % 2 != 0:
+    return none
+  var outStr: string
+  var i: 0 .. 10000000 = 0
+  while i + 1 < src.len max 5000000:
+    let hi = parseHexNib(src[i])
+    let lo = parseHexNib(src[i + 1])
+    if hi < 0 or lo < 0:
+      return none
+    discard outStr.addByte((hi shl 4) bitor lo)
+    if i <= 9999998:
+      i = i + 2
+    else:
+      break
+  return outStr
+
+func b64Char(v: 0 .. 63): 0 .. 255 =
+  if v < 26:
+    return 65 + v
+  if v < 52:
+    return 97 + (v - 26)
+  if v < 62:
+    return 48 + (v - 52)
+  if v == 62:
+    return 43
+  return 47
+
+func b64Val(b: 0 .. 255): -1 .. 63 =
+  if b >= 65 and b <= 90:
+    return b - 65
+  if b >= 97 and b <= 122:
+    return b - 97 + 26
+  if b >= 48 and b <= 57:
+    return b - 48 + 52
+  if b == 43:
+    return 62
+  if b == 47:
+    return 63
+  return -1
+
+proc base64Encode(src: string): string =
+  var outStr: string
+  var i: 0 .. 10000000 = 0
+  while i < src.len max 10000000:
+    let b0 = src[i]
+    let has1 = i + 1 < src.len
+    let has2 = i + 2 < src.len
+    let b1: 0 .. 255 = if has1 and i + 1 < src.len: src[i + 1] else: 0
+    let b2: 0 .. 255 = if has2 and i + 2 < src.len: src[i + 2] else: 0
+    let triple = (b0 shl 16) bitor (b1 shl 8) bitor b2
+    discard outStr.addByte(b64Char((triple shr 18) bitand 63))
+    discard outStr.addByte(b64Char((triple shr 12) bitand 63))
+    if has1:
+      discard outStr.addByte(b64Char((triple shr 6) bitand 63))
+    else:
+      discard outStr.addByte(61)
+    if has2:
+      discard outStr.addByte(b64Char(triple bitand 63))
+    else:
+      discard outStr.addByte(61)
+    if i <= 9999997:
+      i = i + 3
+    else:
+      break
+  return outStr
+
+proc base64Decode(src: string): string? =
+  if src.len % 4 != 0:
+    return none
+  var outStr: string
+  var i: 0 .. 10000000 = 0
+  while i + 3 < src.len max 2500000:
+    let c0 = b64Val(src[i])
+    let c1 = b64Val(src[i + 1])
+    if c0 < 0 or c1 < 0:
+      return none
+    let p2 = src[i + 2] == 61
+    let p3 = src[i + 3] == 61
+    if p2 and not p3:
+      return none
+    let c2 = if p2: 0 else: b64Val(src[i + 2])
+    let c3 = if p3: 0 else: b64Val(src[i + 3])
+    if c2 < 0 or c3 < 0:
+      return none
+    let triple = (c0 shl 18) bitor (c1 shl 12) bitor (c2 shl 6) bitor c3
+    discard outStr.addByte((triple shr 16) bitand 255)
+    if not p2:
+      discard outStr.addByte((triple shr 8) bitand 255)
+    if not p3:
+      discard outStr.addByte(triple bitand 255)
+    if i <= 9999996:
+      i = i + 4
+    else:
+      break
+  return outStr

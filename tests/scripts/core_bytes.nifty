@@ -1,0 +1,29 @@
+import core/bytes
+
+thread main() =
+  var buf: string
+  bytes.writeU16LE(buf, 4660)
+  bytes.writeU16BE(buf, 4660)
+  bytes.writeU32LE(buf, 305419896)
+  bytes.writeU32BE(buf, 305419896)
+
+  let u16l = bytes.readU16LE(buf, 0)
+  let u16b = bytes.readU16BE(buf, 2)
+  let u32l = bytes.readU32LE(buf, 4)
+  let u32b = bytes.readU32BE(buf, 8)
+  let v1 = if u16l.ok: u16l else: 0
+  let v2 = if u16b.ok: u16b else: 0
+  let v3 = if u32l.ok: u32l else: 0
+  let v4 = if u32b.ok: u32b else: 0
+
+  var msg: string
+  discard msg.copyFrom("Nifty!")
+  let hx = bytes.hexEncode(msg)
+  let unhx = bytes.hexDecode(hx)
+  let hxOk = unhx.ok and unhx == msg
+
+  let b64 = bytes.base64Encode(msg)
+  let unb64 = bytes.base64Decode(b64)
+  let b64Ok = unb64.ok and unb64 == msg
+
+  echo v1, " ", v2, " ", v3, " ", v4, " ", hx, " ", hxOk, " ", b64, " ", b64Ok
