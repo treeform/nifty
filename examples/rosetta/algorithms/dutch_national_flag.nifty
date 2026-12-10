@@ -16,17 +16,13 @@ thread main() =
     let v = a[mid]
     if v == 0:
       if lo < N:
-        let tmp = a[lo]
-        a[lo] = a[mid]
-        a[mid] = tmp
+        swap(a[lo], a[mid])
         lo = lo + 1
         mid = mid + 1
     elif v == 1:
       mid = mid + 1
     else:
-      let tmp = a[mid]
-      a[mid] = a[hi]
-      a[hi] = tmp
+      swap(a[mid], a[hi])
       hi = hi - 1
 
   for x in a:

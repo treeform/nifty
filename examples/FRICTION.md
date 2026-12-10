@@ -42,6 +42,4 @@ Friction points observed while porting Project Euler (`examples/euler/`) and Adv
     - Observed in: `examples/advent/day18_owned_records.nifty`
     - Mutating methods are disallowed on the RHS of short-circuit `or`/`and` (`this position may not run exactly once`), requiring separate `if not a.add(...): return none` blocks for each insertion.
 
-12. **No `swap(a, b)` builtin for in-place element swaps**
-    - Observed in: `examples/rosetta/algorithms/dutch_national_flag.nifty` (and sorting examples)
-    - Swapping two array/seq elements always requires a 3-line `tmp` dance.
+12. ~~**No `swap(a, b)` builtin for in-place element swaps**~~ *(FIXED: `swap(a, b)` builtin implemented across all backends)*
