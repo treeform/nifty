@@ -32,6 +32,7 @@ examples/*.c
 examples/*
 !examples/*.nifty
 !examples/*.nim
+!examples/FRICTION.md
 !examples/rosetta/
 examples/rosetta/*
 !examples/rosetta/README.md
@@ -39,3 +40,13 @@ examples/rosetta/*
 !examples/rosetta/*/
 examples/rosetta/*/*
 !examples/rosetta/*/*.nifty
+!examples/euler/
+examples/euler/*
+!examples/euler/README.md
+!examples/euler/run_all.nim
+!examples/euler/*.nifty
+!examples/advent/
+examples/advent/*
+!examples/advent/README.md
+!examples/advent/run_all.nim
+!examples/advent/*.nifty

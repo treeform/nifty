@@ -1,0 +1,27 @@
+# Project Euler #31: Coin sums (ways to make 200p)
+# https://projecteuler.net/problem=31
+# Answer: 73682
+
+const Target = 200
+
+thread main() =
+  var coins: array[8, 1 .. 200]
+  coins[0] = 1
+  coins[1] = 2
+  coins[2] = 5
+  coins[3] = 10
+  coins[4] = 20
+  coins[5] = 50
+  coins[6] = 100
+  coins[7] = 200
+
+  var ways: array[Target + 1, 0 .. 1000000]
+  ways[0] = 1
+  for coin in coins:
+    for amt in coin .. Target:
+      if amt >= coin:
+        let prev = ways[amt - coin]
+        let cur = ways[amt]
+        if cur <= 1000000 - prev:
+          ways[amt] = cur + prev
+  echo "Euler #31 = ", ways[Target]

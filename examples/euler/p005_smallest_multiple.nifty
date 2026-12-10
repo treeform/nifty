@@ -1,0 +1,23 @@
+# Project Euler #5: Smallest multiple (LCM of 1..20)
+# https://projecteuler.net/problem=5
+# Answer: 232792560
+
+func gcd(a, b: 1 .. 1000000000): 1 .. 1000000000 =
+  var x: 0 .. 1000000000 = a
+  var y: 0 .. 1000000000 = b
+  while y > 0 max 64:
+    let r = x % y
+    x = y
+    y = r
+  if x >= 1:
+    return x
+  return 1
+
+thread main() =
+  var ans: 1 .. 1000000000 = 1
+  for k in 2 .. 20:
+    let g = gcd(ans, k)
+    let q = ans / g
+    if q >= 1 and q <= 50000000:
+      ans = q * k
+  echo "Euler #5 = ", ans

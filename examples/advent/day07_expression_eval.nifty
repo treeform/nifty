@@ -1,0 +1,103 @@
+# Advent-style Day 7: Multi-Digit Expression Evaluator
+# Evaluates arithmetic expressions with multi-digit integers, +, -, *, /, and ().
+
+const MaxLen = 64
+
+func prec(op: 0 .. 255): 0 .. 2 =
+  if op == 43 or op == 45: return 1
+  if op == 42 or op == 47: return 2
+  return 0
+
+proc applyOp(op: 0 .. 255, vals: var seq[MaxLen, -1000000 .. 1000000]): bool =
+  if vals.len < 2:
+    return false
+  let rhs = vals.pop()
+  let lhs = vals.pop()
+  if op == 43:
+    let v = lhs + rhs
+    if v < -1000000 or v > 1000000: return false
+    return vals.push(v)
+  elif op == 45:
+    let v = lhs - rhs
+    if v < -1000000 or v > 1000000: return false
+    return vals.push(v)
+  elif op == 42:
+    if lhs < -1000 or lhs > 1000 or rhs < -1000 or rhs > 1000: return false
+    return vals.push(lhs * rhs)
+  elif op == 47:
+    if rhs == 0: return false
+    return vals.push(lhs / rhs)
+  return false
+
+proc evalExpr(expr: string[MaxLen]): -1000000 .. 1000000? =
+  var vals: seq[MaxLen, -1000000 .. 1000000]
+  var ops: seq[MaxLen, 0 .. 255]
+  var i: 0 .. MaxLen = 0
+  while i < expr.len max MaxLen:
+    let b = expr[i]
+    if b == 32:
+      if i < MaxLen:
+        i = i + 1
+      continue
+    if b >= 48 and b <= 57:
+      var num: 0 .. 1000000 = 0
+      while i < expr.len max MaxLen:
+        let ch = expr[i]
+        if ch >= 48 and ch <= 57:
+          if num <= 99999:
+            num = num * 10 + (ch - 48)
+          if i < MaxLen:
+            i = i + 1
+        else:
+          break
+      if not vals.push(num):
+        return none
+      continue
+    elif b == 40:  # '('
+      if not ops.push(b):
+        return none
+    elif b == 41:  # ')'
+      var matched = false
+      while ops.len > 0 max MaxLen:
+        let top = ops.pop()
+        if top == 40:
+          matched = true
+          break
+        if not applyOp(top, vals):
+          return none
+      if not matched:
+        return none
+    elif prec(b) > 0:
+      let p = prec(b)
+      while ops.len > 0 max MaxLen:
+        let top = ops[ops.len - 1]
+        if top != 40 and prec(top) >= p:
+          discard ops.pop()
+          if not applyOp(top, vals):
+            return none
+        else:
+          break
+      if not ops.push(b):
+        return none
+    else:
+      return none
+    if i < MaxLen:
+      i = i + 1
+
+  while ops.len > 0 max MaxLen:
+    let top = ops.pop()
+    if top == 40 or not applyOp(top, vals):
+      return none
+  if vals.len != 1:
+    return none
+  return vals.pop()
+
+proc check(s: string[MaxLen]) =
+  let v = evalExpr(s)
+  if v.ok:
+    echo s, " = ", v
+
+thread main() =
+  check("12 + 34 * (56 - 48) / 4")
+  check("((2 + 4 * 9) * (6 + 9 * 8 + 6) + 6) + 2 + 4 * 2")
+  check("1000 - 250 * 3 + 75 / 5")

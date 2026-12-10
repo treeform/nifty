@@ -1,0 +1,62 @@
+# Advent-style Day 4: Tagged-Union Stack Bytecode VM
+# Exercises Nifty's tagged unions (`union`) for instruction dispatch.
+
+object PushInstr =
+  val: -1000 .. 1000
+
+object BinInstr =
+  op: 0 .. 2  # 0=add, 1=sub, 2=mul
+
+object DupInstr =
+  count: 1 .. 2
+
+type Instr = PushInstr or BinInstr or DupInstr
+
+proc runProgram(prog: seq[32, Instr]): -1000000 .. 1000000? =
+  var stack: seq[32, -1000000 .. 1000000]
+  for i in 0 ..< prog.len:
+    let ins = prog[i]
+    if type(ins) == PushInstr:
+      if not stack.push(ins.val):
+        return none
+    elif type(ins) == DupInstr:
+      if stack.len == 0:
+        return none
+      let top = stack[stack.len - 1]
+      for k in 0 ..< ins.count:
+        if not stack.push(top):
+          return none
+    else:
+      if stack.len < 2:
+        return none
+      let b = stack.pop()
+      let a = stack.pop()
+      if ins.op == 0:
+        let r = a + b
+        if r < -1000000 or r > 1000000: return none
+        discard stack.push(r)
+      elif ins.op == 1:
+        let r = a - b
+        if r < -1000000 or r > 1000000: return none
+        discard stack.push(r)
+      else:
+        if a < -1000 or a > 1000 or b < -1000 or b > 1000: return none
+        discard stack.push(a * b)
+  if stack.len == 0:
+    return none
+  return stack[stack.len - 1]
+
+thread main() =
+  # Compute (7 + 5)^2 - 10 = 134
+  var prog: seq[32, Instr]
+  discard prog.push(PushInstr(7))
+  discard prog.push(PushInstr(5))
+  discard prog.push(BinInstr(0))   # 12
+  discard prog.push(DupInstr(1))   # 12, 12
+  discard prog.push(BinInstr(2))   # 144
+  discard prog.push(PushInstr(10))
+  discard prog.push(BinInstr(1))   # 134
+
+  let res = runProgram(prog)
+  if res.ok:
+    echo "vm result = ", res

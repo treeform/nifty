@@ -1,0 +1,59 @@
+# Advent-style Day 3: Maze Shortest Path (2D Grid BFS)
+# Finds shortest path from S to E avoiding '#' walls using a bounded ring queue.
+
+const Rows = 7
+const Cols = 9
+
+object Node =
+  r: 0 ..< Rows
+  c: 0 ..< Cols
+
+var maze: array[Rows, string[Cols]]
+var dist: array[Rows, array[Cols, -1 .. 100]]
+
+proc tryStep(r: 0 ..< Rows, c: 0 ..< Cols, nextD: 0 .. 100,
+    q: var queue[64, Node]) =
+  if c < maze[r].len and maze[r][c] != 35 and dist[r][c] == -1:
+    dist[r][c] = nextD
+    discard q.push(Node(r, c))
+
+thread main() =
+  maze[0] = "#########"
+  maze[1] = "#S..#...#"
+  maze[2] = "#.#.#.#.#"
+  maze[3] = "#.#...#.#"
+  maze[4] = "#.###.#.#"
+  maze[5] = "#.....#E#"
+  maze[6] = "#########"
+
+  var sr: 0 ..< Rows = 1
+  var sc: 0 ..< Cols = 1
+  var er: 0 ..< Rows = 5
+  var ec: 0 ..< Cols = 7
+
+  for r in 0 ..< Rows:
+    for c in 0 ..< Cols:
+      dist[r][c] = -1
+      if c < maze[r].len:
+        if maze[r][c] == 83:  # 'S'
+          sr = r
+          sc = c
+        elif maze[r][c] == 69:  # 'E'
+          er = r
+          ec = c
+
+  var q: queue[64, Node]
+  dist[sr][sc] = 0
+  discard q.push(Node(sr, sc))
+
+  while q.len > 0 max 64:
+    let cur = q.pop()
+    let d = dist[cur.r][cur.c]
+    if d >= 0 and d < 100:
+      let nd = d + 1
+      if cur.r > 0: tryStep(cur.r - 1, cur.c, nd, q)
+      if cur.r + 1 < Rows: tryStep(cur.r + 1, cur.c, nd, q)
+      if cur.c > 0: tryStep(cur.r, cur.c - 1, nd, q)
+      if cur.c + 1 < Cols: tryStep(cur.r, cur.c + 1, nd, q)
+
+  echo "shortest path = ", dist[er][ec]

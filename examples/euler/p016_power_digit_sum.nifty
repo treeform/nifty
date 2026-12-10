@@ -1,0 +1,26 @@
+# Project Euler #16: Power digit sum (2^1000)
+# https://projecteuler.net/problem=16
+# Answer: 1366
+
+const MaxDigits = 320
+
+thread main() =
+  var digits: array[MaxDigits, 0 .. 9]
+  digits[0] = 1
+  var size: 1 .. MaxDigits = 1
+
+  for step in 0 ..< 1000:
+    var carry: 0 .. 1 = 0
+    for i in 0 ..< size:
+      let v = digits[i] * 2 + carry
+      digits[i] = v % 10
+      carry = v / 10
+    if carry == 1 and size < MaxDigits:
+      digits[size] = 1
+      size = size + 1
+
+  var total: 0 .. 3000 = 0
+  for i in 0 ..< size:
+    if total <= 3000 - digits[i]:
+      total = total + digits[i]
+  echo "Euler #16 = ", total

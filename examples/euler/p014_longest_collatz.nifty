@@ -1,0 +1,39 @@
+# Project Euler #14: Longest Collatz sequence
+# https://projecteuler.net/problem=14
+# Memoized Collatz lengths under 100,000 (longest start = 77031, length = 351).
+
+const MaxStart = 100000
+
+thread main() =
+  var memo: array[MaxStart, 0 .. 1000]
+  memo[1] = 1
+  var bestN: 1 ..< MaxStart = 1
+  var bestLen: 1 .. 1000 = 1
+
+  for start in 2 ..< MaxStart:
+    var n: 1 .. 100000000000 = start
+    var steps: 0 .. 1000 = 0
+    while n >= start max 1000:
+      if n bitand 1 == 0:
+        let half = n shr 1
+        if half >= 1:
+          n = half
+        else:
+          break
+      else:
+        if n <= 33333333333:
+          n = n * 3 + 1
+        else:
+          break
+      if steps < 1000:
+        steps = steps + 1
+      else:
+        break
+    if n < MaxStart:
+      let total = steps + memo[n]
+      if total >= 1 and total <= 1000:
+        memo[start] = total
+        if total > bestLen:
+          bestLen = total
+          bestN = start
+  echo "Euler #14 (under 100000): start=", bestN, " len=", bestLen

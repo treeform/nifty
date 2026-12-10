@@ -1,0 +1,15 @@
+# Project Euler #28: Number spiral diagonals (1001x1001)
+# https://projecteuler.net/problem=28
+# Answer: 669171001
+
+thread main() =
+  var total: 1 .. 1000000000 = 1
+  var cur: 1 .. 2000000 = 1
+  for ring in 1 .. 500:
+    let step = ring * 2
+    for corner in 0 ..< 4:
+      if cur <= 2000000 - step:
+        cur = cur + step
+      if total <= 1000000000 - cur:
+        total = total + cur
+  echo "Euler #28 = ", total

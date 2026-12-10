@@ -1,0 +1,23 @@
+# Project Euler #3: Largest prime factor
+# https://projecteuler.net/problem=3
+# Answer: 6857
+
+thread main() =
+  var n: 1 .. 1000000000000 = 600851475143
+  var d: 2 .. 1000000 = 2
+  var largest: 1 .. 1000000000000 = 1
+  while d <= 1000000 and d * d <= n max 1000000:
+    while n % d == 0 max 64:
+      largest = d
+      let q = n / d
+      if q >= 1:
+        n = q
+      else:
+        break
+    if d < 1000000:
+      d = d + 1
+    else:
+      break
+  if n > largest:
+    largest = n
+  echo "Euler #3 = ", largest

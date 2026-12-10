@@ -1,0 +1,22 @@
+# Project Euler #4: Largest palindrome product
+# https://projecteuler.net/problem=4
+# Answer: 906609
+
+func isPalindrome(n: 0 .. 1000000): bool =
+  var x: 0 .. 1000000 = n
+  var rev: 0 .. 10000000 = 0
+  while x > 0 max 7:
+    let digit = x % 10
+    if rev <= 999999:
+      rev = rev * 10 + digit
+    x = x / 10
+  return rev == n
+
+thread main() =
+  var best: 0 .. 1000000 = 0
+  for a in 100 .. 999:
+    for b in a .. 999:
+      let prod = a * b
+      if prod > best and isPalindrome(prod):
+        best = prod
+  echo "Euler #4 = ", best

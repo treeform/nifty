@@ -1,0 +1,30 @@
+# Advent-style Day 6: Word Frequency Map
+# Uses a bounded sparse string-keyed map `map[32, string[16], 0 .. 100]`.
+
+thread main() =
+  let text: string[128] = "red blue red green blue red yellow green red blue"
+  var counts: map[32, string[16], 0 .. 100]
+  var word: string[16]
+
+  for i in 0 ..< text.len:
+    let b = text[i]
+    if b == 32:
+      if word.len > 0:
+        let cur = counts.get(word, 0)
+        if cur < 100:
+          discard counts.put(word, cur + 1)
+        word.clear()
+    else:
+      if word.len < 16:
+        word.addByte(b)
+  if word.len > 0:
+    let cur = counts.get(word, 0)
+    if cur < 100:
+      discard counts.put(word, cur + 1)
+
+  echo "unique words = ", counts.len
+  echo "red    = ", counts.get("red", 0)
+  echo "blue   = ", counts.get("blue", 0)
+  echo "green  = ", counts.get("green", 0)
+  echo "yellow = ", counts.get("yellow", 0)
+  echo "purple = ", counts.get("purple", 0)

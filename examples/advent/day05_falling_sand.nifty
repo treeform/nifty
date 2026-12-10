@@ -1,0 +1,46 @@
+# Advent-style Day 5: Regolith Reservoir (Falling Sand Simulation)
+# Drops sand grains from (0, 10) onto rock ledges until grains fall into the void.
+
+const H = 12
+const W = 21
+
+var cave: array[H, array[W, 0 .. 2]]  # 0=air, 1=rock, 2=sand
+
+proc drawHLine(y: 0 ..< H, x0, x1: 0 ..< W) =
+  for x in x0 .. x1:
+    cave[y][x] = 1
+
+proc drawVLine(x: 0 ..< W, y0, y1: 0 ..< H) =
+  for y in y0 .. y1:
+    cave[y][x] = 1
+
+thread main() =
+  drawVLine(8, 4, 6)
+  drawHLine(6, 6, 8)
+  drawHLine(9, 4, 14)
+  drawVLine(14, 4, 9)
+
+  var rested: 0 .. 500 = 0
+  for drop in 0 ..< 500:
+    var x: 0 ..< W = 10
+    var y: 0 ..< H = 0
+    var settled = false
+    while y + 1 < H max H:
+      if cave[y + 1][x] == 0:
+        y = y + 1
+      elif x > 0 and cave[y + 1][x - 1] == 0:
+        x = x - 1
+        y = y + 1
+      elif x + 1 < W and cave[y + 1][x + 1] == 0:
+        x = x + 1
+        y = y + 1
+      else:
+        cave[y][x] = 2
+        settled = true
+        break
+    if not settled:
+      break
+    if rested < 500:
+      rested = rested + 1
+
+  echo "sand grains at rest = ", rested

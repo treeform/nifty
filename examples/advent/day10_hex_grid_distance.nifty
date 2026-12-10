@@ -1,0 +1,82 @@
+# Advent-style Day 10: Hex Ed (Cube-Coordinate Hex Grid Distance)
+# Parses comma-separated hex directions (n, ne, se, s, sw, nw) and computes
+# both final and maximum distance from the origin.
+
+func absVal(v: -1000 .. 1000): 0 .. 1000 =
+  if v < 0: return -v
+  return v
+
+func hexDist(x, y, z: -1000 .. 1000): 0 .. 1000 =
+  let ax = absVal(x)
+  let ay = absVal(y)
+  let az = absVal(z)
+  var m: 0 .. 1000 = ax
+  if ay > m: m = ay
+  if az > m: m = az
+  return m
+
+proc walkHex(path: string[64]) =
+  var x: -1000 .. 1000 = 0
+  var y: -1000 .. 1000 = 0
+  var z: -1000 .. 1000 = 0
+  var maxD: 0 .. 1000 = 0
+  var tok: string[4]
+
+  for i in 0 ..< path.len:
+    let b = path[i]
+    if b == 44:  # ','
+      if tok == "n" and y < 1000 and z > -1000:
+        y = y + 1
+        z = z - 1
+      elif tok == "s" and y > -1000 and z < 1000:
+        y = y - 1
+        z = z + 1
+      elif tok == "ne" and x < 1000 and z > -1000:
+        x = x + 1
+        z = z - 1
+      elif tok == "sw" and x > -1000 and z < 1000:
+        x = x - 1
+        z = z + 1
+      elif tok == "se" and x < 1000 and y > -1000:
+        x = x + 1
+        y = y - 1
+      elif tok == "nw" and x > -1000 and y < 1000:
+        x = x - 1
+        y = y + 1
+      let d = hexDist(x, y, z)
+      if d > maxD:
+        maxD = d
+      tok.clear()
+    else:
+      if tok.len < 4:
+        tok.addByte(b)
+  if tok.len > 0:
+    if tok == "n" and y < 1000 and z > -1000:
+      y = y + 1
+      z = z - 1
+    elif tok == "s" and y > -1000 and z < 1000:
+      y = y - 1
+      z = z + 1
+    elif tok == "ne" and x < 1000 and z > -1000:
+      x = x + 1
+      z = z - 1
+    elif tok == "sw" and x > -1000 and z < 1000:
+      x = x - 1
+      z = z + 1
+    elif tok == "se" and x < 1000 and y > -1000:
+      x = x + 1
+      y = y - 1
+    elif tok == "nw" and x > -1000 and y < 1000:
+      x = x - 1
+      y = y + 1
+    let d = hexDist(x, y, z)
+    if d > maxD:
+      maxD = d
+
+  echo path, " -> dist=", hexDist(x, y, z), " max=", maxD
+
+thread main() =
+  walkHex("ne,ne,ne")
+  walkHex("ne,ne,sw,sw")
+  walkHex("ne,ne,s,s")
+  walkHex("se,sw,se,sw,sw")

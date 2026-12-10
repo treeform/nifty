@@ -1,0 +1,43 @@
+# Advent-style Day 1: Calorie Counting (Top-3 Elf Inventory)
+# Parses newline-separated integer groups separated by blank lines.
+
+proc updateTop3(val: 0 .. 1000000, top: var array[3, 0 .. 1000000]) =
+  if val > top[0]:
+    top[2] = top[1]
+    top[1] = top[0]
+    top[0] = val
+  elif val > top[1]:
+    top[2] = top[1]
+    top[1] = val
+  elif val > top[2]:
+    top[2] = val
+
+thread main() =
+  let data: string[128] = "1000\n2000\n3000\n\n4000\n\n5000\n6000\n\n7000\n8000\n9000\n\n10000\n"
+  var top: array[3, 0 .. 1000000]
+  var curGroup: 0 .. 1000000 = 0
+  var curNum: 0 .. 100000 = 0
+  var inNum = false
+
+  for b in data:
+    if b >= 48 and b <= 57:
+      let d = b - 48
+      if curNum <= 9999:
+        curNum = curNum * 10 + d
+      inNum = true
+    elif b == 10:  # '\n'
+      if inNum:
+        if curGroup <= 1000000 - curNum:
+          curGroup = curGroup + curNum
+        curNum = 0
+        inNum = false
+      else:
+        updateTop3(curGroup, top)
+        curGroup = 0
+  if inNum and curGroup <= 1000000 - curNum:
+    curGroup = curGroup + curNum
+  if curGroup > 0:
+    updateTop3(curGroup, top)
+
+  echo "part1 max = ", top[0]
+  echo "part2 top3 = ", top[0] + top[1] + top[2]

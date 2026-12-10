@@ -1,0 +1,58 @@
+# Advent-style Day 2: Beacon Exclusion Zone (Interval Merging)
+# Sorts inclusive [lo, hi] intervals and merges overlapping or adjacent spans.
+
+object Span =
+  lo: -1000 .. 1000
+  hi: -1000 .. 1000
+
+thread main() =
+  var spans: seq[16, Span]
+  discard spans.push(Span(10, 15))
+  discard spans.push(Span(-2, 4))
+  discard spans.push(Span(3, 8))
+  discard spans.push(Span(16, 20))
+  discard spans.push(Span(25, 30))
+  discard spans.push(Span(12, 18))
+
+  # Insertion sort by lo
+  for i in 1 ..< spans.len:
+    if i < spans.len:
+      let key = spans[i]
+      var j: 0 .. 16 = i
+      while j > 0 max 16:
+        if j < spans.len:
+          let prev = spans[j - 1]
+          if prev.lo > key.lo:
+            spans[j] = prev
+            j = j - 1
+          else:
+            break
+        else:
+          break
+      if j < spans.len:
+        spans[j] = key
+
+  var merged: seq[16, Span]
+  for i in 0 ..< spans.len:
+    let cur = spans[i]
+    if merged.len == 0:
+      discard merged.push(cur)
+    else:
+      let last = merged[merged.len - 1]
+      if cur.lo <= last.hi + 1:
+        var newHi = last.hi
+        if cur.hi > newHi:
+          newHi = cur.hi
+        merged[merged.len - 1] = Span(last.lo, newHi)
+      else:
+        discard merged.push(cur)
+
+  var covered: 0 .. 10000 = 0
+  for i in 0 ..< merged.len:
+    let s = merged[i]
+    echo "[", s.lo, "..", s.hi, "]"
+    if s.hi >= s.lo:
+      let width = s.hi - s.lo + 1
+      if covered <= 10000 - width:
+        covered = covered + width
+  echo "total covered = ", covered

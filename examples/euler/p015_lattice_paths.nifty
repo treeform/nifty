@@ -1,0 +1,18 @@
+# Project Euler #15: Lattice paths (20x20 grid)
+# https://projecteuler.net/problem=15
+# Answer: 137846528820
+
+const Grid = 20
+
+thread main() =
+  var dp: array[Grid + 1, array[Grid + 1, 0 .. 200000000000]]
+  for i in 0 .. Grid:
+    dp[i][0] = 1
+    dp[0][i] = 1
+  for r in 1 .. Grid:
+    for c in 1 .. Grid:
+      let a = dp[r - 1][c]
+      let b = dp[r][c - 1]
+      if a <= 200000000000 - b:
+        dp[r][c] = a + b
+  echo "Euler #15 = ", dp[Grid][Grid]

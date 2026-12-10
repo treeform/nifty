@@ -1,0 +1,22 @@
+# Project Euler #10: Summation of primes
+# https://projecteuler.net/problem=10
+# Bitset sieve using Nifty's `set[0 .. Limit]` (sum below 200,000 = 1709600813).
+
+const Limit = 200000
+
+thread main() =
+  var composite: set[0 .. Limit]
+  for p in 2 .. 447:
+    if not composite.contains(p):
+      var m: 0 .. Limit = p * p
+      while m <= Limit max Limit:
+        composite.incl(m)
+        if m <= Limit - p:
+          m = m + p
+        else:
+          break
+  var total: 0 .. 100000000000 = 0
+  for n in 2 ..< Limit:
+    if not composite.contains(n) and total <= 100000000000 - n:
+      total = total + n
+  echo "Euler #10 (below 200000) = ", total

@@ -1,0 +1,37 @@
+# Advent-style Day 9: Parallel Hash Prefix Search
+# Two worker threads scan disjoint nonce ranges using bitwise mixing
+# and report the smallest nonce whose 32-bit hash has 10 low zero bits.
+
+const Mask32 = 4294967295
+
+func mixHash(n: 0 .. 100000): 0 .. Mask32 =
+  var h: 0 .. Mask32 = (n bitxor 2166136261) bitand Mask32
+  h = ((h bitxor (h shr 16)) * 1103515245) bitand Mask32
+  h = ((h bitxor (h shr 13)) * 1664525) bitand Mask32
+  return (h bitxor (h shr 16)) bitand Mask32
+
+var results: channel[4, 0 .. 100000]
+
+thread workerLow() =
+  var found: 0 .. 100000 = 100000
+  for n in 1 .. 5000:
+    if (mixHash(n) bitand 1023) == 0:
+      found = n
+      break
+  results.send(found)
+
+thread workerHigh() =
+  var found: 0 .. 100000 = 100000
+  for n in 5001 .. 10000:
+    if (mixHash(n) bitand 1023) == 0:
+      found = n
+      break
+  results.send(found)
+
+thread main() =
+  let a = results.recv()
+  let b = results.recv()
+  var best = a
+  if b < best:
+    best = b
+  echo "best nonce = ", best, " hash = ", mixHash(best)

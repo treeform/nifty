@@ -1,0 +1,14 @@
+# Project Euler #9: Special Pythagorean triplet
+# https://projecteuler.net/problem=9
+# a + b + c = 1000, a^2 + b^2 = c^2 -> a*b*c = 31875000
+
+thread main() =
+  var product: 0 .. 1000000000 = 0
+  for a in 1 .. 333:
+    for b in a + 1 .. 500:
+      let ab = a + b
+      if ab < 1000:
+        let c = 1000 - ab
+        if c > b and a * a + b * b == c * c:
+          product = a * b * c
+  echo "Euler #9 = ", product

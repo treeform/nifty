@@ -1,0 +1,26 @@
+# Advent-style Day 8: Robot Grid Walk & Visited Set
+# Tracks a robot turning left/right and stepping on a 32x32 grid,
+# counting unique visited cells using a `set[0 .. 1023]`.
+
+thread main() =
+  # Commands: F=forward, L=turn left, R=turn right
+  let cmds: string[64] = "FFRFFRFFRFFLFFFRFFFLFFF"
+  var x: 0 .. 31 = 16
+  var y: 0 .. 31 = 16
+  var dir: 0 .. 3 = 0  # 0=N, 1=E, 2=S, 3=W
+  var visited: set[0 .. 1023]
+  visited.incl(y * 32 + x)
+
+  for b in cmds:
+    if b == 76:  # 'L'
+      dir = (dir + 3) bitand 3
+    elif b == 82:  # 'R'
+      dir = (dir + 1) bitand 3
+    elif b == 70:  # 'F'
+      if dir == 0 and y > 0: y = y - 1
+      elif dir == 1 and x < 31: x = x + 1
+      elif dir == 2 and y < 31: y = y + 1
+      elif dir == 3 and x > 0: x = x - 1
+      visited.incl(y * 32 + x)
+
+  echo "end=(", x, ",", y, ") unique=", visited.len
