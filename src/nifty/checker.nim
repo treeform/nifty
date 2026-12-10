@@ -2257,10 +2257,16 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
         err(e.line, "cannot mutate immutable '" & mutationRoot.sval &
           "' (declared with let; make it var if it must change)")
       c.markModified(mutationRoot.sval)
+      let recvPath = c.stablePathName(e.kids[0])
+      let keepLen = if recvPath != "": recvPath & ".len" else: ""
+      let keepCap = if recvPath != "": recvPath & ".cap" else: ""
       # The mutated variable may be serving as a map KEY in a containment
-      # fact ("m@base"): that predicate is about its old value.
+      # fact ("m@base"): that predicate is about its old value. Keep the
+      # receiver's own .len/.cap until the method checks and updates it.
       var staleKeys: seq[string]
       for fk in c.facts.keys:
+        if fk == keepLen or fk == keepCap:
+          continue
         if fk.endsWith("@" & mutationRoot.sval) or
             fk.startsWith(mutationRoot.sval & "@index") or
             fk.startsWith(mutationRoot.sval & ".["):

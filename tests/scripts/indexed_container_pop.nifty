@@ -1,0 +1,16 @@
+object Bucket =
+  q: queue[8, 0 .. 100]
+
+thread main() =
+  var buckets: array[2, Bucket]
+  discard buckets[0].q.push(10)
+  discard buckets[0].q.push(20)
+  discard buckets[1].q.push(5)
+
+  var total: 0 .. 1000 = 0
+  for i in 0 ..< 2:
+    while buckets[i].q.len > 0 max 8:
+      let v = buckets[i].q.pop()
+      if total <= 1000 - v:
+        total = total + v
+  echo total
