@@ -1,4 +1,4 @@
-import io
+import core/io
 
 # Writes a local file, reads it back, and sends its bytes to stdout.
 proc roundtrip(): bool =

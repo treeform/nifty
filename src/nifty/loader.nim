@@ -51,7 +51,8 @@ const builtins = ["type", "int", "bool", "Lock", "array", "seq", "string", "cstr
   "set", "queue", "channel", "table", "int8", "uint8", "char", "int16",
   "uint16", "int32", "uint32", "int64", "uint64", "float32", "float64"]
 const methods = ["add", "push", "pop", "clear", "incl", "excl", "put",
-  "remove", "setLen", "addByte", "addNum", "copyRange", "send", "recv",
+  "remove", "setLen", "addByte", "popByte", "delete", "insert", "peek",
+  "addNum", "copyRange", "send", "recv",
   "reserve", "resize", "copyFrom", "or", "get", "contains", "startsWith",
   "endsWith", "find", "findByte", "toInt", "len", "ok", "lo", "hi",
   "isNull", "toCString"]
@@ -60,11 +61,11 @@ proc standardLibraryDirs(): seq[string] =
   let override = getEnv("NIFTY_STDLIB")
   if override.len > 0: result.add override
   let directory = getAppDir()
-  result.add directory / "std"
+  result.add directory / "core"
   result.add directory / "lib" / "nifty"
   result.add directory.parentDir / "lib" / "nifty"
-  result.add directory.parentDir / "std"
-  result.add currentSourcePath().parentDir.parentDir.parentDir / "std"
+  result.add directory.parentDir / "core"
+  result.add currentSourcePath().parentDir.parentDir.parentDir / "core"
 
 proc isUrl(value: string): bool =
   value.startsWith("https://") or value.startsWith("http://")
@@ -98,10 +99,14 @@ proc importPath(ld: Loader, parent: SourceModule, name: string, bare: bool,
     ld.supplied[supplied.identity] = supplied.source
     return supplied.identity
   var source = name
+  let corePrefixed = bare and source.startsWith("core/")
+  if corePrefixed:
+    source = source[5 .. ^1]
   if bare:
-    let rawDirectory = if parent.remote: ld.root else: parent.directory
-    let rawLocal = rawDirectory / name & ".nifty"
-    if fileExists(rawLocal): return rawLocal
+    if not corePrefixed:
+      let rawDirectory = if parent.remote: ld.root else: parent.directory
+      let rawLocal = rawDirectory / name & ".nifty"
+      if fileExists(rawLocal): return rawLocal
     if source == "_io_platform":
       if ld.portableIo: source = "_io_posix"
       else:
@@ -156,9 +161,14 @@ proc load(ld: Loader, source, path: string, main: bool,
     inc index
     if index >= tokens.len or tokens[index].kind notin {IdentToken, StrToken}:
       err(tokens[start].line, "import needs a module name or quoted path")
-    let request = tokens[index].text
+    var request = tokens[index].text
     let bare = tokens[index].kind == IdentToken
     inc index
+    while bare and tokens.at(index, "/") and index + 1 < tokens.len and
+        tokens[index + 1].kind == IdentToken:
+      request.add "/"
+      request.add tokens[index + 1].text
+      index += 2
     var alias = ""
     if tokens.at(index, "as"):
       inc index
@@ -171,7 +181,8 @@ proc load(ld: Loader, source, path: string, main: bool,
     if tokens[index].kind == NewlineToken: inc index
     let path = ld.importPath(result, request, bare, tokens[start].line)
     let child = ld.load("", path, false, tokens[start].line)
-    if alias.len == 0: alias = if bare: request else: moduleName(path)
+    if alias.len == 0:
+      alias = if bare and not request.contains('/'): request else: moduleName(path)
     if alias.len == 0:
       err(tokens[start].line, "module filename needs an explicit 'as name' alias")
     if alias in keywords or alias in builtins or alias in ["import", "as"]:

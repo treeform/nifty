@@ -165,7 +165,7 @@ try:
   createDir(distribution / "lib" / "nifty")
   let relocated = distribution / "bin" / compiler.extractFilename
   copyFile(compiler, relocated)
-  for kind, path in walkDir(currentSourcePath().parentDir.parentDir / "std"):
+  for kind, path in walkDir(currentSourcePath().parentDir.parentDir / "core"):
     if kind == pcFile:
       copyFile(path, distribution / "lib" / "nifty" / path.extractFilename)
   writeFile(distribution / "lib" / "nifty" / "installation_probe.nifty",

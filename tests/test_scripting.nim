@@ -206,7 +206,7 @@ thread main() =
     host.addModule("shared", "const amount = 7\n")
     for request in ["evil", "io", "console", "\"evil.nifty\"",
         "\"./evil.nifty\"", "\"" & planted / "evil.nifty" & "\"",
-        "\"" & previousDir / "std" / "io.nifty" & "\"",
+        "\"" & previousDir / "core" / "io.nifty" & "\"",
         "\"https://example.invalid/evil.nifty\"",
         "\"github.com/evil/evil.nifty\""]:
       try:
