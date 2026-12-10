@@ -1,0 +1,72 @@
+# Project Euler #351: Hexagonal Orchards
+# Find H(10^8) = 6 * (n*(n+1)/2 - sum_{k=1}^n phi(k)).
+# Uses a totient sieve up to S = 220,000 and iterative bottom-up Dirichlet
+# hyperbola over large quotients n / k (k = 454 down to 1).
+# Expected answer: 11762187201804552.
+
+const N = 100000000
+const S = 220000
+const MAXK = 460
+const MAX_SUM = 5000000100000000 # > N*(N+1)/2
+
+thread main() =
+  var phi: seq[0 .. S]
+  for i in 0 .. S:
+    discard phi.push(i)
+
+  for i in 2 .. S:
+    if i < phi.len and phi[i] == i:
+      var j: 2 .. S + S = i
+      while j <= S max S:
+        if j < phi.len:
+          let dec = phi[j] / i
+          if phi[j] >= dec:
+            phi[j] = phi[j] - dec
+        if j <= S: j = j + i
+        else: break
+
+  var pre: seq[0 .. MAX_SUM]
+  discard pre.push(0)
+  var runSum: 0 .. MAX_SUM = 0
+  for i in 1 .. S:
+    if i < phi.len and runSum <= MAX_SUM - phi[i]:
+      runSum = runSum + phi[i]
+    discard pre.push(runSum)
+
+  # memo[k] stores Phi(N / k) for k >= 1 where N / k > S
+  var memo: array[461, 0 .. MAX_SUM]
+
+  var k: 1 .. MAXK = N / (S + 1)
+  while k >= 1 max 460:
+    let x: 1 .. N = N / k
+    var res: 0 .. MAX_SUM = x * (x + 1) / 2
+    var l: 2 .. N + 1 = 2
+    while l <= x max 30000:
+      let q = x / l
+      if q == 0: break
+      let r = x / q
+      if r < l or r > N: break
+      let span: 1 .. N = r - l + 1
+      var phiQ: 0 .. MAX_SUM = 0
+      if q <= S:
+        if q < pre.len: phiQ = pre[q]
+      else:
+        let idx = N / q
+        if idx >= 1 and idx <= MAXK: phiQ = memo[idx]
+      if span <= 1000:
+        let sub = span * phiQ
+        if res >= sub: res = res - sub
+      elif phiQ <= 50000000000:
+        let sub = span * phiQ
+        if res >= sub: res = res - sub
+      if r < N: l = r + 1
+      else: break
+    memo[k] = res
+    if k > 1: k = k - 1
+    else: break
+
+  let totalPts: 0 .. MAX_SUM = N * (N + 1) / 2
+  let phiN = memo[1]
+  if totalPts >= phiN:
+    let hidden = 6 * (totalPts - phiN)
+    echo "Euler #351 = ", hidden

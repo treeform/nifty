@@ -1,0 +1,67 @@
+# Rosetta: Minimum Spanning Forest on a Disconnected Weighted Graph
+# Runs Kruskal's algorithm with Union-Find on a 10-vertex, 3-component graph,
+# reporting forest weight, component count, and largest component size.
+
+const V = 10
+const E = 11
+
+object Edge =
+  u: 0 .. 9
+  v: 0 .. 9
+  w: 1 .. 100
+
+proc findRoot(parent: var array[10, 0 .. 9], x: 0 .. 9): 0 .. 9 =
+  var cur: 0 .. 9 = x
+  while parent[cur] != cur max 10:
+    cur = parent[cur]
+  var node: 0 .. 9 = x
+  while parent[node] != cur max 10:
+    let nxt = parent[node]
+    parent[node] = cur
+    node = nxt
+  return cur
+
+thread main() =
+  var edges: array[11, Edge] = [
+    Edge(0, 1, 7), Edge(1, 2, 3), Edge(0, 2, 5), Edge(2, 3, 2), Edge(0, 3, 9),
+    Edge(4, 5, 4), Edge(5, 6, 6), Edge(4, 6, 1),
+    Edge(7, 8, 8), Edge(8, 9, 2), Edge(7, 9, 10)
+  ]
+
+  # Insertion sort edges by weight
+  for i in 1 ..< E:
+    var j: 0 .. 10 = i
+    while j > 0 max 11:
+      if edges[j].w < edges[j - 1].w:
+        swap(edges[j], edges[j - 1])
+        j = j - 1
+      else:
+        break
+
+  var parent: array[10, 0 .. 9] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+  var compSize: array[10, 0 .. 10] = [1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+  var totalWeight: 0 .. 1000 = 0
+  var edgesUsed: 0 .. 10 = 0
+
+  for i in 0 ..< E:
+    let ru = findRoot(parent, edges[i].u)
+    let rv = findRoot(parent, edges[i].v)
+    if ru != rv:
+      parent[rv] = ru
+      if compSize[ru] <= 10 - compSize[rv]:
+        compSize[ru] = compSize[ru] + compSize[rv]
+      compSize[rv] = 0
+      if totalWeight <= 1000 - edges[i].w:
+        totalWeight = totalWeight + edges[i].w
+      if edgesUsed < 10:
+        edgesUsed = edgesUsed + 1
+
+  var comps: 0 .. 10 = 0
+  var maxComp: 0 .. 10 = 0
+  for i in 0 ..< V:
+    if parent[i] == i:
+      if comps < 10: comps = comps + 1
+      if compSize[i] > maxComp: maxComp = compSize[i]
+
+  # Comp1 {0,1,2,3}: 2+3+5=10; Comp2 {4,5,6}: 1+4=5; Comp3 {7,8,9}: 2+8=10 => total=25
+  echo "weight=", totalWeight, " edges=", edgesUsed, " comps=", comps, " maxComp=", maxComp

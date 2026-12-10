@@ -1,0 +1,51 @@
+# Rosetta: Cron Minute-Field Parser Into `set[0 .. 59]`
+# Parses comma-separated cron minute clauses (`N`, `A-B`, `A-B/S`) into a
+# `set[0 .. 59]` bitset and reports count, first, and last scheduled minutes.
+
+proc parseNum(s: string[64], pos: var 0 .. 64): 0 .. 59 =
+  var val: 0 .. 59 = 0
+  while pos < s.len max 4:
+    let c = s[pos]
+    if c < '0' or c > '9': break
+    let d: 0 .. 9 = c - '0'
+    if val <= 5 and val * 10 + d <= 59:
+      val = val * 10 + d
+    if pos < 64: pos = pos + 1
+  return val
+
+thread main() =
+  let spec: string[64] = "0,5-10,20-35/5,50-58/4"
+  var mins: set[0 .. 59]
+  var pos: 0 .. 64 = 0
+
+  while pos < spec.len max 32:
+    let a = parseNum(spec, pos)
+    var b: 0 .. 59 = a
+    var step: 1 .. 59 = 1
+    if pos < spec.len and spec[pos] == '-':
+      if pos < 64: pos = pos + 1
+      b = parseNum(spec, pos)
+    if pos < spec.len and spec[pos] == '/':
+      if pos < 64: pos = pos + 1
+      let st = parseNum(spec, pos)
+      if st >= 1: step = st
+    var m: 0 .. 60 = a
+    while m <= b max 60:
+      if m <= 59: mins.incl(m)
+      if m <= 59 - step: m = m + step
+      else: break
+    if pos < spec.len and spec[pos] == ',':
+      if pos < 64: pos = pos + 1
+    else:
+      break
+
+  var cnt: 0 .. 60 = 0
+  var first: -1 .. 59 = -1
+  var last: -1 .. 59 = -1
+  for m in mins:
+    if cnt < 60: cnt = cnt + 1
+    if first < 0: first = m
+    last = m
+
+  # 0 (1) + 5..10 (6) + 20,25,30,35 (4) + 50,54,58 (3) = 14
+  echo "count=", cnt, " first=", first, " last=", last

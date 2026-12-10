@@ -1,0 +1,25 @@
+# Rosetta: DJB2 and SDBM String Hash Functions (`uint32`)
+# Computes classic 32-bit DJB2 and SDBM string hashes on canonical test inputs.
+
+const MASK32 = 4294967295
+
+func djb2(s: string[32]): uint32 =
+  var h: uint32 = 5381
+  for i in 0 ..< s.len:
+    let b: 0 .. 255 = s[i] bitand 255
+    let h33 = ((h shl 5) bitand MASK32) + h + b
+    h = h33 bitand MASK32
+  return h
+
+func sdbm(s: string[32]): uint32 =
+  var h: uint32 = 0
+  for i in 0 ..< s.len:
+    let b: 0 .. 255 = s[i] bitand 255
+    let s6 = (h shl 6) bitand MASK32
+    let s16 = (h shl 16) bitand MASK32
+    let acc = b + s6 + s16 + (4294967296 - h)
+    h = acc bitand MASK32
+  return h
+
+thread main() =
+  echo "djb2=", djb2("hello"), " sdbm=", sdbm("hello"), " djb2N=", djb2("nifty")

@@ -1,0 +1,29 @@
+# Rosetta: Double (Bidirectional Min-Max) Selection Sort
+# Finds both the minimum and maximum in each shrinking window and swaps them into place.
+
+const N = 14
+
+thread main() =
+  var a: array[14, -50 .. 100] = [42, -7, 19, 88, 3, 0, -50, 100, 14, 14, 7, -1, 63, 25]
+  var lo: 0 .. 13 = 0
+  var hi: 0 .. 13 = N - 1
+
+  while lo < hi max 14:
+    var minIdx: 0 .. 13 = lo
+    var maxIdx: 0 .. 13 = lo
+    for i in lo .. hi:
+      if a[i] < a[minIdx]: minIdx = i
+      if a[i] > a[maxIdx]: maxIdx = i
+    swap(a[lo], a[minIdx])
+    if maxIdx == lo:
+      maxIdx = minIdx
+    swap(a[hi], a[maxIdx])
+    if lo < 13: lo = lo + 1
+    if hi > 0: hi = hi - 1
+    else: break
+
+  var sorted: bool = true
+  for i in 1 ..< N:
+    if a[i] < a[i - 1]:
+      sorted = false
+  echo "sorted=", sorted, " first=", a[0], " mid=", a[7], " last=", a[13]

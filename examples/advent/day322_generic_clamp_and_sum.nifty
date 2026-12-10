@@ -1,0 +1,35 @@
+# Advent Day 322: Generic `clampAll` and `countInRange` Over `array[$N, $T]`
+# Instantiates in-place clamping and range counting across bounded ints, `float32`, and `float64`.
+
+proc clampAll(xs: var array[$N, $T], lo: $T, hi: $T) =
+  for i in 0 ..< $N:
+    if xs[i] < lo:
+      xs[i] = lo
+    elif xs[i] > hi:
+      xs[i] = hi
+
+func countInRange(xs: array[$N, $T], lo: $T, hi: $T): 0 .. $N =
+  var cnt: 0 .. $N = 0
+  for i in 0 ..< $N:
+    if xs[i] >= lo and xs[i] <= hi:
+      if cnt < $N: cnt = cnt + 1
+  return cnt
+
+thread main() =
+  var ints: array[6, -50 .. 50] = [-30, -5, 0, 12, 25, 48]
+  let iLo: -50 .. 50 = 0
+  let iHi: -50 .. 50 = 20
+  let beforeInt = countInRange(ints, iLo, iHi)
+  clampAll(ints, iLo, iHi)
+  let afterInt = countInRange(ints, iLo, iHi)
+
+  var f32: array[4, float32] = [-2.5, 0.5, 1.5, 4.0]
+  let f32Lo: float32 = 0.0
+  let f32Hi: float32 = 2.0
+  clampAll(f32, f32Lo, f32Hi)
+
+  var f64: array[4, float64] = [-1.0, 0.25, 0.75, 3.0]
+  clampAll(f64, 0.0, 1.0)
+  let f64Sum100 = ((f64[0] + f64[1] + f64[2] + f64[3]) * 100.0 + 0.5).toInt()
+
+  echo "beforeInt=", beforeInt, " afterInt=", afterInt, " f32Sum10=", ((f32[0] + f32[1] + f32[2] + f32[3]) * 10.0 + 0.5).toInt(), " f64Sum100=", f64Sum100

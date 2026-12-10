@@ -1,0 +1,53 @@
+# Advent Day 320: Tagged Union Postfix RPN Evaluator
+# Evaluates a `seq[Instr]` of 4-variant tagged union instructions (`Push`, `Add`, `Sub`, `Mul`).
+
+object Push =
+  val: -1000 .. 1000
+
+object OpAdd =
+  dummy: 0 .. 1
+
+object OpSub =
+  dummy: 0 .. 1
+
+object OpMul =
+  dummy: 0 .. 1
+
+type Instr = Push or OpAdd or OpSub or OpMul
+
+thread main() =
+  # Expression: ((12 + 8) * (15 - 4)) - (7 * 6) = 20 * 11 - 42 = 178
+  var prog: seq[Instr]
+  discard prog.push(Push(12))
+  discard prog.push(Push(8))
+  discard prog.push(OpAdd(0))
+  discard prog.push(Push(15))
+  discard prog.push(Push(4))
+  discard prog.push(OpSub(0))
+  discard prog.push(OpMul(0))
+  discard prog.push(Push(7))
+  discard prog.push(Push(6))
+  discard prog.push(OpMul(0))
+  discard prog.push(OpSub(0))
+
+  var stk: seq[-100000 .. 100000]
+  for i in 0 ..< prog.len:
+    if type(prog[i]) == Push:
+      discard stk.push(prog[i].val)
+    elif stk.len >= 2:
+      let b = stk.pop()
+      let a = stk.pop()
+      if type(prog[i]) == OpAdd:
+        if a >= -50000 and a <= 50000 and b >= -50000 and b <= 50000:
+          discard stk.push(a + b)
+      elif type(prog[i]) == OpSub:
+        if a >= -50000 and a <= 50000 and b >= -50000 and b <= 50000:
+          discard stk.push(a - b)
+      else:
+        if a >= -300 and a <= 300 and b >= -300 and b <= 300:
+          discard stk.push(a * b)
+
+  var res: -100000 .. 100000 = 0
+  if stk.len > 0:
+    res = stk[0]
+  echo "len=", prog.len, " depth=", stk.len, " result=", res

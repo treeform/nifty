@@ -1,0 +1,38 @@
+# Advent Day 318: Round-Robin CPU Scheduler (`queue[16, Job]`)
+# Slices 6 jobs with time quantum Q = 4 using a bounded FIFO `queue[16, Job]`,
+# computing total completion time and sum of turnaround times.
+
+object Job =
+  id: 1 .. 6
+  rem: 0 .. 50
+
+const QUANTUM = 4
+
+thread main() =
+  var q: queue[16, Job]
+  discard q.push(Job(1, 10))
+  discard q.push(Job(2, 4))
+  discard q.push(Job(3, 7))
+  discard q.push(Job(4, 12))
+  discard q.push(Job(5, 3))
+  discard q.push(Job(6, 9))
+
+  var now: 0 .. 200 = 0
+  var turnaroundSum: 0 .. 2000 = 0
+  var slices: 0 .. 100 = 0
+
+  while q.len > 0 max 64:
+    let j = q.pop()
+    if slices < 100: slices = slices + 1
+    if j.rem <= QUANTUM:
+      if now <= 200 - j.rem:
+        now = now + j.rem
+      if turnaroundSum <= 2000 - now:
+        turnaroundSum = turnaroundSum + now
+    else:
+      if now <= 200 - QUANTUM:
+        now = now + QUANTUM
+      let left: 0 .. 50 = j.rem - QUANTUM
+      discard q.push(Job(j.id, left))
+
+  echo "slices=", slices, " totalTime=", now, " turnaroundSum=", turnaroundSum

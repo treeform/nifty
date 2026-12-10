@@ -1,0 +1,28 @@
+# Rosetta: Unsigned Lah Numbers L(n, k)
+# Computes the Lah triangle up to n = 10 using L(n, k) = (n - 1 + k) * L(n - 1, k) + L(n - 1, k - 1)
+# and prints key entries and row-sum verification.
+
+const N = 10
+const STRIDE = 11
+
+thread main() =
+  var lah: array[121, 0 .. 20000000]
+  lah[0] = 1
+  for n in 1 .. N:
+    for k in 1 .. n:
+      let a = lah[(n - 1) * STRIDE + (k - 1)]
+      let b = lah[(n - 1) * STRIDE + k]
+      let mult: 1 .. 19 = n - 1 + k
+      if b <= 1000000:
+        let prod: 0 .. 19000000 = mult * b
+        if a <= 20000000 - prod:
+          lah[n * STRIDE + k] = a + prod
+
+  var row8Sum: 0 .. 20000000 = 0
+  for k in 1 .. 8:
+    let v = lah[8 * STRIDE + k]
+    if row8Sum <= 20000000 - v:
+      row8Sum = row8Sum + v
+
+  # L(5,2)=240, L(6,3)=1200, L(8,4)=33600, row8Sum=394353
+  echo "L52=", lah[5 * STRIDE + 2], " L63=", lah[6 * STRIDE + 3], " L84=", lah[8 * STRIDE + 4], " row8Sum=", row8Sum

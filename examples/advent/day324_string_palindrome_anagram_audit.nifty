@@ -1,0 +1,52 @@
+# Advent Day 324: Owned `string` Normalization, Palindrome & Anagram Audit
+# Normalizes ASCII phrases (strips non-letters, lowercases) into owned `string`s
+# and checks palindrome and anagram properties.
+
+proc normalizeAlpha(src: string[64]): string =
+  var res: string
+  for i in 0 ..< src.len:
+    let c = src[i]
+    if c >= 'A' and c <= 'Z':
+      discard res.addByte(c + 32)
+    elif c >= 'a' and c <= 'z':
+      discard res.addByte(c)
+  return res
+
+func isPalin(s: string): bool =
+  if s.len == 0 or s.len > 64: return true
+  var lo: 0 .. 64 = 0
+  var hi: 0 .. 64 = s.len - 1
+  while lo < hi max 64:
+    if lo < s.len and hi < s.len:
+      if s[lo] != s[hi]:
+        return false
+    if lo < 64: lo = lo + 1
+    if hi > 0: hi = hi - 1
+    else: break
+  return true
+
+func isAnagram(a: string, b: string): bool =
+  if a.len != b.len:
+    return false
+  var cnt: array[26, -64 .. 64]
+  for i in 0 ..< a.len:
+    let ca = a[i]
+    if ca >= 'a' and ca <= 'z':
+      let idx: 0 .. 25 = ca - 'a'
+      if cnt[idx] < 64: cnt[idx] = cnt[idx] + 1
+  for i in 0 ..< b.len:
+    let cb = b[i]
+    if cb >= 'a' and cb <= 'z':
+      let idx: 0 .. 25 = cb - 'a'
+      if cnt[idx] > -64: cnt[idx] = cnt[idx] - 1
+  for i in 0 ..< 26:
+    if cnt[i] != 0:
+      return false
+  return true
+
+thread main() =
+  let p = normalizeAlpha("A man, a plan, a canal: Panama!")
+  let a1 = normalizeAlpha("Astronomer")
+  let a2 = normalizeAlpha("Moon starer")
+  let a3 = normalizeAlpha("Moon starter")
+  echo "palLen=", p.len, " pal=", isPalin(p), " ana12=", isAnagram(a1, a2), " ana13=", isAnagram(a1, a3)

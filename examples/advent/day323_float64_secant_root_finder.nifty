@@ -1,0 +1,36 @@
+# Advent Day 323: Secant Method Root Finder (`float64`)
+# Finds real roots of Wallis's cubic f(x) = x^3 - 2x - 5 and g(x) = x^2 - 7
+# using derivative-free secant iteration in pure `float64`.
+
+func wallis(x: float64): float64 =
+  return x * x * x - 2.0 * x - 5.0
+
+func sqrt7(x: float64): float64 =
+  return x * x - 7.0
+
+thread main() =
+  var x0 = 2.0
+  var x1 = 3.0
+  for iter in 0 ..< 20:
+    let f0 = wallis(x0)
+    let f1 = wallis(x1)
+    let denom = f1 - f0
+    if denom > -0.000000000001 and denom < 0.000000000001:
+      break
+    let x2 = x1 - f1 * (x1 - x0) / denom
+    x0 = x1
+    x1 = x2
+
+  var y0 = 2.0
+  var y1 = 3.0
+  for iter in 0 ..< 20:
+    let g0 = sqrt7(y0)
+    let g1 = sqrt7(y1)
+    let denom = g1 - g0
+    if denom > -0.000000000001 and denom < 0.000000000001:
+      break
+    let y2 = y1 - g1 * (y1 - y0) / denom
+    y0 = y1
+    y1 = y2
+
+  echo "wallis*1e6=", (x1 * 1000000.0 + 0.5).toInt(), " sqrt7*1e6=", (y1 * 1000000.0 + 0.5).toInt()

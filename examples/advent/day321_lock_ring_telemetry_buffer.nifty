@@ -1,0 +1,51 @@
+# Advent Day 321: Lock-Protected Telemetry Ring Buffer Across Two Producers
+# Two producer threads record 20 sensor readings each into a shared Lock-guarded
+# fixed-size ring buffer; `main` verifies total count and accumulated value sum.
+
+object Telemetry =
+  ring: array[8, 0 .. 100]
+  head: 0 .. 7
+  count: 0 .. 100
+  sumAll: 0 .. 10000
+
+var tel: Telemetry
+var telLock: Lock
+var goCh: channel[4, 0 .. 1]
+var doneCh: channel[4, 0 .. 1]
+
+proc pushReadings(base: 10 .. 20) =
+  discard goCh.recv()
+  for i in 1 .. 20:
+    let val: 1 .. 100 = base + i
+    with telLock:
+      tel.ring[tel.head] = val
+      tel.head = (tel.head + 1) % 8
+      if tel.count < 100:
+        tel.count = tel.count + 1
+      if tel.sumAll <= 10000 - val:
+        tel.sumAll = tel.sumAll + val
+  doneCh.send(1)
+
+thread sensorA() =
+  pushReadings(10)
+
+thread sensorB() =
+  pushReadings(20)
+
+thread main() =
+  with telLock:
+    tel.head = 0
+    tel.count = 0
+    tel.sumAll = 0
+  goCh.send(1)
+  goCh.send(1)
+  discard doneCh.recv()
+  discard doneCh.recv()
+
+  var cnt: 0 .. 100 = 0
+  var total: 0 .. 10000 = 0
+  with telLock:
+    cnt = tel.count
+    total = tel.sumAll
+  # Sensor A: sum(11..30) = 410; Sensor B: sum(21..40) = 610; total = 1020
+  echo "count=", cnt, " sumAll=", total

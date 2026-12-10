@@ -1,0 +1,30 @@
+# Project Euler #242: Odd Triplets
+# Count odd-triplets (n, k, f(n, k)) with n <= 10^12.
+# f(n, k) is odd iff n = 4m+1, k = 4r+1, and C(m, r) is odd.
+# For each m in 0 .. 249,999,999,999 there are 2^popcount(m) valid r values.
+# S(N) = sum_{m=0}^{N-1} 2^popcount(m) satisfies S(2^b + R) = 3^b + 2*S(R).
+# Expected answer: 997104142249036713.
+
+const N_LIMIT = 250000000000 # (10^12 - 1) / 4 + 1
+const MAX_ANS = 2000000000000000000
+
+thread main() =
+  var rem: 0 .. N_LIMIT = N_LIMIT
+  var ans: 0 .. MAX_ANS = 0
+  var mult: 1 .. 1099511627776 = 1 # 2^k, k <= 40
+
+  while rem > 0 max 45:
+    var p2: 1 .. N_LIMIT = 1
+    var term: 1 .. MAX_ANS = mult
+    while p2 <= rem / 2 max 40:
+      p2 = p2 * 2
+      if term <= MAX_ANS / 3:
+        term = term * 3
+    if ans <= MAX_ANS - term:
+      ans = ans + term
+    if rem >= p2: rem = rem - p2
+    else: break
+    if mult <= 549755813888:
+      mult = mult * 2
+
+  echo "Euler #242 = ", ans

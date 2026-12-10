@@ -1,0 +1,25 @@
+# Rosetta: Horner's Rule for Polynomial & Derivative Evaluation (`float64`)
+# Evaluates P(x) = -19 + 7x - 4x^2 + 6x^3 at x = 3 (exact 128) and P'(3) (exact 145)
+# in a single fused Horner pass.
+
+thread main() =
+  # Coefficients from highest degree to constant term: 6x^3 - 4x^2 + 7x - 19
+  let coeffs: array[4, float64] = [6.0, -4.0, 7.0, -19.0]
+  let x = 3.0
+
+  var p = coeffs[0]
+  var dp = 0.0
+  for i in 1 ..< 4:
+    dp = dp * x + p
+    p = p * x + coeffs[i]
+
+  # Also evaluate Q(x) = 2x^4 - 3x^3 + 0x^2 + 5x - 1 at x = 2.5
+  let qCoeffs: array[5, float64] = [2.0, -3.0, 0.0, 5.0, -1.0]
+  let xq = 2.5
+  var q = qCoeffs[0]
+  var dq = 0.0
+  for i in 1 ..< 5:
+    dq = dq * xq + q
+    q = q * xq + qCoeffs[i]
+
+  echo "P3=", (p + 0.5).toInt(), " dP3=", (dp + 0.5).toInt(), " Q25*100=", (q * 100.0 + 0.5).toInt(), " dQ25*100=", (dq * 100.0 + 0.5).toInt()

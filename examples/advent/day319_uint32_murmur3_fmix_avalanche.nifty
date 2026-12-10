@@ -1,0 +1,47 @@
+# Advent Day 319: MurmurHash3 `fmix32` Avalanche Check (`uint32`)
+# Runs the Murmur3 32-bit finalizer across 16 consecutive uint32 inputs using
+# overflow-proven 16-bit split modular multiplication and measures pairwise Hamming distance.
+
+const MASK32 = 4294967295
+const MASK16 = 65535
+
+func mul32(a: uint32, b: uint32): uint32 =
+  let aLo: 0 .. 65535 = a bitand MASK16
+  let aHi: 0 .. 65535 = a shr 16
+  let bLo: 0 .. 65535 = b bitand MASK16
+  let bHi: 0 .. 65535 = b shr 16
+  let lo: 0 .. 4294967295 = aLo * bLo
+  let mid: 0 .. 65535 = (aLo * bHi + aHi * bLo) bitand MASK16
+  return (lo + (mid shl 16)) bitand MASK32
+
+func fmix32(h0: uint32): uint32 =
+  var h: uint32 = h0
+  h = h bitxor (h shr 16)
+  h = mul32(h, 2246822519)
+  h = h bitxor (h shr 13)
+  h = mul32(h, 3266489917)
+  h = h bitxor (h shr 16)
+  return h
+
+func popcount32(x0: uint32): 0 .. 32 =
+  var x: uint32 = x0
+  var cnt: 0 .. 32 = 0
+  for i in 0 ..< 32:
+    if (x bitand 1) != 0:
+      if cnt < 32: cnt = cnt + 1
+    x = x shr 1
+  return cnt
+
+thread main() =
+  var hashes: array[16, uint32]
+  for i in 0 ..< 16:
+    hashes[i] = fmix32(i + 1)
+
+  var hamSum: 0 .. 1000 = 0
+  for i in 1 ..< 16:
+    let diff: uint32 = hashes[i] bitxor hashes[i - 1]
+    let d = popcount32(diff)
+    if hamSum <= 1000 - d:
+      hamSum = hamSum + d
+
+  echo "h0=", hashes[0], " h15=", hashes[15], " hamSum=", hamSum
