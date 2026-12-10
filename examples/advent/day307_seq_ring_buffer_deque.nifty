@@ -1,0 +1,95 @@
+# Advent Day 307: Circular Ring-Buffer Deque (`seq[0 .. 1000]`)
+# Owned seq-backed deque supporting pushFront, pushBack, popFront, popBack, and grow.
+
+object Deque =
+  buf: seq[0 .. 1000]
+  head: 0 .. 128
+  size: 0 .. 128
+  cap: 2 .. 128
+
+proc makeDeque(initialCap: 2 .. 64): Deque =
+  var b: seq[0 .. 1000]
+  for i in 0 ..< initialCap:
+    discard b.push(0)
+  return Deque(b, 0, 0, initialCap)
+
+proc grow(d: var Deque) =
+  let oldCap = d.cap
+  if oldCap > 64:
+    return
+  let newCap: 4 .. 128 = oldCap * 2
+  var nextBuf: seq[0 .. 1000]
+  for i in 0 ..< newCap:
+    discard nextBuf.push(0)
+  for i in 0 ..< d.size:
+    let srcIdx = (d.head + i) % oldCap
+    if srcIdx < d.buf.len and i < nextBuf.len:
+      nextBuf[i] = d.buf[srcIdx]
+  discard d.buf.copyFrom(nextBuf)
+  d.head = 0
+  d.cap = newCap
+
+proc pushBack(d: var Deque, v: 0 .. 1000) =
+  if d.size >= d.cap:
+    grow(d)
+  if d.size >= d.cap:
+    return
+  let idx = (d.head + d.size) % d.cap
+  if idx < d.buf.len and d.size < 128:
+    d.buf[idx] = v
+    d.size = d.size + 1
+
+proc pushFront(d: var Deque, v: 0 .. 1000) =
+  if d.size >= d.cap:
+    grow(d)
+  if d.size >= d.cap:
+    return
+  let newHead = (d.head + d.cap - 1) % d.cap
+  if newHead < d.buf.len and d.size < 128:
+    d.head = newHead
+    d.buf[newHead] = v
+    d.size = d.size + 1
+
+proc popFront(d: var Deque): -1 .. 1000 =
+  if d.size == 0:
+    return -1
+  let idx = d.head
+  if idx < d.buf.len:
+    let v = d.buf[idx]
+    d.head = (d.head + 1) % d.cap
+    d.size = d.size - 1
+    return v
+  return -1
+
+proc popBack(d: var Deque): -1 .. 1000 =
+  if d.size == 0:
+    return -1
+  let idx = (d.head + d.size - 1) % d.cap
+  if idx < d.buf.len:
+    let v = d.buf[idx]
+    d.size = d.size - 1
+    return v
+  return -1
+
+thread main() =
+  var dq = makeDeque(4)
+  pushBack(dq, 10)
+  pushBack(dq, 20)
+  pushFront(dq, 5)
+  pushFront(dq, 1)
+  # Now [1, 5, 10, 20]; next push triggers grow to cap=8
+  pushBack(dq, 30)
+  pushFront(dq, 0)
+  # Now [0, 1, 5, 10, 20, 30]
+  let f1 = popFront(dq) # 0
+  let b1 = popBack(dq)  # 30
+  let f2 = popFront(dq) # 1
+  pushBack(dq, 40)
+  pushBack(dq, 50)
+  # Now [5, 10, 20, 40, 50]
+  var remSum: 0 .. 10000 = 0
+  while dq.size > 0 max 32:
+    let v = popFront(dq)
+    if v >= 0 and remSum <= 10000 - v:
+      remSum = remSum + v
+  echo "f1=", f1, " b1=", b1, " f2=", f2, " cap=", dq.cap, " remSum=", remSum

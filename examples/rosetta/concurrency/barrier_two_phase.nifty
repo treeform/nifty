@@ -1,0 +1,31 @@
+# Rosetta: Two-Phase Barrier Synchronization
+# Coordinates 3 workers across two phases using channel rendezvous barriers.
+
+var phase1Done: channel[8, 0 .. 100]
+var phase2Go: channel[8, 0 .. 300]
+var phase2Done: channel[8, 0 .. 500]
+
+proc runWorker(id: 1 .. 3) =
+  let p1: 10 .. 30 = id * 10
+  phase1Done.send(p1)
+  let base = phase2Go.recv()
+  let p2: 0 .. 500 = base + id * id
+  phase2Done.send(p2)
+
+thread w1() =
+  runWorker(1)
+
+thread w2() =
+  runWorker(2)
+
+thread w3() =
+  runWorker(3)
+
+thread main() =
+  let s1: 0 .. 300 = phase1Done.recv() + phase1Done.recv() + phase1Done.recv()
+  phase2Go.send(s1)
+  phase2Go.send(s1)
+  phase2Go.send(s1)
+  let s2 = phase2Done.recv() + phase2Done.recv() + phase2Done.recv()
+  # s1 = 10+20+30 = 60; s2 = (60+1)+(60+4)+(60+9) = 194
+  echo "phase1=", s1, " phase2=", s2

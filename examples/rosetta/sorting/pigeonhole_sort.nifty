@@ -1,0 +1,30 @@
+# Rosetta: Pigeonhole Sort
+# Sorts an array of bounded integers in O(n + range) time and verifies sorted order.
+
+const N = 16
+const LO = -10
+const HOLES = 41
+
+thread main() =
+  var a: array[16, -10 .. 30] = [8, 3, 2, 7, 4, 6, 8, -5, 19, 0, -10, 30, 4, 2, 15, -1]
+  var holes: array[41, 0 .. 16]
+
+  for x in a:
+    let idx: 0 .. 40 = x - LO
+    if holes[idx] < 16:
+      holes[idx] = holes[idx] + 1
+
+  var pos: 0 .. 16 = 0
+  for h in 0 ..< HOLES:
+    var cnt: 0 .. 16 = holes[h]
+    while cnt > 0 max 16:
+      if pos < N:
+        a[pos] = h + LO
+        pos = pos + 1
+      cnt = cnt - 1
+
+  var sorted: bool = true
+  for i in 1 ..< N:
+    if a[i] < a[i - 1]:
+      sorted = false
+  echo "sorted=", sorted, " first=", a[0], " mid=", a[8], " last=", a[15]

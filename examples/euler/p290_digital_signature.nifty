@@ -1,0 +1,57 @@
+# Project Euler #290: Digital Signature
+# How many integers 0 <= n < 10^18 have sd(n) == sd(137 * n)?
+# Digit DP from least significant digit tracking (carry in 0..136, diff in -162..162).
+# Expected answer: 20444710234716473.
+
+const C = 137
+const D = 325
+const OFF = 162
+const STATES = 44525 # 137 * 325
+const MAX_W = 1000000000000000000
+
+thread main() =
+  var dp: seq[0 .. MAX_W]
+  var ndp: seq[0 .. MAX_W]
+  for i in 0 ..< STATES:
+    discard dp.push(0)
+    discard ndp.push(0)
+  if OFF < dp.len:
+    dp[OFF] = 1
+
+  for pos in 0 ..< 18:
+    for i in 0 ..< ndp.len:
+      ndp[i] = 0
+    for c in 0 ..< C:
+      let base: 0 .. 44200 = c * D
+      for d in 0 ..< D:
+        let idx: 0 .. 44524 = base + d
+        if idx >= dp.len: continue
+        let ways = dp[idx]
+        if ways == 0:
+          continue
+        for dig in 0 .. 9:
+          let v: 0 .. 1369 = 137 * dig + c
+          let nc: 0 .. 136 = v / 10
+          let outDig: 0 .. 9 = v % 10
+          let nd: -9 .. 333 = d + dig - outDig
+          if nd >= 0 and nd < D:
+            let nIdx: 0 .. 44524 = nc * D + nd
+            if nIdx < ndp.len and ndp[nIdx] <= MAX_W - ways:
+              ndp[nIdx] = ndp[nIdx] + ways
+    for i in 0 ..< dp.len:
+      if i < ndp.len:
+        dp[i] = ndp[i]
+
+  var total: 0 .. MAX_W = 0
+  for c in 0 ..< C:
+    var s: 0 .. 27 = 0
+    var x: 0 .. 136 = c
+    while x > 0 max 4:
+      let rem = x % 10
+      if s <= 27 - rem: s = s + rem
+      x = x / 10
+    let idx: 0 .. 44524 = c * D + (OFF + s)
+    if idx < dp.len and total <= MAX_W - dp[idx]:
+      total = total + dp[idx]
+
+  echo "Euler #290 = ", total

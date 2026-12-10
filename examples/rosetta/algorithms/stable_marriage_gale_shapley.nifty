@@ -1,0 +1,77 @@
+# Rosetta: Stable Marriage Problem (Gale-Shapley Algorithm)
+# Computes the man-optimal stable matching for 4 men and 4 women and verifies
+# that no blocking pair exists across all 16 (man, woman) combinations.
+
+const N = 4
+
+thread main() =
+  # mPref[m*4 + r] = woman at rank r (0=highest) for man m
+  let mPref: array[16, 0 .. 3] = [
+    0, 1, 2, 3,
+    1, 0, 2, 3,
+    0, 2, 1, 3,
+    2, 0, 3, 1
+  ]
+  # wPref[w*4 + r] = man at rank r (0=highest) for woman w
+  let wPref: array[16, 0 .. 3] = [
+    1, 0, 2, 3,
+    0, 1, 3, 2,
+    2, 3, 0, 1,
+    3, 2, 1, 0
+  ]
+
+  # Precompute inverse rank wRank[w*4 + m] = rank of man m for woman w
+  var wRank: array[16, 0 .. 3]
+  for w in 0 ..< N:
+    for r in 0 ..< N:
+      let m = wPref[w * N + r]
+      wRank[w * N + m] = r
+
+  var mPartner: array[4, -1 .. 3] = [-1, -1, -1, -1]
+  var wPartner: array[4, -1 .. 3] = [-1, -1, -1, -1]
+  var nextProp: array[4, 0 .. 4]
+
+  var freeCount: 0 .. 4 = N
+  while freeCount > 0 max 32:
+    var m: -1 .. 3 = -1
+    for i in 0 ..< N:
+      if mPartner[i] < 0:
+        m = i
+        break
+    if m < 0: break
+    let r = nextProp[m]
+    if r >= N: break
+    nextProp[m] = r + 1
+    let w = mPref[m * N + r]
+    let cur = wPartner[w]
+    if cur < 0:
+      wPartner[w] = m
+      mPartner[m] = w
+      freeCount = freeCount - 1
+    elif wRank[w * N + m] < wRank[w * N + cur]:
+      wPartner[w] = m
+      mPartner[m] = w
+      mPartner[cur] = -1
+
+  # Precompute man's inverse rank to verify stability
+  var mRank: array[16, 0 .. 3]
+  for m in 0 ..< N:
+    for r in 0 ..< N:
+      let w = mPref[m * N + r]
+      mRank[m * N + w] = r
+
+  var stable: bool = true
+  for m in 0 ..< N:
+    let mw = mPartner[m]
+    if mw < 0:
+      stable = false
+      continue
+    for w in 0 ..< N:
+      let wm = wPartner[w]
+      if wm < 0:
+        stable = false
+        continue
+      if mRank[m * N + w] < mRank[m * N + mw] and wRank[w * N + m] < wRank[w * N + wm]:
+        stable = false
+
+  echo "matches=", mPartner[0], ",", mPartner[1], ",", mPartner[2], ",", mPartner[3], " stable=", stable

@@ -1,0 +1,41 @@
+# Advent Day 314: 3-Stage Channel Pipeline (Produce -> Square+Filter -> Reduce)
+# Streams 1..40 through two concurrent stages using sentinel 0 for completion.
+
+var chRaw: channel[16, 0 .. 40]
+var chFiltered: channel[16, 0 .. 2000]
+var chTotal: channel[4, 0 .. 100000]
+var chCount: channel[4, 0 .. 64]
+
+thread producer() =
+  for x in 1 .. 40:
+    chRaw.send(x)
+  chRaw.send(0)
+
+thread mapperFilter() =
+  while true max 64:
+    let x = chRaw.recv()
+    if x == 0:
+      chFiltered.send(0)
+      break
+    let sq: 1 .. 1600 = x * x
+    if (sq % 4) == 0:
+      chFiltered.send(sq)
+
+thread reducer() =
+  var total: 0 .. 100000 = 0
+  var count: 0 .. 64 = 0
+  while true max 64:
+    let v = chFiltered.recv()
+    if v == 0:
+      break
+    if total <= 100000 - v:
+      total = total + v
+    if count < 64:
+      count = count + 1
+  chTotal.send(total)
+  chCount.send(count)
+
+thread main() =
+  let total = chTotal.recv()
+  let count = chCount.recv()
+  echo "count=", count, " total=", total

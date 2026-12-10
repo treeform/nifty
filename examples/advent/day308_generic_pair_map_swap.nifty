@@ -1,0 +1,41 @@
+# Advent Day 308: Generic Array Sum & Reverse In-Place
+# Exercises generic `func`/`proc` over `array[$N, $T]` for bounded ints, `float32`, and `float64`.
+
+func dotProdFloat(a: array[$N, $T], b: array[$N, $T]): $T =
+  var acc: $T = a[0] * b[0]
+  for i in 1 ..< $N:
+    acc = acc + a[i] * b[i]
+  return acc
+
+func maxElem(xs: array[$N, $T]): $T =
+  var best: $T = xs[0]
+  for i in 1 ..< $N:
+    if xs[i] > best:
+      best = xs[i]
+  return best
+
+proc revArray(xs: var array[$N, $T]) =
+  var lo: 0 .. $N = 0
+  var hi: 0 .. $N = $N - 1
+  while lo < hi max $N:
+    if lo < $N and hi < $N:
+      swap(xs[lo], xs[hi])
+    if lo < $N: lo = lo + 1
+    if hi > 0: hi = hi - 1
+    else: break
+
+thread main() =
+  var aInt: array[4, 0 .. 100] = [10, 40, 25, 90]
+  let mInt = maxElem(aInt)
+  revArray(aInt)
+
+  let aF32: array[4, float32] = [1.0, 2.0, 3.0, 4.0]
+  let bF32: array[4, float32] = [2.0, 2.0, 2.0, 2.0]
+  let dF32 = dotProdFloat(aF32, bF32)
+
+  var aF64: array[4, float64] = [0.5, 1.5, 2.5, 3.5]
+  let bF64: array[4, float64] = [2.0, 2.0, 2.0, 2.0]
+  let dF64 = dotProdFloat(aF64, bF64)
+  revArray(aF64)
+
+  echo "mInt=", mInt, " aInt0=", aInt[0], " dF32=", (dF32 + 0.5).toInt(), " dF64=", (dF64 + 0.5).toInt(), " aF64_0*10=", (aF64[0] * 10.0 + 0.5).toInt()

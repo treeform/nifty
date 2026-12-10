@@ -1,0 +1,73 @@
+# Advent Day 310: Lock-Guarded Multi-Worker Task Scheduler Stats
+# Three worker threads pull 36 jobs from a shared Lock-protected queue and
+# accumulate high/low priority counts and total weight.
+
+object SchedulerState =
+  nextJob: 0 .. 64
+  totalJobs: 0 .. 64
+  highDone: 0 .. 64
+  lowDone: 0 .. 64
+  weightSum: 0 .. 10000
+
+var state: SchedulerState
+var stateLock: Lock
+var startCh: channel[8, 0 .. 1]
+var doneCh: channel[8, 0 .. 64]
+
+proc runWorker() =
+  discard startCh.recv()
+  var doneHere: 0 .. 64 = 0
+  while true max 64:
+    var jobId: -1 .. 63 = -1
+    with stateLock:
+      if state.nextJob < state.totalJobs and state.nextJob < 64:
+        jobId = state.nextJob
+        state.nextJob = state.nextJob + 1
+    if jobId < 0:
+      break
+    let weight: 1 .. 19 = (jobId * 7 + 3) % 19 + 1
+    let isHigh: bool = (jobId % 3) == 0
+    with stateLock:
+      if isHigh:
+        if state.highDone < 64: state.highDone = state.highDone + 1
+      else:
+        if state.lowDone < 64: state.lowDone = state.lowDone + 1
+      if state.weightSum <= 10000 - weight:
+        state.weightSum = state.weightSum + weight
+    if doneHere < 64:
+      doneHere = doneHere + 1
+  doneCh.send(doneHere)
+
+thread w1() =
+  runWorker()
+
+thread w2() =
+  runWorker()
+
+thread w3() =
+  runWorker()
+
+thread main() =
+  with stateLock:
+    state.nextJob = 0
+    state.totalJobs = 36
+    state.highDone = 0
+    state.lowDone = 0
+    state.weightSum = 0
+
+  startCh.send(1)
+  startCh.send(1)
+  startCh.send(1)
+
+  let c1 = doneCh.recv()
+  let c2 = doneCh.recv()
+  let c3 = doneCh.recv()
+
+  var h: 0 .. 64 = 0
+  var l: 0 .. 64 = 0
+  var ws: 0 .. 10000 = 0
+  with stateLock:
+    h = state.highDone
+    l = state.lowDone
+    ws = state.weightSum
+  echo "done=", c1 + c2 + c3, " high=", h, " low=", l, " weightSum=", ws

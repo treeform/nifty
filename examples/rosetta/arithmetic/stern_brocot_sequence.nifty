@@ -1,0 +1,56 @@
+# Rosetta: Stern-Brocot Sequence
+# Generates the Stern-Brocot sequence, checks first occurrences of 1..10 and 100,
+# and verifies gcd(a[i], a[i+1]) == 1 for the first 1000 consecutive pairs.
+
+func gcd(a: 1 .. 100000, b: 1 .. 100000): 1 .. 100000 =
+  var x: 1 .. 100000 = a
+  var y: 0 .. 100000 = b
+  while y > 0 max 64:
+    let t: 0 .. 100000 = x % y
+    x = y
+    y = t
+  return x
+
+thread main() =
+  var sb: seq[1 .. 100000]
+  discard sb.push(1)
+  discard sb.push(1)
+  var idx: 1 .. 2000 = 1
+  while sb.len < 2005 max 1200:
+    if idx < sb.len:
+      let cur = sb[idx]
+      let prev = sb[idx - 1]
+      if cur <= 100000 - prev:
+        discard sb.push(cur + prev)
+      discard sb.push(cur)
+    if idx < 2000: idx = idx + 1
+    else: break
+
+  var first15Sum: 0 .. 1000 = 0
+  for i in 0 ..< 15:
+    if i < sb.len and first15Sum <= 1000 - sb[i]:
+      first15Sum = first15Sum + sb[i]
+
+  var firstIdxSum: 0 .. 10000 = 0
+  for target in 1 .. 10:
+    for i in 0 ..< sb.len:
+      if sb[i] == target:
+        if i < 5000:
+          let pos: 1 .. 5000 = i + 1
+          if firstIdxSum <= 10000 - pos:
+            firstIdxSum = firstIdxSum + pos
+        break
+
+  var first100: -1 .. 5000 = -1
+  for i in 0 ..< sb.len:
+    if sb[i] == 100:
+      if i < 5000: first100 = i + 1
+      break
+
+  var allCoprime: bool = true
+  for i in 0 ..< 1000:
+    if i + 1 < sb.len:
+      if gcd(sb[i], sb[i + 1]) != 1:
+        allCoprime = false
+
+  echo "first15Sum=", first15Sum, " firstIdx1to10=", firstIdxSum, " first100=", first100, " coprime1000=", allCoprime

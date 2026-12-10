@@ -1,0 +1,60 @@
+# Advent Day 315: 2D Island Flood-Fill Area & Perimeter
+# Uses a `seq` BFS queue to measure connected islands on an 8x8 binary grid.
+
+const R = 8
+const C = 8
+const CELLS = 64
+
+thread main() =
+  let grid: array[64, 0 .. 1] = [
+    1, 1, 0, 0, 0, 1, 1, 1,
+    1, 1, 0, 1, 0, 1, 0, 1,
+    0, 0, 0, 1, 0, 1, 1, 1,
+    0, 1, 1, 1, 0, 0, 0, 0,
+    0, 1, 0, 0, 0, 1, 1, 0,
+    0, 0, 0, 1, 1, 1, 1, 0,
+    1, 0, 0, 1, 0, 0, 0, 0,
+    1, 1, 0, 0, 0, 0, 1, 1
+  ]
+  var vis: array[64, 0 .. 1]
+  let dr: array[4, -1 .. 1] = [-1, 1, 0, 0]
+  let dc: array[4, -1 .. 1] = [0, 0, -1, 1]
+
+  var islands: 0 .. 64 = 0
+  var maxArea: 0 .. 64 = 0
+  var totalPerim: 0 .. 256 = 0
+
+  for start in 0 ..< CELLS:
+    if grid[start] == 0 or vis[start] == 1:
+      continue
+    if islands < 64: islands = islands + 1
+    var q: seq[0 .. 63]
+    discard q.push(start)
+    vis[start] = 1
+    var head: 0 .. 64 = 0
+    var area: 0 .. 64 = 0
+    var perim: 0 .. 256 = 0
+    while head < q.len max 64:
+      let cur = q[head]
+      if head < 64: head = head + 1
+      if area < 64: area = area + 1
+      let r: 0 .. 7 = cur / C
+      let c: 0 .. 7 = cur % C
+      for d in 0 ..< 4:
+        let nr: -1 .. 8 = r + dr[d]
+        let nc: -1 .. 8 = c + dc[d]
+        if nr < 0 or nr >= R or nc < 0 or nc >= C:
+          if perim < 256: perim = perim + 1
+        else:
+          let nIdx: 0 .. 63 = nr * C + nc
+          if grid[nIdx] == 0:
+            if perim < 256: perim = perim + 1
+          elif vis[nIdx] == 0:
+            vis[nIdx] = 1
+            discard q.push(nIdx)
+    if area > maxArea:
+      maxArea = area
+    if totalPerim <= 256 - perim:
+      totalPerim = totalPerim + perim
+
+  echo "islands=", islands, " maxArea=", maxArea, " totalPerim=", totalPerim

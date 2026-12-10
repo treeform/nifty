@@ -1,0 +1,97 @@
+# Advent Day 311: Arena Binary Search Tree with Optional (`(0 .. 1000)?`) Queries
+# Exercises optional return types (`none` / `.ok` / `.val`) for BST min, max, and floor queries.
+
+type Key = 0 .. 1000
+
+object Node =
+  key: Key
+  left: -1 .. 63
+  right: -1 .. 63
+
+object Bst =
+  nodes: seq[Node]
+  root: -1 .. 63
+
+proc insertKey(t: var Bst, key: Key) =
+  let newIdx = t.nodes.len
+  if newIdx >= 64:
+    return
+  discard t.nodes.push(Node(key, -1, -1))
+  if t.root < 0:
+    t.root = newIdx
+    return
+  var cur: -1 .. 63 = t.root
+  while cur >= 0 max 64:
+    if cur >= t.nodes.len: break
+    if key < t.nodes[cur].key:
+      if t.nodes[cur].left < 0:
+        t.nodes[cur].left = newIdx
+        return
+      cur = t.nodes[cur].left
+    else:
+      if t.nodes[cur].right < 0:
+        t.nodes[cur].right = newIdx
+        return
+      cur = t.nodes[cur].right
+
+proc bstMin(t: Bst): Key? =
+  if t.root < 0 or t.root >= t.nodes.len:
+    return none
+  var cur: 0 .. 63 = t.root
+  while cur < t.nodes.len max 64:
+    let nxt = t.nodes[cur].left
+    if nxt < 0:
+      return t.nodes[cur].key
+    cur = nxt
+  return none
+
+proc bstMax(t: Bst): Key? =
+  if t.root < 0 or t.root >= t.nodes.len:
+    return none
+  var cur: 0 .. 63 = t.root
+  while cur < t.nodes.len max 64:
+    let nxt = t.nodes[cur].right
+    if nxt < 0:
+      return t.nodes[cur].key
+    cur = nxt
+  return none
+
+proc bstFloor(t: Bst, target: Key): Key? =
+  var cur: -1 .. 63 = t.root
+  var best: Key? = none
+  while cur >= 0 max 64:
+    if cur >= t.nodes.len: break
+    let k = t.nodes[cur].key
+    if k == target:
+      return k
+    elif k < target:
+      best = k
+      cur = t.nodes[cur].right
+    else:
+      cur = t.nodes[cur].left
+  return best
+
+thread main() =
+  var tree: Bst
+  tree.root = -1
+  let keys: array[9, 0 .. 1000] = [50, 30, 70, 20, 40, 60, 80, 35, 65]
+  for k in keys:
+    insertKey(tree, k)
+
+  let mn = bstMin(tree)
+  let mx = bstMax(tree)
+  let f45 = bstFloor(tree, 45)
+  let f10 = bstFloor(tree, 10)
+  let f65 = bstFloor(tree, 65)
+
+  var vMin: -1 .. 1000 = -1
+  var vMax: -1 .. 1000 = -1
+  var v45: -1 .. 1000 = -1
+  var v10: -1 .. 1000 = -1
+  var v65: -1 .. 1000 = -1
+  if mn.ok: vMin = mn
+  if mx.ok: vMax = mx
+  if f45.ok: v45 = f45
+  if f10.ok: v10 = f10
+  if f65.ok: v65 = f65
+  echo "min=", vMin, " max=", vMax, " f45=", v45, " f10=", v10, " f65=", v65

@@ -171,3 +171,7 @@ Friction points observed while porting Project Euler (`examples/euler/`) and Adv
 44. **`with` resource protocol hooks (`start` / `end`) cannot be overloaded across multiple resource types in one module**
     - Observed in: `examples/advent/day262_generic_with_resource_counter.nifty`
     - Declaring `proc start(g: var DepthGuard)` and `proc start(a: var AuditGuard)` in the same file fails with `duplicate name: 'start'` because `start` and `end` are excluded from overload resolution, limiting a module to at most one user-defined `with` resource type.
+
+45. **Object constructors reject local owning `string`/`seq` arguments in non-`return` positions (`cannot copy owning field`)**
+    - Observed in: `examples/advent/day309_union_json_token_stream.nifty`, `examples/advent/day311_option_binary_tree_search.nifty`
+    - While `return TextMsg(s)` moves a local owned `string` into a newly constructed object, passing a local owned `string` or `seq` to a constructor inside a statement or call (`discard outToks.push(TokStr(s))`, `var tree = Bst(ns, -1)`) fails with `cannot copy owning field`, requiring default-initializing `var tok: TokStr` and populating it via `copyFrom` or mutating fields in place.

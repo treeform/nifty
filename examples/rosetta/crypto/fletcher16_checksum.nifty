@@ -1,0 +1,21 @@
+# Rosetta: Fletcher-16 Checksum
+# Computes standard Fletcher-16 checksums (mod 255) on canonical ASCII test vectors.
+
+func fletcher16(s: string[16]): 0 .. 65535 =
+  var s1: 0 .. 254 = 0
+  var s2: 0 .. 254 = 0
+  for i in 0 ..< s.len:
+    let b: 0 .. 255 = s[i] bitand 255
+    s1 = (s1 + b) % 255
+    s2 = (s2 + s1) % 255
+  return (s2 shl 8) bitor s1
+
+thread main() =
+  # Standard test vectors:
+  # "abcde" -> 0xC8F0 (51440)
+  # "abcdef" -> 0x2057 (8279)
+  # "abcdefgh" -> 0x0627 (1575)
+  let c1 = fletcher16("abcde")
+  let c2 = fletcher16("abcdef")
+  let c3 = fletcher16("abcdefgh")
+  echo "c1=", c1, " c2=", c2, " c3=", c3

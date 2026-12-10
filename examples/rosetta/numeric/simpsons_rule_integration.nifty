@@ -1,0 +1,32 @@
+# Rosetta: Numerical Integration — Composite Simpson's Rule
+# Integrates f1(x) = x^3 on [0, 1] and f2(x) = 1/x on [1, 100]
+# using float64 composite Simpson's rule.
+
+func simpsonCube(a: float64, b: float64, n: 2 .. 2000): float64 =
+  let h = (b - a) / float64(n)
+  var acc = a * a * a + b * b * b
+  for i in 1 ..< n:
+    let x = a + float64(i) * h
+    let fx = x * x * x
+    if (i % 2) == 1:
+      acc = acc + 4.0 * fx
+    else:
+      acc = acc + 2.0 * fx
+  return acc * h / 3.0
+
+func simpsonInv(a: float64, b: float64, n: 2 .. 4000): float64 =
+  let h = (b - a) / float64(n)
+  var acc = 1.0 / a + 1.0 / b
+  for i in 1 ..< n:
+    let x = a + float64(i) * h
+    let fx = 1.0 / x
+    if (i % 2) == 1:
+      acc = acc + 4.0 * fx
+    else:
+      acc = acc + 2.0 * fx
+  return acc * h / 3.0
+
+thread main() =
+  let i1 = simpsonCube(0.0, 1.0, 100)    # exact 0.25
+  let i2 = simpsonInv(1.0, 100.0, 2000)  # ln(100) ~= 4.605170
+  echo "x3*1e6=", (i1 * 1000000.0 + 0.5).toInt(), " inv*1e6=", (i2 * 1000000.0 + 0.5).toInt()

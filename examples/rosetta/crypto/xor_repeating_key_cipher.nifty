@@ -1,0 +1,26 @@
+# Rosetta: Repeating-Key XOR Cipher
+# Encrypts and decrypts an ASCII string with a repeating key and verifies round-trip.
+
+proc xorCrypt(msg: string, key: string[8]): string =
+  var outStr: string
+  if key.len == 0:
+    return outStr
+  for i in 0 ..< msg.len:
+    let kIdx = i % key.len
+    if kIdx < key.len:
+      let b: 0 .. 255 = (msg[i] bitxor key[kIdx]) bitand 255
+      discard outStr.addByte(b)
+  return outStr
+
+thread main() =
+  var plain: string
+  discard plain.copyFrom("Burning 'em, if you ain't quick and nimble")
+  let key: string[8] = "ICE"
+  let cipher = xorCrypt(plain, key)
+  let back = xorCrypt(cipher, key)
+  var cSum: 0 .. 20000 = 0
+  for i in 0 ..< cipher.len:
+    let b: 0 .. 255 = cipher[i] bitand 255
+    if cSum <= 20000 - b:
+      cSum = cSum + b
+  echo "len=", cipher.len, " sum=", cSum, " ok=", (back == "Burning 'em, if you ain't quick and nimble")

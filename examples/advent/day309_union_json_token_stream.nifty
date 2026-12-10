@@ -1,0 +1,83 @@
+# Advent Day 309: Tagged Union Mini JSON Token Stream
+# Lexes a mini JSON-like string into a `seq[Token]` of 4-variant tagged unions
+# (including owned `string` payloads) and summarizes token counts and values.
+
+object TokInt =
+  val: 0 .. 10000
+
+object TokStr =
+  text: string
+
+object TokBool =
+  flag: bool
+
+object TokSep =
+  ch: 0 .. 255
+
+type Token = TokInt or TokStr or TokBool or TokSep
+
+proc lexMini(src: string[128]): seq[Token] =
+  var outToks: seq[Token]
+  var i: 0 .. 128 = 0
+  while i < src.len max 128:
+    let c = src[i]
+    if c == ' ' or c == '\t' or c == '\n':
+      if i < 128: i = i + 1
+    elif c == '{' or c == '}' or c == ':' or c == ',':
+      discard outToks.push(TokSep(c))
+      if i < 128: i = i + 1
+    elif c == '"':
+      if i < 128: i = i + 1
+      var s: string
+      while i < src.len max 128:
+        if src[i] == '"': break
+        discard s.addByte(src[i])
+        if i < 128: i = i + 1
+      if i < src.len and i < 128:
+        i = i + 1
+      var tok: TokStr
+      discard tok.text.copyFrom(s)
+      discard outToks.push(tok)
+    elif c >= '0' and c <= '9':
+      var num: 0 .. 10000 = 0
+      while i < src.len max 16:
+        let d = src[i]
+        if d < '0' or d > '9': break
+        let dig: 0 .. 9 = d - '0'
+        if num <= 999:
+          num = num * 10 + dig
+        if i < 128: i = i + 1
+      discard outToks.push(TokInt(num))
+    elif c == 't':
+      discard outToks.push(TokBool(true))
+      if i <= 124: i = i + 4
+      else: break
+    elif c == 'f':
+      discard outToks.push(TokBool(false))
+      if i <= 123: i = i + 5
+      else: break
+    else:
+      if i < 128: i = i + 1
+  return outToks
+
+thread main() =
+  let sample: string[128] = "{\"id\":42, \"ok\":true, \"tag\":\"alpha\", \"retry\":false, \"n\":108}"
+  let toks = lexMini(sample)
+  var intSum: 0 .. 100000 = 0
+  var strBytes: 0 .. 1000 = 0
+  var trueCnt: 0 .. 100 = 0
+  var sepCnt: 0 .. 100 = 0
+  for i in 0 ..< toks.len:
+    if type(toks[i]) == TokInt:
+      if intSum <= 100000 - toks[i].val:
+        intSum = intSum + toks[i].val
+    elif type(toks[i]) == TokStr:
+      if strBytes <= 1000 - toks[i].text.len:
+        strBytes = strBytes + toks[i].text.len
+    elif type(toks[i]) == TokBool:
+      if toks[i].flag and trueCnt < 100:
+        trueCnt = trueCnt + 1
+    else:
+      if sepCnt < 100:
+        sepCnt = sepCnt + 1
+  echo "toks=", toks.len, " intSum=", intSum, " strBytes=", strBytes, " trues=", trueCnt, " seps=", sepCnt

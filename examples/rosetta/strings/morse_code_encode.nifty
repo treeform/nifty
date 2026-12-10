@@ -1,0 +1,68 @@
+# Rosetta: Morse Code Encoder & Decoder
+# Encodes uppercase ASCII words to Morse code and decodes them back, verifying round-trip.
+
+func letterToMorse(ch: 0 .. 255): string[8] =
+  if ch == 'A': return ".-"
+  if ch == 'B': return "-..."
+  if ch == 'C': return "-.-."
+  if ch == 'D': return "-.."
+  if ch == 'E': return "."
+  if ch == 'F': return "..-."
+  if ch == 'G': return "--."
+  if ch == 'H': return "...."
+  if ch == 'I': return ".."
+  if ch == 'J': return ".---"
+  if ch == 'K': return "-.-"
+  if ch == 'L': return ".-.."
+  if ch == 'M': return "--"
+  if ch == 'N': return "-."
+  if ch == 'O': return "---"
+  if ch == 'P': return ".--."
+  if ch == 'Q': return "--.-"
+  if ch == 'R': return ".-."
+  if ch == 'S': return "..."
+  if ch == 'T': return "-"
+  if ch == 'U': return "..-"
+  if ch == 'V': return "...-"
+  if ch == 'W': return ".--"
+  if ch == 'X': return "-..-"
+  if ch == 'Y': return "-.--"
+  if ch == 'Z': return "--.."
+  return "/"
+
+func morseToLetter(code: string): 0 .. 255 =
+  for ch in 65 .. 90:
+    let m = letterToMorse(ch)
+    if code == m:
+      return ch
+  return 32
+
+proc encodeMorse(msg: string[32]): string =
+  var outStr: string
+  for i in 0 ..< msg.len:
+    if i > 0:
+      discard outStr.addByte(' ')
+    let m = letterToMorse(msg[i])
+    for j in 0 ..< m.len:
+      discard outStr.addByte(m[j])
+  return outStr
+
+proc decodeMorse(enc: string): string =
+  var outStr: string
+  var tok: string
+  for i in 0 ..< enc.len:
+    if enc[i] == ' ':
+      if tok.len > 0:
+        discard outStr.addByte(morseToLetter(tok))
+        tok.clear()
+    else:
+      discard tok.addByte(enc[i])
+  if tok.len > 0:
+    discard outStr.addByte(morseToLetter(tok))
+  return outStr
+
+thread main() =
+  let msg: string[32] = "SOS NIFTY CODE"
+  let enc = encodeMorse(msg)
+  let dec = decodeMorse(enc)
+  echo "encLen=", enc.len, " roundtrip=", (dec == "SOS NIFTY CODE")

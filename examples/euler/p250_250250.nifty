@@ -1,0 +1,126 @@
+# Project Euler #250: 250250
+# Find the number of non-empty subsets of {1^1, 2^2, ..., 250250^250250}
+# whose sum is divisible by 250. Enter the rightmost 16 digits.
+# Uses periodicity lcm(250, phi(250)) = 500, cyclic polynomial exponentiation
+# of degree 250, and 2-limb base-10^8 arithmetic for exact mod 10^16 products.
+# Expected answer: 1425480602091519.
+
+const M = 250
+const BASE = 100000000
+
+func powMod(base: 1 .. 500, exp: 1 .. 500): 0 .. 249 =
+  var res: 0 .. 249 = 1
+  var b: 0 .. 249 = base % M
+  var e: 0 .. 500 = exp
+  while e > 0 max 16:
+    if (e bitand 1) != 0:
+      res = (res * b) % M
+    b = (b * b) % M
+    e = e shr 1
+  return res
+
+proc polyMul(
+  aHi: array[250, 0 .. 99999999],
+  aLo: array[250, 0 .. 99999999],
+  bHi: array[250, 0 .. 99999999],
+  bLo: array[250, 0 .. 99999999],
+  rHi: var array[250, 0 .. 99999999],
+  rLo: var array[250, 0 .. 99999999]
+) =
+  for i in 0 ..< M:
+    rHi[i] = 0
+    rLo[i] = 0
+  for i in 0 ..< M:
+    let ahi: 0 .. 99999999 = aHi[i]
+    let alo: 0 .. 99999999 = aLo[i]
+    if ahi == 0 and alo == 0:
+      continue
+    for j in 0 ..< M:
+      let bhi: 0 .. 99999999 = bHi[j]
+      let blo: 0 .. 99999999 = bLo[j]
+      if bhi == 0 and blo == 0:
+        continue
+      let k: 0 .. 249 = (i + j) % M
+      let prodLo: 0 .. 9999999800000001 = alo * blo
+      let lo: 0 .. 99999999 = prodLo % BASE
+      let carry: 0 .. 99999999 = prodLo / BASE
+      let hi: 0 .. 99999999 = (ahi * blo + alo * bhi + carry) % BASE
+      var nLo: 0 .. 199999998 = rLo[k] + lo
+      var nHi: 0 .. 199999999 = rHi[k] + hi
+      if nLo >= BASE:
+        nLo = nLo - BASE
+        nHi = nHi + 1
+      if nHi >= BASE:
+        nHi = nHi - BASE
+      if nLo < BASE: rLo[k] = nLo
+      if nHi < BASE: rHi[k] = nHi
+
+proc mulStep(
+  r: 0 .. 249,
+  pHi: var array[250, 0 .. 99999999],
+  pLo: var array[250, 0 .. 99999999]
+) =
+  var nHi: array[250, 0 .. 99999999]
+  var nLo: array[250, 0 .. 99999999]
+  for j in 0 ..< M:
+    nHi[j] = pHi[j]
+    nLo[j] = pLo[j]
+  for j in 0 ..< M:
+    let nxt: 0 .. 249 = (j + r) % M
+    var lo: 0 .. 199999998 = nLo[nxt] + pLo[j]
+    var hi: 0 .. 199999999 = nHi[nxt] + pHi[j]
+    if lo >= BASE:
+      lo = lo - BASE
+      hi = hi + 1
+    if hi >= BASE:
+      hi = hi - BASE
+    if lo < BASE: nLo[nxt] = lo
+    if hi < BASE: nHi[nxt] = hi
+  for j in 0 ..< M:
+    pHi[j] = nHi[j]
+    pLo[j] = nLo[j]
+
+thread main() =
+  var pHi: array[250, 0 .. 99999999]
+  var pLo: array[250, 0 .. 99999999]
+  pLo[0] = 1
+  for i in 1 .. 500:
+    let r = powMod(i, i)
+    mulStep(r, pHi, pLo)
+
+  var resHi: array[250, 0 .. 99999999]
+  var resLo: array[250, 0 .. 99999999]
+  var bHi: array[250, 0 .. 99999999]
+  var bLo: array[250, 0 .. 99999999]
+  var tHi: array[250, 0 .. 99999999]
+  var tLo: array[250, 0 .. 99999999]
+  resLo[0] = 1
+  for j in 0 ..< M:
+    bHi[j] = pHi[j]
+    bLo[j] = pLo[j]
+
+  var exp: 0 .. 500 = 500
+  while exp > 0 max 16:
+    if (exp bitand 1) != 0:
+      polyMul(resHi, resLo, bHi, bLo, tHi, tLo)
+      for j in 0 ..< M:
+        resHi[j] = tHi[j]
+        resLo[j] = tLo[j]
+    polyMul(bHi, bLo, bHi, bLo, tHi, tLo)
+    for j in 0 ..< M:
+      bHi[j] = tHi[j]
+      bLo[j] = tLo[j]
+    exp = exp shr 1
+
+  for i in 1 .. 250:
+    let r = powMod(i, i)
+    mulStep(r, resHi, resLo)
+
+  var lo: -1 .. 99999999 = resLo[0] - 1
+  var hi: -1 .. 99999999 = resHi[0]
+  if lo < 0:
+    lo = lo + BASE
+    hi = hi - 1
+  if hi >= 0 and lo >= 0:
+    let ans: 0 .. 9999999999999999 = hi * BASE + lo
+    echo "Euler #250 = ", ans

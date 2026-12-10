@@ -1,0 +1,74 @@
+# Rosetta: 2D Fenwick Tree (Binary Indexed Tree) Range Sum
+# Supports point updates and arbitrary submatrix sum queries in O(log R * log C).
+
+const N = 8
+const SIZE = 81 # (N + 1) * (N + 1)
+
+proc add2d(bit: var array[81, -10000 .. 10000], r0: 1 .. 8, c0: 1 .. 8, delta: -100 .. 100) =
+  var r: 1 .. 16 = r0
+  while r <= N max 8:
+    var c: 1 .. 16 = c0
+    while c <= N max 8:
+      let idx: 0 .. 80 = r * 9 + c
+      if bit[idx] >= -9900 and bit[idx] <= 9900:
+        bit[idx] = bit[idx] + delta
+      let lowbit: 0 .. 8 = c bitand (16 - c)
+      if lowbit == 0: break
+      c = c + lowbit
+    let lowbitR: 0 .. 8 = r bitand (16 - r)
+    if lowbitR == 0: break
+    r = r + lowbitR
+
+func prefix2d(bit: array[81, -10000 .. 10000], r0: 0 .. 8, c0: 0 .. 8): -100000 .. 100000 =
+  var total: -100000 .. 100000 = 0
+  var r: 0 .. 8 = r0
+  while r > 0 max 8:
+    var c: 0 .. 8 = c0
+    while c > 0 max 8:
+      let idx: 0 .. 80 = r * 9 + c
+      let v = bit[idx]
+      if total >= -90000 and total <= 90000:
+        total = total + v
+      let lowbit: 0 .. 8 = c bitand (16 - c)
+      if lowbit > 0 and c >= lowbit: c = c - lowbit
+      else: break
+    let lowbitR: 0 .. 8 = r bitand (16 - r)
+    if lowbitR > 0 and r >= lowbitR: r = r - lowbitR
+    else: break
+  return total
+
+func rectSum(bit: array[81, -10000 .. 10000], r1: 1 .. 8, c1: 1 .. 8, r2: 1 .. 8, c2: 1 .. 8): -400000 .. 400000 =
+  return prefix2d(bit, r2, c2) - prefix2d(bit, r1 - 1, c2) - prefix2d(bit, r2, c1 - 1) + prefix2d(bit, r1 - 1, c1 - 1)
+
+thread main() =
+  var bit: array[81, -10000 .. 10000]
+  var dense: array[81, -1000 .. 1000]
+  for r in 1 .. N:
+    for c in 1 .. N:
+      let v: 11 .. 88 = r * 10 + c
+      add2d(bit, r, c, v)
+      dense[r * 9 + c] = v
+
+  add2d(bit, 3, 4, 50)
+  if dense[3 * 9 + 4] <= 950:
+    dense[3 * 9 + 4] = dense[3 * 9 + 4] + 50
+  add2d(bit, 6, 2, -15)
+  if dense[6 * 9 + 2] >= -985:
+    dense[6 * 9 + 2] = dense[6 * 9 + 2] - 15
+
+  let q1 = rectSum(bit, 2, 2, 5, 6)
+  let q2 = rectSum(bit, 1, 1, 8, 8)
+  let q3 = rectSum(bit, 3, 2, 7, 5)
+
+  var naive1: -100000 .. 100000 = 0
+  for r in 2 .. 5:
+    for c in 2 .. 6:
+      if naive1 >= -90000 and naive1 <= 90000:
+        naive1 = naive1 + dense[r * 9 + c]
+  var naive3: -100000 .. 100000 = 0
+  for r in 3 .. 7:
+    for c in 2 .. 5:
+      if naive3 >= -90000 and naive3 <= 90000:
+        naive3 = naive3 + dense[r * 9 + c]
+
+  echo "q1=", q1, " q2=", q2, " q3=", q3, " match=", (q1 == naive1 and q3 == naive3)

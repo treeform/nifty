@@ -1,0 +1,27 @@
+# Advent Day 312: 4th-Order Runge-Kutta (RK4) Harmonic Oscillator
+# Integrates y'' = -y with y(0) = 1, v(0) = 0 over [0, 2*pi] using float64 RK4.
+
+thread main() =
+  let pi = 3.141592653589793
+  let h = (2.0 * pi) / 200.0
+  var y = 1.0
+  var v = 0.0
+
+  for i in 0 ..< 200:
+    let k1y = v
+    let k1v = -y
+
+    let k2y = v + 0.5 * h * k1v
+    let k2v = -(y + 0.5 * h * k1y)
+
+    let k3y = v + 0.5 * h * k2v
+    let k3v = -(y + 0.5 * h * k2y)
+
+    let k4y = v + h * k3v
+    let k4v = -(y + h * k3y)
+
+    y = y + (h / 6.0) * (k1y + 2.0 * k2y + 2.0 * k3y + k4y)
+    v = v + (h / 6.0) * (k1v + 2.0 * k2v + 2.0 * k3v + k4v)
+
+  let energy = 0.5 * (y * y + v * v)
+  echo "y*1e6=", (y * 1000000.0 + 0.5).toInt(), " E*1e6=", (energy * 1000000.0 + 0.5).toInt()
