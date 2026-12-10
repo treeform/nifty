@@ -1,0 +1,36 @@
+# Advent Day 278: Shared Work-Stealing Channel Pool (2 Workers)
+# `main` pushes 10 jobs plus 2 zero-sentinel stop tokens into a shared `jobs`
+# channel; two worker threads race to pull jobs, cube them, and send results
+# to `done` until each worker sees a sentinel.
+
+var jobs: channel[16, 0 .. 20]
+var done: channel[16, 0 .. 8000]
+
+thread worker1() =
+  while true max 16:
+    let x = jobs.recv()
+    if x == 0:
+      break
+    done.send(x * x * x)
+
+thread worker2() =
+  while true max 16:
+    let x = jobs.recv()
+    if x == 0:
+      break
+    done.send(x * x * x)
+
+thread main() =
+  for i in 1 .. 10:
+    jobs.send(i)
+  jobs.send(0)
+  jobs.send(0)
+
+  var sum: 0 .. 100000 = 0
+  for i in 1 .. 10:
+    let v = done.recv()
+    if sum <= 100000 - v:
+      sum = sum + v
+
+  # sum_{i=1..10} i^3 = 55^2 = 3025
+  echo "sumCubes=", sum

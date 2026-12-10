@@ -1,0 +1,30 @@
+# Rosetta: Integer Partition Numbers p(n) via Euler's Pentagonal Theorem
+# Computes p(0) .. p(40) using the O(n sqrt(n)) pentagonal number recurrence:
+#   p(n) = sum_{k >= 1} (-1)^(k-1) * (p(n - k(3k-1)/2) + p(n - k(3k+1)/2)).
+
+const MAX_P = 100000
+
+thread main() =
+  var p: array[41, 0 .. MAX_P]
+  p[0] = 1
+
+  for n in 1 .. 40:
+    var acc: -200000 .. 200000 = 0
+    for k in 1 .. 10:
+      let g1 = (k * (3 * k - 1)) / 2
+      if g1 > n: break
+      let g2 = (k * (3 * k + 1)) / 2
+      var sign: -1 .. 1 = 1
+      if (k bitand 1) == 0: sign = -1
+      let v1 = p[n - g1]
+      if acc >= -100000 and acc <= 100000 and v1 <= 100000:
+        acc = acc + sign * v1
+      if g2 <= n:
+        let v2 = p[n - g2]
+        if acc >= -100000 and acc <= 100000 and v2 <= 100000:
+          acc = acc + sign * v2
+    if acc >= 0 and acc <= MAX_P:
+      p[n] = acc
+
+  # p(10) = 42, p(20) = 627, p(30) = 5604, p(40) = 37338
+  echo "p10=", p[10], " p20=", p[20], " p30=", p[30], " p40=", p[40]

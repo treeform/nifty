@@ -1,0 +1,19 @@
+# Rosetta: CRC-8/MAXIM (Dallas 1-Wire) Checksum
+# Computes the reflected CRC-8/MAXIM (poly 0x8C, init 0x00) over the standard
+# test vector "123456789" (expected 0xA1 = 161).
+
+proc crc8Maxim(msg: string[16]): 0 .. 255 =
+  var crc: 0 .. 255 = 0
+  for i in 0 ..< msg.len:
+    crc = (crc bitxor msg[i]) bitand 255
+    for bit in 0 .. 7:
+      if (crc bitand 1) != 0:
+        crc = ((crc shr 1) bitxor 140) bitand 255
+      else:
+        crc = (crc shr 1) bitand 255
+  return crc
+
+thread main() =
+  let c1 = crc8Maxim("123456789")
+  let c2 = crc8Maxim("nifty")
+  echo "crc123456789=", c1, " ok=", (c1 == 161), " crcNifty=", c2

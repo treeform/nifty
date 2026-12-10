@@ -1,0 +1,62 @@
+# Project Euler #884: Removing Cubes
+# Let d(n) be the number of steps to reach 0 by repeatedly subtracting the
+# largest cube <= n. Find D(10^17) = sum_{n=1..10^17-1} d(n).
+# Precomputes D(m^3) for m = 0..464160 in O(M log M) using cube-block peeling.
+# Expected answer: 1105985795684653500.
+
+const LIM = 100000000000000000
+const MAX_M = 464160
+const MAX_D = 4000000000000000000
+
+proc icbrt(x: 0 .. LIM): 0 .. MAX_M =
+  var lo: 0 .. MAX_M = 0
+  var hi: 0 .. MAX_M = MAX_M
+  while lo < hi max 22:
+    let mid = (lo + hi + 1) / 2
+    let cube = mid * mid * mid
+    if cube <= x:
+      lo = mid
+    else:
+      if mid > 0: hi = mid - 1
+      else: break
+  return lo
+
+proc solveD(x0: 0 .. LIM, dCube: seq[0 .. MAX_D]): 0 .. MAX_D =
+  var x: 0 .. LIM = x0
+  var res: 0 .. MAX_D = 0
+  while x > 1 max 20:
+    let m = icbrt(x - 1)
+    let m3 = m * m * m
+    if m < dCube.len and x >= m3:
+      let span = x - m3
+      let base = dCube[m]
+      if res <= MAX_D - base:
+        res = res + base
+      if res <= MAX_D - span:
+        res = res + span
+      x = span
+    else:
+      break
+  return res
+
+thread main() =
+  var dCube: seq[0 .. MAX_D]
+  for i in 0 .. MAX_M:
+    discard dCube.push(0)
+
+  for m in 1 .. MAX_M - 1:
+    let m3 = m * m * m
+    let nm = m + 1
+    let nm3 = nm * nm * nm
+    if nm3 >= m3:
+      let span = nm3 - m3
+      if span <= LIM:
+        let subD = solveD(span, dCube)
+        if m < dCube.len and nm < dCube.len:
+          let prev = dCube[m]
+          if prev <= MAX_D - span:
+            let prevSpan = prev + span
+            if prevSpan <= MAX_D - subD:
+              dCube[nm] = prevSpan + subD
+
+  echo "Euler #884 = ", solveD(LIM, dCube)

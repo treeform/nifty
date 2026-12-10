@@ -1,0 +1,76 @@
+# Project Euler #759: A Squared Recurrence Relation
+# Given f(2n) = 2*f(n) and f(2n+1) = 2n+1 + 2*f(n) + f(n)/n, we have
+# f(n) = n * popcount(n). Find S(10^16) = sum_{n=1..10^16} f(n)^2 mod 10^9+7
+# via a 54-bit binary digit DP tracking all 9 joint moments of (n, popcount(n)).
+# Expected answer: 282771304.
+
+const MOD = 1000000007
+const TARGET = 10000000000000000
+
+type Mom = array[9, 0 .. MOD - 1]
+
+proc shiftBit(m: Mom, b: 0 .. 1): Mom =
+  let c = m[0]
+  let sN = m[1]
+  let sN2 = m[2]
+  let sP = m[3]
+  let sP2 = m[4]
+  let sNP = m[5]
+  let sN2P = m[6]
+  let sNP2 = m[7]
+  let sN2P2 = m[8]
+  var res: Mom
+  if b == 0:
+    res[0] = c
+    res[1] = (2 * sN) % MOD
+    res[2] = (4 * sN2) % MOD
+    res[3] = sP
+    res[4] = sP2
+    res[5] = (2 * sNP) % MOD
+    res[6] = (4 * sN2P) % MOD
+    res[7] = (2 * sNP2) % MOD
+    res[8] = (4 * sN2P2) % MOD
+  else:
+    res[0] = c
+    res[1] = (2 * sN + c) % MOD
+    res[2] = (4 * sN2 + 4 * sN + c) % MOD
+    res[3] = (sP + c) % MOD
+    res[4] = (sP2 + 2 * sP + c) % MOD
+    res[5] = (2 * sNP + 2 * sN + sP + c) % MOD
+    res[6] = (4 * sN2P + 4 * sN2 + 4 * sNP + 4 * sN + sP + c) % MOD
+    res[7] = (2 * sNP2 + 4 * sNP + 2 * sN + sP2 + 2 * sP + c) % MOD
+    let pA = (4 * sN2P2 + 8 * sN2P + 4 * sN2) % MOD
+    let pB = (4 * sNP2 + 8 * sNP + 4 * sN) % MOD
+    let pC = (sP2 + 2 * sP + c) % MOD
+    res[8] = (pA + pB + pC) % MOD
+  return res
+
+proc addMom(a: Mom, b: Mom): Mom =
+  var res: Mom
+  for i in 0 .. 8:
+    res[i] = (a[i] + b[i]) % MOD
+  return res
+
+thread main() =
+  var loose: Mom
+  var tight: Mom
+  tight[0] = 1
+
+  for step in 0 .. 53:
+    let bit = 53 - step
+    let nb = (TARGET shr bit) bitand 1
+    let l0 = shiftBit(loose, 0)
+    let l1 = shiftBit(loose, 1)
+    var nLoose = addMom(l0, l1)
+    var nTight: Mom
+    if nb == 1:
+      let t0 = shiftBit(tight, 0)
+      nLoose = addMom(nLoose, t0)
+      nTight = shiftBit(tight, 1)
+    else:
+      nTight = shiftBit(tight, 0)
+    loose = nLoose
+    tight = nTight
+
+  let tot = addMom(loose, tight)
+  echo "Euler #759 = ", tot[8]

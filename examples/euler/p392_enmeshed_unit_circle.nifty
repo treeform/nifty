@@ -1,0 +1,67 @@
+# Project Euler #392: Enmeshed Unit Circle
+# Find the minimum area of outer grid cells covering the unit circle using
+# N = 400 rectilinear grid lines (200 in the first quadrant).
+# Solves the Euler-Lagrange optimality recurrence via 1D bisection on the first
+# angle t_1 in [0, 0.05] (scaled by 10^10).
+# Expected answer: 31486734435 (3.1486734435).
+
+const M = 200
+
+proc sqrt64(x: float64): float64 =
+  if x <= 0.0: return 0.0
+  var g = x
+  if g < 1.0: g = 1.0
+  for i in 0 .. 45:
+    g = 0.5 * (g + x / g)
+  return g
+
+proc sinSmall(t: float64): float64 =
+  let t2 = t * t
+  return t * (1.0 - t2 / 6.0 + (t2 * t2) / 120.0 - (t2 * t2 * t2) / 5040.0)
+
+proc cosSmall(t: float64): float64 =
+  let t2 = t * t
+  return 1.0 - t2 / 2.0 + (t2 * t2) / 24.0 - (t2 * t2 * t2) / 720.0
+
+thread main() =
+  var lo = 0.0
+  var hi = 0.05
+  for step in 1 .. 80:
+    let mid = 0.5 * (lo + hi)
+    var cPrev = 1.0
+    var sCur = sinSmall(mid)
+    var cCur = cosSmall(mid)
+    var overshot = false
+    for k in 1 .. M:
+      let sNext = sCur + (cPrev - cCur) * (cCur / sCur)
+      if sNext >= 1.0:
+        overshot = true
+        break
+      cPrev = cCur
+      sCur = sNext
+      cCur = sqrt64(1.0 - sNext * sNext)
+    if overshot:
+      hi = mid
+    else:
+      lo = mid
+
+  let t1 = 0.5 * (lo + hi)
+  var cPrev = 1.0
+  var sCur = sinSmall(t1)
+  var cCur = cosSmall(t1)
+  var area = sCur * cPrev
+  for k in 1 .. M:
+    var sNext = 1.0
+    if k < M:
+      sNext = sCur + (cPrev - cCur) * (cCur / sCur)
+    area = area + (sNext - sCur) * cCur
+    cPrev = cCur
+    sCur = sNext
+    if k < M:
+      cCur = sqrt64(1.0 - sNext * sNext)
+    else:
+      cCur = 0.0
+
+  let totalArea = 4.0 * area
+  let scaled = (totalArea * 10000000000.0 + 0.5).toInt()
+  echo "Euler #392 = ", scaled

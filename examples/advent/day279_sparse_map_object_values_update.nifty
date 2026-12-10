@@ -1,0 +1,26 @@
+# Advent Day 279: Sparse `map[8, string[12], Item]` Storing Struct Values
+# Populates a sparse string-keyed map with `object Item` structs, updates an
+# entry via `.put`, removes one key, and aggregates values in sorted key order.
+
+object Item =
+  qty: 1 .. 50
+  price: 1 .. 200
+
+thread main() =
+  var inv: map[8, string[12], Item]
+  discard inv.put("apple", Item(10, 3))
+  discard inv.put("bread", Item(4, 5))
+  discard inv.put("cheese", Item(2, 12))
+  discard inv.put("milk", Item(6, 4))
+  discard inv.put("bread", Item(7, 5)) # overwrite
+  inv.remove("milk")
+
+  var totalCost: 0 .. 100000 = 0
+  var totalQty: 0 .. 500 = 0
+  for name, it in inv:
+    let cost = it.qty * it.price
+    if totalCost <= 100000 - cost: totalCost = totalCost + cost
+    if totalQty <= 500 - it.qty: totalQty = totalQty + it.qty
+
+  # apple(30) + bread(35) + cheese(24) = 89, qty = 10+7+2 = 19
+  echo "len=", inv.len, " qty=", totalQty, " cost=", totalCost

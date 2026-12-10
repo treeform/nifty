@@ -1,0 +1,34 @@
+# Rosetta: Huffman Coding Optimal Weighted Path Length
+# Computes the minimum total encoded bit length for symbol frequencies
+# [5, 9, 12, 13, 16, 45] (CLRS example, expected = 224) by repeatedly merging
+# the two smallest weights.
+
+thread main() =
+  var w: array[6, 0 .. 1000] = [5, 9, 12, 13, 16, 45]
+  var active: array[6, bool] = [true, true, true, true, true, true]
+  var totalBits: 0 .. 10000 = 0
+
+  for merge in 1 .. 5:
+    var i1: -1 .. 5 = -1
+    var v1: 0 .. 1001 = 1001
+    for i in 0 .. 5:
+      if active[i] and w[i] < v1:
+        v1 = w[i]
+        i1 = i
+
+    var i2: -1 .. 5 = -1
+    var v2: 0 .. 1001 = 1001
+    for i in 0 .. 5:
+      if active[i] and i != i1 and w[i] < v2:
+        v2 = w[i]
+        i2 = i
+
+    if i1 >= 0 and i2 >= 0:
+      let merged = w[i1] + w[i2]
+      if merged <= 1000:
+        w[i1] = merged
+        active[i2] = false
+        if totalBits <= 10000 - merged:
+          totalBits = totalBits + merged
+
+  echo "huffmanBits=", totalBits

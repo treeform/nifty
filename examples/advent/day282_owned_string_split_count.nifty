@@ -1,0 +1,26 @@
+# Advent Day 282: Splitting a Delimited `string[64]` into Owned `seq[string]`
+# Splits `"red,green,blue,gold"` on `','` into a `seq[string]` of fresh owned
+# strings and verifies token count, total byte length, and boundary values.
+
+proc splitComma(src: string[64]): seq[string] =
+  var parts: seq[string]
+  var cur: string
+  for i in 0 ..< src.len:
+    if src[i] == ',':
+      var copyTok: string
+      discard copyTok.copyFrom(cur)
+      discard parts.push(copyTok)
+      cur.clear()
+    else:
+      discard cur.addByte(src[i])
+  discard parts.push(cur)
+  return parts
+
+thread main() =
+  let toks = splitComma("red,green,blue,gold")
+  var bytes: 0 .. 200 = 0
+  for i in 0 ..< toks.len:
+    if bytes <= 200 - toks[i].len:
+      bytes = bytes + toks[i].len
+  if toks.len >= 4:
+    echo "cnt=", toks.len, " bytes=", bytes, " first=", (toks[0] == "red"), " last=", (toks[3] == "gold")

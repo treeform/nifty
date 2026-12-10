@@ -1,0 +1,55 @@
+# Rosetta: Dijkstra's Shortest Path with Predecessor Path Reconstruction
+# Computes the shortest path and hop sequence from vertex 0 to vertex 5 on a
+# 6-vertex weighted directed graph.
+
+const INF = 10000
+
+thread main() =
+  var w: array[6, array[6, 0 .. INF]]
+  for i in 0 .. 5:
+    for j in 0 .. 5:
+      w[i][j] = INF
+  w[0][1] = 7
+  w[0][2] = 9
+  w[0][5] = 14
+  w[1][2] = 10
+  w[1][3] = 15
+  w[2][3] = 11
+  w[2][5] = 2
+  w[3][4] = 6
+  w[5][4] = 9
+
+  var dist: array[6, 0 .. INF]
+  var prev: array[6, -1 .. 5]
+  var used: array[6, bool]
+  for i in 0 .. 5:
+    dist[i] = INF
+    prev[i] = -1
+  dist[0] = 0
+
+  for step in 0 .. 5:
+    var u: -1 .. 5 = -1
+    var best: 0 .. INF = INF
+    for i in 0 .. 5:
+      if not used[i] and dist[i] < best:
+        best = dist[i]
+        u = i
+    if u < 0: break
+    used[u] = true
+    for v in 0 .. 5:
+      if w[u][v] < INF and dist[u] <= INF - w[u][v]:
+        let nd = dist[u] + w[u][v]
+        if nd < dist[v]:
+          dist[v] = nd
+          prev[v] = u
+
+  # Reconstruct hop count from 0 to 4 (0 -> 2 -> 5 -> 4, cost = 9+2+9 = 20, hops = 3)
+  var hops: 0 .. 6 = 0
+  var cur: 0 .. 5 = 4
+  while cur != 0 max 6:
+    let p = prev[cur]
+    if p < 0: break
+    cur = p
+    if hops < 6: hops = hops + 1
+
+  echo "dist4=", dist[4], " dist5=", dist[5], " hops4=", hops

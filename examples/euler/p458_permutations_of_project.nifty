@@ -1,0 +1,47 @@
+# Project Euler #458: Permutations of Project
+# Count strings of length 10^12 over a 7-letter alphabet containing no
+# permutation of all 7 letters as a contiguous substring (mod 10^9).
+# Uses a 6x6 transfer matrix tracking the longest all-distinct suffix (1..6).
+# Expected answer: 423341841.
+
+const MOD = 1000000000
+
+type Mat6 = array[6, array[6, 0 .. MOD - 1]]
+
+proc mul6(a: Mat6, b: Mat6): Mat6 =
+  var res: Mat6
+  for i in 0 .. 5:
+    for j in 0 .. 5:
+      var s: 0 .. MOD - 1 = 0
+      for k in 0 .. 5:
+        let prod = (a[i][k] * b[k][j]) % MOD
+        s = (s + prod) % MOD
+      res[i][j] = s
+  return res
+
+thread main() =
+  var base: Mat6
+  for i in 0 .. 5:
+    for j in 0 .. 5:
+      if j <= i:
+        base[i][j] = 1
+    if i < 5:
+      base[i][i + 1] = 6 - i
+
+  var res: Mat6
+  for i in 0 .. 5:
+    res[i][i] = 1
+
+  var exp: 0 .. 1000000000000 = 999999999999
+  while exp > 0 max 45:
+    if (exp bitand 1) == 1:
+      res = mul6(res, base)
+    base = mul6(base, base)
+    exp = exp shr 1
+
+  var ans: 0 .. MOD - 1 = 0
+  for j in 0 .. 5:
+    let term = (7 * res[0][j]) % MOD
+    ans = (ans + term) % MOD
+
+  echo "Euler #458 = ", ans

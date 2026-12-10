@@ -1,0 +1,29 @@
+# Advent Day 276: `seq[Row4]` Whole-Row Swaps and Row Sums
+# Pushes 4-element row structs (wrapping `array[4, 0 .. 100]`) into a dynamic
+# `seq`, swaps entire rows in-place with `swap(rows[i], rows[j])`, and checks sums.
+
+object Row4 =
+  vals: array[4, 0 .. 100]
+
+proc rowSum(r: Row4): 0 .. 400 =
+  var s: 0 .. 400 = 0
+  for i in 0 .. 3:
+    if s <= 400 - r.vals[i]:
+      s = s + r.vals[i]
+  return s
+
+thread main() =
+  var rows: seq[Row4]
+  let a0: array[4, 0 .. 100] = [10, 20, 30, 40]
+  let a1: array[4, 0 .. 100] = [1, 2, 3, 4]
+  let a2: array[4, 0 .. 100] = [50, 50, 0, 0]
+  let a3: array[4, 0 .. 100] = [5, 10, 15, 20]
+  discard rows.push(Row4(a0))
+  discard rows.push(Row4(a1))
+  discard rows.push(Row4(a2))
+  discard rows.push(Row4(a3))
+
+  if rows.len >= 4:
+    swap(rows[0], rows[1])
+    swap(rows[2], rows[3])
+    echo "s0=", rowSum(rows[0]), " s1=", rowSum(rows[1]), " s2=", rowSum(rows[2]), " s3=", rowSum(rows[3])

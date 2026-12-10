@@ -1,0 +1,27 @@
+# Advent Day 281: 2x2 Symmetric Matrix Eigenvalues & Trace/Det Verification
+# Computes both real eigenvalues of [[5, 2], [2, 2]] (exact: 6 and 1) in pure
+# `float64` and verifies lambda1 + lambda2 == trace and lambda1 * lambda2 == det.
+
+proc sqrt64(x: float64): float64 =
+  if x <= 0.0: return 0.0
+  var g = x
+  if g < 1.0: g = 1.0
+  for i in 0 .. 45:
+    g = 0.5 * (g + x / g)
+  return g
+
+thread main() =
+  let a = 5.0
+  let b = 2.0
+  let d = 2.0
+  let tr = a + d
+  let det = a * d - b * b
+  let disc = sqrt64(tr * tr - 4.0 * det)
+  let l1 = 0.5 * (tr + disc)
+  let l2 = 0.5 * (tr - disc)
+
+  let s1 = (l1 * 1000.0 + 0.5).toInt()
+  let s2 = (l2 * 1000.0 + 0.5).toInt()
+  let trSum = ((l1 + l2) * 1000.0 + 0.5).toInt()
+  let detProd = ((l1 * l2) * 1000.0 + 0.5).toInt()
+  echo "l1=", s1, " l2=", s2, " tr=", trSum, " det=", detProd

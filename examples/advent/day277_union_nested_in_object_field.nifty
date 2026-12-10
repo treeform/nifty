@@ -1,0 +1,28 @@
+# Advent Day 277: Tagged Union Stored Inside an Object Field
+# Embeds a tagged union `Payload = Scalar | Pair` inside an outer `Packet`
+# struct with a header ID, and dispatches on `pkt.body` in a helper proc.
+
+object Scalar =
+  v: 0 .. 1000
+
+object Pair =
+  a: 0 .. 500
+  b: 0 .. 500
+
+type Payload = Scalar or Pair
+
+object Packet =
+  id: 1 .. 100
+  body: Payload
+
+proc packetScore(p: Packet): 0 .. 2000 =
+  let body = p.body
+  if type(body) == Scalar:
+    return p.id + body.v
+  else:
+    return p.id + body.a + body.b
+
+thread main() =
+  let p1 = Packet(10, Scalar(250))
+  let p2 = Packet(25, Pair(120, 80))
+  echo "s1=", packetScore(p1), " s2=", packetScore(p2)

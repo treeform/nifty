@@ -1,0 +1,28 @@
+# Rosetta: Lucas-Lehmer Primality Test for Mersenne Numbers
+# Tests whether M_p = 2^p - 1 is prime for odd primes p <= 31 using the
+# recurrence s_{k+1} = (s_k^2 - 2) mod M_p starting from s_0 = 4.
+
+const MAX_M = 2147483647 # 2^31 - 1
+
+proc isMersennePrime(p: 3 .. 31): bool =
+  let m = (1 shl p) - 1
+  if m < 3 or m > MAX_M: return false
+  var s: 0 .. MAX_M = 4
+  for step in 1 .. 29:
+    if step > p - 2: break
+    let sq = s * s
+    if sq >= 2:
+      s = (sq - 2) % m
+    else:
+      s = (sq + m - 2) % m
+  return s == 0
+
+thread main() =
+  let ps: array[10, 3 .. 31] = [3, 5, 7, 11, 13, 17, 19, 23, 29, 31]
+  var count: 0 .. 10 = 0
+  for i in 0 .. 9:
+    if isMersennePrime(ps[i]):
+      if count < 10: count = count + 1
+
+  # Prime for p = 3, 5, 7, 13, 17, 19, 31 (7 total; composite for 11, 23, 29)
+  echo "count=", count, " M11=", isMersennePrime(11), " M19=", isMersennePrime(19), " M31=", isMersennePrime(31)
