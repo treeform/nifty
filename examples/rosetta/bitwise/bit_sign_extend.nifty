@@ -1,0 +1,15 @@
+# Rosetta Code: Bitwise Sign Extension (Arbitrary Bit-Width Two's Complement)
+# Sign-extends a 12-bit two's-complement integer (0..4095) into signed (-2048..2047)
+# using branchless XOR/subtraction with sign mask `1 shl 11`.
+
+proc signExtend12(raw: 0 .. 4095): -2048 .. 2047 =
+  let signBit = 2048 # 1 shl 11
+  return (raw bitxor signBit) - signBit
+
+thread main() =
+  let vPos = signExtend12(123)
+  let vMax = signExtend12(2047)
+  let vMin = signExtend12(2048)
+  let vNeg1 = signExtend12(4095)
+  let vNeg42 = signExtend12(4096 - 42)
+  echo vPos, " ", vMax, " ", vMin, " ", vNeg1, " ", vNeg42

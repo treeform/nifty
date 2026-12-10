@@ -1,0 +1,20 @@
+# Rosetta Code: Non-Crossing Chords on 2n Circle Points (Catalan DP)
+# Counts the number of ways to pair 2n points on a circle with n non-crossing
+# chords for n = 1..11 (equals the n-th Catalan number).
+
+const MAX_N = 11
+
+thread main() =
+  var ways: array[MAX_N + 1, 0 .. 1000000]
+  ways[0] = 1
+  for n in 1 .. MAX_N:
+    var acc: 0 .. 1000000 = 0
+    for k in 0 ..< n:
+      let other = n - 1 - k
+      if other >= 0 and other <= MAX_N:
+        let p = ways[k] * ways[other]
+        if acc <= 1000000 - p:
+          acc = acc + p
+    ways[n] = acc
+
+  echo "chords(3)=", ways[3], " chords(7)=", ways[7], " chords(11)=", ways[11]

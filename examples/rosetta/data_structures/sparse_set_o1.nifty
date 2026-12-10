@@ -1,0 +1,46 @@
+# Rosetta Code: O(1) Sparse Set (Briggs & Torczon Uninitialized-Safe Set)
+# Implements an O(1) insert/lookup/delete/clear integer set over 0..31 using
+# paired `dense` and `sparse` index arrays.
+
+const U = 32
+
+object SparseSet =
+  dense: array[U, 0 ..< U]
+  sparse: array[U, 0 ..< U]
+  n: 0 .. U
+
+proc ssContains(s: SparseSet, x: 0 ..< U): bool =
+  let idx = s.sparse[x]
+  return idx < s.n and s.dense[idx] == x
+
+proc ssInsert(s: var SparseSet, x: 0 ..< U) =
+  if not ssContains(s, x) and s.n < U:
+    let pos = s.n
+    s.dense[pos] = x
+    s.sparse[x] = pos
+    s.n = pos + 1
+
+proc ssRemove(s: var SparseSet, x: 0 ..< U) =
+  if ssContains(s, x) and s.n > 0:
+    let idx = s.sparse[x]
+    let lastPos = s.n - 1
+    let lastVal = s.dense[lastPos]
+    s.dense[idx] = lastVal
+    s.sparse[lastVal] = idx
+    s.n = lastPos
+
+thread main() =
+  var ss: SparseSet
+  ssInsert(ss, 7)
+  ssInsert(ss, 23)
+  ssInsert(ss, 5)
+  ssInsert(ss, 23) # duplicate ignored
+  ssInsert(ss, 14)
+  ssRemove(ss, 23)
+
+  var sumVals: 0 .. 1000 = 0
+  for i in 0 ..< ss.n:
+    if sumVals <= 1000 - ss.dense[i]:
+      sumVals = sumVals + ss.dense[i]
+
+  echo "len=", ss.n, " has23=", ssContains(ss, 23), " has14=", ssContains(ss, 14), " sum=", sumVals

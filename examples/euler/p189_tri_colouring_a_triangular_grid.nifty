@@ -1,0 +1,95 @@
+# Project Euler #189: Tri-colouring a Triangular Grid
+# Count valid 3-colourings of an 8-row triangular grid (64 unit triangles)
+# such that no two edge-adjacent triangles share a colour.
+# Uses row-by-row DP over up-pointing triangle colourings (at most 3^8 = 6561 states),
+# factoring transitions one triangle at a time in O(r * 3^r).
+# Expected answer: 10834893628237824.
+
+const MAX_ST = 6561
+const MAX_V = 100000000000000000
+
+thread main() =
+  var pow3: array[9, 1 .. MAX_ST]
+  pow3[0] = 1
+  for i in 1 .. 8:
+    let p = pow3[i - 1]
+    if p <= MAX_ST / 3:
+      pow3[i] = p * 3
+
+  # dp[mask] = ways to colour rows 1..r whose bottom row of r up-triangles has base-3 code `mask`
+  var dp: array[MAX_ST, 0 .. MAX_V]
+  # Row 1: 1 up-triangle -> 3 colourings
+  dp[0] = 1
+  dp[1] = 1
+  dp[2] = 1
+
+  for r in 1 .. 7:
+    # Step A: transition from r up-triangles to r down-triangles (each down-triangle
+    # touches 1 up-triangle above it, so it has 2 colour choices != that up-triangle).
+    # Process one position pos = 0..r-1 at a time in-place via nxt buffer!
+    let nStates = pow3[r]
+    for pos in 0 ..< r:
+      let pPos = pow3[pos]
+      var nxt: array[MAX_ST, 0 .. MAX_V]
+      for mask in 0 ..< nStates:
+        let cur = dp[mask]
+        if cur == 0: continue
+        let oldCol = (mask / pPos) % 3
+        let baseMask = mask - oldCol * pPos
+        for c in 0 .. 2:
+          if c != oldCol:
+            let nm = baseMask + c * pPos
+            if nm >= 0 and nm < MAX_ST and nxt[nm] <= MAX_V - cur:
+              nxt[nm] = nxt[nm] + cur
+      dp = nxt
+
+    # Step B: expand from r down-triangles to (r + 1) up-triangles of row (r + 1).
+    # Up-triangle 0 touches down[0] (2 choices); up-triangle j (1..r-1) touches down[j-1] and down[j];
+    # up-triangle r touches down[r-1] (2 choices).
+    # First append a new digit at position r (for up-triangle r, != down[r-1]):
+    var curLen: 1 .. MAX_ST = nStates
+    var nxtB: array[MAX_ST, 0 .. MAX_V]
+    let pLastDown = pow3[r - 1]
+    let pNewPos = pow3[r]
+    for mask in 0 ..< nStates:
+      let cur = dp[mask]
+      if cur == 0: continue
+      let dLast = (mask / pLastDown) % 3
+      for c in 0 .. 2:
+        if c != dLast:
+          let nm = mask + c * pNewPos
+          if nm < MAX_ST and nxtB[nm] <= MAX_V - cur:
+            nxtB[nm] = nxtB[nm] + cur
+    dp = nxtB
+    curLen = pow3[r + 1]
+
+    # Now replace down[pos] with up[pos] from pos = r - 1 down to 0:
+    # At pos, down[pos] is at digit `pos`, up[pos+1] is ALREADY at digit `pos+1`,
+    # and down[pos-1] (if pos > 0) is still at digit `pos-1`!
+    # Wait: up[pos] touches down[pos] (right) AND down[pos-1] (left, if pos > 0)!
+    var pos: 0 .. 7 = r - 1
+    for _ in 0 ..< r:
+      let pPos = pow3[pos]
+      var nxtC: array[MAX_ST, 0 .. MAX_V]
+      for mask in 0 ..< curLen:
+        let cur = dp[mask]
+        if cur == 0: continue
+        let rightDown = (mask / pPos) % 3
+        let baseMask = mask - rightDown * pPos
+        var leftDown: -1 .. 2 = -1
+        if pos > 0:
+          leftDown = (mask / pow3[pos - 1]) % 3
+        for c in 0 .. 2:
+          if c != rightDown and c != leftDown:
+            let nm = baseMask + c * pPos
+            if nm >= 0 and nm < MAX_ST and nxtC[nm] <= MAX_V - cur:
+              nxtC[nm] = nxtC[nm] + cur
+      dp = nxtC
+      if pos > 0: pos = pos - 1
+
+  var total: 0 .. MAX_V = 0
+  for mask in 0 ..< MAX_ST:
+    if total <= MAX_V - dp[mask]:
+      total = total + dp[mask]
+
+  echo "Euler #189 = ", total

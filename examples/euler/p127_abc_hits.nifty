@@ -1,0 +1,81 @@
+# Project Euler #127: abc-hits
+# Find sum(c) for all abc-hits with c < 120,000:
+#   gcd(a, b) = gcd(a, c) = gcd(b, c) = 1, a < b, a + b = c, rad(a*b*c) < c.
+# Uses O(N) radical sieve + counting sort by rad(n) to prune the inner loop.
+# Expected answer: 18407904.
+
+const LIM = 120000
+
+proc gcd(a0: 1 .. LIM, b0: 1 .. LIM): 1 .. LIM =
+  var a: 0 .. LIM = a0
+  var b: 0 .. LIM = b0
+  while b > 0 max 32:
+    let t = a % b
+    a = b
+    b = t
+  if a >= 1: return a
+  return 1
+
+thread main() =
+  var rad: array[LIM, 1 .. LIM]
+  for i in 1 ..< LIM:
+    rad[i] = 1
+  for p in 2 ..< LIM:
+    if rad[p] == 1:
+      var m: 2 .. LIM + LIM = p
+      while m < LIM max LIM:
+        let prod = rad[m] * p
+        if prod <= LIM:
+          rad[m] = prod
+        m = m + p
+
+  # Counting sort indices 1..LIM-1 by rad[i]
+  var bucket: array[LIM + 1, 0 .. LIM]
+  for i in 1 ..< LIM:
+    let r = rad[i]
+    if bucket[r] < LIM:
+      bucket[r] = bucket[r] + 1
+
+  var offset: array[LIM + 1, 0 .. LIM]
+  var acc: 0 .. LIM = 0
+  for r in 1 .. LIM:
+    offset[r] = acc
+    if acc <= LIM - bucket[r]:
+      acc = acc + bucket[r]
+
+  var byRad: array[LIM, 1 .. LIM - 1]
+  for i in 1 ..< LIM:
+    let r = rad[i]
+    let pos = offset[r]
+    if pos < LIM:
+      byRad[pos] = i
+      offset[r] = pos + 1
+
+  var totalC: 0 .. 1000000000 = 0
+  for c in 3 ..< LIM:
+    let rc = rad[c]
+    # Since rad(a) >= 1 and rad(b) >= 2 (as b >= 2), need rc * 2 < c
+    if rc * 2 >= c:
+      continue
+    let maxRa = c / (rc * 2)
+    let halfC = c / 2
+    var idx: 0 .. LIM = 0
+    while idx < LIM - 1 max LIM:
+      let a = byRad[idx]
+      let ra = rad[a]
+      if ra > maxRa:
+        break
+      if a < halfC:
+        let b = c - a
+        if b >= 1 and b < LIM:
+          let rb = rad[b]
+          if ra <= c / rc:
+            let rac = ra * rc
+            if rac <= c / rb and rac * rb < c:
+              if gcd(a, c) == 1:
+                if totalC <= 1000000000 - c:
+                  totalC = totalC + c
+      if idx < LIM: idx = idx + 1
+      else: break
+
+  echo "Euler #127 = ", totalC

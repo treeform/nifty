@@ -1,0 +1,61 @@
+# Project Euler #755: Not Zeckendorf
+# Find S(10^13) = sum_{n=0..10^13} f(n), where f(n) is the number of ways to
+# express n as a sum of distinct Fibonacci numbers (F_1=1, F_2=2, F_3=3, F_4=5, ...).
+# If N >= sum(F_1..F_k), every subset fits so S(N, k) = 2^k, pruning the tree to ~973k nodes.
+# Expected answer: 2877071595975576960 (and S(100)=415, S(10000)=312807).
+
+const TARGET = 10000000000000
+const MAX_V = 9000000000000000000
+
+object Frame =
+  n: 0 .. TARGET
+  k: 0 .. 65
+
+proc solveFibSum(lim: 0 .. TARGET, fib: array[66, 1 .. MAX_V], prefSum: array[66, 0 .. MAX_V], pow2: array[66, 1 .. MAX_V]): 0 .. MAX_V =
+  var stk: seq[Frame]
+  discard stk.push(Frame(lim, 62))
+  var total: 0 .. MAX_V = 0
+
+  while stk.len > 0 max 1100000:
+    let f = stk.pop()
+    if f.k == 0 or f.n == 0:
+      if total < MAX_V: total = total + 1
+      continue
+    if f.n >= prefSum[f.k]:
+      let add = pow2[f.k]
+      if total <= MAX_V - add:
+        total = total + add
+      continue
+    # Skip fib[f.k]
+    discard stk.push(Frame(f.n, f.k - 1))
+    # Take fib[f.k] if <= f.n
+    if fib[f.k] <= f.n:
+      let rem = f.n - fib[f.k]
+      if rem >= 0 and rem <= TARGET:
+        discard stk.push(Frame(rem, f.k - 1))
+
+  return total
+
+thread main() =
+  var fib: array[66, 1 .. MAX_V]
+  var prefSum: array[66, 0 .. MAX_V]
+  var pow2: array[66, 1 .. MAX_V]
+  fib[1] = 1
+  fib[2] = 2
+  for i in 3 .. 65:
+    let a = fib[i - 1]
+    let b = fib[i - 2]
+    if a <= MAX_V - b:
+      fib[i] = a + b
+  prefSum[0] = 0
+  for i in 1 .. 65:
+    let prev = prefSum[i - 1]
+    if prev <= MAX_V - fib[i]:
+      prefSum[i] = prev + fib[i]
+  pow2[0] = 1
+  for i in 1 .. 62:
+    let prev = pow2[i - 1]
+    if prev <= MAX_V / 2:
+      pow2[i] = prev * 2
+
+  echo "S(100)=", solveFibSum(100, fib, prefSum, pow2), " S(10000)=", solveFibSum(10000, fib, prefSum, pow2), " Euler #755 = ", solveFibSum(TARGET, fib, prefSum, pow2)

@@ -1,0 +1,33 @@
+# Rosetta Code: Circular Gas Station Tour (O(n) Greedy Start Finder)
+# Finds the unique starting station index to complete a circular route where
+# station i gives `gas[i]` fuel and costs `cost[i]` to reach station (i + 1) % n.
+
+const N = 5
+
+proc findStart(gas: array[N, 0 .. 100], cost: array[N, 0 .. 100]): -1 .. 4 =
+  var totalDiff: -1000 .. 1000 = 0
+  var tank: -1000 .. 1000 = 0
+  var start: 0 .. 4 = 0
+
+  for i in 0 ..< N:
+    let d = gas[i] - cost[i]
+    let nt = totalDiff + d
+    if nt >= -1000 and nt <= 1000:
+      totalDiff = nt
+    let nk = tank + d
+    if nk >= -1000 and nk <= 1000:
+      tank = nk
+    if tank < 0:
+      tank = 0
+      if i + 1 < N:
+        start = i + 1
+  if totalDiff >= 0:
+    return start
+  return -1
+
+thread main() =
+  let g1: array[N, 0 .. 100] = [1, 2, 3, 4, 5]
+  let c1: array[N, 0 .. 100] = [3, 4, 5, 1, 2]
+  let g2: array[N, 0 .. 100] = [2, 3, 4, 1, 1]
+  let c2: array[N, 0 .. 100] = [3, 4, 3, 2, 2]
+  echo "start1=", findStart(g1, c1), " start2=", findStart(g2, c2)

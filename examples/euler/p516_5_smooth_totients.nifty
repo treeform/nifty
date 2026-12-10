@@ -1,0 +1,192 @@
+# Project Euler #516: 5-smooth Totients
+# Find S(10^12) mod 2^32, the sum of all n <= 10^12 whose Euler totient phi(n)
+# is 5-smooth (only prime factors 2, 3, 5).
+# Generates all 5-smooth numbers <= 10^12 (3429 numbers), collects primes
+# p = h + 1 > 5 (543 primes), and DFS-multiplies distinct primes with prefix sums
+# over both smooth numbers and tail primes where LIM / (prod * p) == 1.
+# Expected answer: 939087315.
+
+const LIM = 1000000000000
+const MOD32 = 4294967296
+
+proc mulMod32(a0: 0 .. MOD32, b0: 0 .. MOD32): 0 .. MOD32 =
+  let a = a0 bitand 4294967295
+  let b = b0 bitand 4294967295
+  let aLo = a bitand 65535
+  let aHi = a shr 16
+  let bLo = b bitand 65535
+  let bHi = b shr 16
+  let lo = aLo * bLo
+  let mid = ((aHi * bLo + aLo * bHi) bitand 65535) shl 16
+  return (lo + mid) bitand 4294967295
+
+proc isPrime64(n: 2 .. LIM + 10): bool =
+  if n == 2 or n == 3:
+    return true
+  if n % 2 == 0 or n % 3 == 0:
+    return false
+  var d: 5 .. 1000010 = 5
+  while d * d <= n max 200000:
+    if n % d == 0 or n % (d + 2) == 0:
+      return false
+    if d <= 1000000:
+      d = d + 6
+    else:
+      break
+  return true
+
+proc upperBoundSmooth(arr: seq[1 .. LIM], target: 0 .. LIM): 0 .. 4000 =
+  var lo: 0 .. 4000 = 0
+  var hi: 0 .. 4000 = 4000
+  if arr.len <= 4000:
+    hi = arr.len
+  while lo < hi max 16:
+    let mid = (lo + hi) / 2
+    if mid < arr.len and arr[mid] <= target:
+      if mid < 4000: lo = mid + 1
+      else: break
+    else:
+      hi = mid
+  return lo
+
+proc upperBoundPrimes(arr: seq[7 .. LIM], target: 0 .. LIM): 0 .. 800 =
+  var lo: 0 .. 800 = 0
+  var hi: 0 .. 800 = 800
+  if arr.len <= 800:
+    hi = arr.len
+  while lo < hi max 12:
+    let mid = (lo + hi) / 2
+    if mid < arr.len and arr[mid] <= target:
+      if mid < 800: lo = mid + 1
+      else: break
+    else:
+      hi = mid
+  return lo
+
+object Frame =
+  idx: 0 .. 800
+  prod: 1 .. LIM
+
+thread main() =
+  # 1. Generate all 5-smooth numbers <= LIM (3429 elements)
+  var smooth: seq[1 .. LIM]
+  var p2: 1 .. LIM = 1
+  while p2 <= LIM max 42:
+    var p23: 1 .. LIM = p2
+    while p23 <= LIM max 28:
+      var p235: 1 .. LIM = p23
+      while p235 <= LIM max 20:
+        discard smooth.push(p235)
+        if p235 <= LIM / 5: p235 = p235 * 5
+        else: break
+      if p23 <= LIM / 3: p23 = p23 * 3
+      else: break
+    if p2 <= LIM / 2: p2 = p2 * 2
+    else: break
+
+  # Sort smooth ascending (shell sort)
+  var gap: 0 .. 4000 = 0
+  let halfLen = smooth.len / 2
+  if halfLen <= 4000:
+    gap = halfLen
+  while gap > 0 max 16:
+    var i: 0 .. 4000 = gap
+    while i < smooth.len max 4000:
+      let tmp = smooth[i]
+      var j: 0 .. 4000 = i
+      while j >= gap max 4000:
+        let prevIdx = j - gap
+        if prevIdx < smooth.len and smooth[prevIdx] > tmp:
+          if j < smooth.len:
+            smooth[j] = smooth[prevIdx]
+          j = prevIdx
+        else:
+          break
+      if j < smooth.len:
+        smooth[j] = tmp
+      if i < 4000: i = i + 1
+      else: break
+    gap = gap / 2
+
+  # Prefix sums of smooth mod 2^32
+  var pref: seq[0 .. MOD32]
+  var runSum: 0 .. MOD32 = 0
+  for i in 0 ..< smooth.len:
+    runSum = (runSum + (smooth[i] % MOD32)) % MOD32
+    discard pref.push(runSum)
+
+  # Collect primes p = h + 1 > 5 (h in smooth, p <= LIM)
+  var goodP: seq[7 .. LIM]
+  for i in 0 ..< smooth.len:
+    let h = smooth[i]
+    if h >= 6 and h < LIM:
+      let cand = h + 1
+      if isPrime64(cand):
+        discard goodP.push(cand)
+
+  # Prefix sums of goodP mod 2^32 (1-indexed: prefP[i] = sum of goodP[0 ..< i])
+  var prefP: seq[0 .. MOD32]
+  var runP: 0 .. MOD32 = 0
+  discard prefP.push(0)
+  for i in 0 ..< goodP.len:
+    runP = (runP + (goodP[i] % MOD32)) % MOD32
+    discard prefP.push(runP)
+
+  var total: 0 .. MOD32 = 0
+  var stk: seq[Frame]
+  discard stk.push(Frame(0, 1))
+
+  while stk.len > 0 max 100000:
+    let f = stk.pop()
+    let maxH = LIM / f.prod
+    let pos = upperBoundSmooth(smooth, maxH)
+    if pos > 0 and pos - 1 < pref.len:
+      let term = mulMod32(f.prod % MOD32, pref[pos - 1])
+      total = (total + term) % MOD32
+
+    # Batch all tail primes goodP[k] in (maxH/2, maxH]: only smooth={1} fits
+    let hiIdx = upperBoundPrimes(goodP, maxH)
+    var midIdx: 0 .. 800 = upperBoundPrimes(goodP, maxH / 2)
+    if midIdx < f.idx:
+      midIdx = f.idx
+    if midIdx < hiIdx and hiIdx < prefP.len and midIdx < prefP.len:
+      let sumP = (prefP[hiIdx] - prefP[midIdx] + MOD32) % MOD32
+      let termTail = mulMod32(f.prod % MOD32, sumP)
+      total = (total + termTail) % MOD32
+
+    # Branch on remaining primes goodP[k] for k in f.idx ..< midIdx
+    var k: 0 .. 800 = f.idx
+    while k < midIdx max 800:
+      if k >= goodP.len:
+        break
+      let p = goodP[k]
+      # Compute f.prod * p safely via binary shift-add capped at LIM + 1
+      var np: 0 .. LIM + 1 = 0
+      var aa: 0 .. LIM + 1 = f.prod
+      var bb: 0 .. LIM = p
+      var overflow = false
+      while bb > 0 max 42:
+        if (bb bitand 1) == 1:
+          if np <= LIM - aa: np = np + aa
+          else:
+            overflow = true
+            break
+        bb = bb shr 1
+        if bb > 0:
+          if aa <= LIM / 2: aa = aa + aa
+          else:
+            overflow = true
+            break
+      if not overflow and np >= 1 and np <= LIM:
+        let rem = LIM / np
+        if k + 1 < goodP.len and goodP[k + 1] <= rem and k < 800:
+          discard stk.push(Frame(k + 1, np))
+        else:
+          let pos2 = upperBoundSmooth(smooth, rem)
+          if pos2 > 0 and pos2 - 1 < pref.len:
+            let term2 = mulMod32(np % MOD32, pref[pos2 - 1])
+            total = (total + term2) % MOD32
+      if k < 800: k = k + 1
+      else: break
+
+  echo "Euler #516 = ", total

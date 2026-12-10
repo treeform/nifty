@@ -1,0 +1,42 @@
+# Project Euler #228: Minkowski Sums
+# Find the number of sides of the Minkowski sum S_1864 + S_1865 + ... + S_1909.
+# Equals the number of distinct edge angles k/n (0 <= k < n) for n in 1864..1909,
+# which equals sum_{d | some n in 1864..1909} phi(d).
+# Expected answer: 86226 (and S_3 + S_4 = 6).
+
+const MAX_N = 1910
+
+proc minkowskiSides(lo: 3 .. MAX_N, hi: 3 .. MAX_N): 0 .. 1000000 =
+  var phi: array[MAX_N + 1, 0 .. MAX_N]
+  for i in 0 .. hi:
+    phi[i] = i
+  for p in 2 .. hi:
+    if phi[p] == p:
+      var m: 2 .. MAX_N + MAX_N = p
+      while m <= hi max MAX_N:
+        let cur = phi[m]
+        let sub = cur / p
+        if cur >= sub:
+          phi[m] = cur - sub
+        m = m + p
+
+  var hasDiv: array[MAX_N + 1, bool]
+  for n in lo .. hi:
+    var d: 1 .. MAX_N = 1
+    while d * d <= n max 50:
+      if n % d == 0:
+        hasDiv[d] = true
+        let q = n / d
+        if q <= MAX_N:
+          hasDiv[q] = true
+      if d < MAX_N: d = d + 1
+      else: break
+
+  var total: 0 .. 1000000 = 0
+  for d in 1 .. hi:
+    if hasDiv[d] and total <= 1000000 - phi[d]:
+      total = total + phi[d]
+  return total
+
+thread main() =
+  echo "S3+S4=", minkowskiSides(3, 4), " Euler #228 = ", minkowskiSides(1864, 1909)

@@ -1,0 +1,32 @@
+# Advent-style Day 233: Murmur3 32-Bit Finalizer (`fmix32`) Avalanche Hash
+# Implements MurmurHash3's 32-bit finalizer using masked 32-bit integer ops
+# and verifies exact avalanche hash outputs across all 4 backends.
+
+const MASK32 = 4294967295
+const C1 = 2246822507  # 0x85EBCA6B
+const C2 = 3266489909  # 0xC2B2AE35
+
+proc mul32(a: 0 .. MASK32, b: 0 .. MASK32): 0 .. MASK32 =
+  # Split 32-bit multiply into 16-bit halves so intermediate products stay <= 2^48
+  let aLo = a bitand 65535
+  let aHi = a shr 16
+  let bLo = b bitand 65535
+  let bHi = b shr 16
+  let lo = aLo * bLo
+  let mid = ((aHi * bLo + aLo * bHi) bitand 65535) shl 16
+  return (lo + mid) bitand MASK32
+
+proc fmix32(h0: 0 .. MASK32): 0 .. MASK32 =
+  var h: 0 .. MASK32 = h0
+  h = (h bitxor (h shr 16)) bitand MASK32
+  h = mul32(h, C1)
+  h = (h bitxor (h shr 13)) bitand MASK32
+  h = mul32(h, C2)
+  h = (h bitxor (h shr 16)) bitand MASK32
+  return h
+
+thread main() =
+  let h0 = fmix32(0)
+  let h1 = fmix32(1)
+  let h42 = fmix32(42)
+  echo "h0=", h0, " h1=", h1, " h42=", h42

@@ -1,0 +1,18 @@
+# Advent-style Day 231: Dynamic `string` `copyFrom` + `clear` Reuse Cycles
+# Exercises `copyFrom`, `add`, `clear`, and equality on heap-owned `string`s
+# across multiple reuse cycles.
+
+thread main() =
+  var buf: string
+  var snap: string
+
+  discard buf.add("hello")
+  discard buf.add("-")
+  discard buf.add("nifty")
+  discard snap.copyFrom(buf)
+
+  buf.clear()
+  let clearedLen = buf.len
+  discard buf.add("reused")
+
+  echo "snap=", snap, " clearedLen=", clearedLen, " buf=", buf, " neq=", snap != buf

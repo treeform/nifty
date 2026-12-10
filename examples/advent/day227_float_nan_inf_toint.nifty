@@ -1,0 +1,18 @@
+# Advent-style Day 227: IEEE-754 NaN & Infinity Comparisons + Saturating `.toInt`
+# Verifies NaN != NaN, NaN ordering is false, NaN.toInt == 0, and +/-inf
+# comparisons across C, ARM64, WASM64, and Interpreter.
+
+thread main() =
+  let zero: float64 = 0.0
+  let nanVal = zero / zero
+  let posInf = 1.0 / zero
+  let negInf = -1.0 / zero
+
+  let nanEq = nanVal == nanVal
+  let nanNeq = nanVal != nanVal
+  let nanLt = nanVal < 1.0
+  let nanGt = nanVal > 1.0
+  let nanInt = nanVal.toInt
+  let infOrd = negInf < 0.0 and 0.0 < posInf
+
+  echo "nanEq=", nanEq, " nanNeq=", nanNeq, " nanOrd=", nanLt or nanGt, " nanInt=", nanInt, " infOrd=", infOrd

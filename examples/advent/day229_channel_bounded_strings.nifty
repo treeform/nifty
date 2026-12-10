@@ -1,0 +1,30 @@
+# Advent-style Day 229: Multi-Threaded `channel[8, string[16]]` Message Stream
+# Producer thread sends bounded `string[16]` words over a typed channel;
+# `main` receives them and computes total byte length and match count.
+
+var wordCh: channel[8, string[16]]
+
+thread emitter() =
+  wordCh.send("alpha")
+  wordCh.send("beta")
+  wordCh.send("gamma")
+  wordCh.send("alpha")
+  wordCh.send("delta")
+  wordCh.send("END")
+
+thread main() =
+  var count: 0 .. 20 = 0
+  var bytes: 0 .. 200 = 0
+  var alphas: 0 .. 20 = 0
+
+  while true max 16:
+    let w = wordCh.recv()
+    if w == "END":
+      break
+    if count < 20: count = count + 1
+    if bytes <= 200 - w.len:
+      bytes = bytes + w.len
+    if w == "alpha" and alphas < 20:
+      alphas = alphas + 1
+
+  echo "count=", count, " bytes=", bytes, " alphas=", alphas

@@ -1,0 +1,38 @@
+# Rosetta Code: Longest Path in a Weighted DAG (Topological DP)
+# Computes the critical-path length from node 0 to node 5 in a 6-node weighted DAG.
+
+const V = 6
+
+thread main() =
+  var w: array[V, array[V, -1 .. 100]]
+  for i in 0 ..< V:
+    for j in 0 ..< V:
+      w[i][j] = -1
+
+  # DAG edges (strictly increasing indices -> already topologically ordered)
+  w[0][1] = 5
+  w[0][2] = 3
+  w[1][3] = 6
+  w[1][2] = 2
+  w[2][4] = 4
+  w[2][5] = 2
+  w[2][3] = 7
+  w[3][4] = 1
+  w[3][5] = 1
+  w[4][5] = 2
+
+  var dist: array[V, -1 .. 1000]
+  for i in 0 ..< V:
+    dist[i] = -1
+  dist[0] = 0
+
+  for u in 0 ..< V:
+    if dist[u] >= 0:
+      for v in u + 1 ..< V:
+        if w[u][v] >= 0:
+          let cand = dist[u] + w[u][v]
+          if cand <= 1000 and cand > dist[v]:
+            dist[v] = cand
+
+  # Critical path: 0->1(5)->2(2)->3(7)->4(1)->5(2) = 17
+  echo "criticalPath(0->5) = ", dist[5]

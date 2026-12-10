@@ -1,0 +1,26 @@
+# Rosetta Code: Composite Simpson's Rule for Gaussian Error Function erf(1)
+# Computes erf(1) = (2/sqrt(pi)) * integral_0^1 exp(-t^2) dt (~0.84270079)
+# using 100-interval composite Simpson's rule and Taylor exp(-t^2).
+
+proc expNegSq(t: float64): float64 =
+  let x = t * t
+  var term: float64 = 1.0
+  var s: float64 = 1.0
+  for k in 1 .. 18:
+    term = -term * x / float64(k)
+    s = s + term
+  return s
+
+thread main() =
+  let twoOverSqrtPi: float64 = 1.1283791670955126
+  let h: float64 = 0.01
+  var sum = expNegSq(0.0) + expNegSq(1.0)
+  for i in 1 ..< 100:
+    let t = float64(i) * h
+    if (i bitand 1) == 1:
+      sum = sum + 4.0 * expNegSq(t)
+    else:
+      sum = sum + 2.0 * expNegSq(t)
+
+  let erf1 = twoOverSqrtPi * sum * (h / 3.0)
+  echo "erf(1)*10^8 = ", (erf1 * 100000000.0 + 0.5).toInt

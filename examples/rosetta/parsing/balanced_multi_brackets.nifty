@@ -1,0 +1,28 @@
+# Rosetta Code: Multi-Delimiter Balanced Brackets (`()`, `[]`, `{}`)
+# Validates nested expressions with three bracket types using a fixed-capacity
+# `seq[32, 0 .. 255]` stack.
+
+proc isBalanced(s: string[32]): bool =
+  var stk: seq[32, 0 .. 255]
+  for i in 0 ..< s.len:
+    let c = s[i]
+    if c == '(' or c == '[' or c == '{':
+      if stk.len < 32:
+        stk.add(c)
+      else:
+        return false
+    elif c == ')' or c == ']' or c == '}':
+      if stk.len == 0:
+        return false
+      let top = stk.pop()
+      if c == ')' and top != '(': return false
+      if c == ']' and top != '[': return false
+      if c == '}' and top != '{': return false
+  return stk.len == 0
+
+thread main() =
+  let a = isBalanced("({[()]}[])")
+  let b = isBalanced("([)]")
+  let c = isBalanced("{[(a+b)*c]}")
+  let d = isBalanced("(((")
+  echo "a=", a, " b=", b, " c=", c, " d=", d

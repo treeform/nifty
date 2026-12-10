@@ -1,0 +1,36 @@
+# Advent-style Day 232: Mutable Optional Tagged Union (`var State?`) Transitions
+# Advances a `var State?` optional union (`Init -> Active -> none`) through a
+# `proc advance(s: var State?)` helper and tracks steps until termination.
+
+object Init =
+  seed: 1 .. 100
+
+object Active =
+  rem: 1 .. 10
+  acc: 0 .. 1000
+
+type State = Init or Active
+
+proc advance(s: var State?) =
+  if not s.ok:
+    return
+  if type(s) == Init:
+    s = Active(3, s.seed)
+  else:
+    if s.rem == 1:
+      s = none
+    elif s.rem >= 2 and s.acc <= 900:
+      s = Active(s.rem - 1, s.acc + 10)
+
+thread main() =
+  var cur: State? = Init(5)
+  var steps: 0 .. 20 = 0
+  var lastAcc: 0 .. 1000 = 0
+
+  while cur.ok max 16:
+    if type(cur) == Active:
+      lastAcc = cur.acc
+    advance(cur)
+    if steps < 20: steps = steps + 1
+
+  echo "steps=", steps, " lastAcc=", lastAcc, " finalOk=", cur.ok

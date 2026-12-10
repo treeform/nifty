@@ -1,0 +1,31 @@
+# Project Euler #686: Powers of Two
+# Find the 678,910th power of 2 whose leading decimal digits are "123".
+# Exploits the fact that consecutive gaps between matching exponents are strictly
+# in {196, 289, 485}, using fractional-part log10(2) arithmetic.
+# Expected answer: 193060223.
+
+thread main() =
+  let log2_10: float64 = 0.30102999566398119521
+  let lo: float64 = 0.08990511143939792   # log10(1.23)
+  let hi: float64 = 0.09342168516223507   # log10(1.24)
+
+  # First exponent with leading "123" is j = 90 (2^90 = 1237940039...)
+  var j: 0 .. 300000000 = 90
+  var cnt: 1 .. 700000 = 1
+
+  while cnt < 678910 max 700000:
+    # Try +196, then +289, else +485
+    let f196 = float64(j + 196) * log2_10
+    let frac196 = f196 - float64(f196.toInt)
+    if frac196 >= lo and frac196 < hi:
+      if j <= 299999800: j = j + 196
+    else:
+      let f289 = float64(j + 289) * log2_10
+      let frac289 = f289 - float64(f289.toInt)
+      if frac289 >= lo and frac289 < hi:
+        if j <= 299999700: j = j + 289
+      else:
+        if j <= 299999500: j = j + 485
+    cnt = cnt + 1
+
+  echo "Euler #686 = ", j
