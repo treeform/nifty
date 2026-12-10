@@ -1,0 +1,184 @@
+# Core string-to-value parsing and formatting (never panics; returns optionals).
+
+const MaxParseInt = 9000000000000000000
+const MaxParseHex = 4611686018427387903
+
+object ParsedBool =
+  val: bool
+
+object ParsedFloat =
+  val: float64
+
+func parseInt(s: string): (-MaxParseInt .. MaxParseInt)? =
+  if s.len == 0 or s.len > 32:
+    return none
+  var i: 0 .. 32 = 0
+  var neg = false
+  if s[0] == 45:
+    neg = true
+    i = 1
+  elif s[0] == 43:
+    i = 1
+  if i >= s.len:
+    return none
+  var acc: 0 .. MaxParseInt = 0
+  while i < s.len max 32:
+    let b = s[i]
+    if b < 48 or b > 57:
+      return none
+    let d = b - 48
+    if acc > MaxParseInt / 10:
+      return none
+    let nextAcc = acc * 10 + d
+    if nextAcc > MaxParseInt:
+      return none
+    acc = nextAcc
+    if i < 32: i = i + 1
+    else: return none
+  if neg:
+    return -acc
+  return acc
+
+func parseHex(s: string): (0 .. MaxParseHex)? =
+  if s.len == 0 or s.len > 32:
+    return none
+  var i: 0 .. 32 = 0
+  if s.len >= 2 and s[0] == 48 and (s[1] == 120 or s[1] == 88):
+    i = 2
+  if i >= s.len:
+    return none
+  var acc: 0 .. MaxParseHex = 0
+  while i < s.len max 32:
+    let b = s[i]
+    var d: 0 .. 15 = 0
+    if b >= 48 and b <= 57:
+      d = b - 48
+    elif b >= 97 and b <= 102:
+      d = b - 87
+    elif b >= 65 and b <= 70:
+      d = b - 55
+    else:
+      return none
+    if acc > MaxParseHex / 16:
+      return none
+    let nextAcc = acc * 16 + d
+    if nextAcc > MaxParseHex:
+      return none
+    acc = nextAcc
+    if i < 32: i = i + 1
+    else: return none
+  return acc
+
+func parseBool(s: string): ParsedBool? =
+  if s == "true" or s == "1":
+    return ParsedBool(true)
+  if s == "false" or s == "0":
+    return ParsedBool(false)
+  return none
+
+func parseFloat(s: string): ParsedFloat? =
+  if s.len == 0 or s.len > 64:
+    return none
+  var i: 0 .. 64 = 0
+  var neg = false
+  if s[0] == 45:
+    neg = true
+    i = 1
+  elif s[0] == 43:
+    i = 1
+  if i >= s.len:
+    return none
+  var val: float64 = 0.0
+  var digits = false
+  while i < s.len max 64:
+    let b = s[i]
+    if b >= 48 and b <= 57:
+      digits = true
+      val = val * 10.0 + float64(b - 48)
+      if i < 64: i = i + 1
+      else: return none
+    else:
+      break
+  if i < s.len and s[i] == 46:
+    if i < 64: i = i + 1
+    else: return none
+    var scale: float64 = 0.1
+    while i < s.len max 64:
+      let b = s[i]
+      if b >= 48 and b <= 57:
+        digits = true
+        val = val + float64(b - 48) * scale
+        scale = scale * 0.1
+        if i < 64: i = i + 1
+        else: return none
+      else:
+        break
+  if not digits:
+    return none
+  if i < s.len and (s[i] == 101 or s[i] == 69):
+    if i < 64: i = i + 1
+    else: return none
+    var expNeg = false
+    if i < s.len and s[i] == 45:
+      expNeg = true
+      if i < 64: i = i + 1
+      else: return none
+    elif i < s.len and s[i] == 43:
+      if i < 64: i = i + 1
+      else: return none
+    if i >= s.len:
+      return none
+    var expVal: 0 .. 308 = 0
+    var expDigits = false
+    while i < s.len max 64:
+      let b = s[i]
+      if b >= 48 and b <= 57:
+        expDigits = true
+        let d = b - 48
+        if expVal <= 30:
+          let nextE = expVal * 10 + d
+          if nextE <= 308:
+            expVal = nextE
+          else:
+            return none
+        else:
+          return none
+        if i < 64: i = i + 1
+        else: return none
+      else:
+        break
+    if not expDigits:
+      return none
+    for _ in 0 ..< expVal:
+      if expNeg:
+        val = val * 0.1
+      else:
+        val = val * 10.0
+  if i != s.len:
+    return none
+  if neg:
+    val = -val
+  return ParsedFloat(val)
+
+proc formatInt(n: int): string =
+  var outStr: string
+  discard outStr.addNum(n)
+  return outStr
+
+proc formatHex(n0: 0 .. MaxParseHex): string =
+  var outStr: string
+  if n0 == 0:
+    discard outStr.addByte(48)
+    return outStr
+  var rev: seq[16, 0 .. 255]
+  var n: 0 .. MaxParseHex = n0
+  while n > 0 max 16:
+    let d = n % 16
+    if d < 10:
+      discard rev.push(48 + d)
+    else:
+      discard rev.push(87 + d)
+    n = n / 16
+  while rev.len > 0 max 16:
+    discard outStr.addByte(rev.pop())
+  return outStr

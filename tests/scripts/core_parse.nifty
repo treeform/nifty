@@ -1,0 +1,27 @@
+import core/parse
+
+thread main() =
+  var s1: string; discard s1.copyFrom("-12345")
+  var s2: string; discard s2.copyFrom("notanint")
+  var s3: string; discard s3.copyFrom("0x1a2b")
+  var s4: string; discard s4.copyFrom("true")
+  var s5: string; discard s5.copyFrom("false")
+  var s6: string; discard s6.copyFrom("-3.25e2")
+
+  let r1 = parse.parseInt(s1)
+  let r2 = parse.parseInt(s2)
+  let r3 = parse.parseHex(s3)
+  let r4 = parse.parseBool(s4)
+  let r5 = parse.parseBool(s5)
+  let r6 = parse.parseFloat(s6)
+
+  let v1 = if r1.ok: r1 else: 0
+  let v3 = if r3.ok: r3 else: 0
+  let v4 = if r4.ok: r4.val else: false
+  let v5 = if r5.ok: r5.val else: true
+  let v6Ok = r6.ok and r6.val > -325.001 and r6.val < -324.999
+
+  let fInt = parse.formatInt(-9876)
+  let fHex = parse.formatHex(6699)
+
+  echo v1, " ", r2.ok, " ", v3, " ", v4, " ", v5, " ", v6Ok, " ", fInt, " ", fHex
