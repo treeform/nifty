@@ -1101,6 +1101,11 @@ proc collectAssignedExpr(c: Ctx, e: Expr, s: var HashSet[string]) =
     let root = e.kids[0].rootIdent
     if root.kind == IdentExpr:
       s.incl root.sval
+  if e.kind == CallExpr and e.sval == "swap":
+    for arg in e.kids:
+      let root = arg.rootIdent
+      if root.kind == IdentExpr:
+        s.incl root.sval
   if e.kind in {CallExpr, MethodExpr} and
       (e.kind == CallExpr or e.sval notin builtinMethods):
     let callees = c.overloads.getOrDefault(e.sval, @[e.sval])
@@ -2888,6 +2893,68 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
         err(e.line, name & "(x) converts ints and floats, got " & $at)
       e.typ = floatType((if name == "float32": 4 else: 8), name)
       return e.typ
+    if name == "swap" and name notin c.allRoutines:
+      if e.kids.len != 2:
+        err(e.line, "swap(a, b) takes exactly two arguments")
+      for idx in 0 .. 1:
+        if e.kids[idx].kind notin {IdentExpr, IndexExpr, FieldExpr}:
+          err(e.kids[idx].line, "swap argument must be a mutable variable, field, or element")
+      var t0 = c.expectVal(e.kids[0])
+      var t1 = c.expectVal(e.kids[1])
+      if e.kids[0].unwrapOpt:
+        e.kids[0].unwrapOpt = false
+        t0 = optOf(t0)
+        e.kids[0].typ = t0
+      if e.kids[1].unwrapOpt:
+        e.kids[1].unwrapOpt = false
+        t1 = optOf(t1)
+        e.kids[1].typ = t1
+      if e.kids[0].kind == UnionProjectExpr:
+        e.kids[0] = e.kids[0].kids[0]
+        t0 = e.kids[0].typ
+      if e.kids[1].kind == UnionProjectExpr:
+        e.kids[1] = e.kids[1].kids[0]
+        t1 = e.kids[1].typ
+      for idx in 0 .. 1:
+        let arg = e.kids[idx]
+        if arg.kind == IndexExpr and arg.kids[0].typ != nil and
+            arg.kids[0].typ.kind in {DenseMapType, SparseMapType}:
+          err(arg.line, "cannot swap map entries directly")
+        if arg.pathHasProperty:
+          err(arg.line, "cannot swap a read-only property")
+        let root = arg.rootIdent
+        if root.kind != IdentExpr or not root.mut:
+          err(arg.line, "cannot swap immutable '" & root.sval & "'; declare it with var")
+        if c.cur.kind == FuncRoutine and root.symKind != LocalSym:
+          err(arg.line, "func cannot mutate '" & root.sval & "' via swap")
+        c.markModified(root.sval)
+      if t0.kind in {LockType, ChannelType}:
+        err(e.line, "cannot swap a " & $t0)
+      if not typeEq(t0, t1) or
+          (t0.kind == IntType and (t0.rlo != t1.rlo or t0.rhi != t1.rhi or t0.width != t1.width)) or
+          not typeRangeFits(t0, t1) or not typeRangeFits(t1, t0):
+        err(e.line, "swap requires matching types and ranges, got " & $t0 & " and " & $t1)
+      for idx in 0 .. 1:
+        let arg = e.kids[idx]
+        let root = arg.rootIdent
+        if arg.kind == IdentExpr:
+          c.delFacts arg.sval
+        elif arg.kind == IndexExpr:
+          var stale: seq[string]
+          for key in c.facts.keys:
+            if key.startsWith(root.sval & ".") and
+                ("@union" in key or key.startsWith(root.sval & ".[")):
+              stale.add key
+          for key in stale:
+            c.facts.del key
+        else:
+          let path = c.stablePathName(arg)
+          if path != "":
+            c.delFacts path
+          else:
+            c.delFacts root.sval
+      e.typ = nil
+      return nil
     if name notin c.allRoutines:
       err(e.line, "unknown func or proc: '" & name & "'")
     if name == c.cur.name:
@@ -4777,6 +4844,12 @@ proc check*(m: Module) =
         if e.sval in ["send", "recv"] and root.sval in c.globals and
             c.globals[root.sval].kind == ChannelType:
           noteBlock(root.sval, e.sval, held, e.line)
+    if e.kind == CallExpr and e.sval == "swap":
+      for arg in e.kids:
+        let root = arg.rootIdent
+        if root.kind == IdentExpr and isPlainGlobal(root.sval):
+          note(root.sval, held)
+          wr.incl root.sval
     if e.kind in {CallExpr, MethodExpr} and
         (e.kind == CallExpr or e.sval notin builtinMethods) and
         (e.sval in c.routineTab or e.sval in c.overloads):

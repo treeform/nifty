@@ -1,0 +1,1 @@
+swap_range_mismatch.nifty:4: swap requires matching types and ranges, got 0 .. 10 and 0 .. 20

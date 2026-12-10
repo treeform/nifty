@@ -908,6 +908,30 @@ proc expression(g: var Lower, e: Expr): ValueId =
   of CallExpr:
     if e.sval in ["float32", "float64"]:
       result = g.convert(g.expression(e.kids[0]), scalar(e.typ))
+    elif e.sval == "swap" and e.sval notin g.routines:
+      let
+        left = g.path(e.kids[0])
+        right = g.path(e.kids[1])
+        t = e.kids[0].typ
+      if e.kids[0].kind == IndexExpr and e.kids[0].kids[0].typ != nil and
+          e.kids[0].kids[0].typ.kind == StringType:
+        let
+          lv = g.load(left, irs.UInt8Type)
+          rv = g.load(right, irs.UInt8Type)
+        g.store(left, rv)
+        g.store(right, lv)
+      elif aggregate(t):
+        let tmp = g.allocType(t)
+        g.copy(tmp, left, t)
+        g.copy(left, right, t)
+        g.copy(right, tmp, t)
+      else:
+        let
+          lv = g.read(left, t)
+          rv = g.read(right, t)
+        g.store(left, rv)
+        g.store(right, lv)
+      result = ValueId(-1)
     else:
       result = g.routineCall(e)
   of FieldExpr:

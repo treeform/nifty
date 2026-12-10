@@ -1,0 +1,46 @@
+object Pair =
+  x: 0 .. 100
+  y: 0 .. 100
+
+thread main() =
+  # 1. Local ints
+  var a: 0 .. 100 = 10
+  var b: 0 .. 100 = 25
+  swap(a, b)
+  echo a, " ", b
+
+  # 2. Array elements (including self-swap)
+  var arr: array[4, 0 .. 10] = [1, 2, 3, 4]
+  swap(arr[0], arr[3])
+  swap(arr[1], arr[1])
+  echo arr[0], " ", arr[1], " ", arr[2], " ", arr[3]
+
+  # 3. Object fields
+  var p = Pair(7, 99)
+  swap(p.x, p.y)
+  echo p.x, " ", p.y
+
+  # 4. Fixed array rows (2D swap)
+  var mat: array[2, array[2, 0 .. 9]] = [[1, 2], [3, 4]]
+  swap(mat[0], mat[1])
+  echo mat[0][0], " ", mat[0][1], " ", mat[1][0], " ", mat[1][1]
+
+  # 5. Owned dynamic strings (zero-copy ownership swap)
+  var s1: string
+  if s1.add("hello"):
+    var s2: string
+    if s2.add("world"):
+      swap(s1, s2)
+      echo s1, " ", s2
+
+  # 6. Owned seq[string] elements
+  var words: seq[string]
+  var w1: string
+  var w2: string
+  if w1.add("first"):
+    discard words.add(w1)
+  if w2.add("second"):
+    discard words.add(w2)
+  if words.len == 2:
+    swap(words[0], words[1])
+    echo words[0], " ", words[1]

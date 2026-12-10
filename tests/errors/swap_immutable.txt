@@ -1,0 +1,1 @@
+swap_immutable.nifty:4: cannot swap immutable 'a'; declare it with var

@@ -401,6 +401,8 @@ proc hasEffects(g: Gen, e: Expr): bool =
     return false
   if e.kind in {ObjectExpr, ArrayExpr, UnionWrapExpr} or producesHeapOwner(e):
     return true
+  if e.kind == CallExpr and e.sval == "swap" and e.sval notin g.routines:
+    return true
   if e.kind == CallExpr and e.sval in g.routines and
       g.routines[e.sval].kind == ProcRoutine:
     return true
@@ -674,6 +676,28 @@ proc genOrdered(g: var Gen, e: Expr): string =
       return "((float)(" & g.genOrdered(e.kids[0]) & "))"
     if e.sval == "float64":
       return "((double)(" & g.genOrdered(e.kids[0]) & "))"
+    if e.sval == "swap" and e.sval notin g.routines:
+      let
+        lhs = g.genPathOrdered(e.kids[0])
+        rhs = g.genPathOrdered(e.kids[1])
+        t = e.kids[0].typ
+        tmp = "ni_t" & $g.tmpN
+      inc g.tmpN
+      if t.kind == ArrayType:
+        g.put cDecl(tmp, t) & ";"
+        g.put "memcpy(" & tmp & ", " & lhs & ", " & $typeSize(t) & "LL);"
+        g.put "memcpy(" & lhs & ", " & rhs & ", " & $typeSize(t) & "LL);"
+        g.put "memcpy(" & rhs & ", " & tmp & ", " & $typeSize(t) & "LL);"
+      elif e.kids[0].kind == IndexExpr and e.kids[0].kids[0].typ != nil and
+          e.kids[0].kids[0].typ.kind == StringType:
+        g.put "uint8_t " & tmp & " = " & lhs & ";"
+        g.put lhs & " = " & rhs & ";"
+        g.put rhs & " = " & tmp & ";"
+      else:
+        g.put cDecl(tmp, t) & " = " & lhs & ";"
+        g.put lhs & " = " & rhs & ";"
+        g.put rhs & " = " & tmp & ";"
+      return ""
     let r = g.routines[e.sval]
     var parts: seq[string]
     for i, a in e.kids:
