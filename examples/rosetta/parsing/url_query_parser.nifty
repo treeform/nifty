@@ -1,0 +1,54 @@
+# Rosetta Code: URL Query String Parser (`k1=v1&k2=v2`)
+# Parses an `&`-delimited query string into a `map[16, string[16], string[16]]`
+# and looks up keys in ascending sorted order.
+
+thread main() =
+  let qs: string[128] = "page=3&sort=desc&limit=25&lang=nifty"
+  var params: map[16, string[16], string[16]]
+
+  var pos: 0 .. 128 = 0
+  while pos < qs.len max 128:
+    var eqPos: -1 .. 128 = -1
+    var ampPos: 0 .. 128 = pos
+    while ampPos < qs.len max 128:
+      if qs[ampPos] == '&':
+        break
+      if qs[ampPos] == '=' and eqPos < 0:
+        eqPos = ampPos
+      if ampPos < 128:
+        ampPos = ampPos + 1
+      else:
+        break
+
+    if eqPos > pos:
+      var key: string[16]
+      var val: string[16]
+      var i: 0 .. 128 = pos
+      while i < eqPos max 16:
+        if i < qs.len and key.len < 16:
+          discard key.addByte(qs[i])
+        if i < 128:
+          i = i + 1
+        else:
+          break
+      if eqPos < 128:
+        var j: 0 .. 128 = eqPos + 1
+        while j < ampPos max 16:
+          if j < qs.len and val.len < 16:
+            discard val.addByte(qs[j])
+          if j < 128:
+            j = j + 1
+          else:
+            break
+      discard params.put(key, val)
+
+    if ampPos < 127:
+      pos = ampPos + 1
+    else:
+      break
+
+  let pageStr = params.get("page", "")
+  let limitStr = params.get("limit", "")
+  let pNum = pageStr.toInt
+  let lNum = limitStr.toInt
+  echo "count=", params.len, " page=", pNum.or(0), " limit=", lNum.or(0), " hasLang=", params.contains("lang")

@@ -1,0 +1,49 @@
+# Project Euler #130: Composites with Prime Repunit Property
+# Find the sum of the first 25 composite values of n (gcd(n, 10) == 1)
+# for which A(n) divides (n - 1), where A(n) is the least k with R(k) == 0 (mod n).
+# Expected answer: 149253.
+
+proc isPrime(n: 2 .. 100000): bool =
+  if n == 2 or n == 3:
+    return true
+  if n % 2 == 0 or n % 3 == 0:
+    return false
+  var d: 5 .. 400 = 5
+  while d * d <= n max 400:
+    if n % d == 0 or n % (d + 2) == 0:
+      return false
+    if d <= 390:
+      d = d + 6
+    else:
+      break
+  return true
+
+proc repunitOrder(n: 2 .. 100000): 1 .. 100000 =
+  var rem: 0 .. 100000 = 1 % n
+  var k: 1 .. 100000 = 1
+  while rem != 0 max 100000:
+    rem = (rem * 10 + 1) % n
+    if k < 100000:
+      k = k + 1
+    else:
+      break
+  return k
+
+thread main() =
+  var found: 0 .. 25 = 0
+  var total: 0 .. 10000000 = 0
+  var n: 9 .. 100000 = 9
+
+  while found < 25 and n < 100000 max 100000:
+    if n % 2 != 0 and n % 5 != 0 and not isPrime(n):
+      let a = repunitOrder(n)
+      if (n - 1) % a == 0:
+        found = found + 1
+        if total <= 10000000 - n:
+          total = total + n
+    if n < 99998:
+      n = n + 2
+    else:
+      break
+
+  echo "Euler #130 = ", total

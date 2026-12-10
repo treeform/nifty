@@ -1,0 +1,29 @@
+# Advent-style Day 180: Sibling `block:` Scoped Arenas with Reused Names
+# Exercises sibling `block:` scopes that reuse variable names owning `array[8, string]`
+# and `seq[int]` buffers, verifying arena lifetime isolation and cleanup.
+
+thread main() =
+  var sum1: 0 .. 1000 = 0
+  var sum2: 0 .. 1000 = 0
+
+  block:
+    var scratch: array[4, string]
+    discard scratch[0].add("alpha")
+    discard scratch[1].add("beta")
+    discard scratch[2].add("gamma")
+    discard scratch[3].add("delta")
+    for i in 0 ..< 4:
+      if scratch[i].len <= 1000 - sum1:
+        sum1 = sum1 + scratch[i].len
+
+  block:
+    var scratch: array[4, string]
+    discard scratch[0].add("one")
+    discard scratch[1].add("two")
+    discard scratch[2].add("three")
+    discard scratch[3].add("four")
+    for i in 0 ..< 4:
+      if scratch[i].len <= 1000 - sum2:
+        sum2 = sum2 + scratch[i].len
+
+  echo "block1=", sum1, " block2=", sum2

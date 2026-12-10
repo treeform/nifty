@@ -1,0 +1,47 @@
+# Advent-style Day 181: 2D Affine 3x3 `float32` Matrix Composition
+# Composes translation, scaling, and 90-degree rotation matrices in `float32`
+# and applies the combined matrix to a batch of 2D points.
+
+object Mat3 =
+  m: array[3, array[3, float32]]
+
+object Pt2 =
+  x: float32
+  y: float32
+
+proc mulMat(a: Mat3, b: Mat3): Mat3 =
+  var res: Mat3
+  for r in 0 ..< 3:
+    for c in 0 ..< 3:
+      var s: float32 = 0.0
+      for k in 0 ..< 3:
+        s = s + a.m[r][k] * b.m[k][c]
+      res.m[r][c] = s
+  return res
+
+proc applyMat(a: Mat3, p: Pt2): Pt2 =
+  let nx = a.m[0][0] * p.x + a.m[0][1] * p.y + a.m[0][2]
+  let ny = a.m[1][0] * p.x + a.m[1][1] * p.y + a.m[1][2]
+  return Pt2(nx, ny)
+
+thread main() =
+  let scale = Mat3([
+    [2.0, 0.0, 0.0],
+    [0.0, 3.0, 0.0],
+    [0.0, 0.0, 1.0]
+  ])
+  let rot90 = Mat3([
+    [0.0, -1.0, 0.0],
+    [1.0,  0.0, 0.0],
+    [0.0,  0.0, 1.0]
+  ])
+  let trans = Mat3([
+    [1.0, 0.0, 10.0],
+    [0.0, 1.0, -5.0],
+    [0.0, 0.0,  1.0]
+  ])
+
+  let m = mulMat(trans, mulMat(rot90, scale))
+  let p = applyMat(m, Pt2(4.0, 2.0))
+  # scale(4,2)=(8,6) -> rot90=(-6,8) -> trans=(4,3)
+  echo "x*100=", (p.x * 100.0).toInt, " y*100=", (p.y * 100.0).toInt

@@ -1,0 +1,77 @@
+# Project Euler #622: Riffle Shuffles
+# Find the sum of all even n >= 2 such that s(n) = 60, where s(n) is the
+# multiplicative order of 2 mod (n - 1).
+# Equivalently, enumerate all divisors d of 2^60 - 1 whose order of 2 is exactly 60.
+# 2^60 - 1 = 3^2 * 5^2 * 7 * 11 * 13 * 31 * 41 * 61 * 151 * 331 * 1321 (4608 divisors).
+# Expected answer: 3010983666182123972.
+
+const MAX60 = 1152921504606846975
+const MAX_SUM = 9000000000000000000
+
+proc hasExactOrder60(d: 1 .. MAX60): bool =
+  if d == 1:
+    return false
+  var cur: 0 .. MAX60 = 1
+  for k in 1 .. 59:
+    cur = (cur * 2) % d
+    if cur == 1:
+      return false
+  return (cur * 2) % d == 1
+
+proc mulCapped(a0: 1 .. MAX60, b0: 1 .. 2000): 1 .. MAX60 + 1 =
+  var res: 0 .. MAX60 + 1 = 0
+  var a: 0 .. MAX60 + 1 = a0
+  var b: 0 .. 2000 = b0
+  while b > 0 max 12:
+    if (b bitand 1) == 1:
+      if res <= MAX60 - a:
+        res = res + a
+      else:
+        return MAX60 + 1
+    b = b shr 1
+    if b > 0:
+      if a <= MAX60 / 2:
+        a = a + a
+      else:
+        return MAX60 + 1
+  if res >= 1:
+    return res
+  return 1
+
+thread main() =
+  let primes: array[11, 2 .. 2000] = [3, 5, 7, 11, 13, 31, 41, 61, 151, 331, 1321]
+  let maxExp: array[11, 1 .. 2] = [2, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+
+  var divs: seq[1 .. MAX60]
+  discard divs.push(1)
+
+  for i in 0 ..< 11:
+    let p = primes[i]
+    let me = maxExp[i]
+    let curLen = divs.len
+    var idx: 0 .. 5000 = 0
+    while idx < curLen and idx < divs.len max 5000:
+      var cur: 1 .. MAX60 = divs[idx]
+      for e in 1 .. 2:
+        if e > me:
+          break
+        let cand = mulCapped(cur, p)
+        if cand <= MAX60:
+          cur = cand
+          discard divs.push(cand)
+        else:
+          break
+      if idx < 5000:
+        idx = idx + 1
+      else:
+        break
+
+  var total: 0 .. MAX_SUM = 0
+  for i in 0 ..< divs.len:
+    let d = divs[i]
+    if hasExactOrder60(d):
+      let n = d + 1
+      if total <= MAX_SUM - n:
+        total = total + n
+
+  echo "Euler #622 = ", total

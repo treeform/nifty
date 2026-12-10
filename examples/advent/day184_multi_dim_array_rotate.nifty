@@ -1,0 +1,40 @@
+# Advent-style Day 184: In-Place 90-Degree Matrix Rotation via `swap`
+# Rotates a 5x5 matrix 90 degrees clockwise in-place (transpose + reverse rows)
+# using Nifty's built-in `swap`, verifying 4 rotations restore the original.
+
+const N = 5
+
+proc rotateCW(m: var array[N, array[N, 0 .. 100]]) =
+  for r in 0 ..< N:
+    for c in r + 1 ..< N:
+      swap(m[r][c], m[c][r])
+  for r in 0 ..< N:
+    for c in 0 ..< N / 2:
+      let opp = N - 1 - c
+      if opp >= 0 and opp < N:
+        swap(m[r][c], m[r][opp])
+
+thread main() =
+  var orig: array[N, array[N, 0 .. 100]]
+  var mat: array[N, array[N, 0 .. 100]]
+  for r in 0 ..< N:
+    for c in 0 ..< N:
+      let v = r * N + c + 1
+      orig[r][c] = v
+      mat[r][c] = v
+
+  rotateCW(mat)
+  let topLeftAfter1 = mat[0][0] # was bottom-left = 21
+  let topRightAfter1 = mat[0][N - 1] # was top-left = 1
+
+  rotateCW(mat)
+  rotateCW(mat)
+  rotateCW(mat)
+
+  var restored = true
+  for r in 0 ..< N:
+    for c in 0 ..< N:
+      if mat[r][c] != orig[r][c]:
+        restored = false
+
+  echo "after1=(", topLeftAfter1, ",", topRightAfter1, ") restored4=", restored

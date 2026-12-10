@@ -1,0 +1,59 @@
+# Project Euler #587: Concave Triangle
+# Find the least n such that the concave triangle occupies less than 0.1% of the
+# L-section area in an n-circle rectangle.
+# Uses Newton sqrt and Taylor-series atan for exact IEEE-754 geometry.
+# Expected answer: 2240.
+
+proc sqrt64(x: float64): float64 =
+  if x <= 0.0:
+    return 0.0
+  var g = x
+  if g < 1.0:
+    g = 1.0
+  for _ in 0 ..< 40:
+    if g > 0.0:
+      g = (g + x / g) * 0.5
+  return g
+
+proc atanSmall(z: float64): float64 =
+  # Range-reduced atan(z) for z >= 0 using half-angle identity tan(t/2) = z / (1 + sqrt(1 + z^2))
+  var u = z
+  var scale: float64 = 1.0
+  for _ in 0 ..< 6:
+    u = u / (1.0 + sqrt64(1.0 + u * u))
+    scale = scale * 2.0
+  let u2 = u * u
+  var term = u
+  var s = u
+  for k in 1 .. 12:
+    term = -term * u2
+    s = s + term / float64(2 * k + 1)
+  return scale * s
+
+thread main() =
+  let pi = 4.0 * atanSmall(1.0)
+  # Unit circle centered at (1, 1) inside [0, 2] x [0, 2]; L-section in [0, 1] x [0, 1]
+  # Area(L-section) = 1 - pi / 4
+  let lArea = 1.0 - pi * 0.25
+
+  var ans: 1 .. 5000 = 1
+  for n in 1 .. 5000:
+    let nf = float64(n)
+    # Line y = x / n intersects (x - 1)^2 + (y - 1)^2 = 1 at smaller x:
+    # x = (n^2 + n - n * sqrt(2*n)) / (n^2 + 1)
+    let x = (nf * nf + nf - nf * sqrt64(2.0 * nf)) / (nf * nf + 1.0)
+    let y = x / nf
+    # Area of concave triangle = 0.5 * x * y + integral_{x..1} (1 - sqrt(1 - (t - 1)^2)) dt
+    # Let u = 1 - x in [0, 1]: integral = u - 0.5 * (u * sqrt(1 - u^2) + asin(u))
+    # where asin(u) = atan(u / sqrt(1 - u^2)).
+    let u = 1.0 - x
+    let root = sqrt64(1.0 - u * u)
+    var asinU: float64 = pi * 0.5
+    if root > 0.000000000001:
+      asinU = atanSmall(u / root)
+    let triArea = 0.5 * x * y + u - 0.5 * (u * root + asinU)
+    if triArea / lArea < 0.001:
+      ans = n
+      break
+
+  echo "Euler #587 = ", ans

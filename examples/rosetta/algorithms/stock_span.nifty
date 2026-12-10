@@ -1,0 +1,35 @@
+# Rosetta Code: Stock Span Problem (Monotonic Stack)
+# Computes for each day the number of consecutive prior days with price <= today
+# in O(n) total time using an explicit index stack.
+
+const N = 8
+
+thread main() =
+  let prices: array[N, 1 .. 1000] = [100, 80, 60, 70, 60, 75, 85, 110]
+  var spans: array[N, 1 .. N]
+  var stk: array[N, 0 ..< N]
+  var sp: 0 .. N = 0
+
+  for i in 0 ..< N:
+    while sp > 0 max N:
+      let topIdx = stk[sp - 1]
+      if prices[topIdx] <= prices[i]:
+        sp = sp - 1
+      else:
+        break
+    if sp == 0:
+      spans[i] = i + 1
+    else:
+      let prevIdx = stk[sp - 1]
+      if i > prevIdx:
+        spans[i] = i - prevIdx
+    if sp < N:
+      stk[sp] = i
+      sp = sp + 1
+
+  var sumSpans: 0 .. 100 = 0
+  for s in spans:
+    if sumSpans <= 100 - s:
+      sumSpans = sumSpans + s
+
+  echo "spans=", spans[0], ",", spans[3], ",", spans[5], ",", spans[6], ",", spans[7], " sum=", sumSpans

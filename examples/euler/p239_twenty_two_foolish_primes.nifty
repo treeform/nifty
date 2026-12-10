@@ -1,0 +1,31 @@
+# Project Euler #239: Twenty-Two Foolish Primes
+# Probability that among 100 randomly ordered discs (1..100), exactly 22 of the
+# 25 primes are not in their natural positions (3 primes fixed, 22 primes deranged).
+# P = C(25, 3) * sum_{k=0..22} (-1)^k * C(22, k) * (97 - k)! / 100!
+# Expected answer: 0.001887854841 (scaled by 10^12 -> 1887854841).
+
+proc binomF(n: 0 .. 30, k: 0 .. 30): float64 =
+  if k > n:
+    return 0.0
+  var res: float64 = 1.0
+  for i in 1 .. k:
+    res = res * float64(n - k + i) / float64(i)
+  return res
+
+thread main() =
+  let c25_3 = binomF(25, 3) # 2300
+  # Base ratio: 97! / 100! = 1 / (100 * 99 * 98)
+  var ratio: float64 = 1.0 / (100.0 * 99.0 * 98.0)
+  var sumProb: float64 = ratio # k = 0 term
+
+  for k in 1 .. 22:
+    # Multiply ratio by 1 / (98 - k) to get (97 - k)! / 100!
+    ratio = ratio / float64(98 - k)
+    let term = binomF(22, k) * ratio
+    if (k bitand 1) == 1:
+      sumProb = sumProb - term
+    else:
+      sumProb = sumProb + term
+
+  let prob = c25_3 * sumProb
+  echo "Euler #239 * 10^12 = ", (prob * 1000000000000.0 + 0.5).toInt

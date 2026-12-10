@@ -1,0 +1,41 @@
+# Rosetta Code: Graph Bridge Edges (Cut-Edge Detection)
+# Finds all bridge edges in an undirected 7-vertex graph by testing reachability
+# via BFS after temporarily removing each edge.
+
+const V = 7
+const E = 8
+
+proc isConnectedWithout(uEdge: array[E, 0 ..< V], vEdge: array[E, 0 ..< V], skip: 0 ..< E): bool =
+  var vis: set[0 .. 6]
+  var q: queue[16, 0 ..< V]
+  vis.incl(0)
+  discard q.push(0)
+  while q.len > 0 max 32:
+    let cur = q.pop()
+    for e in 0 ..< E:
+      if e == skip:
+        continue
+      let a = uEdge[e]
+      let b = vEdge[e]
+      if a == cur and not vis.contains(b):
+        vis.incl(b)
+        discard q.push(b)
+      elif b == cur and not vis.contains(a):
+        vis.incl(a)
+        discard q.push(a)
+  return vis.len == V
+
+thread main() =
+  # Two triangles (0-1-2 and 3-4-5) connected by bridge 2-3, plus leaf bridge 5-6
+  let uEdge: array[E, 0 ..< V] = [0, 1, 2, 2, 3, 4, 5, 5]
+  let vEdge: array[E, 0 ..< V] = [1, 2, 0, 3, 4, 5, 3, 6]
+
+  var bridges: 0 .. E = 0
+  var bridgeMask: 0 .. 255 = 0
+  for e in 0 ..< E:
+    if not isConnectedWithout(uEdge, vEdge, e):
+      if bridges < E:
+        bridges = bridges + 1
+      bridgeMask = (bridgeMask bitor (1 shl e)) bitand 255
+
+  echo "bridges=", bridges, " mask=", bridgeMask

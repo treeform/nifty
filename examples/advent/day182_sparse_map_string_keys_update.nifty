@@ -1,0 +1,35 @@
+# Advent-style Day 182: Sparse `map[16, string[16], Account]` Ledger
+# Combines string keys with `object Account` values in a sparse sorted map,
+# processing deposits/withdrawals and printing final sorted ledger totals.
+
+object Account =
+  balance: 0 .. 100000
+  txCount: 0 .. 100
+
+proc deposit(ledger: var map[16, string[16], Account], name: string[16], amt: 1 .. 10000) =
+  let cur = ledger.get(name, Account(0, 0))
+  if cur.balance <= 100000 - amt and cur.txCount < 100:
+    discard ledger.put(name, Account(cur.balance + amt, cur.txCount + 1))
+
+thread main() =
+  var ledger: map[16, string[16], Account]
+  deposit(ledger, "carol", 500)
+  deposit(ledger, "alice", 1200)
+  deposit(ledger, "bob", 300)
+  deposit(ledger, "alice", 450)
+  deposit(ledger, "carol", 250)
+  deposit(ledger, "alice", 100)
+
+  var totalBal: 0 .. 1000000 = 0
+  var totalTx: 0 .. 1000 = 0
+  var order: string
+  for name, acc in ledger:
+    if order.len > 0:
+      discard order.addByte(44)
+    discard order.add(name)
+    if totalBal <= 1000000 - acc.balance:
+      totalBal = totalBal + acc.balance
+    if totalTx <= 1000 - acc.txCount:
+      totalTx = totalTx + acc.txCount
+
+  echo "accts=", order, " totalBal=", totalBal, " totalTx=", totalTx

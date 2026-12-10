@@ -1,0 +1,20 @@
+# Rosetta Code: Polygon Triangulations via Catalan DP
+# Counts the number of ways to triangulate a convex (n+2)-gon (C_n)
+# and verifies the Segner recurrence C_n = sum_{i=0..n-1} C_i * C_{n-1-i}.
+
+const MAX_N = 12
+
+thread main() =
+  var cat: array[MAX_N + 1, 0 .. 1000000]
+  cat[0] = 1
+  for n in 1 .. MAX_N:
+    var s: 0 .. 1000000 = 0
+    for i in 0 ..< n:
+      let j = n - 1 - i
+      if j >= 0 and j <= MAX_N:
+        let prod = cat[i] * cat[j]
+        if s <= 1000000 - prod:
+          s = s + prod
+    cat[n] = s
+
+  echo "triangulations(6-gon)=", cat[4], " (10-gon)=", cat[8], " (14-gon)=", cat[12]

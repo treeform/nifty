@@ -1,0 +1,40 @@
+# Advent-style Day 183: 4-Thread Channel MapReduce Word-Length Histogram
+# Two mapper threads emit length buckets for disjoint string batches; a reducer
+# thread merges them into a dense map and sends the final summary to `main`.
+
+object Emit =
+  length: 1 .. 16
+  count: 1 .. 100
+
+var mapCh: channel[16, Emit]
+var summaryCh: channel[2, 0 .. 10000]
+
+thread mapperA() =
+  let batch: array[5, string[16]] = ["cat", "nifty", "rust", "go", "nim"]
+  for w in batch:
+    if w.len >= 1 and w.len <= 16:
+      mapCh.send(Emit(w.len, 1))
+
+thread mapperB() =
+  let batch: array[5, string[16]] = ["wasm", "arm64", "c", "llvm", "zig"]
+  for w in batch:
+    if w.len >= 1 and w.len <= 16:
+      mapCh.send(Emit(w.len, 1))
+
+thread reducer() =
+  var hist: map[1 .. 16, 0 .. 100]
+  for _ in 0 ..< 10:
+    let e = mapCh.recv()
+    let prev = hist.get(e.length, 0)
+    if prev <= 100 - e.count:
+      hist[e.length] = prev + e.count
+  var weighted: 0 .. 10000 = 0
+  for k, v in hist:
+    let prod = k * v
+    if weighted <= 10000 - prod:
+      weighted = weighted + prod
+  summaryCh.send(weighted)
+
+thread main() =
+  let totalChars = summaryCh.recv()
+  echo "totalChars = ", totalChars

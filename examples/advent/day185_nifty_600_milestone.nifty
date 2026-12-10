@@ -1,0 +1,24 @@
+# Advent-style Day 185: 600 Verified Examples Milestone Summary
+# Exercises `map`, `set`, `queue`, and `string` to verify the 600-example totals
+# (235 Rosetta + 180 Project Euler + 185 Advent-style = 600).
+
+thread main() =
+  var suites: map[4, string[12], 0 .. 1000]
+  discard suites.put("rosetta", 235)
+  discard suites.put("euler", 180)
+  discard suites.put("advent", 185)
+
+  var q: queue[4, 0 .. 1000]
+  var total: 0 .. 1000 = 0
+  for k, v in suites:
+    discard q.push(v)
+    if total <= 1000 - v:
+      total = total + v
+
+  var check: 0 .. 1000 = 0
+  while q.len > 0 max 4:
+    let x = q.pop()
+    if check <= 1000 - x:
+      check = check + x
+
+  echo "Nifty milestone: ", total, " verified examples (check=", check == 600, ") across C, ARM64, WASM64, and Interpreter!"

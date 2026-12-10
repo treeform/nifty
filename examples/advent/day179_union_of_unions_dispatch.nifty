@@ -1,0 +1,57 @@
+# Advent-style Day 179: Nested Tagged Union Inside Object Inside Union
+# Exercises a union (`Leaf = IntLeaf or StrLeaf`) nested inside a wrapper
+# `object LeafNode` inside an outer union (`Expr = LeafNode or PairExpr`),
+# with heap-owning `string` payloads across all 4 backends.
+
+object IntLeaf =
+  v: -1000 .. 1000
+
+object StrLeaf =
+  s: string
+
+type Leaf = IntLeaf or StrLeaf
+
+object LeafNode =
+  leaf: Leaf
+
+object PairExpr =
+  a: -1000 .. 1000
+  b: -1000 .. 1000
+
+type Expr = LeafNode or PairExpr
+
+proc makeStrNode(src: string[16]): LeafNode =
+  var s: string
+  discard s.add(src)
+  return LeafNode(StrLeaf(s))
+
+proc evalLeaf(lf: Leaf): -2000 .. 2000 =
+  if type(lf) == IntLeaf:
+    return lf.v
+  else:
+    if lf.s.len <= 2000:
+      return lf.s.len
+    return 0
+
+proc evalExpr(e: Expr): -2000 .. 2000 =
+  if type(e) == LeafNode:
+    return evalLeaf(e.leaf)
+  else:
+    return e.a + e.b
+
+thread main() =
+  var exprs: seq[Expr]
+  discard exprs.push(LeafNode(IntLeaf(42)))
+  discard exprs.push(makeStrNode("nifty"))
+  discard exprs.push(PairExpr(100, -37))
+  discard exprs.push(makeStrNode("union"))
+
+  var total: -10000 .. 10000 = 0
+  while exprs.len > 0 max 8:
+    let e = exprs.pop()
+    let v = evalExpr(e)
+    let nxt = total + v
+    if nxt >= -10000 and nxt <= 10000:
+      total = nxt
+
+  echo "nestedUnionSum = ", total

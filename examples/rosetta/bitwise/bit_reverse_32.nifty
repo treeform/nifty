@@ -1,0 +1,33 @@
+# Rosetta Code: 32-Bit Bit Reversal (SWAR Divide-and-Conquer)
+# Reverses all 32 bits of an integer in O(log 32) = 5 masked shift-swap steps
+# and verifies exact agreement with bit-by-bit reversal and double-reversal identity.
+
+const MASK32 = 4294967295
+const M1 = 1431655765   # 0x55555555
+const M2 = 858993459    # 0x33333333
+const M4 = 252645135    # 0x0F0F0F0F
+const M8 = 16711935     # 0x00FF00FF
+
+proc rev32Swar(x: 0 .. MASK32): 0 .. MASK32 =
+  var v: 0 .. MASK32 = x
+  v = (((v shr 1) bitand M1) bitor ((v bitand M1) shl 1)) bitand MASK32
+  v = (((v shr 2) bitand M2) bitor ((v bitand M2) shl 2)) bitand MASK32
+  v = (((v shr 4) bitand M4) bitor ((v bitand M4) shl 4)) bitand MASK32
+  v = (((v shr 8) bitand M8) bitor ((v bitand M8) shl 8)) bitand MASK32
+  v = ((v shr 16) bitor (v shl 16)) bitand MASK32
+  return v
+
+proc rev32Naive(x: 0 .. MASK32): 0 .. MASK32 =
+  var v: 0 .. MASK32 = x
+  var res: 0 .. MASK32 = 0
+  for _ in 0 ..< 32:
+    res = ((res shl 1) bitor (v bitand 1)) bitand MASK32
+    v = v shr 1
+  return res
+
+thread main() =
+  let x: 0 .. MASK32 = 305419896 # 0x12345678
+  let r1 = rev32Swar(x)
+  let r2 = rev32Naive(x)
+  let rt = rev32Swar(r1)
+  echo "rev=", r1, " matchNaive=", r1 == r2, " roundtrip=", rt == x

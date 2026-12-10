@@ -1,0 +1,57 @@
+# Rosetta Code: Fixed-Capacity LRU Cache (Timestamp Array)
+# Simulates a 4-slot Least Recently Used cache supporting get/put with
+# monotonic logical timestamps and verifies hits, misses, and evictions.
+
+const CAP = 4
+
+object Slot =
+  used: bool
+  key: 0 .. 100
+  val: 0 .. 1000
+  stamp: 0 .. 1000
+
+proc lruGet(cache: var array[CAP, Slot], clock: var 0 .. 1000, key: 0 .. 100): 0 .. 1000? =
+  for i in 0 ..< CAP:
+    if cache[i].used and cache[i].key == key:
+      if clock < 1000:
+        clock = clock + 1
+      cache[i].stamp = clock
+      return cache[i].val
+  return none
+
+proc lruPut(cache: var array[CAP, Slot], clock: var 0 .. 1000, key: 0 .. 100, val: 0 .. 1000): bool =
+  if clock < 1000:
+    clock = clock + 1
+  for i in 0 ..< CAP:
+    if cache[i].used and cache[i].key == key:
+      cache[i].val = val
+      cache[i].stamp = clock
+      return false
+  for i in 0 ..< CAP:
+    if not cache[i].used:
+      cache[i] = Slot(true, key, val, clock)
+      return false
+  # Evict minimum stamp
+  var victim: 0 ..< CAP = 0
+  for i in 1 ..< CAP:
+    if cache[i].stamp < cache[victim].stamp:
+      victim = i
+  cache[victim] = Slot(true, key, val, clock)
+  return true
+
+thread main() =
+  var cache: array[CAP, Slot]
+  var clock: 0 .. 1000 = 0
+  var evictions: 0 .. 100 = 0
+
+  discard lruPut(cache, clock, 1, 10)
+  discard lruPut(cache, clock, 2, 20)
+  discard lruPut(cache, clock, 3, 30)
+  discard lruPut(cache, clock, 4, 40)
+  let h1 = lruGet(cache, clock, 1) # refreshes key 1
+  if lruPut(cache, clock, 5, 50):  # evicts key 2
+    evictions = evictions + 1
+  let m2 = lruGet(cache, clock, 2) # miss
+  let h5 = lruGet(cache, clock, 5) # hit
+
+  echo "h1=", h1.or(0), " m2.ok=", m2.ok, " h5=", h5.or(0), " evictions=", evictions

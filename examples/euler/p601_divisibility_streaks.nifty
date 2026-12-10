@@ -1,0 +1,48 @@
+# Project Euler #601: Divisibility Streaks
+# Define streak(n) = smallest positive k such that (n + k) is not divisible by (k + 1).
+# P(s, N) = count of 1 < n < N with streak(n) = s.
+# Find sum_{i=1..31} P(i, 4^i).
+# Expected answer: 1617243.
+
+const MAX_V = 5000000000000000000
+
+proc gcd64(a0: 1 .. MAX_V, b0: 1 .. MAX_V): 1 .. MAX_V =
+  var a: 0 .. MAX_V = a0
+  var b: 0 .. MAX_V = b0
+  while b > 0 max 128:
+    let t = a % b
+    a = b
+    b = t
+  if a >= 1:
+    return a
+  return 1
+
+proc lcm64(a: 1 .. MAX_V, b: 1 .. 64): 1 .. MAX_V =
+  let g = gcd64(a, b)
+  let q = a / g
+  if q >= 1 and q <= MAX_V / 64:
+    return q * b
+  return MAX_V
+
+thread main() =
+  var lcmCur: 1 .. MAX_V = 1
+  var pow4: 1 .. MAX_V = 1
+  var total: 0 .. MAX_V = 0
+
+  for i in 1 .. 31:
+    if pow4 <= MAX_V / 4:
+      pow4 = pow4 * 4
+    lcmCur = lcm64(lcmCur, i)
+    let lcmNext = lcm64(lcmCur, i + 1)
+    # Count 1 < n < pow4 with lcmCur | (n - 1) and not lcmNext | (n - 1)
+    # Equivalently, 1 <= m <= pow4 - 2 divisible by lcmCur but not lcmNext
+    if pow4 >= 2:
+      let limit = pow4 - 2
+      let c1 = limit / lcmCur
+      let c2 = limit / lcmNext
+      if c1 >= c2:
+        let p = c1 - c2
+        if total <= MAX_V - p:
+          total = total + p
+
+  echo "Euler #601 = ", total

@@ -143,3 +143,7 @@ Friction points observed while porting Project Euler (`examples/euler/`) and Adv
 37. **Guarding an array element indexed by an expression (`if a[n - 1] <= K:`) does not narrow `a[n - 1]`**
     - Observed in: `examples/euler/p220_heighway_dragon.nifty`, `examples/rosetta/combinatorics/next_combination.nifty`
     - `if pow2[n - 1] <= 1000000000000000: pow2[n] = pow2[n - 1] * 2` fails because `pow2[n - 1]` is not a fact-eligible path, requiring binding `let prev = pow2[n - 1]` before the `if`.
+
+38. **Tagged unions cannot directly include another union type (`union members must be nominal objects`)**
+    - Observed in: `examples/advent/day179_union_of_unions_dispatch.nifty`
+    - Writing `type Leaf = IntLeaf or StrLeaf; type Expr = Leaf or PairExpr` is rejected (`union members must be nominal objects`), requiring either flattening all variants into one union or wrapping the sub-union in a single-field `object LeafNode = leaf: Leaf`.

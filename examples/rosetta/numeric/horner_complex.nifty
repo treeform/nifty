@@ -1,0 +1,26 @@
+# Rosetta Code: Complex Polynomial Evaluation via Horner's Method
+# Evaluates P(z) = 2*z^3 - 3*z^2 + 4*z - 5 at z = 1 + 2i using Horner's scheme
+# in complex arithmetic (`object Complex`).
+
+object Complex =
+  re: float64
+  im: float64
+
+proc cMul(a: Complex, b: Complex): Complex =
+  return Complex(a.re * b.re - a.im * b.im, a.re * b.im + a.im * b.re)
+
+proc cAdd(a: Complex, b: Complex): Complex =
+  return Complex(a.re + b.re, a.im + b.im)
+
+thread main() =
+  # Highest degree first: 2z^3 - 3z^2 + 4z - 5
+  let coeffs: array[4, float64] = [2.0, -3.0, 4.0, -5.0]
+  let z = Complex(1.0, 2.0)
+
+  var acc = Complex(0.0, 0.0)
+  for c in coeffs:
+    acc = cAdd(cMul(acc, z), Complex(c, 0.0))
+
+  # z = 1+2i: z^2 = -3+4i, z^3 = -11-2i
+  # 2(-11-2i) - 3(-3+4i) + 4(1+2i) - 5 = (-22+9+4-5) + (-4-12+8)i = -14 - 8i
+  echo "P(1+2i) = ", acc.re.toInt, " + ", acc.im.toInt, "i"
