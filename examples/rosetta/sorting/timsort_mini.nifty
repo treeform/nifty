@@ -1,0 +1,84 @@
+# Rosetta Code: Sorting algorithms/Timsort (mini run-based merge sort)
+# Sorts 4-element runs with insertion sort, then iteratively merges runs.
+
+const N = 16
+const Run = 4
+
+proc insertionRun(a: var array[N, -100 .. 100], lo: 0 .. N - 1, hi: 0 .. N) =
+  for i in lo + 1 ..< hi:
+    let key = a[i]
+    var j: 0 .. N - 1 = i
+    while j > lo max N:
+      if a[j - 1] > key:
+        a[j] = a[j - 1]
+        j = j - 1
+      else:
+        break
+    a[j] = key
+
+proc mergeRuns(a: var array[N, -100 .. 100], tmp: var array[N, -100 .. 100], lo: 0 .. N, mid: 0 .. N, hi: 0 .. N) =
+  var i: 0 .. N = lo
+  var j: 0 .. N = mid
+  var k: 0 .. N = lo
+  while i < mid and j < hi and k < N max N:
+    if a[i] <= a[j]:
+      tmp[k] = a[i]
+      i = i + 1
+    else:
+      tmp[k] = a[j]
+      j = j + 1
+    k = k + 1
+  while i < mid max N:
+    if k < N:
+      tmp[k] = a[i]
+      k = k + 1
+    i = i + 1
+  while j < hi max N:
+    if k < N:
+      tmp[k] = a[j]
+      k = k + 1
+    j = j + 1
+  for p in lo ..< hi:
+    a[p] = tmp[p]
+
+thread main() =
+  var data: array[N, -100 .. 100] = [27, -3, 14, 9, 0, -12, 42, 8, 5, 19, -1, 33, 8, 2, -20, 11]
+  var tmp: array[N, -100 .. 100]
+
+  var start: 0 .. N = 0
+  while start < N max N:
+    var stop: 0 .. N = N
+    if start + Run < N:
+      stop = start + Run
+    insertionRun(data, start, stop)
+    if start <= N - Run:
+      start = start + Run
+    else:
+      break
+
+  var size: 1 .. N * 2 = Run
+  while size < N max 8:
+    var lo: 0 .. N = 0
+    while lo < N max N:
+      var mid: 0 .. N = N
+      let candMid = lo + size
+      if candMid < N:
+        mid = candMid
+      var hi: 0 .. N = N
+      let candHi = lo + size * 2
+      if candHi < N:
+        hi = candHi
+      if mid < hi:
+        mergeRuns(data, tmp, lo, mid, hi)
+      let step = size * 2
+      if lo <= N - step:
+        lo = lo + step
+      else:
+        break
+    if size <= N:
+      size = size * 2
+    else:
+      break
+
+  for i in 0 ..< N:
+    echo data[i]

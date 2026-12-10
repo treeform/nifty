@@ -1,0 +1,30 @@
+# Advent-style Day 92: 3-Thread Two-Phase Channel Barrier
+# Two workers complete Phase 1, synchronize with `main` via channels, receive
+# a shared Phase-2 offset computed from Phase 1, and complete Phase 2.
+
+var p1Out: channel[4, 0 .. 1000]
+var p2InA: channel[2, 0 .. 1000]
+var p2InB: channel[2, 0 .. 1000]
+var p2Out: channel[4, 0 .. 10000]
+
+thread workerA() =
+  let local1 = 3 * 10 + 7
+  p1Out.send(local1)
+  let shared = p2InA.recv()
+  p2Out.send(local1 + shared)
+
+thread workerB() =
+  let local1 = 5 * 10 + 3
+  p1Out.send(local1)
+  let shared = p2InB.recv()
+  p2Out.send(local1 + shared)
+
+thread main() =
+  let a1 = p1Out.recv()
+  let b1 = p1Out.recv()
+  let mid = (a1 + b1) / 2
+  p2InA.send(mid)
+  p2InB.send(mid)
+  let a2 = p2Out.recv()
+  let b2 = p2Out.recv()
+  echo "phase1=", a1 + b1, " mid=", mid, " phase2=", a2 + b2

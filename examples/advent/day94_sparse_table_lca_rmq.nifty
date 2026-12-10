@@ -1,0 +1,48 @@
+# Advent-style Day 94: Sparse Table O(1) Range Minimum Query (RMQ)
+# Precomputes an O(N log N) sparse table over 16 integers and answers O(1)
+# range minimum queries using a precomputed floor(log2) table and `shl`.
+
+const N = 16
+const K = 5
+
+func minInt(a: -100 .. 100, b: -100 .. 100): -100 .. 100 =
+  if a < b:
+    return a
+  return b
+
+thread main() =
+  let arr: array[N, -100 .. 100] = [18, 4, 29, 7, 12, -3, 15, 22, 9, 1, 14, -8, 6, 31, 0, 11]
+
+  var lg: array[N + 1, 0 .. K - 1]
+  for i in 2 .. N:
+    let prev = lg[i / 2]
+    if prev < K - 1:
+      lg[i] = prev + 1
+
+  var st: array[K * N, -100 .. 100]
+  for i in 0 ..< N:
+    st[i] = arr[i]
+
+  for j in 1 ..< K:
+    let half = 1 shl (j - 1)
+    let span = 1 shl j
+    for i in 0 ..< N:
+      if i + span <= N:
+        let left = st[(j - 1) * N + i]
+        let right = st[(j - 1) * N + (i + half)]
+        st[j * N + i] = minInt(left, right)
+
+  # Answer 4 RMQ queries [l, r] inclusive
+  let qsL = [0, 2, 6, 0]
+  let qsR = [4, 7, 12, 15]
+  for q in 0 ..< 4:
+    let l = qsL[q]
+    let r = qsR[q]
+    let length = r - l + 1
+    if length >= 1 and length <= N:
+      let j = lg[length]
+      let span = 1 shl j
+      let rStart = r + 1 - span
+      if rStart >= 0 and rStart < N:
+        let ans = minInt(st[j * N + l], st[j * N + rStart])
+        echo "rmq[", l, "..", r, "] = ", ans

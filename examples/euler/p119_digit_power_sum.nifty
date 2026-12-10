@@ -1,0 +1,40 @@
+# Project Euler #119: Digit Power Sum
+# Find the 30th number (>= 10) equal to some power of the sum of its digits.
+# Expected answer: 248155780267521
+
+const MaxVal = 10000000000000000
+
+func digitSum(n: 0 .. MaxVal): 0 .. 200 =
+  var t: 0 .. MaxVal = n
+  var s: 0 .. 200 = 0
+  while t > 0 max 20:
+    let d = t % 10
+    if s <= 200 - d:
+      s = s + d
+    t = t / 10
+  return s
+
+thread main() =
+  var found: seq[64, 0 .. MaxVal]
+
+  for base in 2 .. 150:
+    var p: 0 .. MaxVal = base
+    for exp in 2 .. 30:
+      if p > MaxVal / base:
+        break
+      let nxt = p * base
+      if nxt <= MaxVal:
+        p = nxt
+      else:
+        break
+      if p >= 10 and digitSum(p) == base:
+        discard found.push(p)
+
+  # Sort found matches using swap
+  for i in 0 ..< found.len:
+    for j in i + 1 ..< found.len:
+      if i < found.len and j < found.len and found[j] < found[i]:
+        swap(found[i], found[j])
+
+  if found.len >= 30:
+    echo "Euler #119 = ", found[29]

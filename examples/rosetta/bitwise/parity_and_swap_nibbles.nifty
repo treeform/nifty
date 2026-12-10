@@ -1,0 +1,26 @@
+# Rosetta Code: Bitwise operations / Bit parity & 32-bit byte swap (bswap32)
+# Computes odd/even bit parity via XOR-folding and swaps endianness of a 32-bit word.
+
+const Mask32 = 4294967295
+
+func parity32(x: 0 .. Mask32): 0 .. 1 =
+  var v: 0 .. Mask32 = x
+  v = (v bitxor (v shr 16)) bitand Mask32
+  v = (v bitxor (v shr 8)) bitand Mask32
+  v = (v bitxor (v shr 4)) bitand Mask32
+  v = (v bitxor (v shr 2)) bitand Mask32
+  v = (v bitxor (v shr 1)) bitand Mask32
+  return v bitand 1
+
+func bswap32(x: 0 .. Mask32): 0 .. Mask32 =
+  let b0 = (x bitand 255) shl 24
+  let b1 = ((x shr 8) bitand 255) shl 16
+  let b2 = ((x shr 16) bitand 255) shl 8
+  let b3 = (x shr 24) bitand 255
+  return (b0 bitor b1 bitor b2 bitor b3) bitand Mask32
+
+thread main() =
+  # 0x12345678 = 305419896 -> bswap32 = 0x78563412 = 2018915346
+  let x: 0 .. Mask32 = 305419896
+  echo "bswap(0x12345678)=", bswap32(x), " roundtrip=", bswap32(bswap32(x))
+  echo "parity(0)=", parity32(0), " parity(7)=", parity32(7), " parity(15)=", parity32(15), " parity(x)=", parity32(x)

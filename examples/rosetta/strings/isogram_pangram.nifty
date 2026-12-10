@@ -1,0 +1,40 @@
+# Rosetta Code: Pangram & Isogram checker using `set[0 .. 25]`
+# Tests whether a sentence contains all 26 English letters (pangram) and
+# whether a word has no repeated letters (isogram).
+
+func isPangram(s: string[64]): bool =
+  var seen: set[0 .. 25]
+  var count: 0 .. 26 = 0
+  for i in 0 ..< s.len:
+    let ch = s[i]
+    var idx: -1 .. 25 = -1
+    if ch >= 65 and ch <= 90:
+      idx = ch - 65
+    elif ch >= 97 and ch <= 122:
+      idx = ch - 97
+    if idx >= 0 and not seen.contains(idx):
+      seen.incl(idx)
+      if count < 26:
+        count = count + 1
+  return count == 26
+
+func isIsogram(s: string[32]): bool =
+  var seen: set[0 .. 25]
+  for i in 0 ..< s.len:
+    let ch = s[i]
+    var idx: -1 .. 25 = -1
+    if ch >= 65 and ch <= 90:
+      idx = ch - 65
+    elif ch >= 97 and ch <= 122:
+      idx = ch - 97
+    if idx >= 0:
+      if seen.contains(idx):
+        return false
+      seen.incl(idx)
+  return true
+
+thread main() =
+  echo "pangram1=", isPangram("The quick brown fox jumps over the lazy dog")
+  echo "pangram2=", isPangram("Nifty systems language")
+  echo "isogram1=", isIsogram("subdermatoglyphic")
+  echo "isogram2=", isIsogram("programming")

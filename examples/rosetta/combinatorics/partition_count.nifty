@@ -1,0 +1,16 @@
+# Rosetta Code: Integer partition function P(n)
+# Computes partition counts P(0) .. P(20) via unbounded knapsack DP.
+
+const MaxN = 20
+
+thread main() =
+  var p: array[MaxN + 1, 0 .. 1000]
+  p[0] = 1
+  for part in 1 .. MaxN:
+    for n in part .. MaxN:
+      if n >= part:
+        let add = p[n - part]
+        if p[n] <= 1000 - add:
+          p[n] = p[n] + add
+
+  echo "P(5)=", p[5], " P(10)=", p[10], " P(15)=", p[15], " P(20)=", p[20]

@@ -1,0 +1,35 @@
+# Project Euler #164: Numbers for Which No Three Consecutive Digits Have a Sum > 9
+# How many 20-digit numbers n (without leading zero) exist such that no three
+# consecutive digits of n have a sum greater than 9?
+# Expected answer: 378158756814587
+
+const MaxCnt = 1000000000000000
+
+thread main() =
+  # State: (prev2, prev1) packed as prev2 * 10 + prev1 (100 states)
+  var dp: array[100, 0 .. MaxCnt]
+  # Initialize 2-digit prefixes (first digit 1..9, second digit 0..9, sum <= 9)
+  for d1 in 1 .. 9:
+    for d2 in 0 .. 9:
+      if d1 + d2 <= 9:
+        dp[d1 * 10 + d2] = 1
+
+  for pos in 3 .. 20:
+    var nxt: array[100, 0 .. MaxCnt]
+    for d1 in 0 .. 9:
+      for d2 in 0 .. 9:
+        let ways = dp[d1 * 10 + d2]
+        if ways > 0:
+          for d3 in 0 .. 9:
+            if d1 + d2 + d3 <= 9:
+              let idx = d2 * 10 + d3
+              if nxt[idx] <= MaxCnt - ways:
+                nxt[idx] = nxt[idx] + ways
+    dp = nxt
+
+  var total: 0 .. MaxCnt = 0
+  for i in 0 ..< 100:
+    let v = dp[i]
+    if total <= MaxCnt - v:
+      total = total + v
+  echo "Euler #164 = ", total

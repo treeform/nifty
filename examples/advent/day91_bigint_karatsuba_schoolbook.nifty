@@ -1,0 +1,41 @@
+# Advent-style Day 91: Multi-Limb Base-10^4 Big-Integer Multiplication
+# Computes 12345678901234567890^2 exactly using base-10000 limbs
+# (expected: 152415787532388367501905199875019052100).
+
+const Base = 10000
+const Limbs = 12
+
+thread main() =
+  # 12345678901234567890 in base 10^4 (little-endian):
+  # 7890, 3456, 9012, 5678, 1234
+  let a: array[5, 0 .. Base - 1] = [7890, 3456, 9012, 5678, 1234]
+  var prod: array[Limbs, 0 .. 1000000000]
+
+  for i in 0 ..< 5:
+    for j in 0 ..< 5:
+      let p = a[i] * a[j]
+      let k = i + j
+      if prod[k] <= 1000000000 - p:
+        prod[k] = prod[k] + p
+
+  # Normalize carries
+  var carry: 0 .. 1000000 = 0
+  for k in 0 ..< Limbs:
+    let total = prod[k] + carry
+    prod[k] = total % Base
+    let nc = total / Base
+    if nc <= 1000000:
+      carry = nc
+
+  # Print top 10 limbs from most-significant non-zero limb down
+  var hi: 0 .. Limbs - 1 = Limbs - 1
+  while hi > 0 and prod[hi] == 0 max Limbs:
+    hi = hi - 1
+
+  var limbSum: 0 .. 100000 = 0
+  for k in 0 .. hi:
+    let v = prod[k]
+    if v < Base and limbSum <= 100000 - v:
+      limbSum = limbSum + v
+
+  echo "top=", prod[hi], " low=", prod[0], " limbs=", hi + 1, " limbSum=", limbSum

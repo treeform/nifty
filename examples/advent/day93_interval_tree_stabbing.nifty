@@ -1,0 +1,40 @@
+# Advent-style Day 93: Sweep-Line Interval Stabbing (Max Overlap & Peak Time)
+# Sorts (+1 start / -1 end) events with `swap` and sweeps to find the peak
+# concurrency and earliest peak timestamp.
+
+const NumIntervals = 6
+const NumEvents = NumIntervals * 2
+
+object SweepEvent =
+  t: 0 .. 100
+  delta: -1 .. 1
+
+thread main() =
+  # Intervals: [1,5], [2,6], [4,8], [5,9], [6,10], [4,5]
+  let starts = [1, 2, 4, 5, 6, 4]
+  let ends = [5, 6, 8, 9, 10, 5]
+
+  var evs: array[NumEvents, SweepEvent]
+  for i in 0 ..< NumIntervals:
+    evs[i * 2] = SweepEvent(starts[i], 1)
+    evs[i * 2 + 1] = SweepEvent(ends[i], -1)
+
+  # Sort by time ascending; on tie, start (+1) before end (-1) for inclusive intervals
+  for i in 0 ..< NumEvents:
+    for j in i + 1 ..< NumEvents:
+      if evs[j].t < evs[i].t or (evs[j].t == evs[i].t and evs[j].delta > evs[i].delta):
+        swap(evs[i], evs[j])
+
+  var cur: 0 .. NumIntervals = 0
+  var best: 0 .. NumIntervals = 0
+  var peakT: 0 .. 100 = 0
+
+  for i in 0 ..< NumEvents:
+    let nxt = cur + evs[i].delta
+    if nxt >= 0 and nxt <= NumIntervals:
+      cur = nxt
+      if cur > best:
+        best = cur
+        peakT = evs[i].t
+
+  echo "maxOverlap=", best, " peakT=", peakT

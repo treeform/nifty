@@ -1,0 +1,48 @@
+# Project Euler #86: Cuboid Route
+# Find the least value of M such that the number of integer-sided cuboids
+# (dimensions <= M x M x M) with integer shortest surface path exceeds 1,000,000.
+# Shortest path is sqrt(a^2 + (b + c)^2) for a >= b >= c.
+# Expected answer: 1818
+
+func isSquare(n: 1 .. 20000000): bool =
+  var lo: 1 .. 4500 = 1
+  var hi: 1 .. 4500 = 4500
+  while lo <= hi max 16:
+    let mid = (lo + hi) / 2
+    let sq = mid * mid
+    if sq == n:
+      return true
+    elif sq < n:
+      if mid < 4500:
+        lo = mid + 1
+      else:
+        break
+    else:
+      if mid > 1:
+        hi = mid - 1
+      else:
+        break
+  return false
+
+thread main() =
+  var total: 0 .. 2000000 = 0
+  var answer: 0 .. 2000 = 0
+
+  for a in 1 .. 2000:
+    let a2 = a * a
+    for bc in 2 .. 2 * a:
+      if isSquare(a2 + bc * bc):
+        var ways: 0 .. 2000 = 0
+        if bc <= a:
+          ways = bc / 2
+        else:
+          let w = a - (bc + 1) / 2 + 1
+          if w > 0 and w <= 2000:
+            ways = w
+        if total <= 2000000 - ways:
+          total = total + ways
+    if total > 1000000:
+      answer = a
+      break
+
+  echo "Euler #86 = ", answer

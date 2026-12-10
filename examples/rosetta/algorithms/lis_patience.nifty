@@ -1,0 +1,29 @@
+# Rosetta Code: Longest increasing subsequence (O(N log N) patience sorting)
+# Uses binary search over the `tails` array to compute LIS length in O(N log N).
+
+const N = 12
+
+thread main() =
+  let arr: array[N, -200 .. 200] = [10, 9, 2, 5, 3, 7, 101, 18, 4, 8, 20, 25]
+  var tails: array[N, -200 .. 200]
+  var length: 0 .. N = 0
+
+  for i in 0 ..< N:
+    let x = arr[i]
+    var lo: 0 .. N = 0
+    var hi: 0 .. N = length
+    while lo < hi max N:
+      let mid = (lo + hi) / 2
+      if mid < N:
+        if tails[mid] < x:
+          lo = mid + 1
+        else:
+          hi = mid
+      else:
+        break
+    if lo < N:
+      tails[lo] = x
+      if lo == length and length < N:
+        length = length + 1
+
+  echo "LIS length = ", length

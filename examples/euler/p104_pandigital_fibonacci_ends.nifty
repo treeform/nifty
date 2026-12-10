@@ -1,0 +1,48 @@
+# Project Euler #104: Pandigital Fibonacci Ends
+# Find k for the first Fibonacci number F_k whose first nine digits AND
+# last nine digits are 1..9 pandigital.
+# Tracks last 9 digits modulo 10^9 and leading ~15 digits in scaled `float64`.
+# Expected answer: 329468
+
+const Mod9 = 1000000000
+
+func isPan9(n: 0 .. Mod9): bool =
+  var mask: 0 .. 1023 = 0
+  var t: 0 .. Mod9 = n
+  for i in 0 ..< 9:
+    let d = t % 10
+    if d == 0:
+      return false
+    mask = mask bitor (1 shl d)
+    t = t / 10
+  return mask == 1022
+
+thread main() =
+  var loA: 0 .. Mod9 = 1
+  var loB: 0 .. Mod9 = 1
+  var hiA: float64 = 1.0
+  var hiB: float64 = 1.0
+
+  var answer: 0 .. 400000 = 0
+  for k in 3 .. 400000:
+    let loC = (loA + loB) % Mod9
+    loA = loB
+    loB = loC
+
+    let hiC: float64 = hiA + hiB
+    hiA = hiB
+    hiB = hiC
+    if hiB >= 1000000000000000.0:
+      hiA = hiA / 10.0
+      hiB = hiB / 10.0
+
+    if isPan9(loB):
+      var top: float64 = hiB
+      while top >= 1000000000.0 max 12:
+        top = top / 10.0
+      let topInt = top.toInt
+      if topInt >= 0 and topInt <= Mod9 and isPan9(topInt):
+        answer = k
+        break
+
+  echo "Euler #104 = ", answer

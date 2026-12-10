@@ -1,0 +1,56 @@
+# Advent-style Day 90: Static-Pool Trie with Prefix Count Queries
+# Inserts lowercase ASCII words into a flat node pool and answers exact-match
+# and prefix-count queries.
+
+const MaxNodes = 64
+
+object TrieNode =
+  child: array[26, 0 .. MaxNodes - 1]
+  passCnt: 0 .. 100
+  endCnt: 0 .. 100
+
+proc insertWord(pool: var array[MaxNodes, TrieNode], nodeCount: var 1 .. MaxNodes, w: string[16]) =
+  var cur: 0 .. MaxNodes - 1 = 0
+  if pool[0].passCnt < 100:
+    pool[0].passCnt = pool[0].passCnt + 1
+  for i in 0 ..< w.len:
+    let ch = w[i]
+    if ch >= 97 and ch <= 122:
+      let idx = ch - 97
+      var nxt = pool[cur].child[idx]
+      if nxt == 0:
+        if nodeCount < MaxNodes:
+          nxt = nodeCount
+          pool[cur].child[idx] = nxt
+          nodeCount = nodeCount + 1
+        else:
+          return
+      cur = nxt
+      if pool[cur].passCnt < 100:
+        pool[cur].passCnt = pool[cur].passCnt + 1
+  if pool[cur].endCnt < 100:
+    pool[cur].endCnt = pool[cur].endCnt + 1
+
+func countPrefix(pool: array[MaxNodes, TrieNode], pfx: string[16]): 0 .. 100 =
+  var cur: 0 .. MaxNodes - 1 = 0
+  for i in 0 ..< pfx.len:
+    let ch = pfx[i]
+    if ch >= 97 and ch <= 122:
+      let nxt = pool[cur].child[ch - 97]
+      if nxt == 0:
+        return 0
+      cur = nxt
+  return pool[cur].passCnt
+
+thread main() =
+  var pool: array[MaxNodes, TrieNode]
+  var nodeCount: 1 .. MaxNodes = 1
+
+  insertWord(pool, nodeCount, "apple")
+  insertWord(pool, nodeCount, "app")
+  insertWord(pool, nodeCount, "apply")
+  insertWord(pool, nodeCount, "apricot")
+  insertWord(pool, nodeCount, "banana")
+  insertWord(pool, nodeCount, "band")
+
+  echo "pfx(app)=", countPrefix(pool, "app"), " pfx(ap)=", countPrefix(pool, "ap"), " pfx(ban)=", countPrefix(pool, "ban"), " pfx(cat)=", countPrefix(pool, "cat")

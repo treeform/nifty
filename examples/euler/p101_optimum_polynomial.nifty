@@ -1,0 +1,55 @@
+# Project Euler #101: Optimum Polynomial
+# For u_n = 1 - n + n^2 - n^3 + ... + n^10, find the sum of FITs (First
+# Incorrect Terms) for the optimal interpolating polynomials OP(k, n), k = 1..10.
+# Using Newton's forward difference table, OP(k, k+1) = sum of trailing
+# diagonal entries in the difference table of u_1 .. u_k!
+# Expected answer: 37076114526
+
+const Deg = 10
+
+func evalU(n: 1 .. 11): 0 .. 100000000000 =
+  # u_n = (n^11 + 1) / (n + 1)
+  var acc: -100000000000 .. 100000000000 = 0
+  var p: 1 .. 100000000000 = 1
+  for k in 0 .. Deg:
+    if k % 2 == 0:
+      if acc <= 100000000000 - p:
+        acc = acc + p
+    else:
+      let nxt = acc - p
+      if nxt >= -100000000000:
+        acc = nxt
+    if k < Deg:
+      let np = p * n
+      if np <= 100000000000:
+        p = np
+  if acc >= 0:
+    return acc
+  return 0
+
+thread main() =
+  var u: array[Deg, 0 .. 100000000000]
+  for i in 0 ..< Deg:
+    u[i] = evalU(i + 1)
+
+  var sumFits: 0 .. 100000000000 = 0
+  for k in 1 .. Deg:
+    var diff: array[Deg, -100000000000 .. 100000000000]
+    for i in 0 ..< k:
+      diff[i] = u[i]
+    var fit: -100000000000 .. 100000000000 = diff[k - 1]
+    for level in 1 ..< k:
+      let rem = k - level
+      for i in 0 ..< rem:
+        let d = diff[i + 1] - diff[i]
+        if d >= -100000000000 and d <= 100000000000:
+          diff[i] = d
+      if rem >= 1:
+        let tail = diff[rem - 1]
+        let nf = fit + tail
+        if nf >= -100000000000 and nf <= 100000000000:
+          fit = nf
+    if fit >= 0 and sumFits <= 100000000000 - fit:
+      sumFits = sumFits + fit
+
+  echo "Euler #101 = ", sumFits
