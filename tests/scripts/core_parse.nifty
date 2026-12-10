@@ -8,11 +8,11 @@ thread main() =
   let r5 = parse.parseBool("false")
   let r6 = parse.parseFloat("-3.25e2")
 
-  let v1 = if r1.ok: r1 else: 0
-  let v3 = if r3.ok: r3 else: 0
-  let v4 = if r4.ok: r4.val else: false
-  let v5 = if r5.ok: r5.val else: true
-  let v6Ok = r6.ok and r6.val > -325.001 and r6.val < -324.999
+  let v1 = r1.or(0)
+  let v3 = r3.or(0)
+  let v4 = r4.or(false)
+  let v5 = r5.or(true)
+  let v6Ok = r6.ok and r6 > -325.001 and r6 < -324.999
 
   let fInt = parse.formatInt(-9876)
   let fHex = parse.formatHex(6699)

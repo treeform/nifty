@@ -264,18 +264,31 @@ proc instantiate(c: var Ctx, e: Expr, ats: seq[Typ]): string
 proc coerceFloatLit(e: Expr, want: Typ): bool =
   ## A float literal has no width of its own: it takes the width its
   ## destination asks for, like int literals slot into any range.
-  if e == nil or want == nil or want.kind != FloatType or want.opt:
+  if e == nil or want == nil or want.kind != FloatType:
     return false
+  let base = deOpt(want)
   if e.kind == FloatExpr:
     if e.typ != nil and e.typ.width == 4:
-      return want.width == 4
-    e.typ = want
+      if base.width != 4:
+        return false
+    else:
+      e.typ = base
+    if want.opt:
+      e.wrapOpt = true
+      e.wrapSource = base
+      e.typ = want
     return true
   if e.kind == NegExpr and e.kids[0].kind == FloatExpr:
     if e.kids[0].typ != nil and e.kids[0].typ.width == 4:
-      return want.width == 4
-    e.kids[0].typ = want
-    e.typ = want
+      if base.width != 4:
+        return false
+    else:
+      e.kids[0].typ = base
+    e.typ = base
+    if want.opt:
+      e.wrapOpt = true
+      e.wrapSource = base
+      e.typ = want
     return true
   false
 
@@ -1451,7 +1464,9 @@ proc dispatchKey(t: Typ): string =
   of QueueType: "a queue"
   of SetType: "a set"
   of DenseMapType, SparseMapType: "a map"
-  of ObjectType, UnionType, OpaqueType: t.name
+  of ObjectType, UnionType, OpaqueType:
+    if t.genericName != "": t.genericName else: t.name
+  of TypeVarType: "$T"
   else: ""
 
 proc declTypeOf(c: Ctx, e: Expr): Typ =
@@ -2759,14 +2774,25 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
         err(e.line, "or() cannot copy an owning value")
       var ft = c.expectVal(e.kids[1])
       if c.coerceOpt(e.kids[1], deOpt(bt)) or
-          c.coerceStrLit(e.kids[1], deOpt(bt)):
+          c.coerceStrLit(e.kids[1], deOpt(bt)) or
+          coerceFloatLit(e.kids[1], deOpt(bt)):
         ft = deOpt(bt)
       if not typeEq(ft, deOpt(bt)):
         err(e.kids[1].line, "fallback must be " & $deOpt(bt) & ", got " & $ft)
-      if deOpt(bt).kind == IntType and not exprFact(e.kids[1]).fits(deOpt(bt)):
-        err(e.kids[1].line, "cannot prove fallback fits " & $deOpt(bt))
-      e.typ = deOpt(bt)
-      e.setFact typeFact(e.typ)
+      if deOpt(bt).kind == IntType:
+        let pf = typeFact(deOpt(bt))
+        let ff = exprFact(e.kids[1])
+        let hull = Fact(lo: min(pf.lo, ff.lo), hi: max(pf.hi, ff.hi),
+          notZero: pf.notZero and ff.notZero)
+        if ff.fits(deOpt(bt)):
+          e.typ = deOpt(bt)
+          e.setFact pf
+        else:
+          e.typ = intType(hull.lo, hull.hi)
+          e.setFact hull
+      else:
+        e.typ = deOpt(bt)
+        e.setFact typeFact(e.typ)
       return e.typ
     rejectOpt(bt, e.kids[0])
     if bt != nil and bt.kind == CStringType:
@@ -3401,11 +3427,6 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
     let bigOk = c.allowBigRet
     c.allowBigRet = false # arguments are not store targets
     var name = e.sval
-    if name in c.moduleViews and c.overloads[name].len > 1:
-      for candidate in c.overloads[name]:
-        if candidate in c.generics:
-          err(e.line, "ambiguous imported name '" & c.moduleViews[name] &
-            "'; generic routines cannot be overloaded, so qualify the name or add an alias")
     if name in c.moduleViews and c.overloads[name].len == 1:
       name = c.overloads[name][0]
       e.sval = name
@@ -3534,8 +3555,12 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
           $ats[0] & " does not pick an overload")
       var found = ""
       for cn in c.overloads[name]:
-        if cn in c.routineTab and c.routineTab[cn].params.len > 0 and
-            dispatchKey(c.routineTab[cn].params[0].typ) == key:
+        let cand =
+          if cn in c.routineTab: c.routineTab[cn]
+          elif cn in c.generics: c.generics[cn]
+          else: nil
+        if cand != nil and cand.params.len > 0 and
+            dispatchKey(cand.params[0].typ) == key:
           if found.len > 0:
             err(e.line, "ambiguous imported name '" &
               c.moduleViews.getOrDefault(name, name) &
@@ -3543,6 +3568,8 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
           found = cn
       if found == "" and ats[0].kind == ObjectType:
         for candidate in c.overloads[name]:
+          if candidate notin c.routineTab:
+            continue
           let routine = c.routineTab[candidate]
           if routine.params.len == 0 or routine.params[0].typ.kind != UnionType:
             continue
@@ -3551,6 +3578,13 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
               if found != "":
                 err(e.line, "ambiguous union overload of '" & name & "'")
               found = candidate
+      if found == "":
+        for cn in c.overloads[name]:
+          if cn in c.generics and c.generics[cn].params.len > 0 and
+              c.generics[cn].params[0].typ.kind == TypeVarType:
+            if found.len > 0:
+              err(e.line, "ambiguous generic overload of '" & name & "'")
+            found = cn
       if found == "":
         if ats[0].kind == UnionType:
           err(e.line, c.unionDispatchProblem(name, ats[0]))
@@ -5310,9 +5344,12 @@ proc check*(m: Module) =
       # later declarations get unique internal names; calls resolve
       # by their first argument and are rewritten to those.
       let src = r.name
-      let first = if src in c.routineTab: c.routineTab[src] else: nil
-      if first == nil or first.kind == ThreadRoutine or first.generic or
-          r.kind == ThreadRoutine or r.generic or src in ["start", "end"]:
+      let first =
+        if src in c.routineTab: c.routineTab[src]
+        elif src in c.generics: c.generics[src]
+        else: nil
+      if first == nil or first.kind == ThreadRoutine or
+          r.kind == ThreadRoutine or src in ["start", "end"]:
         err(r.line, "duplicate name: '" & r.name & "'")
       if src notin c.overloads:
         c.overloads[src] = @[src]
@@ -5324,7 +5361,7 @@ proc check*(m: Module) =
         err(r.line, "cannot overload '" & src & "' on a first parameter " &
           "of type " & $r.params[0].typ)
       for cn in c.overloads[src]:
-        let other = c.routineTab[cn]
+        let other = if cn in c.routineTab: c.routineTab[cn] else: c.generics[cn]
         if other.params.len == 0:
           err(r.line, "cannot overload '" & src & "': the declaration at " &
             "line " & $other.line & " takes no parameters")
@@ -5366,10 +5403,10 @@ proc check*(m: Module) =
       for member in members(target):
         if member notin imported: imported.add member
     proc key(name: string): string =
-      if name in c.generics: return "*"
-      let routine = c.routineTab[name]
+      let routine = if name in c.routineTab: c.routineTab[name] else: c.generics[name]
       if routine.params.len == 0: return "()"
-      dispatchKey(routine.params[0].typ)
+      let dk = dispatchKey(routine.params[0].typ)
+      if dk == "": "*" else: dk
     var hidden: HashSet[string]
     for member in local: hidden.incl key(member)
     var candidates = local

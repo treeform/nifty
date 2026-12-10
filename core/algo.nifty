@@ -21,7 +21,7 @@ proc sort(a: var array[$N, $T]) =
       else: break
     gap = gap / 2
 
-proc sortSeq(s: var seq[$T]) =
+proc sort(s: var seq[$T]) =
   if s.len <= 1 or s.len > 1000000:
     return
   var gap: 0 .. 1000000 = s.len / 2
@@ -57,7 +57,7 @@ proc reverse(a: var array[$N, $T]) =
     if hi > 0: hi = hi - 1
     else: break
 
-proc reverseSeq(s: var seq[$T]) =
+proc reverse(s: var seq[$T]) =
   if s.len <= 1 or s.len > 1000000:
     return
   var lo: 0 .. 1000000 = 0
@@ -76,7 +76,7 @@ func isSorted(a: array[$N, $T]): bool =
       return false
   return true
 
-func isSortedSeq(s: seq[$T]): bool =
+func isSorted(s: seq[$T]): bool =
   for i in 1 ..< s.len:
     if s[i - 1] > s[i]:
       return false

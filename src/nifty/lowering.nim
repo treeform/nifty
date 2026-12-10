@@ -1060,7 +1060,7 @@ proc expression(g: var Lower, e: Expr): ValueId =
     let bt = e.kids[0].typ
     if bt.kind == OpaqueType and e.sval == "isNull":
       result = g.compare(EqualComparison, g.expression(e.kids[0]), g.constant(0))
-    elif bt.kind == FloatType:
+    elif not bt.opt and bt.kind == FloatType:
       result = g.floatInt(g.expression(e.kids[0]))
     elif e.sval in ["toInt", "toCString"] and bt.kind == StringType:
       result = g.methodCall(e)
@@ -1077,8 +1077,6 @@ proc expression(g: var Lower, e: Expr): ValueId =
         result = captured
   of MethodExpr:
     let bt = e.kids[0].typ
-    if bt.kind == FloatType:
-      return g.floatInt(g.expression(e.kids[0]))
     if bt.opt and e.sval == "or":
       let base = g.expression(e.kids[0])
       let fallback = g.expression(e.kids[1])
@@ -1096,6 +1094,8 @@ proc expression(g: var Lower, e: Expr): ValueId =
       g.jump(done)
       g.current = done
       return g.read(output, e.typ)
+    if bt.kind == FloatType:
+      return g.floatInt(g.expression(e.kids[0]))
     result = g.methodCall(e)
 
 proc statements(g: var Lower, body: seq[Stmt], scope: int)

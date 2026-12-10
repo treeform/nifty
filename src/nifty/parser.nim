@@ -563,10 +563,9 @@ proc parseType(p: var Parser): Typ =
   p.leave()
   if p.atOp("?"):
     discard p.next
-    if result.kind notin {IntType, ObjectType, UnionType, StringType,
-        SeqType, OpaqueType}:
-      err(p.peek.line, "only ints, objects, unions, strings, seqs, and opaque " &
-        "handles can be optional")
+    if result.kind notin {IntType, FloatType, BoolType, ObjectType, UnionType,
+        StringType, SeqType, SetType, ArrayType, OpaqueType}:
+      err(p.peek.line, $result & " cannot be optional")
     let source = result
     result = optOf(result)
     if p.predeclared:
@@ -1535,8 +1534,9 @@ proc finishTypes(p: var Parser, m: Module) =
   ## Resolve aliases before checking nominal members and finite layouts.
   p.resolveAliases()
   for optional in p.optionals:
-    if optional.source.kind notin {IntType, ObjectType, UnionType, StringType, SeqType, OpaqueType}:
-      err(0, "only ints, objects, unions, strings, seqs, and opaque handles can be optional")
+    if optional.source.kind notin {IntType, FloatType, BoolType, ObjectType,
+        UnionType, StringType, SeqType, SetType, ArrayType, OpaqueType}:
+      err(0, $optional.source & " cannot be optional")
     optional.target[] = optional.source[]
     optional.target.opt = true
   # Later passes walk types recursively, often without memoization.

@@ -8,12 +8,4 @@ thread main() =
   let t77: 0 .. 100 = 77
   let f32: array[4, float32] = [1.5f, 2.5f, 3.5f, 4.5f]
   let f64: array[3, float64] = [0.25, 0.5, 0.75]
-  let r25 = ints.find(t25)
-  let r77 = ints.find(t77)
-  let rf32 = f32.find(3.5f)
-  let rf64 = f64.find(0.5)
-  let i25: -1 .. 4 = if r25.ok: r25 else: -1
-  let i77: -1 .. 4 = if r77.ok: r77 else: -1
-  let i32: -1 .. 3 = if rf32.ok: rf32 else: -1
-  let i64: -1 .. 2 = if rf64.ok: rf64 else: -1
-  echo "i25=", i25, " i77=", i77, " f32=", i32, " f64=", i64
+  echo "i25=", ints.find(t25).or(-1), " i77=", ints.find(t77).or(-1), " f32=", f32.find(3.5f).or(-1), " f64=", f64.find(0.5).or(-1)

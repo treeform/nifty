@@ -357,6 +357,11 @@ proc genExpr(g: var Gen, e: Expr): string =
   of MethodExpr:
     let bt = e.kids[0].typ
     if e.sval == "or" and bt != nil and bt.opt:
+      if bt.kind == IntType and e.typ != nil and e.typ.kind == IntType and
+          (e.typ.rlo != bt.rlo or e.typ.rhi != bt.rhi):
+        let base = g.genExpr(e.kids[0])
+        return "(" & base & ".m_ok ? ((int64_t)" & base & ".m_val) : ((int64_t)(" &
+          g.genExpr(e.kids[1]) & ")))"
       return cBase(bt) & "_or(" & g.genExpr(e.kids[0]) & ", " &
         g.genExpr(e.kids[1]) & ")"
     if bt != nil and bt.kind == FloatType:
@@ -822,6 +827,9 @@ proc genOrdered(g: var Gen, e: Expr): string =
     if e.sval == "or" and bt != nil and bt.opt:
       let b = g.genOrdered(e.kids[0])
       let f = g.genOrdered(e.kids[1])
+      if bt.kind == IntType and e.typ != nil and e.typ.kind == IntType and
+          (e.typ.rlo != bt.rlo or e.typ.rhi != bt.rhi):
+        return g.tempFor(e, "(" & b & ".m_ok ? ((int64_t)" & b & ".m_val) : ((int64_t)" & f & "))")
       return g.tempFor(e, cBase(bt) & "_or(" & b & ", " & f & ")")
     if bt != nil and bt.kind == FloatType:
       return "ni_ftoi(" & g.genOrdered(e.kids[0]) & ")"

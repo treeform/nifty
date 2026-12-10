@@ -14,13 +14,13 @@ thread main() =
   var sq: seq[0 .. 100]
   for x in [9, 3, 7, 1, 5]:
     discard sq.push(x)
-  algo.sortSeq(sq)
-  let sqSorted = algo.isSortedSeq(sq)
-  algo.reverseSeq(sq)
+  algo.sort(sq)
+  let sqSorted = algo.isSorted(sq)
+  algo.reverse(sq)
 
   var filled: array[4, 0 .. 10]
   algo.fill(filled, 7)
 
-  let bsIdx: -1 .. 6 = if bs.ok: bs else: -1
+  let bsIdx = bs.or(-1)
   let sqFirst: 0 .. 100 = if sq.len > 0: sq[0] else: 0
   echo s0, " ", s1, " ", bsIdx, " ", bsMiss.ok, " ", lb, " ", ub, " ", arr[0], " ", arr[6], " ", sqSorted, " ", sqFirst, " ", filled[3]
