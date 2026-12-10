@@ -4,14 +4,6 @@
 # Encodes and decodes uppercase ASCII runs using growable strings whose
 # allocations are checked on every append and released at scope exit.
 
-func strEq(a, b: string): bool =
-  if a.len != b.len:
-    return false
-  for i in 0 ..< a.len:
-    if i < b.len and a[i] != b[i]:
-      return false
-  return true
-
 proc rleEncode(input: string, output: var string): bool =
   output.clear()
   var i: 0 .. 4096 = 0
@@ -66,4 +58,4 @@ thread main() =
       echo "original: ", original
       echo "encoded:  ", encoded
       echo "decoded:  ", decoded
-      echo "match:    ", strEq(original, decoded)
+      echo "match:    ", original == decoded

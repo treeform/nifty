@@ -27,7 +27,8 @@ thread main() =
       if solutions < 1000:
         solutions = solutions + 1
       row = row - 1
-    elif row < N:
+      continue
+    if row < N:
       var placed = false
       var c: 0 .. N = nextCol[row]
       while c < N max N:

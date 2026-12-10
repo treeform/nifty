@@ -14,14 +14,6 @@ object Entry =
 object HashTable =
   slots: array[Buckets, Entry]
 
-func strEq(a, b: string[16]): bool =
-  if a.len != b.len:
-    return false
-  for i in 0 ..< a.len:
-    if i < b.len and a[i] != b[i]:
-      return false
-  return true
-
 func hashKey(s: string[16]): 0 ..< Buckets =
   var h: 0 .. 1000000 = 5381
   for b in s:
@@ -32,7 +24,7 @@ proc put(ht: var HashTable, key: string[16], value: int): bool =
   let start = hashKey(key)
   for step in 0 ..< Buckets:
     let idx = (start + step) % Buckets
-    if not ht.slots[idx].occupied or strEq(ht.slots[idx].key, key):
+    if not ht.slots[idx].occupied or ht.slots[idx].key == key:
       ht.slots[idx].occupied = true
       ht.slots[idx].key = key
       ht.slots[idx].value = value
@@ -45,7 +37,7 @@ func get(ht: HashTable, key: string[16]): int? =
     let idx = (start + step) % Buckets
     if not ht.slots[idx].occupied:
       return none
-    if strEq(ht.slots[idx].key, key):
+    if ht.slots[idx].key == key:
       return ht.slots[idx].value
   return none
 

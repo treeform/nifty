@@ -7,7 +7,11 @@ const M = 2
 const K = 3
 const N = 2
 
-proc matMul(a: array[M, array[K, -100 .. 100]], b: array[K, array[N, -100 .. 100]], c: var array[M, array[N, -100000 .. 100000]]) =
+proc matMul(
+  a: array[M, array[K, -100 .. 100]],
+  b: array[K, array[N, -100 .. 100]],
+  c: var array[M, array[N, -100000 .. 100000]]
+) =
   for i in 0 ..< M:
     for j in 0 ..< N:
       var acc: -100000 .. 100000 = 0

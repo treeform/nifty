@@ -28,5 +28,5 @@ thread main() =
   nums[6] = 90
   nums[7] = 0
   bubbleSort(nums)
-  for i in 0 ..< 8:
-    echo nums[i]
+  for x in nums:
+    echo x
