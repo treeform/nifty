@@ -1,0 +1,187 @@
+# Core POSIX-style path manipulation utilities (pure Nifty, zero OS FFI).
+
+func isSep(b: 0 .. 255): bool =
+  return b == 47 or b == 92
+
+func isAbsolute(p: string): bool =
+  return p.len > 0 and isSep(p[0])
+
+proc joinPath(a: string, b: string): string =
+  var outStr: string
+  if b.len > 0 and isSep(b[0]):
+    discard outStr.copyFrom(b)
+    return outStr
+  if a.len == 0:
+    discard outStr.copyFrom(b)
+    return outStr
+  var endA: 0 .. 1000000 = 0
+  if a.len <= 1000000:
+    endA = a.len
+  while endA > 1 max 1000000:
+    let prev = endA - 1
+    if prev < a.len and isSep(a[prev]):
+      endA = prev
+    else:
+      break
+  var i: 0 .. 1000000 = 0
+  while i < endA max 1000000:
+    if i < a.len:
+      discard outStr.addByte(a[i])
+    if i < 1000000: i = i + 1
+    else: break
+  if b.len > 0:
+    if endA > 0 and endA - 1 < a.len and not isSep(a[endA - 1]):
+      discard outStr.addByte(47)
+    for j in 0 ..< b.len:
+      discard outStr.addByte(b[j])
+  return outStr
+
+proc parentDir(p: string): string =
+  var outStr: string
+  if p.len == 0 or p.len > 1000000:
+    return outStr
+  var stop: 0 .. 1000000 = p.len
+  while stop > 1 max 1000000:
+    let prev = stop - 1
+    if prev < p.len and isSep(p[prev]):
+      stop = prev
+    else:
+      break
+  var lastSep: -1 .. 1000000 = -1
+  var i: 0 .. 1000000 = 0
+  while i < stop max 1000000:
+    if i < p.len and isSep(p[i]):
+      lastSep = i
+    if i < 1000000: i = i + 1
+    else: break
+  if lastSep < 0:
+    return outStr
+  if lastSep == 0:
+    discard outStr.addByte(47)
+    return outStr
+  var k: 0 .. 1000000 = 0
+  while k < lastSep max 1000000:
+    if k < p.len:
+      discard outStr.addByte(p[k])
+    if k < 1000000: k = k + 1
+    else: break
+  return outStr
+
+proc extractFilename(p: string): string =
+  var outStr: string
+  if p.len == 0 or p.len > 1000000:
+    return outStr
+  var stop: 0 .. 1000000 = p.len
+  while stop > 1 max 1000000:
+    let prev = stop - 1
+    if prev < p.len and isSep(p[prev]):
+      stop = prev
+    else:
+      break
+  var start: 0 .. 1000000 = 0
+  var i: 0 .. 1000000 = 0
+  while i < stop max 1000000:
+    if i < p.len and isSep(p[i]):
+      if i < 1000000:
+        start = i + 1
+    if i < 1000000: i = i + 1
+    else: break
+  var k: 0 .. 1000000 = start
+  while k < stop max 1000000:
+    if k < p.len:
+      discard outStr.addByte(p[k])
+    if k < 1000000: k = k + 1
+    else: break
+  return outStr
+
+proc fileExt(p: string): string =
+  let base = extractFilename(p)
+  var outStr: string
+  if base.len == 0 or base.len > 1000000:
+    return outStr
+  var lastDot: -1 .. 1000000 = -1
+  for i in 1 ..< base.len:
+    if i <= 1000000 and base[i] == 46:
+      lastDot = i
+  if lastDot < 0:
+    return outStr
+  var k: 0 .. 1000000 = lastDot
+  while k < base.len max 1000000:
+    discard outStr.addByte(base[k])
+    if k < 1000000: k = k + 1
+    else: break
+  return outStr
+
+proc changeFileExt(p: string, newExt: string): string =
+  var outStr: string
+  if p.len > 1000000:
+    return outStr
+  var lastSep: -1 .. 1000000 = -1
+  var lastDot: -1 .. 1000000 = -1
+  for i in 0 ..< p.len:
+    if i <= 1000000:
+      if isSep(p[i]):
+        lastSep = i
+      elif p[i] == 46:
+        lastDot = i
+  var cut: 0 .. 1000000 = p.len
+  if lastDot > lastSep + 1:
+    cut = lastDot
+  var k: 0 .. 1000000 = 0
+  while k < cut max 1000000:
+    if k < p.len:
+      discard outStr.addByte(p[k])
+    if k < 1000000: k = k + 1
+    else: break
+  if newExt.len > 0:
+    if newExt[0] != 46:
+      discard outStr.addByte(46)
+    for j in 0 ..< newExt.len:
+      discard outStr.addByte(newExt[j])
+  return outStr
+
+proc normalizePath(p: string): string =
+  var outStr: string
+  if p.len == 0:
+    discard outStr.addByte(46)
+    return outStr
+  let abs = isAbsolute(p)
+  var segs: seq[string]
+  var cur: string
+  for i in 0 ..< p.len:
+    let b = p[i]
+    if isSep(b):
+      if cur.len > 0:
+        if cur == ".":
+          cur.clear()
+        elif cur == "..":
+          if segs.len > 0 and segs[segs.len - 1] != "..":
+            discard segs.pop()
+          elif not abs:
+            discard segs.push(cur)
+          cur.clear()
+        else:
+          discard segs.push(cur)
+          cur.clear()
+    else:
+      discard cur.addByte(b)
+  if cur.len > 0:
+    if cur == ".":
+      cur.clear()
+    elif cur == "..":
+      if segs.len > 0 and segs[segs.len - 1] != "..":
+        discard segs.pop()
+      elif not abs:
+        discard segs.push(cur)
+    else:
+      discard segs.push(cur)
+  if abs:
+    discard outStr.addByte(47)
+  for i in 0 ..< segs.len:
+    if i > 0:
+      discard outStr.addByte(47)
+    for j in 0 ..< segs[i].len:
+      discard outStr.addByte(segs[i][j])
+  if outStr.len == 0:
+    discard outStr.addByte(46)
+  return outStr

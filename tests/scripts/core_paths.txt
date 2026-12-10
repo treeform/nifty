@@ -1,0 +1,1 @@
+/usr/local/bin/nifty.txt|/usr/local/bin|nifty.txt|.txt|/usr/local/bin/nifty.nifty|/a/c/d|true

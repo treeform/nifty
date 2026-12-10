@@ -1,0 +1,16 @@
+import core/paths
+
+thread main() =
+  var a: string; discard a.copyFrom("/usr/local/")
+  var b: string; discard b.copyFrom("bin/nifty.txt")
+  let joined = paths.joinPath(a, b)
+  let par = paths.parentDir(joined)
+  let fname = paths.extractFilename(joined)
+  let ext = paths.fileExt(joined)
+  var newExt: string; discard newExt.copyFrom("nifty")
+  let changed = paths.changeFileExt(joined, newExt)
+
+  var messy: string; discard messy.copyFrom("/a/b/../c//./d/e/..")
+  let norm = paths.normalizePath(messy)
+
+  echo joined, "|", par, "|", fname, "|", ext, "|", changed, "|", norm, "|", paths.isAbsolute(joined)
