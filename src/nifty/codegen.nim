@@ -226,6 +226,17 @@ proc genExpr(g: var Gen, e: Expr): string =
   of NotExpr:
     "(!" & g.genExpr(e.kids[0]) & ")"
   of BinExpr:
+    let isStrCmp = e.sval in ["==", "!="] and e.kids[0].typ != nil and
+      e.kids[0].typ.kind in {StringType, StringLitType}
+    if isStrCmp:
+      proc strSlice(g: var Gen, x: Expr): string =
+        if x.kind == StrExpr and (x.typ == nil or x.typ.kind == StringLitType):
+          cQuote(x.sval) & ", " & $x.sval.len & "LL"
+        else:
+          let v = g.genExpr(x)
+          "(const char *)(" & v & ").m_data, (" & v & ").m_len"
+      let eq = "ni_streq(" & strSlice(g, e.kids[0]) & ", " & strSlice(g, e.kids[1]) & ")"
+      return if e.sval == "==": "(" & eq & ")" else: "(!" & eq & ")"
     let a = g.genExpr(e.kids[0])
     let b = g.genExpr(e.kids[1])
     let isFloat = e.kids[0].typ != nil and e.kids[0].typ.kind == FloatType
@@ -559,6 +570,21 @@ proc genOrdered(g: var Gen, e: Expr): string =
       dec g.ind
       g.put "}"
       t
+    elif e.sval in ["==", "!="] and e.kids[0].typ != nil and
+        e.kids[0].typ.kind in {StringType, StringLitType}:
+      proc strSliceOrd(g: var Gen, x: Expr): string =
+        if x.kind == StrExpr and (x.typ == nil or x.typ.kind == StringLitType):
+          cQuote(x.sval) & ", " & $x.sval.len & "LL"
+        elif x.kind in {IdentExpr, FieldExpr, IndexExpr}:
+          let v = g.genPathOrdered(x)
+          "(const char *)(" & v & ").m_data, (" & v & ").m_len"
+        else:
+          let v = g.genOrdered(x)
+          "(const char *)(" & v & ").m_data, (" & v & ").m_len"
+      let a = strSliceOrd(g, e.kids[0])
+      let b = strSliceOrd(g, e.kids[1])
+      let eq = "ni_streq(" & a & ", " & b & ")"
+      if e.sval == "==": "(" & eq & ")" else: "(!" & eq & ")"
     else:
       let a = g.genOrdered(e.kids[0])
       let b = g.genOrdered(e.kids[1])
@@ -907,40 +933,29 @@ proc genStmt(g: var Gen, s: Stmt) =
       # evaluate it inside the loop, then decide.
       g.put "{"
       inc g.ind
-      var ctr = ""
       if s.maxTrips > 0:
-        ctr = "ni_trips" & $g.tmpN
+        let ctr = "ni_trips" & $g.tmpN
         inc g.tmpN
-        g.put "int64_t " & ctr & " = 0;"
-      g.put "for (;;) {"
+        g.put "for (int64_t " & ctr & " = 0; " & ctr & " < " &
+          $s.maxTrips & "LL; ++" & ctr & ") {"
+      else:
+        g.put "for (;;) {"
       inc g.ind
-      if s.maxTrips > 0:
-        g.put "if (" & ctr & " >= " & $s.maxTrips & "LL) break;"
       let cnd = g.genOrdered(s.cond)
       g.put "if (!(" & cnd & ")) break;"
       g.genBody(s.body, s.bodyScope)
-      if s.maxTrips > 0:
-        g.put "++" & ctr & ";"
       dec g.ind
       g.put "}"
       dec g.ind
       g.put "}"
     elif s.maxTrips > 0:
       # `while cond max N` is bounded by construction: the loop also
-      # stops after N iterations.
+      # stops after N iterations (even across continue).
       let ctr = "ni_trips" & $g.tmpN
       inc g.tmpN
-      g.put "{"
-      inc g.ind
-      g.put "int64_t " & ctr & " = 0;"
-      g.put "while (" & ctr & " < " & $s.maxTrips & "LL && " &
-        g.genCond(s.cond) & ") {"
+      g.put "for (int64_t " & ctr & " = 0; " & ctr & " < " &
+        $s.maxTrips & "LL && " & g.genCond(s.cond) & "; ++" & ctr & ") {"
       g.genBlock(s.body, s.bodyScope)
-      inc g.ind
-      g.put "++" & ctr & ";"
-      dec g.ind
-      g.put "}"
-      dec g.ind
       g.put "}"
     else:
       g.put "while " & g.genCond(s.cond) & " {"
@@ -1019,6 +1034,9 @@ proc genStmt(g: var Gen, s: Stmt) =
   of BreakStmt:
     g.cleanup(s.drops)
     g.put "break;"
+  of ContinueStmt:
+    g.cleanup(s.drops)
+    g.put "continue;"
   of EchoStmt:
     raise newException(ValueError, "echo must be expanded before C generation")
   of BlockStmt:
@@ -1035,48 +1053,59 @@ proc genStmt(g: var Gen, s: Stmt) =
     let basePath =
       if g.hasEffects(s.value): g.genPathOrdered(s.value)
       else: g.genExpr(s.value)
-    let qualifier =
-      if s.value.typ.dynamic: "const "
-      else: ""
-    g.put qualifier & cBase(s.value.typ) & " *" & it & " = &" & basePath & ";"
-    if s.value.typ.kind in {SetType, DenseMapType}:
-      let lo = $s.value.typ.elem.rlo & "LL"
-      let hi = $s.value.typ.elem.rhi & "LL"
-      g.put "for (int64_t " & ix & " = " & lo & "; " & ix & " <= " & hi &
-        "; ++" & ix & ") {"
-      inc g.ind
-      g.put "if (!" & cBase(s.value.typ) & "_contains(" & it & ", " & ix &
-        ")) continue;"
-      g.put cBase(s.typ) & " v_" & s.name & " = " & ix & ";"
-      if s.name2.len > 0:
-        g.put cBase(s.typ2) & " v_" & s.name2 & " = " & it & "->m_vals[" &
-          ix & " - " & lo & "];"
-    elif s.value.typ.kind == SparseMapType:
-      g.put "const int64_t " & nn & " = " & it & "->m_len;"
-      g.put "for (int64_t " & ix & " = 0; " & ix & " < " & nn & "; ++" & ix &
-        ") {"
-      inc g.ind
-      g.put cBase(s.typ) & " v_" & s.name & " = " & it & "->m_keys[" & ix & "];"
-      if s.name2.len > 0:
-        g.put cBase(s.typ2) & " v_" & s.name2 & " = " & it & "->m_vals[" &
-          ix & "];"
-    elif s.value.typ.kind == QueueType:
-      g.put "const int64_t " & nn & " = " & it & "->m_len;"
-      g.put "for (int64_t " & ix & " = 0; " & ix & " < " & nn & "; ++" & ix &
-        ") {"
-      inc g.ind
-      g.put cBase(s.typ) & " v_" & s.name & " = " & it & "->m_data[(" & it &
-        "->m_head + " & ix & ") % " & $s.value.typ.len & "LL];"
-    else:
-      g.put "const int64_t " & nn & " = " & it & "->m_len;"
-      g.put "for (int64_t " & ix & " = 0; " & ix & " < " & nn & "; ++" & ix &
-        ") {"
+    if s.value.typ.kind == ArrayType:
+      g.put "for (int64_t " & ix & " = 0; " & ix & " < " & $s.value.typ.len &
+        "LL; ++" & ix & ") {"
       inc g.ind
       if g.source.mode(s.binding) == ReadBorrowMode:
-        g.put "const " & cBase(s.typ) & " *v_" & s.name & " = &" &
-          it & "->m_data[" & ix & "];"
+        if s.typ.kind == ArrayType:
+          g.put "const " & cDecl("(*v_" & s.name & ")", s.typ) & " = &" &
+            basePath & "[" & ix & "];"
+        else:
+          g.put "const " & cBase(s.typ) & " *v_" & s.name & " = &" &
+            basePath & "[" & ix & "];"
       else:
-        g.put cBase(s.typ) & " v_" & s.name & " = " & it & "->m_data[" & ix & "];"
+        g.put cBase(s.typ) & " v_" & s.name & " = " & basePath & "[" & ix & "];"
+    else:
+      g.put "const " & cBase(s.value.typ) & " *" & it & " = &" & basePath & ";"
+      if s.value.typ.kind in {SetType, DenseMapType}:
+        let lo = $s.value.typ.elem.rlo & "LL"
+        let hi = $s.value.typ.elem.rhi & "LL"
+        g.put "for (int64_t " & ix & " = " & lo & "; " & ix & " <= " & hi &
+          "; ++" & ix & ") {"
+        inc g.ind
+        g.put "if (!" & cBase(s.value.typ) & "_contains(" & it & ", " & ix &
+          ")) continue;"
+        g.put cBase(s.typ) & " v_" & s.name & " = " & ix & ";"
+        if s.name2.len > 0:
+          g.put cBase(s.typ2) & " v_" & s.name2 & " = " & it & "->m_vals[" &
+            ix & " - " & lo & "];"
+      elif s.value.typ.kind == SparseMapType:
+        g.put "const int64_t " & nn & " = " & it & "->m_len;"
+        g.put "for (int64_t " & ix & " = 0; " & ix & " < " & nn & "; ++" & ix &
+          ") {"
+        inc g.ind
+        g.put cBase(s.typ) & " v_" & s.name & " = " & it & "->m_keys[" & ix & "];"
+        if s.name2.len > 0:
+          g.put cBase(s.typ2) & " v_" & s.name2 & " = " & it & "->m_vals[" &
+            ix & "];"
+      elif s.value.typ.kind == QueueType:
+        g.put "const int64_t " & nn & " = " & it & "->m_len;"
+        g.put "for (int64_t " & ix & " = 0; " & ix & " < " & nn & "; ++" & ix &
+          ") {"
+        inc g.ind
+        g.put cBase(s.typ) & " v_" & s.name & " = " & it & "->m_data[(" & it &
+          "->m_head + " & ix & ") % " & $s.value.typ.len & "LL];"
+      else:
+        g.put "const int64_t " & nn & " = " & it & "->m_len;"
+        g.put "for (int64_t " & ix & " = 0; " & ix & " < " & nn & "; ++" & ix &
+          ") {"
+        inc g.ind
+        if g.source.mode(s.binding) == ReadBorrowMode:
+          g.put "const " & cBase(s.typ) & " *v_" & s.name & " = &" &
+            it & "->m_data[" & ix & "];"
+        else:
+          g.put cBase(s.typ) & " v_" & s.name & " = " & it & "->m_data[" & ix & "];"
     g.genBody(s.body, s.bodyScope)
     dec g.ind
     g.put "}"
@@ -1103,6 +1132,9 @@ const cPrelude = """
 #include <stdbool.h>
 #include <math.h>
 #include <string.h>
+static bool ni_streq(const char *a, int64_t alen, const char *b, int64_t blen) {
+  return alen == blen && (alen == 0 || memcmp(a, b, (size_t)alen) == 0);
+}
 #include <pthread.h>
 #include <stdlib.h>
 #ifdef _WIN32
@@ -1522,7 +1554,7 @@ proc emitTypeDefs(g: var Gen, t: Typ) =
     g.put "  uint64_t m_bits[" & $words & "];"
     g.put "  " & v & " m_vals[" & $span & "];"
     g.put "} " & n & ";"
-    g.put "static bool " & n & "_contains(" & n & " *s, int64_t k) { " &
+    g.put "static bool " & n & "_contains(const " & n & " *s, int64_t k) { " &
       "if (k < " & lo & " || k > " & hi & ") return false; " &
       "return (s->m_bits[(k - " & lo & ") >> 6] >> ((k - " & lo &
       ") & 63)) & 1; }"
@@ -1565,18 +1597,18 @@ proc emitTypeDefs(g: var Gen, t: Typ) =
         "size_t na = (size_t)a.m_len, nb = (size_t)b.m_len; " &
         "int c = memcmp(a.m_data, b.m_data, na < nb ? na : nb); " &
         "if (c) return c; return (a.m_len > b.m_len) - (a.m_len < b.m_len); }"
-      g.put "static int64_t " & n & "_find(" & n & " *s, " & kt & " k) { " &
+      g.put "static int64_t " & n & "_find(const " & n & " *s, " & kt & " k) { " &
         "int64_t lo = 0, hi = s->m_len - 1; while (lo <= hi) { " &
         "int64_t mid = (lo + hi) / 2; int c = " & n &
         "_cmp(s->m_keys[mid], k); if (c == 0) return mid; " &
         "if (c < 0) lo = mid + 1; else hi = mid - 1; } return -(lo + 1); }"
     else:
-      g.put "static int64_t " & n & "_find(" & n & " *s, " & query & " k) { " &
+      g.put "static int64_t " & n & "_find(const " & n & " *s, " & query & " k) { " &
         "int64_t lo = 0, hi = s->m_len - 1; while (lo <= hi) { " &
         "int64_t mid = (lo + hi) / 2; if (s->m_keys[mid] == k) return mid; " &
         "if (s->m_keys[mid] < k) lo = mid + 1; else hi = mid - 1; } " &
         "return -(lo + 1); }"
-    g.put "static bool " & n & "_contains(" & n & " *s, " & query &
+    g.put "static bool " & n & "_contains(const " & n & " *s, " & query &
       " k) { return " & n & "_find(s, k) >= 0; }"
     g.put "static bool " & n & "_put(" & n & " *s, " & kt & " k, " & v &
       " x) { int64_t i = " & n & "_find(s, k); " &
@@ -1624,7 +1656,7 @@ proc emitTypeDefs(g: var Gen, t: Typ) =
       "uint64_t *w = &s->m_bits[(v - " & lo & ") >> 6]; " &
       "uint64_t m = 1ULL << ((v - " & lo & ") & 63); " &
       "if (*w & m) { *w &= ~m; s->m_len -= 1; } }"
-    g.put "static bool " & n & "_contains(" & n & " *s, int64_t v) { " &
+    g.put "static bool " & n & "_contains(const " & n & " *s, int64_t v) { " &
       "if (v < " & lo & " || v > " & hi & ") return false; " &
       "return (s->m_bits[(v - " & lo & ") >> 6] >> ((v - " & lo &
       ") & 63)) & 1; }"

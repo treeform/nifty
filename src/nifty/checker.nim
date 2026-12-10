@@ -910,8 +910,9 @@ proc alwaysReturns(body: seq[Stmt]): bool =
     false
 
 proc alwaysExits(body: seq[Stmt]): bool =
-  ## Does this body always leave the enclosing block (return or break)?
-  body.len > 0 and (body[^1].kind in {ReturnStmt, BreakStmt} or alwaysReturns(body))
+  ## Does this body always leave the enclosing block (return, break, or continue)?
+  body.len > 0 and (body[^1].kind in {ReturnStmt, BreakStmt, ContinueStmt} or
+    alwaysReturns(body))
 
 proc hasLoopBreak(body: seq[Stmt]): bool =
   ## Is there a break that targets the enclosing loop (not a nested one)?
@@ -929,6 +930,26 @@ proc hasLoopBreak(body: seq[Stmt]): bool =
         return true
     of WithStmt, BlockStmt:
       if hasLoopBreak(st.body):
+        return true
+    else:
+      discard
+
+proc hasLoopContinue(body: seq[Stmt]): bool =
+  ## Is there a continue that targets the enclosing loop (not a nested one)?
+  for st in body:
+    case st.kind
+    of ContinueStmt:
+      return true
+    of WhileStmt, ForStmt, LoopStmt, ForEachStmt:
+      discard # a continue in there targets the inner loop
+    of IfStmt:
+      for br in st.elifs:
+        if hasLoopContinue(br.body):
+          return true
+      if hasLoopContinue(st.elseBody):
+        return true
+    of WithStmt, BlockStmt:
+      if hasLoopContinue(st.body):
         return true
     else:
       discard
@@ -1167,6 +1188,8 @@ proc whileBound(c: Ctx, s: Stmt): int64 =
   ## (same direction, const k >= 1), at least one of them at the top
   ## level of the body — or v = v / k (|k| >= 2) with a condition that
   ## exits at zero (halving stalls at 0).
+  if hasLoopContinue(s.body):
+    return 0
   type Cand = object
     dir: int # +1 inc, -1 dec, 2 halving, 0 none
     minStep: int64
@@ -1669,8 +1692,10 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
           err(e.line, "'" & e.sval & "' needs int operands, got " & $a & " and " & $b)
         e.typ = Typ(kind: BoolType)
       of "==", "!=":
-        if not typeEq(a, b) or a.kind notin {IntType, BoolType}:
-          err(e.line, "'" & e.sval & "' needs two ints or two bools, got " &
+        let bothStrings = a.kind in {StringType, StringLitType} and
+          b.kind in {StringType, StringLitType} and not a.opt and not b.opt
+        if not bothStrings and (not typeEq(a, b) or a.kind notin {IntType, BoolType}):
+          err(e.line, "'" & e.sval & "' needs two ints, bools, or strings, got " &
             $a & " and " & $b)
         e.typ = Typ(kind: BoolType)
       else:
@@ -3074,8 +3099,8 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
     c.checkBody(s.body)
   of ForEachStmt:
     let t = c.expectVal(s.value)
-    if t.kind notin {SeqType, StringType, SetType, QueueType, DenseMapType, SparseMapType}:
-      err(s.line, "for-in needs a seq, string, set, queue, or map to " &
+    if t.kind notin {ArrayType, SeqType, StringType, SetType, QueueType, DenseMapType, SparseMapType}:
+      err(s.line, "for-in needs an array, seq, string, set, queue, or map to " &
         "iterate, got " & $t)
     if s.name2.len > 0 and t.kind notin {DenseMapType, SparseMapType}:
       err(s.line, "only maps iterate with two variables (for k, v in m:)")
@@ -3093,7 +3118,7 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
     s.tripBound = if t.dynamic: -1
       elif t.kind == SetType: t.setSize else: t.len
     let elemT =
-      if t.kind in {SeqType, QueueType}: t.elem
+      if t.kind in {ArrayType, SeqType, QueueType}: t.elem
       elif t.kind in {SetType, DenseMapType, SparseMapType}: t.elem
       else: intType(0, 255)
     s.typ = elemT # recorded for codegen
@@ -3271,6 +3296,11 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
       err(s.line, "break outside a loop")
     if c.withDepth != c.loopWiths[^1]:
       err(s.line, "cannot break out of a with block (its end would never run)")
+  of ContinueStmt:
+    if c.loopWiths.len == 0:
+      err(s.line, "continue outside a loop")
+    if c.withDepth != c.loopWiths[^1]:
+      err(s.line, "cannot continue out of a with block (its end would never run)")
   of EchoStmt:
     if c.cur.kind == FuncRoutine:
       err(s.line, "echo is a side effect; not allowed in func")
@@ -3385,7 +3415,7 @@ proc mayReadFirst(body: seq[Stmt], name: string, written: var bool): bool =
       if containsIdent(s.value, name):
         return true
       return false # this path ends without reading
-    of BreakStmt:
+    of BreakStmt, ContinueStmt:
       return false
     of EchoStmt:
       for a in s.args:

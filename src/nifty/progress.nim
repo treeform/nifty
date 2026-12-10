@@ -200,7 +200,7 @@ proc body(a: Analysis, statements: seq[Stmt]): Protocol =
               result.unknown = true
       result.append(nested.actions)
       result.stopped = nested.stopped
-    of BreakStmt:
+    of BreakStmt, ContinueStmt:
       result.unknown = true
     of ReturnStmt:
       result.stopped = true

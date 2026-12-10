@@ -1,0 +1,9 @@
+fixed==fixed: true
+fixed!=fixed: true
+fixed==lit:   true
+lit!=fixed:   true
+dyn==dyn:     true
+dyn==fixed:   true
+dyn!=lit:     true
+gridSum=21
+addThree=60

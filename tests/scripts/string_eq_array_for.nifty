@@ -1,0 +1,44 @@
+# Tests string == / != (fixed, growable, literals), for-in over 1D/2D arrays,
+# and multiline proc/func parameter lists.
+
+func addThree(
+  a: 0 .. 100,
+  b: 0 .. 100,
+  c: 0 .. 100,
+): 0 .. 300 =
+  return a + b + c
+
+thread main() =
+  # String equality & inequality
+  let s1: string[16] = "nifty"
+  let s2: string[32] = "nifty"
+  let s3: string[16] = "other"
+  var d1: string
+  var d2: string
+  discard d1.add("nifty")
+  discard d2.add("nif")
+  discard d2.add("ty")
+
+  echo "fixed==fixed: ", s1 == s2
+  echo "fixed!=fixed: ", s1 != s3
+  echo "fixed==lit:   ", s1 == "nifty"
+  echo "lit!=fixed:   ", "abc" != s1
+  echo "dyn==dyn:     ", d1 == d2
+  echo "dyn==fixed:   ", d1 == s1
+  echo "dyn!=lit:     ", d1 != "other"
+
+  # 1D and 2D array for-in
+  var grid: array[2, array[3, 0 .. 10]]
+  grid[0][0] = 1
+  grid[0][1] = 2
+  grid[0][2] = 3
+  grid[1][0] = 4
+  grid[1][1] = 5
+  grid[1][2] = 6
+  var total: 0 .. 100 = 0
+  for row in grid:
+    for v in row:
+      if total <= 90:
+        total = total + v
+  echo "gridSum=", total
+  echo "addThree=", addThree(10, 20, 30)

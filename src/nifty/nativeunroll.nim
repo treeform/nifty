@@ -9,7 +9,8 @@ type NativeUnrollConfig* = object
 
 proc defaultNativeUnrollConfig*(): NativeUnrollConfig =
   ## Bounds duplicated transitive helper work independently in each routine.
-  NativeUnrollConfig(maxIterations: 32, maxBodyNodes: 100, maxGrowth: 1024)
+  ## Keep defaults conservative so unrolling only fires on small, cheap loops.
+  NativeUnrollConfig(maxIterations: 16, maxBodyNodes: 32, maxGrowth: 160)
 
 proc foldLiteral(value: Expr) =
   ## Only evaluates literal integer/boolean operands; calls and reads stay put.
@@ -205,6 +206,8 @@ proc unrollNative*(source: Module,
     result = 1
     for child in value.kids:
       result.addCost(expandedExpressionCost(child))
+    if value.kind == MethodExpr:
+      result.addCost(6)
     if value.kind == CallExpr and value.sval in routines:
       result.addCost(expandedRoutineCost(value.sval))
   proc expandedBodyCost(body: seq[Stmt]): int =
@@ -285,7 +288,8 @@ proc unrollNative*(source: Module,
   proc bodyNodes(body: seq[Stmt], hasBreak: var bool): int =
     ## Rejects nested loops while counting all duplicated source nodes.
     for item in body:
-      if item.kind in {ForStmt, WhileStmt, LoopStmt, ForEachStmt}:
+      if item.kind in {ForStmt, WhileStmt, LoopStmt, ForEachStmt, ContinueStmt,
+          EchoStmt, WithStmt}:
         return config.maxBodyNodes + 1
       if item.kind == BreakStmt:
         hasBreak = true

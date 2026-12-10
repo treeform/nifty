@@ -1,0 +1,39 @@
+# Tests continue across for, for-in, while ... max N, and owner drops.
+
+thread main() =
+  # 1. for loop with continue and local owner cleanup on skipped iterations
+  var oddSum: 0 .. 100 = 0
+  for i in 1 .. 10:
+    var tmp: string
+    discard tmp.add("item")
+    if i % 2 == 0:
+      continue
+    if oddSum <= 90:
+      oddSum = oddSum + i
+  echo "oddSum=", oddSum
+
+  # 2. for-in over array with continue
+  var nums: array[5, 0 .. 20]
+  nums[0] = 3
+  nums[1] = 10
+  nums[2] = 4
+  nums[3] = 15
+  nums[4] = 2
+  var bigSum: 0 .. 100 = 0
+  for x in nums:
+    if x < 10:
+      continue
+    if bigSum <= 80:
+      bigSum = bigSum + x
+  echo "bigSum=", bigSum
+
+  # 3. while ... max N must still count iterations across continue
+  var trips: 0 .. 10 = 0
+  var n: 0 .. 10 = 0
+  while n < 10 max 4:
+    if trips < 10:
+      trips = trips + 1
+    if n < 10:
+      n = n + 1
+    continue
+  echo "trips=", trips

@@ -24,6 +24,7 @@ type
     calls: seq[seq[int]]
     patches: seq[int]
     breaks: seq[int]
+    continues: seq[int]
 
 proc aligned(n, a: int): int =
   ## Rounds storage to its concrete alignment.
@@ -772,6 +773,52 @@ proc expression(g: var Lower, e: Expr): ValueId =
     result = g.binary(XorOp, g.expression(e.kids[0]),
       g.constant(1, irs.BoolType))
   of BinExpr:
+    if e.sval in ["==", "!="] and e.kids[0].typ != nil and
+        e.kids[0].typ.kind in {StringType, StringLitType}:
+      proc strAddr(g: var Lower, x: Expr): ValueId =
+        if x.kind in {IdentExpr, FieldExpr, IndexExpr}: g.path(x)
+        else: g.expression(x)
+      proc strData(g: var Lower, base: ValueId, t: Typ): ValueId =
+        if t.kind == StringLitType: g.offset(base, 8)
+        else: g.data(base, t)
+      let aAddr = strAddr(g, e.kids[0])
+      let bAddr = strAddr(g, e.kids[1])
+      let aLen = g.load(aAddr)
+      let bLen = g.load(bAddr)
+      let aData = strData(g, aAddr, e.kids[0].typ)
+      let bData = strData(g, bAddr, e.kids[1].typ)
+      let outSlot = g.allocate(1, 1)
+      let equalVal = g.constant(if e.sval == "==": 1 else: 0, irs.BoolType)
+      let diffVal = g.constant(if e.sval == "==": 0 else: 1, irs.BoolType)
+      g.store(outSlot, diffVal)
+      let checkLoop = g.blockId
+      let test = g.blockId
+      let body = g.blockId
+      let step = g.blockId
+      let matched = g.blockId
+      let done = g.blockId
+      g.branch(g.compare(EqualComparison, aLen, bLen), checkLoop, done)
+      g.current = checkLoop
+      let idxSlot = g.allocate(8)
+      g.store(idxSlot, g.constant(0))
+      g.jump(test)
+      g.current = test
+      g.branch(g.compare(LessComparison, g.load(idxSlot), aLen), body, matched)
+      g.current = body
+      let idx = g.load(idxSlot)
+      let aByte = g.load(g.emit(IrInstruction(op: OffsetAddressOp, offset: 0),
+        [aData, idx], AddressType), UInt8Type)
+      let bByte = g.load(g.emit(IrInstruction(op: OffsetAddressOp, offset: 0),
+        [bData, idx], AddressType), UInt8Type)
+      g.branch(g.compare(EqualComparison, aByte, bByte), step, done)
+      g.current = step
+      g.store(idxSlot, g.binary(AddOp, idx, g.constant(1)))
+      g.jump(test)
+      g.current = matched
+      g.store(outSlot, equalVal)
+      g.jump(done)
+      g.current = done
+      return g.load(outSlot, irs.BoolType)
     let a = g.expression(e.kids[0])
     if e.sval in ["and", "or"]:
       let output = g.allocate(1, 1)
@@ -994,6 +1041,7 @@ proc statement(g: var Lower, s: Stmt, initialize = true) =
     if s.maxTrips > 0: g.store(ctr, g.constant(0))
     let test = g.blockId
     let run = g.blockId
+    let cont = g.blockId
     let done = g.blockId
     g.jump(test)
     g.current = test
@@ -1009,9 +1057,13 @@ proc statement(g: var Lower, s: Stmt, initialize = true) =
       g.jump(run)
     g.current = run
     g.breaks.add(done)
+    g.continues.add(cont)
     g.statements(s.body, s.bodyScope)
+    discard g.continues.pop()
     discard g.breaks.pop()
-    if g.live and s.maxTrips > 0:
+    g.jump(cont)
+    g.current = cont
+    if s.maxTrips > 0:
       g.store(ctr, g.binary(AddOp, g.load(ctr), g.constant(1)))
     g.jump(test)
     g.current = done
@@ -1022,6 +1074,7 @@ proc statement(g: var Lower, s: Stmt, initialize = true) =
     g.bindings[s.binding] = Binding(address: p, typ: intType())
     let test = g.blockId
     let run = g.blockId
+    let cont = g.blockId
     let done = g.blockId
     g.jump(test)
     g.current = test
@@ -1029,14 +1082,17 @@ proc statement(g: var Lower, s: Stmt, initialize = true) =
       else: LessComparison, g.load(p), bound), run, done)
     g.current = run
     g.breaks.add(done)
+    g.continues.add(cont)
     g.statements(s.body, s.bodyScope)
+    discard g.continues.pop()
     discard g.breaks.pop()
-    if g.live:
-      if s.inclusive:
-        let increment = g.blockId
-        g.branch(g.compare(EqualComparison, g.load(p), bound), done, increment)
-        g.current = increment
-      g.store(p, g.binary(AddOp, g.load(p), g.constant(1)))
+    g.jump(cont)
+    g.current = cont
+    if s.inclusive:
+      let increment = g.blockId
+      g.branch(g.compare(EqualComparison, g.load(p), bound), done, increment)
+      g.current = increment
+    g.store(p, g.binary(AddOp, g.load(p), g.constant(1)))
     g.jump(test)
     g.current = done
   of ReturnStmt:
@@ -1048,6 +1104,9 @@ proc statement(g: var Lower, s: Stmt, initialize = true) =
   of BreakStmt:
     g.cleanup(s.drops)
     g.jump(g.breaks[^1])
+  of ContinueStmt:
+    g.cleanup(s.drops)
+    g.jump(g.continues[^1])
   of EchoStmt:
     raise newException(NiftyError, "echo must be expanded before native lowering")
   of DiscardStmt, CallStmt:
@@ -1090,7 +1149,9 @@ proc statement(g: var Lower, s: Stmt, initialize = true) =
     let l = g.plan.layouts[g.layout(bt)]
     let p = g.allocate(8)
     g.store(p, g.constant(0))
-    let bound = if bt.kind in {SetType, DenseMapType}:
+    let bound = if bt.kind == ArrayType:
+        g.constant(bt.len)
+      elif bt.kind in {SetType, DenseMapType}:
         g.constant(l.upper - l.lower + 1) else: g.load(receiver)
     let borrowed = g.source.mode(s.binding).isBorrow
     let item = if borrowed: NoValue else: g.allocType(s.typ)
@@ -1133,7 +1194,8 @@ proc statement(g: var Lower, s: Stmt, initialize = true) =
           g.binary(AddOp, g.load(g.offset(receiver, 8)), index),
           g.constant(bt.len))
       let stride = if bt.kind == StringType: 1 else: g.size(s.typ)
-      let data = if bt.kind == SparseMapType: l.keyOffset
+      let data = if bt.kind == ArrayType: 0
+        elif bt.kind == SparseMapType: l.keyOffset
         elif bt.dynamic: 0 else: l.dataOffset
       let displacement = g.binary(MultiplyOp, index, g.constant(int64(stride)))
       let storage = if bt.dynamic: g.data(receiver, bt) else: receiver
@@ -1152,7 +1214,9 @@ proc statement(g: var Lower, s: Stmt, initialize = true) =
           offset: int64(l.valOffset)), [receiver, vd], AddressType)
         g.copy(value, g.read(vp, s.typ2), s.typ2)
     g.breaks.add(done)
+    g.continues.add(next)
     g.statements(s.body, s.bodyScope)
+    discard g.continues.pop()
     discard g.breaks.pop()
     g.jump(next)
     g.current = next

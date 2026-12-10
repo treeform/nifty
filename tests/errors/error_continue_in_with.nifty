@@ -1,0 +1,9 @@
+var lk: Lock
+var shared: 0 .. 10
+
+thread main() =
+  for i in 0 ..< 3:
+    with lk:
+      if shared < 10:
+        shared = shared + 1
+      continue

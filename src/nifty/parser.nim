@@ -484,6 +484,9 @@ proc parseSimpleStmt(p: var Parser): Stmt =
   of "break":
     discard p.next
     Stmt(kind: BreakStmt, line: t.line)
+  of "continue":
+    discard p.next
+    Stmt(kind: ContinueStmt, line: t.line)
   of "echo":
     discard p.next
     var args = @[p.parseExpr()]
@@ -788,11 +791,15 @@ proc parseModule(p: var Parser): Module =
         if p.peek.kind == StrToken:
           r.cname = p.next.text # proc bindSock "bind" (...)
         p.expectOp("(")
+        while p.peek.kind in {NewlineToken, IndentToken, DedentToken}:
+          discard p.next
         if not p.atOp(")"):
           while true:
             var names = @[p.expectIdent()]
             while p.atOp(","):
               discard p.next
+              while p.peek.kind in {NewlineToken, IndentToken, DedentToken}:
+                discard p.next
               names.add p.expectIdent()
             p.expectOp(":")
             var isVar = false
@@ -810,8 +817,14 @@ proc parseModule(p: var Parser): Module =
             for n in names:
               r.params.add Param(name: n, typ: ty, isVar: isVar,
                 boundedBy: boundedBy)
+            while p.peek.kind in {NewlineToken, IndentToken, DedentToken}:
+              discard p.next
             if p.atOp(","):
               discard p.next
+              while p.peek.kind in {NewlineToken, IndentToken, DedentToken}:
+                discard p.next
+              if p.atOp(")"):
+                break
             else:
               break
         p.expectOp(")")
@@ -848,11 +861,15 @@ proc parseModule(p: var Parser): Module =
         line: t.line)
       p.expectOp("(")
       p.allowTypeVar = true
+      while p.peek.kind in {NewlineToken, IndentToken, DedentToken}:
+        discard p.next
       if not p.atOp(")"):
         while true:
           var names = @[p.expectIdent()]
           while p.atOp(","):
             discard p.next
+            while p.peek.kind in {NewlineToken, IndentToken, DedentToken}:
+              discard p.next
             names.add p.expectIdent()
           p.expectOp(":")
           var isVar = false
@@ -862,8 +879,14 @@ proc parseModule(p: var Parser): Module =
           let ty = p.parseType()
           for n in names:
             r.params.add Param(name: n, typ: ty, isVar: isVar)
+          while p.peek.kind in {NewlineToken, IndentToken, DedentToken}:
+            discard p.next
           if p.atOp(","):
             discard p.next
+            while p.peek.kind in {NewlineToken, IndentToken, DedentToken}:
+              discard p.next
+            if p.atOp(")"):
+              break
           else:
             break
       p.expectOp(")")

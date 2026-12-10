@@ -91,7 +91,7 @@ proc statement(p: var Planner, s: Stmt) =
   of ForStmt, ForEachStmt:
     let
       typ = if s.kind == ForStmt: intType() else: s.typ
-      mode = if hasOwned(typ): ReadBorrowMode else: ValueMode
+      mode = if hasOwned(typ) or typ.kind == ArrayType: ReadBorrowMode else: ValueMode
     s.binding = p.addBinding(s.name, s.line, typ, mode, LocalSym)
     var initial = @[s.binding]
     if s.name2.len > 0:
@@ -112,10 +112,10 @@ proc statement(p: var Planner, s: Stmt) =
     s.bodyScope = p.body(s.body)
   of ReturnStmt:
     s.drops = p.drops(0)
-  of BreakStmt:
+  of BreakStmt, ContinueStmt:
     if p.loops.len == 0:
       raise newException(NiftyError,
-        "checked module has a break outside a loop")
+        "checked module has a loop jump outside a loop")
     s.drops = p.drops(p.loops[^1])
   of AssignStmt, EchoStmt, DiscardStmt, CallStmt:
     discard

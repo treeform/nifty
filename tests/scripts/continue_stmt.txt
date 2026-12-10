@@ -1,0 +1,3 @@
+oddSum=25
+bigSum=25
+trips=4
