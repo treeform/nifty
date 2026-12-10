@@ -6,32 +6,12 @@
 const N = 8
 
 thread main() =
-  var sig: array[N, float64]
-  sig[0] = 1.0
-  sig[1] = 1.0
-  sig[2] = 1.0
-  sig[3] = 1.0
+  let sig: array[N, float64] = [1.0, 1.0, 1.0, 1.0, 0.0, 0.0, 0.0, 0.0]
 
   # cos(2*pi*m/8) and sin(2*pi*m/8) for m in 0..7
   let s2: float64 = 0.7071067811865476
-  var cosTab: array[N, float64]
-  var sinTab: array[N, float64]
-  cosTab[0] = 1.0
-  sinTab[0] = 0.0
-  cosTab[1] = s2
-  sinTab[1] = s2
-  cosTab[2] = 0.0
-  sinTab[2] = 1.0
-  cosTab[3] = -s2
-  sinTab[3] = s2
-  cosTab[4] = -1.0
-  sinTab[4] = 0.0
-  cosTab[5] = -s2
-  sinTab[5] = -s2
-  cosTab[6] = 0.0
-  sinTab[6] = -1.0
-  cosTab[7] = s2
-  sinTab[7] = -s2
+  let cosTab: array[N, float64] = [1.0, s2, 0.0, -s2, -1.0, -s2, 0.0, s2]
+  let sinTab: array[N, float64] = [0.0, s2, 1.0, s2, 0.0, -s2, -1.0, -s2]
 
   for k in 0 ..< N:
     var re: float64 = 0.0

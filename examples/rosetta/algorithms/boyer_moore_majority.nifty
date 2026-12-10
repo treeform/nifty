@@ -27,16 +27,7 @@ func findMajority(a: array[N, 0 .. 100]): 0 .. 100? =
   return none
 
 thread main() =
-  var a: array[N, 0 .. 100]
-  a[0] = 2
-  a[1] = 2
-  a[2] = 1
-  a[3] = 1
-  a[4] = 1
-  a[5] = 2
-  a[6] = 2
-  a[7] = 3
-  a[8] = 2
+  let a: array[N, 0 .. 100] = [2, 2, 1, 1, 1, 2, 2, 3, 2]
 
   let m = findMajority(a)
   if m.ok:

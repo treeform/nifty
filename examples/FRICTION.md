@@ -34,9 +34,9 @@ Friction points observed while porting Project Euler (`examples/euler/`) and Adv
    - Observed in: `examples/euler/p012_triangular_number.nifty`
    - Analogous to `a <= MAX - b` for `+`, checking `total <= 10000 / mult` does not prove `total * mult <= 10000`, forcing `let prod = total * mult; if prod <= 10000: total = prod`.
 
-9. **No array literal syntax (`[1, 2, 3]`) or `;` statement separator**
-   - Observed in: `examples/euler/p018_maximum_path_sum.nifty`, `examples/rosetta/numeric/discrete_fourier.nifty`, `examples/rosetta/data_structures/generic_array_stats.nifty`
-   - Initializing fixed lookup tables (trig tables, DP triangles, test vectors) requires one assignment line per element or a string-parsing helper.
+9. **No `;` statement separator** *(array literal syntax `[e0, e1, ...]` is now implemented!)*
+   - Observed in: `examples/euler/p018_maximum_path_sum.nifty`, `examples/rosetta/numeric/discrete_fourier.nifty`
+   - Statements are strictly one per line.
 
 10. **`bitor` upper bound rounds up to the next `2^k - 1` even when operands are disjoint**
     - Observed in: `examples/advent/day12_packet_parser.nifty`
