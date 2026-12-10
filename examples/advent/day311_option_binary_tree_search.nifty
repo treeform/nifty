@@ -1,10 +1,8 @@
 # Advent Day 311: Arena Binary Search Tree with Optional (`(0 .. 1000)?`) Queries
 # Exercises optional return types (`none` / `.ok` / `.val`) for BST min, max, and floor queries.
 
-type Key = 0 .. 1000
-
 object Node =
-  key: Key
+  key: 0 .. 1000
   left: -1 .. 63
   right: -1 .. 63
 
@@ -12,7 +10,7 @@ object Bst =
   nodes: seq[Node]
   root: -1 .. 63
 
-proc insertKey(t: var Bst, key: Key) =
+proc insertKey(t: var Bst, key: 0 .. 1000) =
   let newIdx = t.nodes.len
   if newIdx >= 64:
     return
@@ -34,7 +32,7 @@ proc insertKey(t: var Bst, key: Key) =
         return
       cur = t.nodes[cur].right
 
-proc bstMin(t: Bst): Key? =
+proc bstMin(t: Bst): (0 .. 1000)? =
   if t.root < 0 or t.root >= t.nodes.len:
     return none
   var cur: 0 .. 63 = t.root
@@ -45,7 +43,7 @@ proc bstMin(t: Bst): Key? =
     cur = nxt
   return none
 
-proc bstMax(t: Bst): Key? =
+proc bstMax(t: Bst): (0 .. 1000)? =
   if t.root < 0 or t.root >= t.nodes.len:
     return none
   var cur: 0 .. 63 = t.root
@@ -56,9 +54,9 @@ proc bstMax(t: Bst): Key? =
     cur = nxt
   return none
 
-proc bstFloor(t: Bst, target: Key): Key? =
+proc bstFloor(t: Bst, target: 0 .. 1000): (0 .. 1000)? =
   var cur: -1 .. 63 = t.root
-  var best: Key? = none
+  var best: (0 .. 1000)? = none
   while cur >= 0 max 64:
     if cur >= t.nodes.len: break
     let k = t.nodes[cur].key
@@ -84,14 +82,9 @@ thread main() =
   let f10 = bstFloor(tree, 10)
   let f65 = bstFloor(tree, 65)
 
-  var vMin: -1 .. 1000 = -1
-  var vMax: -1 .. 1000 = -1
-  var v45: -1 .. 1000 = -1
-  var v10: -1 .. 1000 = -1
-  var v65: -1 .. 1000 = -1
-  if mn.ok: vMin = mn
-  if mx.ok: vMax = mx
-  if f45.ok: v45 = f45
-  if f10.ok: v10 = f10
-  if f65.ok: v65 = f65
+  let vMin = if mn.ok: mn else: -1
+  let vMax = if mx.ok: mx else: -1
+  let v45 = if f45.ok: f45 else: -1
+  let v10 = if f10.ok: f10 else: -1
+  let v65 = if f65.ok: f65 else: -1
   echo "min=", vMin, " max=", vMax, " f45=", v45, " f10=", v10, " f65=", v65

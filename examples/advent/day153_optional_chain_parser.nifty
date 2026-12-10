@@ -2,9 +2,7 @@
 # Parses semicolon-delimited `key=int` config entries using `UInt?` optionals
 # with clean `.ok` narrowing and error rejection.
 
-type UInt = 0 .. 1000000
-
-proc parseUInt(s: string[64], start: 0 .. 256, stop: 0 .. 256): UInt? =
+proc parseUInt(s: string[64], start: 0 .. 256, stop: 0 .. 256): (0 .. 1000000)? =
   if start >= stop or stop > s.len:
     return none
   var acc: 0 .. 1000000 = 0
@@ -42,7 +40,7 @@ proc eqSlice(s: string[64], start: 0 .. 256, stop: 0 .. 256, target: string[16])
       break
   return true
 
-proc lookupInt(cfg: string[64], key: string[16]): UInt? =
+proc lookupInt(cfg: string[64], key: string[16]): (0 .. 1000000)? =
   let n = cfg.len
   var pos: 0 .. 256 = 0
   while pos < n max 256:
@@ -79,14 +77,8 @@ thread main() =
   let missing = lookupInt(cfg, "host")
   let retries = lookupInt(cfg, "retries")
 
-  var pVal: 0 .. 1000000 = 0
-  if port.ok:
-    pVal = port
-  var wVal: 0 .. 1000000 = 0
-  if workers.ok:
-    wVal = workers
-  var rVal: 0 .. 1000000 = 0
-  if retries.ok:
-    rVal = retries
+  let pVal = if port.ok: port else: 0
+  let wVal = if workers.ok: workers else: 0
+  let rVal = if retries.ok: retries else: 0
 
   echo "port=", pVal, " workers=", wVal, " badOk=", bad.ok, " missingOk=", missing.ok, " retries=", rVal

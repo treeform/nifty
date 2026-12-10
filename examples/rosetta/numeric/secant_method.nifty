@@ -11,7 +11,7 @@ thread main() =
     let f0 = f(x0)
     let f1 = f(x1)
     let denom = f1 - f0
-    if denom > -0.000000000001 and denom < 0.000000000001:
+    if denom > -1e-12 and denom < 1e-12:
       break
     let x2 = x1 - f1 * (x1 - x0) / denom
     x0 = x1

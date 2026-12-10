@@ -31,7 +31,5 @@ thread workerHigh() =
 thread main() =
   let a = results.recv()
   let b = results.recv()
-  var best = a
-  if b < best:
-    best = b
+  let best = if b < a: b else: a
   echo "best nonce = ", best, " hash = ", mixHash(best)

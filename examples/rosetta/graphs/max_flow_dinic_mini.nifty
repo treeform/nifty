@@ -48,7 +48,7 @@ thread main() =
       break
 
     # 2. Repeatedly find augmenting paths along level[v] == level[u] + 1
-    for augIter in 0 ..< 20:
+    for _ in 0 ..< 20:
       var parent: array[V, -1 .. 5]
       for i in 0 ..< V:
         parent[i] = -1

@@ -7,10 +7,6 @@ thread main() =
   let coeffs: array[4, float64] = [-19.0, 7.0, -4.0, 6.0]
   let x: float64 = 3.0
   var acc: float64 = 0.0
-  var i: 0 .. 3 = 3
-  while true max 4:
+  for i in 3 downto 0:
     acc = acc * x + coeffs[i]
-    if i == 0:
-      break
-    i = i - 1
   echo "P(3) = ", acc.toInt

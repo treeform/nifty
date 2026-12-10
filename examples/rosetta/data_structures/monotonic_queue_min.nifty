@@ -2,9 +2,8 @@
 # Maintains a circular deque of indices in increasing value order to answer
 # sliding-window minimum queries of width k=4 over a 12-element stream.
 
-const K = 4
-
 thread main() =
+  const K = 4
   let arr: array[12, 0 .. 100] = [14, 5, 9, 3, 8, 12, 2, 7, 6, 11, 4, 10]
 
   var dq: array[16, 0 .. 11]

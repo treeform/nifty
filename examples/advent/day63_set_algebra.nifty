@@ -35,14 +35,11 @@ thread main() =
   var editor: set[0 .. 31]
   var revoked: set[0 .. 31]
 
-  let adminPerms = [0, 1, 2, 3, 7, 15, 31]
-  let editorPerms = [1, 2, 4, 7, 12]
-  let revokedPerms = [2, 15]
-  for p in adminPerms:
+  for p in [0, 1, 2, 3, 7, 15, 31]:
     admin.incl(p)
-  for p in editorPerms:
+  for p in [1, 2, 4, 7, 12]:
     editor.incl(p)
-  for p in revokedPerms:
+  for p in [2, 15]:
     revoked.incl(p)
 
   let both = setInter(admin, editor)

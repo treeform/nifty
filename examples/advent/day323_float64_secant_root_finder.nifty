@@ -15,7 +15,7 @@ thread main() =
     let f0 = wallis(x0)
     let f1 = wallis(x1)
     let denom = f1 - f0
-    if denom > -0.000000000001 and denom < 0.000000000001:
+    if denom > -1e-12 and denom < 1e-12:
       break
     let x2 = x1 - f1 * (x1 - x0) / denom
     x0 = x1
@@ -27,7 +27,7 @@ thread main() =
     let g0 = sqrt7(y0)
     let g1 = sqrt7(y1)
     let denom = g1 - g0
-    if denom > -0.000000000001 and denom < 0.000000000001:
+    if denom > -1e-12 and denom < 1e-12:
       break
     let y2 = y1 - g1 * (y1 - y0) / denom
     y0 = y1

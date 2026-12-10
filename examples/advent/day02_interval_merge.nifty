@@ -40,9 +40,7 @@ thread main() =
     else:
       let last = merged[merged.len - 1]
       if cur.lo <= last.hi + 1:
-        var newHi = last.hi
-        if cur.hi > newHi:
-          newHi = cur.hi
+        let newHi = if cur.hi > last.hi: cur.hi else: last.hi
         merged[merged.len - 1] = Span(last.lo, newHi)
       else:
         discard merged.push(cur)
