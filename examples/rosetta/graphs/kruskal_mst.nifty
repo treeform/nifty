@@ -1,0 +1,50 @@
+# Rosetta Code: Kruskal's Minimum Spanning Tree
+# Sorts weighted edges and merges components with Disjoint-Set Union.
+
+const V = 6
+const E = 9
+
+object Edge =
+  u: 0 ..< V
+  v: 0 ..< V
+  w: 1 .. 100
+
+func findRoot(parent: array[V, 0 ..< V], x: 0 ..< V): 0 ..< V =
+  var cur: 0 ..< V = x
+  while parent[cur] != cur max V:
+    cur = parent[cur]
+  return cur
+
+thread main() =
+  var parent: array[V, 0 ..< V]
+  for i in 0 ..< V:
+    parent[i] = i
+
+  var edges: array[E, Edge] = [
+    Edge(0, 1, 4), Edge(0, 2, 3), Edge(1, 2, 1),
+    Edge(1, 3, 2), Edge(2, 3, 4), Edge(3, 4, 2),
+    Edge(4, 5, 6), Edge(3, 5, 3), Edge(2, 4, 5),
+  ]
+
+  for i in 0 ..< E - 1:
+    var minIdx: 0 ..< E = i
+    for j in i + 1 ..< E:
+      if edges[j].w < edges[minIdx].w:
+        minIdx = j
+    if minIdx != i:
+      swap(edges[i], edges[minIdx])
+
+  var mstWeight: 0 .. 1000 = 0
+  var chosen: 0 .. V = 0
+  for i in 0 ..< E:
+    let e = edges[i]
+    let ru = findRoot(parent, e.u)
+    let rv = findRoot(parent, e.v)
+    if ru != rv:
+      parent[ru] = rv
+      if mstWeight <= 1000 - e.w:
+        mstWeight = mstWeight + e.w
+      if chosen < V:
+        chosen = chosen + 1
+
+  echo "MST edges=", chosen, " total weight=", mstWeight

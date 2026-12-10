@@ -1,0 +1,62 @@
+# Advent-style Day 37: 2D Convex Hull (Andrew's Monotone Chain)
+# Computes the convex hull vertices of a 2D point cloud using signed cross products.
+
+object Pt =
+  x: -100 .. 100
+  y: -100 .. 100
+
+func cross(o, a, b: Pt): -100000 .. 100000 =
+  return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x)
+
+func ptLess(a, b: Pt): bool =
+  if a.x != b.x:
+    return a.x < b.x
+  return a.y < b.y
+
+thread main() =
+  var pts: array[8, Pt] = [
+    Pt(0, 0), Pt(2, 1), Pt(4, 0), Pt(3, 3),
+    Pt(2, 2), Pt(4, 4), Pt(0, 4), Pt(1, 2),
+  ]
+
+  # Sort points lexicographically
+  for i in 0 ..< 7:
+    var minIdx: 0 ..< 8 = i
+    for j in i + 1 ..< 8:
+      if ptLess(pts[j], pts[minIdx]):
+        minIdx = j
+    if minIdx != i:
+      swap(pts[i], pts[minIdx])
+
+  var hull: seq[16, Pt]
+  # Lower hull
+  for i in 0 ..< 8:
+    let p = pts[i]
+    while hull.len >= 2 max 16:
+      if cross(hull[hull.len - 2], hull[hull.len - 1], p) <= 0:
+        discard hull.pop()
+      else:
+        break
+    discard hull.push(p)
+
+  # Upper hull
+  let lowerLen = hull.len
+  var i: 0 .. 7 = 6
+  while true max 8:
+    let p = pts[i]
+    while hull.len > lowerLen max 16:
+      if hull.len >= 2 and cross(hull[hull.len - 2], hull[hull.len - 1], p) <= 0:
+        discard hull.pop()
+      else:
+        break
+    discard hull.push(p)
+    if i == 0:
+      break
+    i = i - 1
+
+  if hull.len > 0:
+    discard hull.pop()  # remove duplicate start point
+
+  echo "hull vertices = ", hull.len
+  for k in 0 ..< hull.len:
+    echo "  (", hull[k].x, ",", hull[k].y, ")"

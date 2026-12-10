@@ -1,0 +1,63 @@
+# Advent-style Day 38: Mini LZ77 Sliding-Window Compressor & Decompressor
+# Compresses a string into (offset, length, nextByte) tokens and verifies round-trip.
+
+object Token =
+  off: 0 .. 64
+  length: 0 .. 64
+  lit: 0 .. 255
+  hasLit: bool
+
+proc compress(src: string[64], toks: var seq[64, Token]) =
+  var pos: 0 .. 64 = 0
+  while pos < src.len max 64:
+    var bestOff: 0 .. 64 = 0
+    var bestLen: 0 .. 64 = 0
+    for start in 0 ..< pos:
+      var mlen: 0 .. 64 = 0
+      while pos + mlen < src.len max 64:
+        let sIdx = start + mlen
+        let pIdx = pos + mlen
+        if sIdx < src.len and pIdx < src.len and src[sIdx] == src[pIdx] and mlen < 63:
+          mlen = mlen + 1
+        else:
+          break
+      if mlen > bestLen:
+        bestLen = mlen
+        if pos >= start:
+          bestOff = pos - start
+    let litIdx = pos + bestLen
+    if litIdx < src.len:
+      discard toks.push(Token(bestOff, bestLen, src[litIdx], true))
+      let adv = pos + bestLen + 1
+      if adv <= 64:
+        pos = adv
+      else:
+        break
+    else:
+      discard toks.push(Token(bestOff, bestLen, 0, false))
+      break
+
+proc decompress(toks: seq[64, Token]): string? =
+  var outStr: string
+  for i in 0 ..< toks.len:
+    let tok = toks[i]
+    if tok.length > 0 and tok.off > 0:
+      for k in 0 ..< tok.length:
+        if outStr.len >= tok.off:
+          let idx = outStr.len - tok.off
+          if idx >= 0 and idx < outStr.len:
+            let ch = outStr[idx]
+            if not outStr.addByte(ch):
+              return none
+    if tok.hasLit:
+      if not outStr.addByte(tok.lit):
+        return none
+  return outStr
+
+thread main() =
+  let original: string[64] = "abracadabra_abracadabra_abracadabra"
+  var toks: seq[64, Token]
+  compress(original, toks)
+  let decoded = decompress(toks)
+  if decoded.ok:
+    echo "orig len=", original.len, " tokens=", toks.len, " match=", decoded == original

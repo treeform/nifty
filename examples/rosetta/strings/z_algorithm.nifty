@@ -1,0 +1,53 @@
+# Rosetta Code: Z-algorithm linear-time string matching
+# Computes the Z-array of `pattern + "$" + text` and reports all match positions.
+
+const MaxLen = 64
+
+proc zMatch(text, pat: string[32]) =
+  var combined: string[MaxLen]
+  for b in pat:
+    if combined.len < MaxLen:
+      combined.addByte(b)
+  if combined.len < MaxLen:
+    combined.addByte(36)  # '$'
+  for b in text:
+    if combined.len < MaxLen:
+      combined.addByte(b)
+
+  var z: array[MaxLen, 0 .. MaxLen]
+  var l: 0 .. MaxLen = 0
+  var r: 0 .. MaxLen = 0
+  for i in 1 ..< combined.len:
+    var zi: 0 .. MaxLen = 0
+    if i <= r:
+      let rem = r - i + 1
+      let k = i - l
+      if k >= 0 and k < MaxLen:
+        var m = z[k]
+        if rem < m:
+          m = rem
+        zi = m
+    while i + zi < combined.len max MaxLen:
+      let idx = i + zi
+      if zi < combined.len and idx < combined.len and combined[zi] == combined[idx] and zi < MaxLen:
+        zi = zi + 1
+      else:
+        break
+    if i < MaxLen:
+      z[i] = zi
+    let nextR = i + zi - 1
+    if nextR > r and nextR <= MaxLen:
+      l = i
+      r = nextR
+
+  var count: 0 .. MaxLen = 0
+  for i in 0 ..< combined.len:
+    if i < MaxLen and z[i] == pat.len:
+      let pos = i - pat.len - 1
+      echo "match at ", pos
+      if count < MaxLen:
+        count = count + 1
+  echo "total matches = ", count
+
+thread main() =
+  zMatch("ababcababa", "aba")

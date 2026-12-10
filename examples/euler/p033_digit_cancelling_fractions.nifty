@@ -1,0 +1,32 @@
+# Project Euler #33: Digit cancelling fractions
+# https://projecteuler.net/problem=33
+# Answer: 100
+
+func gcd(a, b: 1 .. 100000000): 1 .. 100000000 =
+  var x: 0 .. 100000000 = a
+  var y: 0 .. 100000000 = b
+  while y > 0 max 64:
+    let r = x % y
+    x = y
+    y = r
+  if x >= 1:
+    return x
+  return 1
+
+thread main() =
+  var numProd: 1 .. 100000000 = 1
+  var denProd: 1 .. 100000000 = 1
+
+  for num in 10 .. 98:
+    for den in num + 1 .. 99:
+      let n1 = num / 10
+      let n0 = num % 10
+      let d1 = den / 10
+      let d0 = den % 10
+      if n0 == d1 and d0 != 0 and num * d0 == den * n1:
+        if numProd <= 1000000 and denProd <= 1000000:
+          numProd = numProd * num
+          denProd = denProd * den
+
+  let g = gcd(numProd, denProd)
+  echo "Euler #33 = ", denProd / g

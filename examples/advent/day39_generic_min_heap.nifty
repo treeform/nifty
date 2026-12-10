@@ -1,0 +1,51 @@
+# Advent-style Day 39: Generic Fixed-Capacity Min-Heap (`$N` Generic)
+# Exercises Nifty's `$N` generics with `seq[$N, ...]` and `swap`.
+
+proc heapPush(h: var seq[$N, 0 .. 1000], val: 0 .. 1000): bool =
+  if not h.push(val):
+    return false
+  if h.len == 0:
+    return false
+  var idx: 0 .. $N = h.len - 1
+  while idx > 0 max $N:
+    let parent = (idx - 1) / 2
+    if idx < h.len and parent < h.len and h[idx] < h[parent]:
+      swap(h[idx], h[parent])
+      idx = parent
+    else:
+      break
+  return true
+
+proc heapPop(h: var seq[$N, 0 .. 1000]): 0 .. 1000? =
+  if h.len == 0:
+    return none
+  let top = h[0]
+  let last = h.pop()
+  if h.len > 0:
+    h[0] = last
+    var idx: 0 .. $N = 0
+    while true max $N:
+      let l = idx * 2 + 1
+      let r = idx * 2 + 2
+      var smallest: 0 .. $N = idx
+      if l < h.len and smallest < h.len and h[l] < h[smallest]:
+        smallest = l
+      if r < h.len and smallest < h.len and h[r] < h[smallest]:
+        smallest = r
+      if smallest != idx and idx < h.len and smallest < h.len:
+        swap(h[idx], h[smallest])
+        idx = smallest
+      else:
+        break
+  return top
+
+thread main() =
+  var h: seq[16, 0 .. 1000]
+  let vals: array[7, 0 .. 1000] = [42, 7, 99, 13, 2, 55, 19]
+  for v in vals:
+    discard heapPush(h, v)
+
+  for i in 0 ..< 7:
+    let m = heapPop(h)
+    if m.ok:
+      echo m

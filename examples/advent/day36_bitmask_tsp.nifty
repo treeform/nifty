@@ -1,0 +1,45 @@
+# Advent-style Day 36: Bitmask DP Traveling Salesman Problem (Held-Karp)
+# Exact shortest Hamiltonian cycle over 6 cities using bitwise masks.
+
+const Cities = 6
+const Masks = 64
+const Inf = 100000
+
+thread main() =
+  let cost: array[Cities, array[Cities, 0 .. 100]] = [
+    [ 0, 10, 15, 20, 25, 30],
+    [10,  0, 35, 25, 17, 28],
+    [15, 35,  0, 30, 20, 12],
+    [20, 25, 30,  0, 14, 18],
+    [25, 17, 20, 14,  0,  9],
+    [30, 28, 12, 18,  9,  0],
+  ]
+
+  var dp: array[Masks, array[Cities, 0 .. Inf]]
+  for m in 0 ..< Masks:
+    for c in 0 ..< Cities:
+      dp[m][c] = Inf
+  dp[1][0] = 0
+
+  for mask in 1 ..< Masks:
+    for u in 0 ..< Cities:
+      let cur = dp[mask][u]
+      if cur == Inf:
+        continue
+      for v in 0 ..< Cities:
+        let bit = 1 shl v
+        if (mask bitand bit) == 0:
+          let nextMask = mask bitor bit
+          if nextMask < Masks and cur <= Inf - cost[u][v]:
+            let cand = cur + cost[u][v]
+            if cand < dp[nextMask][v]:
+              dp[nextMask][v] = cand
+
+  var best: 0 .. Inf = Inf
+  for u in 1 ..< Cities:
+    let cur = dp[Masks - 1][u]
+    if cur <= Inf - cost[u][0]:
+      let tour = cur + cost[u][0]
+      if tour < best:
+        best = tour
+  echo "optimal 6-city TSP tour = ", best

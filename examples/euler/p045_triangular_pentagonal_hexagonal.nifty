@@ -1,0 +1,20 @@
+# Project Euler #45: Triangular, pentagonal, and hexagonal
+# https://projecteuler.net/problem=45
+# Next after 40755: 1533776805 (every hexagonal number is already triangular).
+
+thread main() =
+  var pIdx: 1 .. 100000 = 166
+  var hIdx: 1 .. 100000 = 144
+
+  for step in 0 ..< 100000:
+    let pVal = pIdx * (3 * pIdx - 1) / 2
+    let hVal = hIdx * (2 * hIdx - 1)
+    if pVal == hVal:
+      echo "Euler #45 = ", hVal
+      break
+    elif pVal < hVal:
+      if pIdx < 100000:
+        pIdx = pIdx + 1
+    else:
+      if hIdx < 100000:
+        hIdx = hIdx + 1

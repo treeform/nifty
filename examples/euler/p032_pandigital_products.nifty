@@ -1,0 +1,43 @@
+# Project Euler #32: Pandigital products (1..9 pandigital a * b = c)
+# https://projecteuler.net/problem=32
+# Answer: 45228
+
+func isPandigital3(a, b, c: 1 .. 10000): bool =
+  var used: set[1 .. 9]
+  var totalDigits: 0 .. 20 = 0
+  let vals: array[3, 1 .. 10000] = [a, b, c]
+  for v in vals:
+    var x: 0 .. 10000 = v
+    while x > 0 max 5:
+      let d = x % 10
+      if d == 0 or used.contains(d):
+        return false
+      used.incl(d)
+      if totalDigits < 20:
+        totalDigits = totalDigits + 1
+      x = x / 10
+  return totalDigits == 9
+
+thread main() =
+  var seen: set[0 .. 10000]
+  var total: 0 .. 1000000 = 0
+
+  # 1-digit * 4-digit = 4-digit
+  for a in 1 .. 9:
+    for b in 1234 .. 9876:
+      let p = a * b
+      if p < 10000 and isPandigital3(a, b, p) and not seen.contains(p):
+        seen.incl(p)
+        if total <= 1000000 - p:
+          total = total + p
+
+  # 2-digit * 3-digit = 4-digit
+  for a in 12 .. 98:
+    for b in 123 .. 987:
+      let p = a * b
+      if p < 10000 and isPandigital3(a, b, p) and not seen.contains(p):
+        seen.incl(p)
+        if total <= 1000000 - p:
+          total = total + p
+
+  echo "Euler #32 = ", total

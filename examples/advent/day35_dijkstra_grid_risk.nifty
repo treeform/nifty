@@ -1,0 +1,58 @@
+# Advent-style Day 35: Chiton (2D Grid Minimum-Risk Dijkstra)
+# AoC 2021 Day 15 sample 10x10 grid -> lowest total risk = 40.
+
+const N = 10
+const Inf = 10000
+
+thread main() =
+  let rows: array[N, string[N]] = [
+    "1163751742",
+    "1381373672",
+    "2136511328",
+    "3694931569",
+    "7463417111",
+    "1319128137",
+    "1359912421",
+    "3125421639",
+    "1293138521",
+    "2311944581",
+  ]
+
+  var risk: array[N, array[N, 0 .. 9]]
+  var dist: array[N, array[N, 0 .. Inf]]
+  var done: array[N, array[N, bool]]
+  for r in 0 ..< N:
+    for c in 0 ..< N:
+      dist[r][c] = Inf
+      if c < rows[r].len:
+        let b = rows[r][c]
+        if b >= 48 and b <= 57:
+          risk[r][c] = b - 48
+
+  dist[0][0] = 0
+  for step in 0 ..< 100:
+    var bestD: 0 .. Inf = Inf
+    var br: 0 ..< N = 0
+    var bc: 0 ..< N = 0
+    var found = false
+    for r in 0 ..< N:
+      for c in 0 ..< N:
+        if not done[r][c] and dist[r][c] < bestD:
+          bestD = dist[r][c]
+          br = r
+          bc = c
+          found = true
+    if not found:
+      break
+    done[br][bc] = true
+    if bestD <= Inf - 10:
+      if br > 0 and bestD + risk[br - 1][bc] < dist[br - 1][bc]:
+        dist[br - 1][bc] = bestD + risk[br - 1][bc]
+      if br + 1 < N and bestD + risk[br + 1][bc] < dist[br + 1][bc]:
+        dist[br + 1][bc] = bestD + risk[br + 1][bc]
+      if bc > 0 and bestD + risk[br][bc - 1] < dist[br][bc - 1]:
+        dist[br][bc - 1] = bestD + risk[br][bc - 1]
+      if bc + 1 < N and bestD + risk[br][bc + 1] < dist[br][bc + 1]:
+        dist[br][bc + 1] = bestD + risk[br][bc + 1]
+
+  echo "min risk path = ", dist[N - 1][N - 1]

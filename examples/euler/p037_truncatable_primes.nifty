@@ -1,0 +1,54 @@
+# Project Euler #37: Truncatable primes (all 11 left- and right-truncatable)
+# https://projecteuler.net/problem=37
+# Answer: 748317
+
+const Limit = 750000
+
+thread main() =
+  var composite: set[0 .. Limit]
+  composite.incl(0)
+  composite.incl(1)
+  for p in 2 .. 866:
+    if not composite.contains(p):
+      var m: 0 .. Limit = p * p
+      while m <= Limit max Limit:
+        composite.incl(m)
+        if m <= Limit - p:
+          m = m + p
+        else:
+          break
+
+  var total: 0 .. 2000000 = 0
+  var found: 0 .. 20 = 0
+  for n in 11 ..< Limit:
+    if composite.contains(n):
+      continue
+    # Right-truncate
+    var ok = true
+    var r: 0 .. Limit = n / 10
+    while r > 0 max 7:
+      if composite.contains(r):
+        ok = false
+        break
+      r = r / 10
+    if not ok:
+      continue
+    # Left-truncate
+    var pow10: 1 .. 1000000 = 10
+    while pow10 < n max 7:
+      if composite.contains(n % pow10):
+        ok = false
+        break
+      if pow10 <= 100000:
+        pow10 = pow10 * 10
+      else:
+        break
+    if ok:
+      if total <= 2000000 - n:
+        total = total + n
+      if found < 20:
+        found = found + 1
+      if found == 11:
+        break
+
+  echo "Euler #37 (count=", found, ") = ", total

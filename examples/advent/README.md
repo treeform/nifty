@@ -1,6 +1,6 @@
 # Advent-of-Code-Style Examples in Nifty
 
-34 puzzle-style programs exercising parsing, 2D/3D grid simulation, BFS, tagged unions, overloaded dispatch, hardware-width uints, sparse/dense maps, multi-lock transfers, channel ring pipelines, bitwise packet decoding, float32/float64 math, dynamic owned structs/containers, and multi-threaded map-reduce.
+40 puzzle-style programs exercising parsing, 2D/3D grid simulation, BFS/Dijkstra, bitmask TSP, convex hull, LZ77 compression, generics, tagged unions, overloaded dispatch, hardware-width uints, sparse/dense maps, multi-lock transfers, channel ring pipelines & fan-out/fan-in work queues, bitwise packet decoding, float32/float64 math, and dynamic owned structs/containers.
 
 ## Running
 

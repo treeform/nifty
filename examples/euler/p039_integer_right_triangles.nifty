@@ -1,0 +1,26 @@
+# Project Euler #39: Integer right triangles (p <= 1000)
+# https://projecteuler.net/problem=39
+# Answer: p = 840 (8 solutions)
+
+thread main() =
+  var counts: array[1001, 0 .. 100]
+  for a in 1 .. 333:
+    for b in a .. 500:
+      let ab = a + b
+      if ab < 1000:
+        let cMax = 1000 - ab
+        for c in b + 1 .. cMax:
+          if a * a + b * b == c * c:
+            let p = ab + c
+            if p <= 1000 and counts[p] < 100:
+              counts[p] = counts[p] + 1
+          elif a * a + b * b < c * c:
+            break
+
+  var bestP: 0 .. 1000 = 0
+  var bestCnt: 0 .. 100 = 0
+  for p in 12 .. 1000:
+    if counts[p] > bestCnt:
+      bestCnt = counts[p]
+      bestP = p
+  echo "Euler #39: p=", bestP, " solutions=", bestCnt

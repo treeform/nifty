@@ -1,0 +1,43 @@
+# Rosetta Code: Bellman-Ford shortest paths (with negative weights)
+# Computes single-source shortest paths and checks for negative-weight cycles.
+
+const V = 5
+const E = 8
+const Inf = 10000
+
+object Edge =
+  u: 0 ..< V
+  v: 0 ..< V
+  w: -100 .. 100
+
+thread main() =
+  let edges: array[E, Edge] = [
+    Edge(0, 1, -1), Edge(0, 2, 4), Edge(1, 2, 3),
+    Edge(1, 3, 2),  Edge(1, 4, 2), Edge(3, 2, 5),
+    Edge(3, 1, 1),  Edge(4, 3, -3),
+  ]
+
+  var dist: array[V, -10000 .. Inf]
+  for i in 0 ..< V:
+    dist[i] = Inf
+  dist[0] = 0
+
+  for iter in 0 ..< V - 1:
+    for i in 0 ..< E:
+      let e = edges[i]
+      let du = dist[e.u]
+      if du < Inf:
+        let cand = du + e.w
+        if cand >= -10000 and cand <= Inf and cand < dist[e.v]:
+          dist[e.v] = cand
+
+  var negCycle = false
+  for i in 0 ..< E:
+    let e = edges[i]
+    let du = dist[e.u]
+    if du < Inf and du + e.w < dist[e.v]:
+      negCycle = true
+
+  echo "negCycle=", negCycle
+  for i in 0 ..< V:
+    echo "dist[0->", i, "] = ", dist[i]

@@ -55,3 +55,11 @@ Friction points observed while porting Project Euler (`examples/euler/`) and Adv
 15. **Binding `let m = s.len` loses the `i < s.len` index predicate in `for i in 0 ..< m:`**
     - Observed in: `examples/rosetta/strings/rabin_karp.nifty`
     - Caching `let m = pat.len` and looping `for i in 0 ..< m:` fails to prove `pat[i]` is in-bounds (`index is 0 .. 63, length is at least 0`), requiring `for i in 0 ..< pat.len:` directly.
+
+16. **Successful `h.push(val)` / `h.add(val)` does not narrow `h.len >= 1` on the true branch**
+    - Observed in: `examples/advent/day39_generic_min_heap.nifty`
+    - After `if not h.push(val): return false`, `h.len - 1` still has lower bound `-1`, requiring a redundant `if h.len == 0: return false` before indexing the newly pushed tail element.
+
+17. **Self-referential container append `s.addByte(s[idx])` loses `idx < s.len` proof**
+    - Observed in: `examples/advent/day38_lz77_compress.nifty`
+    - Even inside `if idx >= 0 and idx < outStr.len:`, calling `outStr.addByte(outStr[idx])` fails because the mutating method invalidates `outStr` index facts before checking its argument, requiring `let ch = outStr[idx]; outStr.addByte(ch)`.

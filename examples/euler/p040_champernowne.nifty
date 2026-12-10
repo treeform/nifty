@@ -1,0 +1,38 @@
+# Project Euler #40: Champernowne's constant
+# https://projecteuler.net/problem=40
+# d_1 * d_10 * d_100 * d_1000 * d_10000 * d_100000 * d_1000000 = 210.
+
+func champDigit(pos: 1 .. 1000000): 0 .. 9 =
+  var rem: 0 .. 1000000 = pos - 1
+  var width: 1 .. 7 = 1
+  var count: 1 .. 1000000 = 9
+  var start: 1 .. 1000000 = 1
+
+  while width < 7 max 7:
+    let blockLen = count * width
+    if rem < blockLen:
+      break
+    rem = rem - blockLen
+    width = width + 1
+    if count <= 100000:
+      count = count * 10
+    if start <= 100000:
+      start = start * 10
+
+  let numOffset = rem / width
+  let digitIdx = rem % width
+  var num: 0 .. 2000000 = start + numOffset
+  let shifts = width - 1 - digitIdx
+  if shifts > 0:
+    for s in 0 ..< shifts:
+      num = num / 10
+  return num % 10
+
+thread main() =
+  let positions: array[7, 1 .. 1000000] = [1, 10, 100, 1000, 10000, 100000, 1000000]
+  var prod: 0 .. 10000000 = 1
+  for p in positions:
+    let d = champDigit(p)
+    if prod <= 1000000:
+      prod = prod * d
+  echo "Euler #40 = ", prod

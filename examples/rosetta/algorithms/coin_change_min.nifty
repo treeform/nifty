@@ -1,0 +1,30 @@
+# Rosetta Code: Minimum coin change with reconstruction
+# Finds fewest coins to make 63 cents using [1, 5, 10, 21, 25] -> 3 coins (21+21+21).
+
+const Target = 63
+const Inf = 1000
+
+thread main() =
+  let coins: array[5, 1 .. 50] = [1, 5, 10, 21, 25]
+  var dp: array[Target + 1, 0 .. Inf]
+  var pick: array[Target + 1, 0 .. 50]
+  for i in 1 .. Target:
+    dp[i] = Inf
+
+  for amt in 1 .. Target:
+    for c in coins:
+      if amt >= c:
+        let prev = dp[amt - c]
+        if prev < Inf and prev + 1 < dp[amt]:
+          dp[amt] = prev + 1
+          pick[amt] = c
+
+  echo "min coins for ", Target, " = ", dp[Target]
+  var rem: 0 .. Target = Target
+  while rem > 0 max Target:
+    let c = pick[rem]
+    if c >= 1 and rem >= c:
+      echo "  coin ", c
+      rem = rem - c
+    else:
+      break
