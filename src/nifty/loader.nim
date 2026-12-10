@@ -23,12 +23,14 @@ type
     path, directory, prefix: string
     index: int
     remote, main: bool
-    namesReady: bool
+    namesReady, hasExplicitExports: bool
     tokens: seq[Token]
     locals, direct, visible: Table[string, Symbol]
     dependencies: seq[SourceModule]
+    exportedModules: seq[SourceModule]
+    exportedSymbols: Table[string, tuple[target: seq[string], line: int]]
     names: HashSet[string]
-    aliases: HashSet[int]
+    aliases, exportLines: HashSet[int]
     declarations: Table[int, Symbol]
   Loader = ref object
     resolver: ImportResolver
@@ -44,7 +46,7 @@ type
     prefix: string
 
 const keywords = ["const", "var", "let", "type", "opaque", "object",
-  "extern", "func", "proc", "thread", "return", "break", "continue", "echo",
+  "extern", "export", "func", "proc", "thread", "return", "break", "continue", "echo",
   "discard", "if", "elif", "else", "when", "while", "max", "for", "in", "notin",
   "downto", "countdown", "loop", "block", "with", "and", "or", "not", "is",
   "bitand", "bitor", "bitxor", "shl", "shr", "swap", "true", "false", "none",
@@ -371,6 +373,37 @@ proc load(ld: Loader, source, path: string, main: bool,
       of "extern":
         external = true
         declaration = false
+      of "export":
+        declaration = false
+        result.hasExplicitExports = true
+        result.exportLines.incl position
+        var ep = position + 1
+        if ep >= finish:
+          err(token.line, "export needs at least one module or symbol name")
+        while ep < finish:
+          if result.tokens[ep].kind != IdentToken:
+            err(result.tokens[ep].line, "export expects an identifier")
+          var parts = @[result.tokens[ep].text]
+          let itemLine = result.tokens[ep].line
+          inc ep
+          while ep + 1 < finish and result.tokens.at(ep, ".") and
+              result.tokens[ep + 1].kind == IdentToken:
+            parts.add result.tokens[ep + 1].text
+            ep += 2
+          if parts.len == 1 and parts[0] in result.direct:
+            let dep = result.direct[parts[0]].namespace
+            if dep notin result.exportedModules:
+              result.exportedModules.add dep
+          else:
+            let expName = parts[^1]
+            result.exportedSymbols[expName] = (target: parts, line: itemLine)
+          if ep < finish:
+            if result.tokens.at(ep, ","):
+              inc ep
+              if ep >= finish:
+                err(itemLine, "trailing ',' in export")
+            else:
+              err(result.tokens[ep].line, "expected ',' or newline in export")
       of "const": kind = ConstantSymbol
       of "var": kind = GlobalSymbol
       of "type":
@@ -420,14 +453,22 @@ proc load(ld: Loader, source, path: string, main: bool,
 
 proc exportNames(module: SourceModule): HashSet[string] =
   if module.namesReady: return module.names
-  for name in module.locals.keys: module.names.incl name
-  for name in module.direct.keys: module.names.incl name
-  for dependency in module.dependencies:
-    for name in dependency.exportNames(): module.names.incl name
+  if module.hasExplicitExports:
+    for name in module.exportedSymbols.keys:
+      module.names.incl name
+    for dependency in module.exportedModules:
+      for name in dependency.exportNames():
+        module.names.incl name
+  else:
+    for name in module.locals.keys: module.names.incl name
+    for name in module.direct.keys: module.names.incl name
+    for dependency in module.dependencies:
+      for name in dependency.exportNames(): module.names.incl name
   module.namesReady = true
   module.names
 
 proc lookup(ld: Loader, module: SourceModule, name: string): Symbol
+proc lookupExported(ld: Loader, module: SourceModule, name: string): Symbol
 
 proc qualifiedSymbol(symbol: Symbol): Symbol =
   ## A unique module binding remains usable as the left side of qualification,
@@ -450,7 +491,7 @@ proc pathLookup(ld: Loader, module: SourceModule, parts: seq[string],
     line: int): Symbol =
   var current = module
   for i, part in parts:
-    result = ld.lookup(current, part)
+    result = if i == 0: ld.lookup(current, part) else: ld.lookupExported(current, part)
     if i < parts.high: result = qualifiedSymbol(result)
     if result == nil: err(line, "unknown module symbol: '" & parts.join(".") & "'")
     if result.kind == AmbiguousSymbol:
@@ -458,6 +499,27 @@ proc pathLookup(ld: Loader, module: SourceModule, parts: seq[string],
     if i < parts.high:
       if result.kind != NamespaceSymbol: err(line, "'" & part & "' is not a module")
       current = result.namespace
+
+proc lookupExported(ld: Loader, module: SourceModule, name: string): Symbol =
+  if not module.hasExplicitExports:
+    return ld.lookup(module, name)
+  if name in module.exportedSymbols:
+    let entry = module.exportedSymbols[name]
+    return ld.pathLookup(module, entry.target, entry.line)
+  var imported: seq[Symbol]
+  for dependency in module.exportedModules:
+    let symbol = ld.lookupExported(dependency, name)
+    if symbol != nil:
+      var duplicate = false
+      for previous in imported:
+        if previous == symbol or
+            (previous.kind == NamespaceSymbol and symbol.kind == NamespaceSymbol and
+              previous.namespace == symbol.namespace):
+          duplicate = true
+      if not duplicate: imported.add symbol
+  if imported.len == 0: return nil
+  if imported.len == 1: return imported[0]
+  return Symbol(kind: AmbiguousSymbol, name: name, owner: module, candidates: imported)
 
 proc lookup(ld: Loader, module: SourceModule, name: string): Symbol =
   if name in module.visible: return module.visible[name]
@@ -480,7 +542,7 @@ proc lookup(ld: Loader, module: SourceModule, name: string): Symbol =
     return local
   var imported: seq[Symbol]
   for dependency in module.dependencies:
-    let symbol = ld.lookup(dependency, name)
+    let symbol = ld.lookupExported(dependency, name)
     if symbol != nil:
       var duplicate = false
       for previous in imported:
@@ -551,6 +613,10 @@ proc rewrite(ld: Loader, module: SourceModule): seq[Token] =
     if tokens[index].kind in {NewlineToken, EofToken}:
       result.add tokens[index]
       inc index
+      continue
+    if index in module.exportLines:
+      index = tokens.lineEnd(index)
+      if index < tokens.len and tokens[index].kind == NewlineToken: inc index
       continue
     let finish = tokens.lineEnd(index)
     var forced: Table[int, string]
@@ -675,7 +741,7 @@ proc rewrite(ld: Loader, module: SourceModule): seq[Token] =
               tokens.at(next, ".") and next + 1 < finish and tokens[next + 1].kind == IdentToken:
             qualified = true
             let member = tokens[next + 1]
-            symbol = ld.lookup(symbol.namespace, member.text)
+            symbol = ld.lookupExported(symbol.namespace, member.text)
             if symbol == nil: err(member.line, "unknown module member: '" & member.text & "'")
             next += 2
             if tokens.at(next, "."): symbol = qualifiedSymbol(symbol)
@@ -724,6 +790,8 @@ proc finish(ld: Loader): seq[Token] =
       if symbol.kind != AliasSymbol:
         symbol.internal = if module.main: name else: module.prefix & "s_" & name
   for module in ld.order:
+    for name, entry in module.exportedSymbols:
+      discard ld.pathLookup(module, entry.target, entry.line)
     for name in module.exportNames(): discard ld.lookup(module, name)
   for module in ld.order:
     var rewritten = ld.rewrite(module)

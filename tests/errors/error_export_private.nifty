@@ -1,0 +1,4 @@
+import "../scripts/_export_helper.nifty" as h
+
+thread main() =
+  echo h.privHelper(5)

@@ -1,0 +1,7 @@
+import "_export_helper.nifty" as h
+
+thread main() =
+  let g = h.gcd(48, 18)
+  let p = h.popcount32(0xF0F0)
+  let d = h.pubDouble(21)
+  echo g, " ", p, " ", d

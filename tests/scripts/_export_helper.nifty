@@ -1,0 +1,10 @@
+import core/math
+import core/bits
+
+func privHelper(x: 0 .. 100): 0 .. 200 =
+  return x * 2
+
+func pubDouble(x: 0 .. 100): 0 .. 200 =
+  return privHelper(x)
+
+export math.gcd, bits, pubDouble
