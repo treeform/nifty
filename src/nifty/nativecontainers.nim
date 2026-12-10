@@ -514,6 +514,10 @@ proc initializeValue*(layouts: seq[NativeLayout], id: int, base: pointer) =
   if layout.optional:
     return
   case layout.kind
+  of IntType:
+    let def = if layout.lower <= 0 and layout.upper >= 0: 0'i64 else: layout.lower
+    if def != 0:
+      writeInteger(base, layout, def)
   of UnionType:
     if layout.members.len > 0:
       let member = layout.members[0]

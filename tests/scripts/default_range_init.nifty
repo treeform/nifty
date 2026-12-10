@@ -1,0 +1,40 @@
+# Non-zero-including integer ranges default to their lower bound (rlo).
+# Ranges that include 0 still default to 0.
+
+object RangeBox =
+  pos: 1 .. 4
+  neg: -5 .. -1
+  zeroOk: -2 .. 2
+
+var gPos: 5 .. 10
+var gNeg: -8 .. -2
+
+proc showGlobals() =
+  echo "globals=", gPos, " ", gNeg
+
+thread main() =
+  var i: 1 .. 3
+  echo "i=", i, " div=", 10 / i
+  i = 3
+  echo "i2=", i
+
+  var neg: -10 .. -3
+  echo "neg=", neg
+  neg = -4
+  echo "neg2=", neg
+
+  showGlobals()
+
+  var box: RangeBox
+  echo "box=", box.pos, " ", box.neg, " ", box.zeroOk
+  box.pos = 4
+  let ctor = RangeBox()
+  echo "ctor=", ctor.pos, " ", ctor.neg, " ", ctor.zeroOk
+
+  var arr: array[3, 2 .. 8]
+  echo "arr=", arr[0], " ", arr[1], " ", arr[2]
+  arr[1] = 6
+
+  var dyn: seq[7 .. 9]
+  if dyn.resize(3):
+    echo "dyn=", dyn[0], " ", dyn[1], " ", dyn[2]

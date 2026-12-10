@@ -1,4 +1,4 @@
-var x: 1 .. 5
+var x: cstring
 
 thread main() =
-  echo x
+  discard x

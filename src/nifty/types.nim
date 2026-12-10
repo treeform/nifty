@@ -476,8 +476,13 @@ proc `$`*(t: Typ): string =
 proc bigRet*(t: Typ): bool =
   t != nil and (t.kind == ArrayType or typeSize(t) > arenaThreshold)
 
+proc defaultInt*(t: Typ): int64 =
+  ## Default value for an integer type: 0 when in range, otherwise t.rlo.
+  if t.rlo <= 0 and t.rhi >= 0: 0'i64
+  else: t.rlo
+
 proc needsDefaultInit*(t: Typ): bool =
-  ## Finds inline default values that need a valid nonzero union tag.
+  ## Finds inline default values that need a valid nonzero tag or range lower bound.
   var seen: HashSet[pointer]
   proc visit(current: Typ): bool =
     ## Empty containers and absent optionals have no active payloads.
@@ -486,6 +491,8 @@ proc needsDefaultInit*(t: Typ): bool =
       return false
     seen.incl(cast[pointer](current))
     case current.kind
+    of IntType:
+      return current.rlo > 0 or current.rhi < 0
     of UnionType:
       return true
     of ObjectType:

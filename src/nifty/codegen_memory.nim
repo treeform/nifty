@@ -93,7 +93,7 @@ static bool $N_reserve($N *s, int64_t k) {
     g.put "    ni_drop_" & child & "(&s->m_data[i - 1]);"
   if t.kind == SeqType and needsDefaultInit(t.elem):
     g.put "  for (int64_t i = s->m_len; i < k; ++i)"
-    g.put "    ni_init_" & mangle(t.elem) & "(&s->m_data[i]);"
+    g.put "    ni_init_" & initMangle(t.elem) & "(&s->m_data[i]);"
   else:
     g.put "  if (k > s->m_len)"
     g.put "    memset(s->m_data + s->m_len, 0,"
@@ -107,7 +107,7 @@ static bool $N_reserve($N *s, int64_t k) {
     g.put "    ni_drop_" & child & "(&s->m_data[i - 1]);"
   if t.kind == SeqType and needsDefaultInit(t.elem):
     g.put "  for (int64_t i = s->m_len; i < k; ++i)"
-    g.put "    ni_init_" & mangle(t.elem) & "(&s->m_data[i]);"
+    g.put "    ni_init_" & initMangle(t.elem) & "(&s->m_data[i]);"
   g.put "  s->m_len = k; return true;"
   g.put "}"
   g.put "static bool " & copy & "(" & n & " *s, const " & n & " *d) {"

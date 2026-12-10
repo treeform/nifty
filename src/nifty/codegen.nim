@@ -106,10 +106,23 @@ proc passByPtr(t: Typ): bool =
   ## var parameters pass by pointer, except arrays which already decay.
   t.kind != ArrayType
 
+proc initMangle(t: Typ): string =
+  ## Distinguishes default-init helpers when int range lower bounds differ.
+  if t.opt:
+    return mangle(t)
+  case t.kind
+  of IntType:
+    if t.rlo > 0 or t.rhi < 0: mangle(t) & "_d" & mangleNum(defaultInt(t))
+    else: mangle(t)
+  of ArrayType:
+    "a" & $t.len & "_" & initMangle(t.elem)
+  else:
+    mangle(t)
+
 proc initialize(g: var Gen, destination: string, typ: Typ) =
   ## Initializes fresh storage without allocating or exposing empty tags.
   if needsDefaultInit(typ):
-    g.put "ni_init_" & mangle(typ) & "(" & destination & ");"
+    g.put "ni_init_" & initMangle(typ) & "(" & destination & ");"
   else:
     g.put "memset(" & destination & ", 0, " & $typeSize(typ) & "LL);"
 
@@ -823,6 +836,10 @@ proc genStmt(g: var Gen, s: Stmt) =
       g.put cDecl("v_" & s.name, s.typ) & ";"
       g.put "memcpy(v_" & s.name & ", " & v & ", " & $typeSize(s.typ) & "LL);"
       return
+    if s.init == nil and s.typ.kind == IntType and not s.typ.opt:
+      g.put cDecl("v_" & s.name, s.typ) & " = " &
+        integerLiteral(defaultInt(s.typ)) & ";"
+      return
     if s.init == nil and needsDefaultInit(s.typ):
       g.put cDecl("v_" & s.name, s.typ) & ";"
       g.initialize("&v_" & s.name, s.typ)
@@ -1233,7 +1250,7 @@ proc emitTypeDefs(g: var Gen, t: Typ) =
   if hasOwned(t) and (not t.dynamic or t.opt) and t.kind != CStringType:
     if not g.pendingOwners.anyIt(mangle(it) == mangle(t)):
       g.pendingOwners.add t
-  if needsDefaultInit(t) and not g.defaultTypes.anyIt(mangle(it) == mangle(t)):
+  if needsDefaultInit(t) and not g.defaultTypes.anyIt(initMangle(it) == initMangle(t)):
     g.defaultTypes.add t
   if t.opt:
     let base = deOpt(t)
@@ -1775,29 +1792,32 @@ proc generatePass(m: Module, src: string,
     if not hasOwned(element):
       g.emitTypeDefs(optOf(element))
   for t in g.defaultTypes:
-    g.put "static void ni_init_" & mangle(t) & "(" & cDecl("(*s)", t) & ");"
+    g.put "static void ni_init_" & initMangle(t) & "(" & cDecl("(*s)", t) & ");"
   for t in g.pendingOwners & g.pendingDynamics:
     g.put "static void ni_drop_" & mangle(t) & "(" & cDecl("(*s)", t) & ");"
     g.put "static bool ni_copy_" & mangle(t) & "(" & cDecl("(*s)", t) &
       ", const " & cDecl("(*d)", t) & ");"
   for t in g.defaultTypes:
-    g.put "static void ni_init_" & mangle(t) & "(" & cDecl("(*s)", t) & ") {"
-    g.put "  memset(s, 0, sizeof(*s));"
-    case t.kind
-    of UnionType:
-      let member = t.members[0]
-      g.put "  s->m_tag = " & $member.typeId & "ULL;"
-      if needsDefaultInit(member):
-        g.put "  ni_init_" & mangle(member) & "(&s->m_payload.m_" & member.name & ");"
-    of ObjectType:
-      for field in t.fields:
-        if needsDefaultInit(field.typ):
-          g.put "  ni_init_" & mangle(field.typ) & "(&s->m_" & field.name & ");"
-    of ArrayType:
-      g.put "  for (int64_t i = 0; i < " & $t.len & "LL; ++i)"
-      g.put "    ni_init_" & mangle(t.elem) & "(&(*s)[i]);"
+    g.put "static void ni_init_" & initMangle(t) & "(" & cDecl("(*s)", t) & ") {"
+    if t.kind == IntType:
+      g.put "  *s = " & integerLiteral(defaultInt(t)) & ";"
     else:
-      discard
+      g.put "  memset(s, 0, sizeof(*s));"
+      case t.kind
+      of UnionType:
+        let member = t.members[0]
+        g.put "  s->m_tag = " & $member.typeId & "ULL;"
+        if needsDefaultInit(member):
+          g.put "  ni_init_" & initMangle(member) & "(&s->m_payload.m_" & member.name & ");"
+      of ObjectType:
+        for field in t.fields:
+          if needsDefaultInit(field.typ):
+            g.put "  ni_init_" & initMangle(field.typ) & "(&s->m_" & field.name & ");"
+      of ArrayType:
+        g.put "  for (int64_t i = 0; i < " & $t.len & "LL; ++i)"
+        g.put "    ni_init_" & initMangle(t.elem) & "(&(*s)[i]);"
+      else:
+        discard
     g.put "}"
   g.emitWalkers()
   for t in g.pendingOwners:

@@ -1384,7 +1384,7 @@ proc zeroOk(t: Typ): bool =
     return true # zero-init means none
   case t.kind
   of CStringType: false
-  of IntType: t.rlo <= 0 and t.rhi >= 0
+  of IntType: true
   of ArrayType: zeroOk(t.elem)
   of ObjectType:
     for f in t.fields:
@@ -2787,8 +2787,11 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
       if t == nil:
         err(s.line, "variable needs a type or an initializer")
       if not zeroOk(t):
-        err(s.line, "'" & s.name & "' is zero-initialized, but 0 is not in " &
-          $t & "; add an initializer")
+        err(s.line, "'" & s.name & "' has no default value (" &
+          $t & "); add an initializer")
+      if t.kind == IntType and not t.opt:
+        let d = defaultInt(t)
+        initFact = Fact(lo: d, hi: d, notZero: d != 0)
     validateOwnedType(t, s.line)
     if hasOwned(t) and s.init != nil and not freshOwnedValue(s.init):
       err(s.line, "owning strings and seqs cannot be copied or initialized " &

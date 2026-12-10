@@ -995,9 +995,12 @@ proc statement(g: var Lower, s: Stmt, initialize = true) =
       if initialize:
         g.clear(p, g.size(s.typ))
         if needsDefaultInit(s.typ):
-          let host = NativeHost(kind: ContainerHost, operation: "initialize",
-            receiverType: g.layout(s.typ), resultType: -1)
-          g.hostCall(host, p, g.null, g.null)
+          if s.typ.kind == IntType and not s.typ.opt:
+            g.store(p, g.constant(defaultInt(s.typ), scalar(s.typ)))
+          else:
+            let host = NativeHost(kind: ContainerHost, operation: "initialize",
+              receiverType: g.layout(s.typ), resultType: -1)
+            g.hostCall(host, p, g.null, g.null)
     else:
       g.assignExpression(p, s.init, s.typ)
     g.arena = retained
