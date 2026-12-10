@@ -44,12 +44,17 @@ type
     prefix: string
 
 const keywords = ["const", "var", "let", "type", "opaque", "object",
-  "extern", "func", "proc", "thread", "return", "break", "echo", "discard",
-  "if", "elif", "else", "while", "max", "for", "in", "loop", "block",
-  "with", "and", "or", "not", "true", "false", "none", "boundedBy"]
+  "extern", "func", "proc", "thread", "return", "break", "continue", "echo",
+  "discard", "if", "elif", "else", "while", "max", "for", "in", "notin",
+  "downto", "countdown", "loop", "block", "with", "and", "or", "not", "is",
+  "bitand", "bitor", "bitxor", "shl", "shr", "swap", "true", "false", "none",
+  "boundedBy"]
 const builtins = ["type", "int", "bool", "Lock", "array", "seq", "string", "cstring",
   "set", "queue", "channel", "table", "int8", "uint8", "char", "int16",
-  "uint16", "int32", "uint32", "int64", "uint64", "float32", "float64"]
+  "uint16", "int32", "uint32", "int64", "uint64", "float32", "float64",
+  "sqrt", "sin", "cos", "tan", "asin", "acos", "atan", "atan2",
+  "exp", "log", "log2", "log10", "pow", "floor", "ceil", "round", "trunc",
+  "abs", "min", "max", "swap"]
 const methods = ["add", "push", "pop", "clear", "incl", "excl", "put",
   "remove", "setLen", "addByte", "popByte", "delete", "insert", "peek",
   "addNum", "copyRange", "send", "recv",
@@ -489,7 +494,9 @@ proc rewrite(ld: Loader, module: SourceModule): seq[Token] =
       elif token.kind != IdentToken or position in labels or
           position in grammar or
           (position > 0 and tokens[position - 1].text == "$") or
-          token.text in ["and", "or", "not", "true", "false", "none"] or
+          token.text in ["and", "or", "not", "is", "in", "notin", "downto",
+            "countdown", "bitand", "bitor", "bitxor", "shl", "shr",
+            "if", "elif", "else", "continue", "true", "false", "none"] or
           (position in typePositions and token.text in ["var", "boundedBy"]) or
           (depth == 0 and word == "type" and token.text == "opaque"):
         result.add token

@@ -1,0 +1,18 @@
+import core/math
+
+thread main() =
+  let g = math.gcd(48, 18)
+  let l = math.lcm(12, 18)
+  let p1 = math.isPow2(16)
+  let p2 = math.isPow2(18)
+  let np = math.nextPow2(19)
+  let ci = math.clamp(150, 0, 100)
+  let cf = math.clamp(-2.5, 0.0, 10.0)
+  let lr = math.lerp(10.0, 20.0, 0.25)
+  let rad = math.degToRad(180.0)
+  let deg = math.radToDeg(math.pi())
+  let okRad = math.almostEq(rad, math.pi(), 1e-9)
+  let okDeg = math.almostEq(deg, 180.0, 1e-9)
+  let okLr = math.almostEq(lr, 12.5, 1e-9)
+  let okCf = math.almostEq(cf, 0.0, 1e-9)
+  echo g, " ", l, " ", p1, " ", p2, " ", np, " ", ci, " ", math.sign(-7), " ", math.sign(0), " ", math.sign(9), " ", okRad, " ", okDeg, " ", okLr, " ", okCf
