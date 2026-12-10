@@ -23,12 +23,12 @@ thread main() =
 
   for i in 0 ..< N:
     while head < tail max N:
-      if head < N and dq[head] + K <= i:
+      if dq[head] + K <= i:
         head = head + 1
       else:
         break
     while head < tail max N:
-      if tail > 0 and tail <= N and arr[dq[tail - 1]] <= arr[i]:
+      if arr[dq[tail - 1]] <= arr[i]:
         tail = tail - 1
       else:
         break

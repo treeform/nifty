@@ -6,9 +6,7 @@ Friction points observed while porting Project Euler (`examples/euler/`) and Adv
    - Observed in: `examples/euler/p031_coin_sums.nifty`
    - Inside `for amt in coin .. Target:`, indexing `ways[amt - coin]` fails (`index is -199 .. 199`) because the `for` loop does not attach the relational `@diff@` fact `amt >= coin`, forcing a redundant `if amt >= coin:` guard.
 
-2. **`while i < s.len:` does not tighten `i.hi` to `s.len.hi - 1`**
-   - Observed in: `examples/advent/day07_expression_eval.nifty`
-   - When `expr: string[64]` and `i: 0 .. 64`, `while i < expr.len:` records the index predicate `expr@index@i` (allowing `expr[i]`), but does not narrow `i.hi` to `63`, so `i = i + 1` fails (`cannot prove value (1 .. 65) fits 0 .. 64`) and requires an extra `if i < 64:` guard.
+2. ~~**`while i < s.len:` does not tighten `i.hi` to `s.len.hi - 1`**~~ *(FIXED: two-variable endpoint bound propagation in `addCondFacts`)*
 
 3. **Element assignment `seq[j] = v` invalidates `seq.len` and `i < seq.len` inside `for i in 1 ..< seq.len:`**
    - Observed in: `examples/advent/day02_interval_merge.nifty`
@@ -26,9 +24,7 @@ Friction points observed while porting Project Euler (`examples/euler/`) and Adv
    - Observed in: `examples/euler/p010_summation_of_primes.nifty`, `examples/euler/p014_longest_collatz.nifty`
    - `global 'memo' is only used by thread 'main'; declare it inside the thread` prevents placing large static scratch buffers in BSS/globals when only `main` uses them. (Worked fine for 800 KB here, but could overflow smaller thread stacks for multi-megabyte tables.)
 
-7. **Two-variable comparisons (`cur < target`) do not narrow endpoint bounds (`cur.hi <= target.hi - 1`)**
-   - Observed in: `examples/advent/day15_rope_bridge.nifty` (same root cause as #2)
-   - With `cur, target: 0 .. 63`, `if cur < target: return cur + 1` fails (`1 .. 64` doesn't fit `0 .. 63`) because `addCondFacts` records `target - cur >= 1` (`@diff@`) without propagating `cur.hi = min(cur.hi, target.hi - 1)` and `target.lo = max(target.lo, cur.lo + 1)`.
+7. ~~**Two-variable comparisons (`cur < target`) do not narrow endpoint bounds (`cur.hi <= target.hi - 1`)**~~ *(FIXED: two-variable endpoint bound propagation in `addCondFacts`)*
 
 8. **Multiplication overflow guard (`if a <= MAX / b: a = a * b`) is not proven**
    - Observed in: `examples/euler/p012_triangular_number.nifty`

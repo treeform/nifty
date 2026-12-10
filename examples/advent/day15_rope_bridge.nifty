@@ -6,9 +6,9 @@ object Knot =
   y: 0 .. 63
 
 func stepToward(cur, target: 0 .. 63): 0 .. 63 =
-  if cur < target and cur < 63:
+  if cur < target:
     return cur + 1
-  if cur > target and cur > 0:
+  if cur > target:
     return cur - 1
   return cur
 

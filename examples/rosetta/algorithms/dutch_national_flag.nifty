@@ -13,24 +13,21 @@ thread main() =
   var hi: -1 ..< N = N - 1
 
   while mid <= hi max N:
-    if mid < N and hi >= 0:
-      let v = a[mid]
-      if v == 0:
-        if lo < N:
-          let tmp = a[lo]
-          a[lo] = a[mid]
-          a[mid] = tmp
-          lo = lo + 1
-          mid = mid + 1
-      elif v == 1:
+    let v = a[mid]
+    if v == 0:
+      if lo < N:
+        let tmp = a[lo]
+        a[lo] = a[mid]
+        a[mid] = tmp
+        lo = lo + 1
         mid = mid + 1
-      else:
-        let tmp = a[mid]
-        a[mid] = a[hi]
-        a[hi] = tmp
-        hi = hi - 1
+    elif v == 1:
+      mid = mid + 1
     else:
-      break
+      let tmp = a[mid]
+      a[mid] = a[hi]
+      a[hi] = tmp
+      hi = hi - 1
 
   for x in a:
     echo x
