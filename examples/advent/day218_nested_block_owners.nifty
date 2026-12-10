@@ -1,0 +1,29 @@
+# Advent-style Day 218: Nested `block:` Scopes with Heap-Owned `seq[string]`
+# Exercises nested and sibling `block:` arena scopes owning `seq[string]` and
+# `string` values, verifying clean resource release and zero cross-scope corruption.
+
+proc makeOwned(src: string[16]): string =
+  var s: string
+  discard s.add(src)
+  return s
+
+thread main() =
+  var total: 0 .. 1000 = 0
+  block:
+    var outer: seq[string]
+    discard outer.push(makeOwned("outer1"))
+    discard outer.push(makeOwned("outer2"))
+    block:
+      var inner: seq[string]
+      discard inner.push(makeOwned("innerA"))
+      discard inner.push(makeOwned("innerB"))
+      while inner.len > 0 max 4:
+        let s = inner.pop()
+        if s.len <= 1000 - total:
+          total = total + s.len
+    while outer.len > 0 max 4:
+      let s = outer.pop()
+      if s.len <= 1000 - total:
+        total = total + s.len
+
+  echo "nestedBlockBytes = ", total

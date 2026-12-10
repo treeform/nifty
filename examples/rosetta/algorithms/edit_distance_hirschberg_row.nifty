@@ -1,0 +1,43 @@
+# Rosetta Code: Space-Optimized Levenshtein Edit Distance (O(min(m,n)) Space)
+# Computes edit distance using only two 1D DP rows (Hirschberg-style row pass).
+
+const MAXL = 32
+
+proc editDistRow(a: string[MAXL], b: string[MAXL]): 0 .. MAXL =
+  var prev: array[MAXL + 1, 0 .. MAXL]
+  var curr: array[MAXL + 1, 0 .. MAXL]
+  for j in 0 .. b.len:
+    if j <= MAXL:
+      prev[j] = j
+
+  for i in 0 ..< a.len:
+    if i + 1 <= MAXL:
+      curr[0] = i + 1
+    for j in 0 ..< b.len:
+      var cost: 0 .. 1 = 1
+      if a[i] == b[j]:
+        cost = 0
+      var best: 0 .. MAXL = MAXL
+      if prev[j] <= MAXL - cost:
+        best = prev[j] + cost
+      if prev[j + 1] < MAXL:
+        let delC = prev[j + 1] + 1
+        if delC < best and delC <= MAXL:
+          best = delC
+      if curr[j] < MAXL:
+        let insC = curr[j] + 1
+        if insC < best and insC <= MAXL:
+          best = insC
+      if j + 1 <= MAXL:
+        curr[j + 1] = best
+    prev = curr
+
+  if b.len <= MAXL:
+    return prev[b.len]
+  return 0
+
+thread main() =
+  let d1 = editDistRow("kitten", "sitting")
+  let d2 = editDistRow("saturday", "sunday")
+  let d3 = editDistRow("rosetta", "rosetta")
+  echo "d1=", d1, " d2=", d2, " d3=", d3

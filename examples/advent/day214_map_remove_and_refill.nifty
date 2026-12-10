@@ -1,0 +1,24 @@
+# Advent-style Day 214: Sparse `map[4, string[12], 0 .. 1000]` Full-Capacity Churn
+# Fills a capacity-4 sparse map to capacity, tests `put` backpressure (`false`
+# when full-and-absent), updates an existing key while full, removes, and refills.
+
+thread main() =
+  var m: map[4, string[12], 0 .. 1000]
+  let p1 = m.put("d", 40)
+  let p2 = m.put("b", 20)
+  let p3 = m.put("a", 10)
+  let p4 = m.put("c", 30)
+  let pFull = m.put("e", 50)     # false: full and absent
+  let pUpdate = m.put("b", 25)   # true: existing key updated while full
+
+  m.remove("c")
+  let pRefill = m.put("e", 50)   # true: room freed
+
+  var sum: 0 .. 10000 = 0
+  var order: string
+  for k, v in m:
+    discard order.add(k)
+    if sum <= 10000 - v:
+      sum = sum + v
+
+  echo "ok=", p1 and p2 and p3 and p4, " full=", pFull, " upd=", pUpdate, " refill=", pRefill, " keys=", order, " sum=", sum

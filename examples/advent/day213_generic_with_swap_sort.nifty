@@ -1,0 +1,23 @@
+# Advent-style Day 213: Generic `selectionSort(var array[$N, $T])` via `swap`
+# Instantiates a single generic sorting procedure on bounded ints, `float32`,
+# and `float64` arrays using built-in `swap`.
+
+proc selectionSort(xs: var array[$N, $T]) =
+  for i in 0 ..< $N:
+    var best: 0 ..< $N = i
+    for j in i + 1 ..< $N:
+      if xs[j] < xs[best]:
+        best = j
+    if best != i:
+      swap(xs[i], xs[best])
+
+thread main() =
+  var ints: array[5, -100 .. 100] = [42, -7, 19, 0, 8]
+  var f32s: array[4, float32] = [3.5, -1.25, 2.0, 0.5]
+  var f64s: array[4, float64] = [9.25, -4.5, 1.75, 0.0]
+
+  selectionSort(ints)
+  selectionSort(f32s)
+  selectionSort(f64s)
+
+  echo "ints=", ints[0], "..", ints[4], " f32*100=", (f32s[0] * 100.0).toInt, "..", (f32s[3] * 100.0).toInt, " f64*100=", (f64s[0] * 100.0).toInt, "..", (f64s[3] * 100.0).toInt

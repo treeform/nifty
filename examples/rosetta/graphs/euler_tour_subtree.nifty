@@ -1,0 +1,61 @@
+# Rosetta Code: Euler Tour Flattening & O(1) Subtree Sum Queries
+# Flattens an 8-node weighted rooted tree into entry/exit timestamps [tin, tout]
+# via iterative DFS and answers subtree sums using prefix sums.
+
+const V = 8
+
+thread main() =
+  # Tree: 0->{1,2}, 1->{3,4}, 2->{5}, 4->{6,7}
+  var children: array[V, set[0 .. 7]]
+  children[0].incl(1)
+  children[0].incl(2)
+  children[1].incl(3)
+  children[1].incl(4)
+  children[2].incl(5)
+  children[4].incl(6)
+  children[4].incl(7)
+
+  let weight: array[V, 1 .. 100] = [10, 20, 30, 5, 15, 25, 7, 8]
+
+  # Iterative DFS using explicit stack of (node, phase: 0=enter, 1=exit)
+  var stkNode: array[32, 0 .. 7]
+  var stkPhase: array[32, 0 .. 1]
+  var sp: 0 .. 32 = 1
+  stkNode[0] = 0
+  stkPhase[0] = 0
+
+  var tin: array[V, 0 .. V]
+  var tout: array[V, 0 .. V]
+  var flat: array[V, 0 .. 100]
+  var timer: 0 .. V = 0
+
+  while sp > 0 max 32:
+    sp = sp - 1
+    let u = stkNode[sp]
+    let ph = stkPhase[sp]
+    if ph == 0:
+      tin[u] = timer
+      if timer < V:
+        flat[timer] = weight[u]
+        timer = timer + 1
+      if sp < 32:
+        stkNode[sp] = u
+        stkPhase[sp] = 1
+        sp = sp + 1
+      for ch in children[u]:
+        if sp < 32:
+          stkNode[sp] = ch
+          stkPhase[sp] = 0
+          sp = sp + 1
+    else:
+      tout[u] = timer
+
+  var pref: array[V + 1, 0 .. 1000]
+  for i in 0 ..< V:
+    if pref[i] <= 1000 - flat[i]:
+      pref[i + 1] = pref[i] + flat[i]
+
+  let sub0 = pref[tout[0]] - pref[tin[0]]
+  let sub1 = pref[tout[1]] - pref[tin[1]]
+  let sub4 = pref[tout[4]] - pref[tin[4]]
+  echo "sub(0)=", sub0, " sub(1)=", sub1, " sub(4)=", sub4

@@ -1,0 +1,128 @@
+# Project Euler #822: Square the Smallest
+# Start with {2, 3, ..., n}, repeat m times: replace the smallest element x with x^2.
+# Find S(10000, 10^16) mod 1234567891.
+# Tracks log2(log2(x)) (incrementing by +1 per squaring!) to bring all elements into
+# a single cyclic band [L, L + 1), then distributes remaining squarings uniformly.
+# Expected answer: 950591530 (and S(5,3)=34, S(10,100)=845339386).
+
+const MODP = 1234567891
+const MAX_M = 10000000000000000
+
+proc lnApprox(x0: float64): float64 =
+  # Range-reduce x0 into [0.75, 1.5] by powers of 2, then atanh series
+  var x = x0
+  var k: -60 .. 60 = 0
+  while x > 1.5 max 60:
+    x = x * 0.5
+    if k < 60: k = k + 1
+  while x < 0.75 max 60:
+    x = x * 2.0
+    if k > -60: k = k - 1
+  let u = (x - 1.0) / (x + 1.0)
+  let u2 = u * u
+  var term = u
+  var s = u
+  for j in 1 .. 18:
+    term = term * u2
+    s = s + term / float64(2 * j + 1)
+  return 2.0 * s + float64(k) * 0.6931471805599453
+
+proc powMod(base0: 0 .. MODP, exp0: 0 .. MAX_M, m: 1 .. MODP): 0 .. MODP =
+  var res: 0 .. MODP = 1 % m
+  var b: 0 .. MODP = base0 % m
+  var e: 0 .. MAX_M = exp0
+  while e > 0 max 60:
+    if (e bitand 1) == 1:
+      res = (res * b) % m
+    b = (b * b) % m
+    e = e shr 1
+  return res
+
+proc solveS(n: 2 .. 10000, m: 1 .. MAX_M): 0 .. MODP =
+  let count = n - 1
+  let ln2: float64 = 0.6931471805599453
+  let targetLog = lnApprox(lnApprox(float64(n)) / ln2) / ln2
+
+  var ops: array[10001, 0 .. 32]
+  var rem: 0 .. MAX_M = m
+  var val: array[10001, float64]
+
+  # Bring every element x in 2..n into [targetLog, targetLog + 1) by counting squarings
+  for x in 2 .. n:
+    var lv = lnApprox(lnApprox(float64(x)) / ln2) / ln2
+    var c: 0 .. 32 = 0
+    while lv < targetLog and rem > 0 max 16:
+      lv = lv + 1.0
+      if c < 32: c = c + 1
+      rem = rem - 1
+    ops[x] = c
+    val[x] = lv
+
+  # Now all elements lie in [targetLog, targetLog + 1) if rem > 0; sort their fractional
+  # positions only for the leftover `rem % count` extra squarings!
+  let fullRounds = rem / count
+  let extra = rem % count
+
+  # If rem == 0 during warm-up (small m like S(5,3)), simulate exact small heap directly
+  if m < 1000:
+    var curVal: array[10001, float64]
+    var curOps: array[10001, 0 .. 1000]
+    for x in 2 .. n:
+      curVal[x] = lnApprox(lnApprox(float64(x)) / ln2) / ln2
+    for _ in 0 ..< m:
+      var bestX: 2 .. 10000 = 2
+      for x in 3 .. n:
+        if curVal[x] < curVal[bestX]:
+          bestX = x
+      curVal[bestX] = curVal[bestX] + 1.0
+      if curOps[bestX] < 1000:
+        curOps[bestX] = curOps[bestX] + 1
+    var s: 0 .. MODP = 0
+    for x in 2 .. n:
+      let e = powMod(2, curOps[x], MODP - 1)
+      let term = powMod(x, e, MODP)
+      s = (s + term) % MODP
+    return s
+
+  # For large m: find the cutoff `cut` such that strictly fewer than `extra`
+  # elements have val[x] < lo and at least `extra` have val[x] <= hi, then break ties cleanly.
+  var lo = targetLog
+  var hi = targetLog + 1.0
+  for _ in 0 ..< 55:
+    let mid = (lo + hi) * 0.5
+    var below: 0 .. 10000 = 0
+    for x in 2 .. n:
+      if val[x] < mid and below < 10000:
+        below = below + 1
+    if below < extra:
+      lo = mid
+    else:
+      hi = mid
+
+  var strictlyBelow: 0 .. 10000 = 0
+  for x in 2 .. n:
+    if val[x] < lo and strictlyBelow < 10000:
+      strictlyBelow = strictlyBelow + 1
+  var tiesLeft: 0 .. 10000 = 0
+  if extra > strictlyBelow:
+    tiesLeft = extra - strictlyBelow
+
+  var total: 0 .. MODP = 0
+  for x in 2 .. n:
+    var totalOps: 0 .. MAX_M = fullRounds
+    if totalOps <= MAX_M - ops[x]:
+      totalOps = totalOps + ops[x]
+    if val[x] < lo:
+      if totalOps < MAX_M:
+        totalOps = totalOps + 1
+    elif val[x] <= hi and tiesLeft > 0:
+      tiesLeft = tiesLeft - 1
+      if totalOps < MAX_M:
+        totalOps = totalOps + 1
+    let expMod = powMod(2, totalOps, MODP - 1)
+    let term = powMod(x, expMod, MODP)
+    total = (total + term) % MODP
+  return total
+
+thread main() =
+  echo "S(5,3)=", solveS(5, 3), " S(10,100)=", solveS(10, 100), " Euler #822 = ", solveS(10000, MAX_M)

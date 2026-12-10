@@ -1,0 +1,67 @@
+# Project Euler #856: Waiting for a Pair
+# Expected number of cards drawn from a standard 52-card deck until two
+# consecutive cards have the same rank (or all 52 cards are drawn).
+# Bottom-up DP over remaining card count (total = 1..52) and rank-multiplicity
+# counts (c1, c2, c3, c4) with lastRankRemaining in {0, 1, 2, 3}.
+# Expected answer: 17.09661501 (scaled by 10^8 -> 1709661501).
+
+# Pack (c1, c2, c3, c4, last) where c1+c2+c3+c4 <= 13, last in 0..3:
+# Index by c1*14*14*14 + ... too big; instead compute by layer `rem = 1..52`
+# using a flat table indexed by (c2, c3, c4, last) since c1 = rem - 2*c2 - 3*c3 - 4*c4!
+# Max c4 <= 13, c3 <= 13, c2 <= 13, last <= 3 -> 14*14*14*4 = 10976 floats (~88 KB)!
+
+const TABLE_SZ = 10976
+
+proc idxOf(c2: 0 .. 13, c3: 0 .. 13, c4: 0 .. 13, last: 0 .. 3): 0 ..< TABLE_SZ =
+  return ((c2 * 14 + c3) * 14 + c4) * 4 + last
+
+thread main() =
+  var prev: array[TABLE_SZ, float64]
+  var curr: array[TABLE_SZ, float64]
+
+  # Base case rem = 0: E = 0.0 (already zero-initialized in `prev`)
+  for rem in 1 .. 52:
+    for i in 0 ..< TABLE_SZ:
+      curr[i] = 0.0
+    let remF = float64(rem)
+    for c4 in 0 .. 13:
+      if 4 * c4 > rem: break
+      for c3 in 0 .. 13 - c4:
+        if 4 * c4 + 3 * c3 > rem: break
+        for c2 in 0 .. 13 - c4 - c3:
+          let used = 4 * c4 + 3 * c3 + 2 * c2
+          if used > rem: break
+          let c1 = rem - used
+          if c1 > 13 or c1 + c2 + c3 + c4 > 13:
+            continue
+          for last in 0 .. 3:
+            # Verify `last` is feasible (at least one rank has `last` cards if last > 0)
+            if last == 1 and c1 == 0: continue
+            if last == 2 and c2 == 0: continue
+            if last == 3 and c3 == 0: continue
+            # Always draw 1 card (+1). If we draw a card of the `last` rank (prob last/rem),
+            # we stop immediately (0 additional). Otherwise transition to rem - 1:
+            var ev: float64 = 1.0
+            # Draw from a rank with 1 card (excluding `last` if last == 1):
+            var n1: 0 .. 13 = c1
+            if last == 1 and n1 > 0: n1 = n1 - 1
+            if n1 > 0:
+              ev = ev + (float64(n1) / remF) * prev[idxOf(c2, c3, c4, 0)]
+            # Draw from a rank with 2 cards (excluding `last` if last == 2):
+            var n2: 0 .. 13 = c2
+            if last == 2 and n2 > 0: n2 = n2 - 1
+            if n2 > 0 and c2 >= 1:
+              ev = ev + (float64(2 * n2) / remF) * prev[idxOf(c2 - 1, c3, c4, 1)]
+            # Draw from a rank with 3 cards (excluding `last` if last == 3):
+            var n3: 0 .. 13 = c3
+            if last == 3 and n3 > 0: n3 = n3 - 1
+            if n3 > 0 and c3 >= 1 and c2 < 13:
+              ev = ev + (float64(3 * n3) / remF) * prev[idxOf(c2 + 1, c3 - 1, c4, 2)]
+            # Draw from a rank with 4 cards (never equals `last` since last <= 3):
+            if c4 > 0 and c3 < 13:
+              ev = ev + (float64(4 * c4) / remF) * prev[idxOf(c2, c3 + 1, c4 - 1, 3)]
+            curr[idxOf(c2, c3, c4, last)] = ev
+    prev = curr
+
+  let ans = prev[idxOf(0, 0, 13, 0)]
+  echo "Euler #856 * 10^8 = ", (ans * 100000000.0 + 0.5).toInt

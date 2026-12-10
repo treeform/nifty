@@ -1,0 +1,55 @@
+# Project Euler #510: Tangent Circles
+# Find S(10^9) = sum of (r_A + r_B + r_C) over all integer radii 0 < r_A <= r_B <= N
+# where circle C is tangent to circles A, B, and their common tangent line:
+#   1/sqrt(r_C) = 1/sqrt(r_A) + 1/sqrt(r_B).
+# Primitive solutions: r_A = x^2*(x+y)^2, r_B = y^2*(x+y)^2, r_C = x^2*y^2 (1 <= x <= y, gcd(x,y)=1).
+# Expected answer: 315306518862563689 (and S(5)=9, S(100)=3072).
+
+const MAX_ANS = 9000000000000000000
+
+proc gcd(a0: 1 .. 500, b0: 1 .. 500): 1 .. 500 =
+  var a: 0 .. 500 = a0
+  var b: 0 .. 500 = b0
+  while b > 0 max 32:
+    let t = a % b
+    a = b
+    b = t
+  if a >= 1: return a
+  return 1
+
+proc mulSafe(a0: 0 .. MAX_ANS, b0: 0 .. 3000000000): 0 .. MAX_ANS =
+  var res: 0 .. MAX_ANS = 0
+  var a: 0 .. MAX_ANS = a0
+  var b: 0 .. 3000000000 = b0
+  while b > 0 max 34:
+    if (b bitand 1) == 1:
+      if res <= MAX_ANS - a:
+        res = res + a
+    b = b shr 1
+    if b > 0 and a <= MAX_ANS / 2:
+      a = a + a
+  return res
+
+proc solve(lim: 1 .. 1000000000): 0 .. MAX_ANS =
+  var total: 0 .. MAX_ANS = 0
+  for y in 1 .. 250:
+    for x in 1 .. y:
+      if gcd(x, y) != 1:
+        continue
+      let s = x + y
+      let b0 = y * y * s * s
+      if b0 > lim:
+        break
+      let a0 = x * x * s * s
+      let c0 = x * x * y * y
+      let m = lim / b0
+      let tri = m * (m + 1) / 2
+      let baseSum = a0 + b0 + c0
+      if baseSum <= 3000000000 and tri <= MAX_ANS:
+        let add = mulSafe(tri, baseSum)
+        if total <= MAX_ANS - add:
+          total = total + add
+  return total
+
+thread main() =
+  echo "S(5)=", solve(5), " S(100)=", solve(100), " Euler #510 = ", solve(1000000000)

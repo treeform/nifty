@@ -1,0 +1,79 @@
+# Project Euler #914: Triangles Inside Circles
+# Find F(10^18), the largest inradius of a primitive Pythagorean triangle with
+# hypotenuse c < 2 * R (R = 10^18).
+# Inradius r = n * (m - n) with m^2 + n^2 < 2*R, gcd(m, n) == 1, m - n odd.
+# Optimal real ratio n/m = sqrt(2) - 1; searches integer neighborhood around peak.
+# Expected answer: 414213562371805310 (and F(100) = 36).
+
+const MAX_R = 1000000000000000000
+
+proc gcd64(a0: 1 .. 2000000000, b0: 1 .. 2000000000): 1 .. 2000000000 =
+  var a: 0 .. 2000000000 = a0
+  var b: 0 .. 2000000000 = b0
+  while b > 0 max 64:
+    let t = a % b
+    a = b
+    b = t
+  if a >= 1: return a
+  return 1
+
+proc isqrt(x: 0 .. 4000000000000000000): 0 .. 2000000000 =
+  var lo: 0 .. 2000000000 = 0
+  var hi: 0 .. 2000000000 = 2000000000
+  while lo < hi max 40:
+    let mid = lo + (hi - lo + 1) / 2
+    if mid <= 2000000000:
+      if mid * mid <= x:
+        lo = mid
+      else:
+        hi = mid - 1
+    else:
+      break
+  return lo
+
+proc solveF(rad: 10 .. MAX_R): 0 .. MAX_R =
+  let limC = 2 * rad
+  # Optimal m = sqrt(limC / (4 - 2*sqrt(2))) = sqrt(limC * 0.85355339059327376)
+  let rawArg = (float64(limC) * 0.8535533905932738).toInt
+  var mApprox: 0 .. 2000000000 = 2
+  if rawArg >= 0 and rawArg <= 4000000000000000000:
+    mApprox = isqrt(rawArg)
+  var best: 0 .. MAX_R = 0
+
+  var loM: 2 .. 2000000000 = 2
+  if mApprox > 2001:
+    loM = mApprox - 2000
+  var hiM: 2 .. 2000000000 = 2000000000
+  if mApprox >= 2 and mApprox + 2000 < 2000000000:
+    hiM = mApprox + 2000
+
+  var m: 2 .. 2000000000 = loM
+  while m <= hiM max 4100:
+    let m2 = m * m
+    if m2 < limC:
+      let remSq = limC - 1 - m2
+      if remSq >= 0:
+        let maxN = isqrt(remSq)
+        var n: 1 .. 2000000000 = 1
+        if maxN >= 1:
+          n = maxN
+        if n >= m:
+          n = m - 1
+        # Try up to 6 candidates downward from maxN to hit coprime & opposite parity
+        for _ in 0 ..< 6:
+          if n < 1: break
+          if m > n:
+            let diff = m - n
+            if (diff bitand 1) == 1 and gcd64(m, n) == 1:
+              let r = n * diff
+              if r > best and r <= MAX_R:
+                best = r
+              break
+          if n > 1: n = n - 1
+          else: break
+    if m < 2000000000: m = m + 1
+    else: break
+  return best
+
+thread main() =
+  echo "F(100)=", solveF(100), " Euler #914 = ", solveF(MAX_R)

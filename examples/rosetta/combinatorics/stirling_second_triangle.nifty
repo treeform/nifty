@@ -1,0 +1,25 @@
+# Rosetta Code: Stirling Numbers of the Second Kind S(n, k)
+# Computes S(n, k) = k * S(n - 1, k) + S(n - 1, k - 1) for n <= 10 and verifies
+# that row sums equal the Bell numbers B_n.
+
+const N = 10
+
+thread main() =
+  var s: array[N + 1, array[N + 1, 0 .. 1000000]]
+  s[0][0] = 1
+
+  for n in 1 .. N:
+    for k in 1 .. n:
+      let a = s[n - 1][k - 1]
+      let b = s[n - 1][k]
+      if b <= 1000000 / 10:
+        let prod = k * b
+        if a <= 1000000 - prod:
+          s[n][k] = a + prod
+
+  var bell10: 0 .. 1000000 = 0
+  for k in 0 .. N:
+    if bell10 <= 1000000 - s[N][k]:
+      bell10 = bell10 + s[N][k]
+
+  echo "S(8,4)=", s[8][4], " S(10,5)=", s[10][5], " B10=", bell10

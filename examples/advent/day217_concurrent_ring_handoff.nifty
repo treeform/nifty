@@ -1,0 +1,42 @@
+# Advent-style Day 217: 4-Thread Token Ring Handoff Over 4 Channels
+# Passes a `Token(lap, acc)` around a 4-thread ring (`main -> r1 -> r2 -> r3 -> main`)
+# for 10 full laps, incrementing `acc` at each hop.
+
+object Token =
+  lap: 0 .. 20
+  acc: 0 .. 10000
+
+var ch01: channel[4, Token]
+var ch12: channel[4, Token]
+var ch23: channel[4, Token]
+var ch30: channel[4, Token]
+
+thread node1() =
+  for _ in 0 ..< 10:
+    let t = ch01.recv()
+    var na: 0 .. 10000 = t.acc
+    if na <= 9999: na = na + 1
+    ch12.send(Token(t.lap, na))
+
+thread node2() =
+  for _ in 0 ..< 10:
+    let t = ch12.recv()
+    var na: 0 .. 10000 = t.acc
+    if na <= 9998: na = na + 2
+    ch23.send(Token(t.lap, na))
+
+thread node3() =
+  for _ in 0 ..< 10:
+    let t = ch23.recv()
+    var na: 0 .. 10000 = t.acc
+    if na <= 9997: na = na + 3
+    ch30.send(Token(t.lap, na))
+
+thread main() =
+  var tok = Token(0, 0)
+  for lap in 1 .. 10:
+    ch01.send(Token(lap, tok.acc))
+    tok = ch30.recv()
+
+  # Each lap adds 1 + 2 + 3 = 6 -> 10 laps = 60
+  echo "laps=", tok.lap, " acc=", tok.acc

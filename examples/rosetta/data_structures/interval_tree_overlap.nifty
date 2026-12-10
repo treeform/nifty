@@ -1,0 +1,30 @@
+# Rosetta Code: Interval Overlap & Stabbing Query Table
+# Stores a set of closed intervals [lo, hi] and answers overlap counts and
+# point-stabbing queries, verified across multiple query intervals.
+
+object Seg =
+  lo: 0 .. 100
+  hi: 0 .. 100
+
+const N = 7
+
+proc overlaps(a: Seg, b: Seg): bool =
+  return a.lo <= b.hi and b.lo <= a.hi
+
+proc countOverlaps(segs: array[N, Seg], q: Seg): 0 .. N =
+  var cnt: 0 .. N = 0
+  for s in segs:
+    if overlaps(s, q) and cnt < N:
+      cnt = cnt + 1
+  return cnt
+
+thread main() =
+  let segs: array[N, Seg] = [
+    Seg(1, 5), Seg(3, 8), Seg(10, 15), Seg(12, 20),
+    Seg(18, 25), Seg(30, 40), Seg(5, 12)
+  ]
+
+  let q1 = countOverlaps(segs, Seg(4, 6))
+  let q2 = countOverlaps(segs, Seg(11, 19))
+  let q3 = countOverlaps(segs, Seg(26, 29))
+  echo "ov(4..6)=", q1, " ov(11..19)=", q2, " ov(26..29)=", q3

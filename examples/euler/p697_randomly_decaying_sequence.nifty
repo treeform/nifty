@@ -1,0 +1,30 @@
+# Project Euler #697: Randomly Decaying Sequence
+# Find log10(c) (2 decimal places) such that P(X_{10^7} < 1) = 0.25, where
+# X_n = c * prod_{i=1..n} U_i (U_i ~ Uniform(0,1)).
+# Since -ln(prod U_i) ~ Gamma(n, 1), uses the Wilson-Hilferty cube-root
+# transformation (error < 10^-11 for n = 10^7) with z_{0.75} = 0.6744897501960817.
+# Expected answer: 4343871.06 (scaled by 100 -> 434387106; for n=100 -> 4627).
+
+proc sqrt64(x: float64): float64 =
+  if x <= 0.0:
+    return 0.0
+  var g = x
+  if g < 1.0:
+    g = 1.0
+  for _ in 0 ..< 40:
+    if g > 0.0:
+      g = (g + x / g) * 0.5
+  return g
+
+proc log10C(n: float64): float64 =
+  let z: float64 = 0.6744897501960817
+  let ln10: float64 = 2.3025850929940457
+  let inv9n = 1.0 / (9.0 * n)
+  let base = 1.0 - inv9n + z * sqrt64(inv9n)
+  let lnC = n * base * base * base
+  return lnC / ln10
+
+thread main() =
+  let a100 = log10C(100.0)
+  let a1e7 = log10C(10000000.0)
+  echo "n=100 -> ", (a100 * 100.0 + 0.5).toInt, " Euler #697 * 100 = ", (a1e7 * 100.0 + 0.5).toInt

@@ -1,0 +1,32 @@
+# Rosetta Code: Parallel Bit Extract (`pext`) & Deposit (`pdep`) Software Emulation
+# Emulates BMI2 `pext` and `pdep` on 16-bit integers and verifies round-trip identity
+# `pdep(pext(x, mask), mask) == (x bitand mask)`.
+
+proc pext16(x: 0 .. 65535, mask: 0 .. 65535): 0 .. 65535 =
+  var res: 0 .. 65535 = 0
+  var outBit: 0 .. 15 = 0
+  for i in 0 ..< 16:
+    if ((mask shr i) bitand 1) == 1:
+      if ((x shr i) bitand 1) == 1:
+        res = (res bitor (1 shl outBit)) bitand 65535
+      if outBit < 15:
+        outBit = outBit + 1
+  return res
+
+proc pdep16(src: 0 .. 65535, mask: 0 .. 65535): 0 .. 65535 =
+  var res: 0 .. 65535 = 0
+  var inBit: 0 .. 15 = 0
+  for i in 0 ..< 16:
+    if ((mask shr i) bitand 1) == 1:
+      if ((src shr inBit) bitand 1) == 1:
+        res = (res bitor (1 shl i)) bitand 65535
+      if inBit < 15:
+        inBit = inBit + 1
+  return res
+
+thread main() =
+  let x: 0 .. 65535 = 43981    # 0xABCD
+  let mask: 0 .. 65535 = 15555 # 0x3CC3
+  let ext = pext16(x, mask)
+  let dep = pdep16(ext, mask)
+  echo "pext=", ext, " pdep=", dep, " match=", dep == (x bitand mask)

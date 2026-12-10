@@ -155,3 +155,7 @@ Friction points observed while porting Project Euler (`examples/euler/`) and Adv
 40. **Index-assigning a `map` field inside an object (`m.buckets[k] = v`) is rejected**
     - Observed in: `examples/advent/day202_nested_map_in_object.nifty`
     - Writing `m.buckets[k] = v` on a dense `map` field inside a `var` struct fails with `write a map through a plain variable name`, whereas `m.buckets.put(k, v)` works on the same field.
+
+41. **Strings (`string[N]` / `string`) do not support lexicographic `<`/`>` ordering operators**
+    - Observed in: `examples/advent/day213_generic_with_swap_sort.nifty`
+    - Instantiating a generic `selectionSort(xs: var array[$N, $T])` that compares `xs[j] < xs[best]` on `string[8]` fails with `'<' needs int operands, got string[8] and string[8]` (even though `==`/`!=` and sorted `map[N, string[K], V]` keys are supported).

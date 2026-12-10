@@ -1,0 +1,54 @@
+# Project Euler #731: A Stoneham Number
+# Find the 10 decimal digits starting at position 10^16 of
+# A = sum_{i=1..inf} 1 / (3^i * 10^(3^i)).
+# Only terms with 3^i < 10^16 (i = 1..33) contribute; each term's fractional
+# contribution at position N is (10^(N - 1 - 3^i) mod 3^i) / 3^i.
+# Expected answer: 6086371427 (and A(100) = 4938271604).
+
+const MAX_V = 10000000000000000
+
+proc mulMod(a0: 0 .. MAX_V, b0: 0 .. MAX_V, m: 1 .. MAX_V): 0 .. MAX_V =
+  var res: 0 .. MAX_V = 0
+  var a: 0 .. MAX_V = a0 % m
+  var b: 0 .. MAX_V = b0
+  while b > 0 max 60:
+    if (b bitand 1) == 1:
+      res = (res + a) % m
+    a = (a + a) % m
+    b = b shr 1
+  return res
+
+proc pow10Mod(exp0: 0 .. MAX_V, m: 1 .. MAX_V): 0 .. MAX_V =
+  var res: 0 .. MAX_V = 1 % m
+  var b: 0 .. MAX_V = 10 % m
+  var e: 0 .. MAX_V = exp0
+  while e > 0 max 60:
+    if (e bitand 1) == 1:
+      res = mulMod(res, b, m)
+    b = mulMod(b, b, m)
+    e = e shr 1
+  return res
+
+proc stoneham10(pos: 10 .. MAX_V): 0 .. 10000000000 =
+  var frac: float64 = 0.0
+  var p3: 1 .. MAX_V = 3
+  for _ in 1 .. 34:
+    if p3 >= pos:
+      break
+    let exp = pos - 1 - p3
+    if exp >= 0:
+      let rem = pow10Mod(exp, p3)
+      frac = frac + float64(rem) / float64(p3)
+      let whole = frac.toInt
+      frac = frac - float64(whole)
+    if p3 <= MAX_V / 3:
+      p3 = p3 * 3
+    else:
+      break
+  let digits = (frac * 10000000000.0).toInt
+  if digits >= 0 and digits <= 10000000000:
+    return digits
+  return 0
+
+thread main() =
+  echo "A(100)=", stoneham10(100), " Euler #731 = ", stoneham10(MAX_V)

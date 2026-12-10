@@ -1,0 +1,19 @@
+# Rosetta Code: Polynomial Root Finding via Horner + Derivative Newton-Raphson
+# Finds the real root of P(x) = x^3 - 2*x - 5 (Wallis's cubic, root ~ 2.09455148)
+# evaluating both P(x) and P'(x) simultaneously with synthetic division (Horner).
+
+thread main() =
+  # P(x) = 1*x^3 + 0*x^2 - 2*x - 5
+  let coeffs: array[4, float64] = [1.0, 0.0, -2.0, -5.0]
+  var x: float64 = 2.0
+
+  for _ in 0 ..< 12:
+    var p = coeffs[0]
+    var dp: float64 = 0.0
+    for i in 1 ..< 4:
+      dp = dp * x + p
+      p = p * x + coeffs[i]
+    if dp > 0.0000001 or dp < -0.0000001:
+      x = x - p / dp
+
+  echo "root*10^8 = ", (x * 100000000.0 + 0.5).toInt

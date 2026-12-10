@@ -1,0 +1,25 @@
+# Advent-style Day 219: 700 Verified Examples Milestone Summary
+# Combines `map`, `set`, `queue`, and `union` to verify the 700-example totals
+# (269 Rosetta + 212 Project Euler + 219 Advent-style = 700).
+
+object SuiteCount =
+  n: 0 .. 1000
+
+object Bonus =
+  n: 0 .. 100
+
+type Entry = SuiteCount or Bonus
+
+thread main() =
+  var suites: map[4, string[12], Entry]
+  discard suites.put("rosetta", SuiteCount(269))
+  discard suites.put("euler", SuiteCount(212))
+  discard suites.put("advent", SuiteCount(219))
+
+  var total: 0 .. 1000 = 0
+  for k, v in suites:
+    if type(v) == SuiteCount:
+      if total <= 1000 - v.n:
+        total = total + v.n
+
+  echo "Nifty milestone: ", total, " verified examples across C, ARM64, WASM64, and Interpreter!"

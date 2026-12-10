@@ -1,0 +1,44 @@
+# Advent-style Day 215: Dynamic `seq[Cmd?]` of Optional Tagged Unions
+# Pushes present `Cmd` tagged-union variants (`Inc or Dec or Reset`) and `none`
+# entries into a `seq[Cmd?]`, then executes them in LIFO order.
+
+object Inc =
+  by: 1 .. 50
+
+object Dec =
+  by: 1 .. 50
+
+object Reset =
+  toVal: 0 .. 100
+
+type Cmd = Inc or Dec or Reset
+
+thread main() =
+  var cmds: seq[Cmd?]
+  let noop: Cmd? = none
+  discard cmds.push(Inc(20))
+  discard cmds.push(noop)
+  discard cmds.push(Dec(5))
+  discard cmds.push(Reset(10))
+  discard cmds.push(noop)
+  discard cmds.push(Inc(7))
+
+  var acc: -1000 .. 1000 = 0
+  var noops: 0 .. 10 = 0
+  while cmds.len > 0 max 10:
+    let c = cmds.pop()
+    if c.ok:
+      if type(c) == Inc:
+        if acc <= 1000 - c.by:
+          acc = acc + c.by
+      elif type(c) == Dec:
+        let nxt = acc - c.by
+        if nxt >= -1000:
+          acc = nxt
+      else:
+        acc = c.toVal
+    else:
+      if noops < 10: noops = noops + 1
+
+  # LIFO: +7 -> 7, noop, Reset(10) -> 10, -5 -> 5, noop, +20 -> 25
+  echo "acc=", acc, " noops=", noops

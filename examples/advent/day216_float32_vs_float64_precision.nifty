@@ -1,0 +1,22 @@
+# Advent-style Day 216: Kahan Compensated Summation in `float32` vs `float64`
+# Sums 10000 copies of 0.1 in `float32` using Kahan compensated summation and
+# compares against `float64` across all 4 backends.
+
+thread main() =
+  var sum32: float32 = 0.0
+  var comp32: float32 = 0.0
+  for _ in 0 ..< 10000:
+    let y: float32 = 0.1 - comp32
+    let t: float32 = sum32 + y
+    comp32 = (t - sum32) - y
+    sum32 = t
+
+  var sum64: float64 = 0.0
+  var comp64: float64 = 0.0
+  for _ in 0 ..< 10000:
+    let y = 0.1 - comp64
+    let t = sum64 + y
+    comp64 = (t - sum64) - y
+    sum64 = t
+
+  echo "kahan32*100=", (sum32 * 100.0 + 0.5).toInt, " kahan64*100=", (sum64 * 100.0 + 0.5).toInt
