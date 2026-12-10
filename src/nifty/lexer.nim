@@ -63,16 +63,65 @@ proc tokenize*(src: string, baseLine = 0): seq[Token] =
         # Literal scanners consume hashes inside strings and chars.
         break
       elif c.isDigit:
-        let s = p
-        while p < line.len and (line[p].isDigit or line[p] == '_'):
-          inc p
-        # A float literal: digits '.' digits [e[+-]digits], or digits e[+-]digits.
-        # ("0 .. 9" survives: '.' must be followed by a digit.)
-        if p + 1 < line.len and line[p] == '.' and line[p + 1].isDigit:
-          inc p
+        if c == '0' and p + 1 < line.len and line[p + 1] in {'x', 'X'}:
+          p += 2
+          var val: uint64 = 0
+          var digits = 0
+          while p < line.len and (line[p].isAlphaNumeric or line[p] == '_'):
+            let ch = line[p]
+            inc p
+            if ch == '_': continue
+            var d: uint64
+            if ch in '0'..'9': d = uint64(ord(ch) - ord('0'))
+            elif ch in 'a'..'f': d = uint64(ord(ch) - ord('a') + 10)
+            elif ch in 'A'..'F': d = uint64(ord(ch) - ord('A') + 10)
+            else: err(lineNo, "invalid hex digit: '" & $ch & "'")
+            if val > (uint64(high(int64)) - d) div 16'u64:
+              err(lineNo, "hex literal overflows int64")
+            val = val * 16'u64 + d
+            inc digits
+          if digits == 0:
+            err(lineNo, "hex literal needs at least one digit")
+          result.add Token(kind: IntToken, text: $int64(val), line: lineNo)
+        elif c == '0' and p + 1 < line.len and line[p + 1] in {'b', 'B'}:
+          p += 2
+          var val: uint64 = 0
+          var digits = 0
+          while p < line.len and (line[p].isAlphaNumeric or line[p] == '_'):
+            let ch = line[p]
+            inc p
+            if ch == '_': continue
+            if ch notin {'0', '1'}:
+              err(lineNo, "invalid binary digit: '" & $ch & "'")
+            let d = uint64(ord(ch) - ord('0'))
+            if val > (uint64(high(int64)) - d) div 2'u64:
+              err(lineNo, "binary literal overflows int64")
+            val = val * 2'u64 + d
+            inc digits
+          if digits == 0:
+            err(lineNo, "binary literal needs at least one digit")
+          result.add Token(kind: IntToken, text: $int64(val), line: lineNo)
+        else:
+          let s = p
           while p < line.len and (line[p].isDigit or line[p] == '_'):
             inc p
-          if p + 1 < line.len and line[p] in {'e', 'E'} and
+          # A float literal: digits '.' digits [e[+-]digits], or digits e[+-]digits.
+          # ("0 .. 9" survives: '.' must be followed by a digit.)
+          if p + 1 < line.len and line[p] == '.' and line[p + 1].isDigit:
+            inc p
+            while p < line.len and (line[p].isDigit or line[p] == '_'):
+              inc p
+            if p + 1 < line.len and line[p] in {'e', 'E'} and
+                (line[p + 1].isDigit or (p + 2 < line.len and
+                  line[p + 1] in {'+', '-'} and line[p + 2].isDigit)):
+              inc p
+              if line[p] in {'+', '-'}:
+                inc p
+              while p < line.len and line[p].isDigit:
+                inc p
+            result.add Token(kind: FloatToken,
+              text: line[s ..< p].replace("_", ""), line: lineNo)
+          elif p + 1 < line.len and line[p] in {'e', 'E'} and
               (line[p + 1].isDigit or (p + 2 < line.len and
                 line[p + 1] in {'+', '-'} and line[p + 2].isDigit)):
             inc p
@@ -80,20 +129,10 @@ proc tokenize*(src: string, baseLine = 0): seq[Token] =
               inc p
             while p < line.len and line[p].isDigit:
               inc p
-          result.add Token(kind: FloatToken,
-            text: line[s ..< p].replace("_", ""), line: lineNo)
-        elif p + 1 < line.len and line[p] in {'e', 'E'} and
-            (line[p + 1].isDigit or (p + 2 < line.len and
-              line[p + 1] in {'+', '-'} and line[p + 2].isDigit)):
-          inc p
-          if line[p] in {'+', '-'}:
-            inc p
-          while p < line.len and line[p].isDigit:
-            inc p
-          result.add Token(kind: FloatToken,
-            text: line[s ..< p].replace("_", ""), line: lineNo)
-        else:
-          result.add Token(kind: IntToken, text: line[s ..< p].replace("_", ""), line: lineNo)
+            result.add Token(kind: FloatToken,
+              text: line[s ..< p].replace("_", ""), line: lineNo)
+          else:
+            result.add Token(kind: IntToken, text: line[s ..< p].replace("_", ""), line: lineNo)
       elif c.isAlphaAscii or c == '_':
         let s = p
         while p < line.len and (line[p].isAlphaNumeric or line[p] == '_'):

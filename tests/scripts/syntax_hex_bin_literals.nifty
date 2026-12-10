@@ -1,0 +1,9 @@
+const Mask8 = 0xFF
+const Pattern = 0b1010_0101
+
+thread main() =
+  let a: 0 .. 0xFFFF = 0x1234
+  let b: 0 .. 0b1111_1111 = 0b0011_1100
+  let c = 0XDE_AD_BE_EF
+  let d = 0B1111_0000
+  echo Mask8, " ", Pattern, " ", a, " ", b, " ", c, " ", d
