@@ -84,9 +84,17 @@ proc runtimeAsset*(asset: string): string =
   discard parseModule(result)
 
 proc wasmRuntime*(): string =
-  ## Loads the precompiled runtime without invoking external compiler tools.
+  ## Loads the precompiled single-threaded runtime without invoking external tools.
   when defined(niftyBuildWasmRuntime):
     raise newException(NiftyError, "WASM runtime is being rebuilt")
   else:
     const Asset = staticRead("assets/wasm64.bin")
+    runtimeAsset(Asset)
+
+proc wasmRuntimeMt*(): string =
+  ## Loads the precompiled multi-threaded shared-memory64 runtime.
+  when defined(niftyBuildWasmRuntime):
+    raise newException(NiftyError, "WASM runtime is being rebuilt")
+  else:
+    const Asset = staticRead("assets/wasm64_mt.bin")
     runtimeAsset(Asset)

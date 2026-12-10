@@ -14,7 +14,7 @@ if (process.argv.length !== 3) {
         if (written <= 0) throw new Error('Output write made no progress');
         offset += written;
       }
-    });
+    }, { directIo: true });
   } catch (error) {
     if (!(error instanceof WasiExit)) console.error(error.message);
     process.exitCode = error instanceof WasiExit ? error.status : 1;

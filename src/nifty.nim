@@ -191,6 +191,7 @@ options:
     let source = readFile(srcPath)
     if backend == "wasm64":
       validateWasmOutput(bin, srcPath)
+    var wasmMultiThread = false
     if backend == "c":
       let cCode = compileToC(source, modName, srcPath.parentDir, optimization)
       let cPath = if emission == "--emit-c" and outPath.len > 0:
@@ -225,7 +226,9 @@ options:
         echo path
         quit(0)
       if backend == "wasm64":
-        writeWasmFile(buildWasmProgram(plan, optimization), bin, srcPath)
+        let program = buildWasmProgram(plan, optimization)
+        wasmMultiThread = program.multiThread
+        writeWasmFile(program, bin, srcPath)
         if emission == "--emit-wasm":
           echo bin
           quit(0)
@@ -243,6 +246,17 @@ options:
     if cmd == "run":
       let exe = bin.absolutePath()
       if backend == "wasm64":
+        if wasmMultiThread:
+          let node = getEnv("NIFTY_NODE", findExe("node"))
+          let runner = currentSourcePath().parentDir.parentDir / "tools/wasm/run.mjs"
+          if node.len == 0 or not fileExists(runner):
+            quit("nifty: running multi-threaded wasm64 requires Node.js " &
+              "(set NIFTY_NODE) and tools/wasm/run.mjs", 1)
+          let child = startProcess(node, args = @[runner, exe],
+            options = {poParentStreams})
+          let status = child.waitForExit()
+          child.close()
+          quit(status)
         let engine = getEnv("NIFTY_WASMTIME", findExe("wasmtime"))
         if engine.len == 0:
           quit("nifty: running wasm64 requires Wasmtime; set NIFTY_WASMTIME " &

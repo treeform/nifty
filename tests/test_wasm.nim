@@ -63,16 +63,18 @@ proc copyFixtures(source, destination: string) =
         (path.endsWith(".nifty") or path.endsWith(".txt")):
       copyFile(path, destination / path.extractFilename)
 
+proc isMultiThreadFixture(directory, name: string): bool =
+  directory == "scripts" and name in [
+    "channels", "locks", "queue", "thread_count",
+    "union_containers", "union_defaults"
+  ]
+
 proc exclusion(directory, name: string): string =
   ## Record the specific unsupported OS interfaces in the shared corpus.
   if directory == "scripts":
     case name
-    of "channels", "locks", "queue", "thread_count", "ffi_net":
-      return "requires multiple thread instances or channels"
-    of "union_containers":
-      return "requires two threads and a channel; WASM supports one thread"
-    of "union_defaults":
-      return "requires two threads; WASM supports one thread"
+    of "ffi_net":
+      return "requires POSIX socket host interfaces"
     of "ffi":
       return "requires process, pipe, and sleep host interfaces"
     of "opaque_handles":
@@ -173,7 +175,8 @@ proc main() =
         if built.code != 0 or not fileExists(output):
           continue
         let expected = normalized(readFile(source.changeFileExt(".txt")))
-        for engine in 0 .. 1:
+        let maxEngine = if isMultiThreadFixture(directory, name): 0 else: 1
+        for engine in 0 .. maxEngine:
           let
             actual = execute(output, engine)
             engineName = if engine == 0: "node" else: "wasmtime"
@@ -301,11 +304,6 @@ proc main() =
       mode & "/preserve-output-on-error", rejected.output)
 
     for item in [
-      ("threads", "thread first() =\n  echo 1\n" &
-        "thread second() =\n  echo 2\n", "thread"),
-      ("counted", "thread 2 worker() =\n  echo 1\n", "thread"),
-      ("channel", "var jobs: channel[1, int]\n" &
-        "thread main() =\n  jobs.send(1)\n", "channel"),
       ("foreign-symbol", "extern \"libc\":\n" &
         "  proc getpid(): int32\nthread main() =\n  echo getpid()\n", "getpid"),
       ("foreign-signature", "extern \"m\":\n" &

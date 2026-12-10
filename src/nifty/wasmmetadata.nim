@@ -30,16 +30,25 @@ proc validateWasmMetadata*(plan: NativePlan) =
   if plan.globalBytes < 0 or plan.globalBytes > WasmStorageLimit or
       plan.initialData.len > plan.globalBytes:
     invalid("global allocation")
-  if plan.threads.len != 1 or plan.threads[0].count != 1:
-    invalid("WASM currently requires exactly one thread instance")
-  if plan.threads[0].arenaBytes < 0 or
-      plan.threads[0].arenaBytes > WasmStorageLimit:
-    invalid("thread arena")
-  if int64(plan.globalBytes) + int64(plan.threads[0].arenaBytes) >
-      WasmStorageLimit:
+  if plan.threads.len == 0:
+    invalid("WASM requires at least one thread")
+  var
+    totalInstances = 0
+    totalArena = 0'i64
+  for thread in plan.threads:
+    if thread.count < 1 or thread.count > 256:
+      invalid("thread count")
+    if thread.arenaBytes < 0 or thread.arenaBytes > WasmStorageLimit:
+      invalid("thread arena")
+    totalInstances += thread.count
+    totalArena += int64(thread.arenaBytes) * int64(thread.count)
+    if totalInstances > 256 or totalArena > WasmStorageLimit:
+      invalid("startup storage exceeds limit")
+  if int64(plan.globalBytes) + totalArena > WasmStorageLimit:
     invalid("startup storage exceeds limit")
-  if plan.channelOffsets.len != 0:
-    invalid("WASM channels are not supported")
+  for offset in plan.channelOffsets:
+    if offset < 0 or offset > plan.globalBytes - 16:
+      invalid("channel offset")
   for offset in plan.lockOffsets:
     if offset < 0 or offset > plan.globalBytes - 8:
       invalid("lock offset")
@@ -49,7 +58,12 @@ proc validateWasmMetadata*(plan: NativePlan) =
         layout.capacity < 0 or layout.capacity > WasmStorageLimit:
       invalid("layout size")
     if layout.kind == ChannelType:
-      invalid("WASM channels are not supported")
+      if layout.elem < 0 or layout.elem >= plan.layouts.len or
+          layout.capacity < 1 or layout.dataOffset < 16 or
+          layout.dataOffset > layout.bytes or
+          layout.capacity > (layout.bytes - layout.dataOffset) div
+            max(1'i64, plan.layouts[layout.elem].bytes):
+        invalid("channel storage")
     if layout.optional and (layout.okOffset < 0 or
         layout.okOffset >= layout.bytes):
       invalid("optional discriminator")

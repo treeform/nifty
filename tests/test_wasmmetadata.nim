@@ -28,8 +28,12 @@ rejectsBytes(encoded[0 .. ^2])
 rejectsBytes(encoded & "x")
 rejectsBytes("NIFTYWM1" & "\xff\xff\xff\xff\xff\xff\xff\xff")
 
+var validMt = base
+validMt.threads = @[ThreadPlan(count: 2, arenaBytes: 16)]
+discard serializeWasmMetadata(validMt)
+
 var invalid = base
-invalid.threads = @[ThreadPlan(count: 2)]
+invalid.threads = @[ThreadPlan(count: 257)]
 rejects(invalid)
 invalid = base
 invalid.globalBytes = WasmStorageLimit

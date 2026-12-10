@@ -68,14 +68,17 @@ proc normalize(code: var string, kind: ir.IrType) {.raises: [].} =
 proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
     entryFunction: int, hostSymbols: seq[string],
     stackBytes = 4 * 1024 * 1024,
-    maxBytes = 64 * 1024 * 1024): IrWasmImage {.raises: [BackendError].} =
+    maxBytes = 64 * 1024 * 1024,
+    entryFunctions: seq[int] = @[]): IrWasmImage {.raises: [BackendError].} =
   ## Selects WASM instructions after checking the complete portable IR module.
   verifyIr(module)
   verifyReturnAbi(module)
+  let entries = if entryFunctions.len > 0: entryFunctions else: @[entryFunction]
   if module.pointerBytes != 8 or module.functions.len == 0 or maxBytes < 1:
     error("WASM IR requires memory64, an entry, and a positive code limit")
-  if entryFunction < 0 or entryFunction >= module.functions.len:
-    error("WASM entry function is outside the IR module")
+  for fnIdx in entries:
+    if fnIdx < 0 or fnIdx >= module.functions.len:
+      error("WASM entry function is outside the IR module")
   if stackBytes < 1 or stackBytes > 4 * 1024 * 1024:
     error("WASM private stack exceeds its reserved runtime region")
   if hostSymbols.len != module.hosts.len:
@@ -98,13 +101,33 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
       hostSymbols[index])
     hostFunctions.add(target)
   var entry = ""
-  entry.constant(runtime.stack + stackBytes + 64)
-  entry.indexed(0x20, 0)
-  for i in 0 ..< 2:
-    entry.constant(0)
-  entry.indexed(0x20, 1)
-  entry.indexed(0x10, runtime.functions.len + runtime.importedFunctions +
-    entryFunction)
+  if runtime.sharedMemory:
+    # Multi-threaded entry: (context=0, arena=1, entryIndex=2, stackTop=3, stackBase=4)
+    entry.indexed(0x20, 4)
+    entry.indexed(0x24, runtime.stackLimitGlobal)
+    for fnIdx in entries:
+      entry.indexed(0x20, 2)
+      entry.constant(int64(fnIdx))
+      entry.op(0x51) # i64.eq
+      entry.op(0x04) # if
+      entry.op(Empty)
+      entry.indexed(0x20, 3) # stackTop
+      entry.indexed(0x20, 0) # context
+      entry.constant(0)
+      entry.constant(0)
+      entry.indexed(0x20, 1) # arena
+      entry.indexed(0x10, runtime.functions.len + runtime.importedFunctions + fnIdx)
+      entry.op(0x0f) # return
+      entry.op(0x0b) # end
+    entry.op(0x00) # unreachable
+  else:
+    entry.constant(runtime.stack + stackBytes + 64)
+    entry.indexed(0x20, 0)
+    for i in 0 ..< 2:
+      entry.constant(0)
+    entry.indexed(0x20, 1)
+    entry.indexed(0x10, runtime.functions.len + runtime.importedFunctions +
+      entryFunction)
   result.bodies.add(body(entry, []))
   result.codeBytes = result.bodies[0].len
   var
@@ -121,11 +144,12 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
   for index, function in module.functions:
     let contexts = contextAliases(function, module.pointerBytes)
     let branches = branchComparisons(function)
+    let isEntry = index in entries
     if function.signature.parameters.len == 0 or
         function.signature.parameters[0] != ir.AddressType or
-        (index == entryFunction and function.signature.parameters !=
+        (isEntry and function.signature.parameters !=
           @[ir.AddressType, ir.AddressType, ir.AddressType, ir.AddressType]) or
-        (index == entryFunction and function.signature.returns.len != 0):
+        (isEntry and function.signature.returns.len != 0):
         error("WASM IR requires a context argument and a storage entry ABI")
     let returnTypes = result.types[index].returns
     result.offsets.add(runtime.tableSize + index)
@@ -559,7 +583,12 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
     var code = ""
     # Check storage before subtracting the explicit linear-memory stack frame.
     code.indexed(0x20, 0)
-    code.constant(runtime.stack + frameBytes)
+    if runtime.sharedMemory:
+      code.indexed(0x23, runtime.stackLimitGlobal)
+      code.constant(frameBytes)
+      code.op(0x7c) # i64.add
+    else:
+      code.constant(runtime.stack + frameBytes)
     code.op(0x54)
     code.op(0x04)
     code.op(Empty)

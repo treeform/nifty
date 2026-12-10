@@ -30,6 +30,8 @@ type
     metadata*: int
     stack*: int
     scriptType*: int
+    sharedMemory*: bool
+    stackLimitGlobal*: int
 
   WasmReader* = object
     bytes*: string
@@ -158,13 +160,26 @@ proc parseModule*(bytes: string): WasmModule {.raises: [BackendError].} =
       let
         source = reader.name()
         name = reader.name()
-      if reader.byte() != 0 or source != "wasi_snapshot_preview1":
-          error("Unexpected WASM64 runtime import " & source & "." & name)
-      let typeIndex = reader.unsigned()
-      if typeIndex >= result.types.len:
-        error("Invalid WASM64 import function type")
-      result.importedTypes.add(typeIndex)
-      inc result.importedFunctions
+        kind = reader.byte()
+      if kind == 0 and (source == "wasi_snapshot_preview1" or
+          (source == "wasi" and name == "thread-spawn")):
+        let typeIndex = reader.unsigned()
+        if typeIndex >= result.types.len:
+          error("Invalid WASM64 import function type")
+        result.importedTypes.add(typeIndex)
+        inc result.importedFunctions
+      elif kind == 2 and source == "env" and name == "memory":
+        let flags = reader.unsigned()
+        if flags != 7:
+          error("WASM64 imported memory must be bounded shared memory64")
+        result.sharedMemory = true
+        result.memoryPages = reader.unsigned()
+        result.maximumMemoryPages = reader.unsigned()
+        if result.memoryPages > result.maximumMemoryPages or
+            result.maximumMemoryPages > (1 shl 48):
+          error("Invalid WASM64 shared memory64 bounds")
+      else:
+        error("Unexpected WASM64 runtime import " & source & "." & name)
   reader.finished()
   reader = WasmReader(bytes: result.sections[3])
   let functions = reader.count()
@@ -192,15 +207,16 @@ proc parseModule*(bytes: string): WasmModule {.raises: [BackendError].} =
   if result.tableSize > result.tableMaximum:
     error("WASM64 table minimum exceeds maximum")
   reader.finished()
-  reader = WasmReader(bytes: result.sections[5])
-  if reader.unsigned() != 1 or reader.unsigned() != 5:
-    error("WASM64 runtime requires one bounded memory64")
-  result.memoryPages = reader.unsigned()
-  result.maximumMemoryPages = reader.unsigned()
-  if result.memoryPages > result.maximumMemoryPages or
-      result.maximumMemoryPages > (1 shl 48):
-      error("Invalid WASM64 memory64 bounds")
-  reader.finished()
+  if not result.sharedMemory:
+    reader = WasmReader(bytes: result.sections[5])
+    if reader.unsigned() != 1 or reader.unsigned() != 5:
+      error("WASM64 runtime requires one bounded memory64")
+    result.memoryPages = reader.unsigned()
+    result.maximumMemoryPages = reader.unsigned()
+    if result.memoryPages > result.maximumMemoryPages or
+        result.maximumMemoryPages > (1 shl 48):
+        error("Invalid WASM64 memory64 bounds")
+    reader.finished()
   reader = WasmReader(bytes: result.sections[6])
   let globals = reader.count()
   for i in 0 ..< globals:
@@ -242,7 +258,12 @@ proc parseModule*(bytes: string): WasmModule {.raises: [BackendError].} =
       (result.metadata < result.stack + 4 * 1024 * 1024 + 64 and
         result.stack < result.metadata + 1024 * 1024):
       error("Invalid WASM64 runtime storage regions")
-  result.requireSignature(result.entry, [I64, I64], [], "nifty_entry")
+  if result.sharedMemory:
+    result.stackLimitGlobal = result.globals.len
+    result.requireSignature(result.entry, [I64, I64, I64, I64, I64], [], "nifty_entry")
+  else:
+    result.stackLimitGlobal = -1
+    result.requireSignature(result.entry, [I64, I64], [], "nifty_entry")
   result.requireSignature(result.symbol("nifty_dispatch", 0),
     [I64, I64, I64, I64, I64], [], "nifty_dispatch")
   result.requireSignature(result.symbol("nifty_stack_failure", 0),
@@ -329,18 +350,76 @@ proc filledModule*(runtime: WasmModule, bodies: seq[string],
   payload = ""
   payload.unsigned(segments + 1)
   payload.add(reader.bytes.substr(reader.position))
-  payload.op(0)
-  payload.constant(module.metadata)
-  payload.op(0x0b)
-  payload.name(metadata)
-  module.sections[11] = payload
+  if module.sharedMemory and module.sections[8].len > 0:
+    # Emit metadata as a passive segment and copy it after __wasm_init_memory
+    # so BSS zero-fill does not wipe nifty_metadata.
+    payload.op(1)
+    payload.name(metadata)
+    module.sections[11] = payload
+    var startReader = WasmReader(bytes: module.sections[8])
+    let origStart = startReader.unsigned()
+    startReader.finished()
+    let voidType = module.types.internType(WasmType(bytes: signature([], [])))
+    let startFnIdx = module.importedFunctions + module.functions.len
+    module.functions.add(voidType)
+    var initCode = ""
+    initCode.indexed(0x10, origStart)
+    initCode.constant(int64(module.metadata))
+    initCode.constant(0'i32, false)
+    initCode.constant(int32(metadata.len), false)
+    initCode.op(0xfc)
+    initCode.unsigned(8)
+    initCode.unsigned(segments)
+    initCode.op(0)
+    var bodyReader = WasmReader(bytes: body(initCode, []))
+    module.bodies.add(bodyReader.name())
+    bodyReader.finished()
+    module.sections[8] = ""
+    module.sections[8].unsigned(startFnIdx)
+    # Refresh type, function, and code sections with the start wrapper.
+    var tPayload = ""
+    for data in module.types:
+      tPayload.add(data.bytes)
+    module.sections[1] = ""
+    module.sections[1].unsigned(module.types.len)
+    module.sections[1].add(tPayload)
+    var fPayload = ""
+    fPayload.unsigned(module.functions.len)
+    for index in module.functions:
+      fPayload.unsigned(index)
+    module.sections[3] = fPayload
+    var cPayload = ""
+    for item in module.bodies:
+      cPayload.name(item)
+    module.sections[10] = ""
+    module.sections[10].unsigned(module.bodies.len)
+    module.sections[10].add(cPayload)
+  else:
+    payload.op(0)
+    payload.constant(module.metadata)
+    payload.op(0x0b)
+    payload.name(metadata)
+    module.sections[11] = payload
   if module.sections[12].len > 0:
     module.sections[12] = ""
     module.sections[12].unsigned(segments + 1)
+  if module.sharedMemory:
+    reader = WasmReader(bytes: module.sections[6])
+    let globalCount = reader.count()
+    payload = ""
+    payload.unsigned(globalCount + 1)
+    payload.add(reader.bytes.substr(reader.position))
+    payload.op(I64)
+    payload.op(1)
+    payload.constant(module.stack)
+    payload.op(0x0b)
+    module.sections[6] = payload
   payload = ""
   var exports: seq[string]
   for item in module.exports:
-    if item.name in ["memory", "_start"]:
+    if item.name in ["memory", "_start"] or
+        (module.sharedMemory and item.name in [
+          "wasi_thread_start", "nf_thread_c_stack", "_emscripten_stack_restore"]):
       var value = ""
       value.name(item.name)
       value.op(item.kind)

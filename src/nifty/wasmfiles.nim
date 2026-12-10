@@ -12,26 +12,35 @@ type WasmProgram* = object
   plan*: NativePlan
   bytes*: string
   codeBytes*: int
+  multiThread*: bool
 
-proc validateWasmPlan(plan: NativePlan): int =
-  ## Selects the single executable root without changing thread semantics.
-  if plan.threads.len != 1 or plan.threads[0].count != 1:
-    raise newException(NiftyError,
-      "wasm64 supports exactly one thread instance; concurrent threads " &
-      "are not supported")
-  result = plan.threads[0].functionIndex
-  if result <= 0 or result >= plan.module.functions.len:
-    raise newException(NiftyError, "wasm64 has an invalid thread entry")
-  for layout in plan.layouts:
-    if layout.kind == ChannelType:
-      raise newException(NiftyError, "wasm64 channels are not supported")
+proc isMultiThreadPlan*(plan: NativePlan): bool =
+  plan.threads.len > 1 or
+    (plan.threads.len == 1 and plan.threads[0].count > 1) or
+    plan.channelOffsets.len > 0
+
+proc validateWasmPlan(plan: NativePlan): seq[int] =
+  ## Validates all thread entry functions for single- or multi-threaded WASM64.
+  if plan.threads.len == 0:
+    raise newException(NiftyError, "wasm64 requires at least one thread")
+  var totalInstances = 0
+  for thread in plan.threads:
+    if thread.functionIndex <= 0 or thread.functionIndex >= plan.module.functions.len:
+      raise newException(NiftyError, "wasm64 has an invalid thread entry")
+    if thread.functionIndex notin result:
+      result.add(thread.functionIndex)
+    totalInstances += thread.count
+  if totalInstances > 256:
+    raise newException(NiftyError, "wasm64 supports at most 256 thread instances")
   if plan.hosts.len != plan.module.hosts.len:
     raise newException(NiftyError, "wasm64 host metadata does not match IR")
 
 proc buildWasmProgram*(plan: NativePlan,
     optimization = SpeedOptimization): WasmProgram =
   ## Emits memory64 instructions with the precompiled portable runtime.
-  let entry = validateWasmPlan(plan)
+  let entries = validateWasmPlan(plan)
+  let mt = isMultiThreadPlan(plan)
+  result.multiThread = mt
   result.plan = optimizeNative(plan, optimization, specializeMath = false)
   var symbols: seq[string]
   for i, host in result.plan.hosts:
@@ -46,9 +55,9 @@ proc buildWasmProgram*(plan: NativePlan,
     of ReservedHost:
       raise newException(NiftyError, "wasm64 unsupported legacy host service")
   let
-    runtime = parseModule(wasmRuntime())
-    image = emitWasmIr(result.plan.module, runtime, entry, symbols,
-      stackBytes = WasmStackBytes)
+    runtime = parseModule(if mt: wasmRuntimeMt() else: wasmRuntime())
+    image = emitWasmIr(result.plan.module, runtime, entries[0], symbols,
+      stackBytes = WasmStackBytes, entryFunctions = entries)
     metadata = serializeWasmMetadata(result.plan)
   result.bytes = filledModule(runtime, image.bodies, metadata,
     image.types, image.indirectTypes)
