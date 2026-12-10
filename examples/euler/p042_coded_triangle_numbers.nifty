@@ -1,0 +1,30 @@
+# Project Euler #42: Coded triangle numbers
+# https://projecteuler.net/problem=42
+# Counts words whose alphabetical value is a triangle number t_n = n*(n+1)/2.
+
+func wordValue(w: string[16]): 0 .. 500 =
+  var total: 0 .. 500 = 0
+  for b in w:
+    if b >= 65 and b <= 90:
+      let v = b - 64
+      if total <= 500 - v:
+        total = total + v
+  return total
+
+thread main() =
+  var tris: set[1 .. 500]
+  for n in 1 .. 31:
+    let t = n * (n + 1) / 2
+    if t >= 1 and t <= 500:
+      tris.incl(t)
+
+  let words: array[10, string[16]] = [
+    "SKY", "ABILITY", "ABLE", "ABOUT", "ABOVE",
+    "ABSENCE", "ACT", "ACTION", "A", "NIFTY",
+  ]
+  var count: 0 .. 10 = 0
+  for w in words:
+    let v = wordValue(w)
+    if v >= 1 and tris.contains(v) and count < 10:
+      count = count + 1
+  echo "Euler #42 (sample triangle words) = ", count

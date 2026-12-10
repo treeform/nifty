@@ -1,0 +1,49 @@
+# Advent-style Day 46: 2-Thread Parallel Merge Sort
+# Two worker threads sort disjoint halves and stream sorted values over channels;
+# `main` merges both streams into a single sorted array.
+
+var chLeft: channel[8, -1000 .. 1000]
+var chRight: channel[8, -1000 .. 1000]
+
+proc sort4(a: var array[4, -1000 .. 1000]) =
+  for i in 0 ..< 3:
+    var minIdx: 0 ..< 4 = i
+    for j in i + 1 ..< 4:
+      if a[j] < a[minIdx]:
+        minIdx = j
+    if minIdx != i:
+      swap(a[i], a[minIdx])
+
+thread leftWorker() =
+  var half: array[4, -1000 .. 1000] = [42, -5, 17, 3]
+  sort4(half)
+  for x in half:
+    chLeft.send(x)
+
+thread rightWorker() =
+  var half: array[4, -1000 .. 1000] = [99, 0, 17, -20]
+  sort4(half)
+  for x in half:
+    chRight.send(x)
+
+thread main() =
+  var a: array[4, -1000 .. 1000]
+  var b: array[4, -1000 .. 1000]
+  for i in 0 ..< 4:
+    a[i] = chLeft.recv()
+  for i in 0 ..< 4:
+    b[i] = chRight.recv()
+
+  var merged: seq[8, -1000 .. 1000]
+  var ia: 0 .. 4 = 0
+  var ib: 0 .. 4 = 0
+  for step in 0 ..< 8:
+    if ia < 4 and (ib == 4 or a[ia] <= b[ib]):
+      discard merged.push(a[ia])
+      ia = ia + 1
+    elif ib < 4:
+      discard merged.push(b[ib])
+      ib = ib + 1
+
+  for i in 0 ..< merged.len:
+    echo merged[i]

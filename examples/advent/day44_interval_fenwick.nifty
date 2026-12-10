@@ -1,0 +1,42 @@
+# Advent-style Day 44: Binary Indexed Tree (Fenwick Tree)
+# Supports O(log N) point updates and range prefix sums using non-negative lowbit.
+
+const N = 16
+
+func lowbit(x: 1 .. N): 1 .. N =
+  let res = x - (x bitand (x - 1))
+  if res >= 1 and res <= N:
+    return res
+  return 1
+
+proc bitAdd(bit: var array[N + 1, 0 .. 10000], idx: 1 .. N, delta: 0 .. 1000) =
+  var i: 1 .. N = idx
+  while true max 8:
+    if bit[i] <= 10000 - delta:
+      bit[i] = bit[i] + delta
+    let step = lowbit(i)
+    if i <= N - step:
+      i = i + step
+    else:
+      break
+
+func bitSum(bit: array[N + 1, 0 .. 10000], idx: 0 .. N): 0 .. 100000 =
+  var total: 0 .. 100000 = 0
+  var i: 0 .. N = idx
+  while i > 0 max 8:
+    let v = bit[i]
+    if total <= 100000 - v:
+      total = total + v
+    i = i bitand (i - 1)
+  return total
+
+thread main() =
+  var bit: array[N + 1, 0 .. 10000]
+  let vals: array[8, 0 .. 100] = [3, 2, 5, 1, 7, 4, 6, 8]
+  for i in 1 .. 8:
+    bitAdd(bit, i, vals[i - 1])
+
+  echo "prefix(5) = ", bitSum(bit, 5)
+  echo "range(3..7) = ", bitSum(bit, 7) - bitSum(bit, 2)
+  bitAdd(bit, 4, 10)
+  echo "after +10 at 4, range(3..7) = ", bitSum(bit, 7) - bitSum(bit, 2)

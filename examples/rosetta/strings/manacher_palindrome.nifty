@@ -1,0 +1,50 @@
+# Rosetta Code: Manacher's algorithm (O(N) longest palindrome length)
+# Transforms string with '#' sentinels and computes palindrome radii in linear time.
+
+const MaxT = 65
+
+func maxPalinLen(s: string[30]): 0 .. 30 =
+  var t: string[MaxT]
+  t.addByte(35)  # '#'
+  for b in s:
+    if t.len <= MaxT - 2:
+      t.addByte(b)
+      t.addByte(35)
+
+  var p: array[MaxT, 0 .. MaxT]
+  var center: 0 .. MaxT = 0
+  var right: 0 .. MaxT = 0
+  var best: 0 .. 30 = 0
+
+  for i in 0 ..< t.len:
+    var radius: 0 .. MaxT = 0
+    if i < right and center * 2 >= i:
+      let mirror = center * 2 - i
+      if mirror >= 0 and mirror < MaxT:
+        var m = p[mirror]
+        let lim = right - i
+        if lim < m:
+          m = lim
+        radius = m
+    while i >= radius + 1 and i + radius + 1 < t.len max MaxT:
+      let lo = i - radius - 1
+      let hi = i + radius + 1
+      if lo >= 0 and lo < t.len and hi < t.len and t[lo] == t[hi] and radius < MaxT:
+        radius = radius + 1
+      else:
+        break
+    if i < MaxT:
+      p[i] = radius
+    if i + radius > right and i + radius <= MaxT:
+      center = i
+      right = i + radius
+    if radius > best and radius <= 30:
+      best = radius
+
+  return best
+
+thread main() =
+  echo "babad -> ", maxPalinLen("babad")
+  echo "cbbd -> ", maxPalinLen("cbbd")
+  echo "forgeeksskeegfor -> ", maxPalinLen("forgeeksskeegfor")
+  echo "racecar -> ", maxPalinLen("racecar")

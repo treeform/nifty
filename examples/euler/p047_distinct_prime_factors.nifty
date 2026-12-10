@@ -1,0 +1,29 @@
+# Project Euler #47: Distinct prime factors (4 consecutive with 4 distinct factors)
+# https://projecteuler.net/problem=47
+# Answer: 134043
+
+const Limit = 140000
+
+thread main() =
+  var factors: array[Limit, 0 .. 10]
+  for p in 2 ..< Limit:
+    if factors[p] == 0:
+      var m: 0 .. Limit = p
+      while m < Limit max Limit:
+        if factors[m] < 10:
+          factors[m] = factors[m] + 1
+        if m <= Limit - p:
+          m = m + p
+        else:
+          break
+
+  var run: 0 .. 4 = 0
+  for n in 2 ..< Limit:
+    if factors[n] == 4:
+      if run < 4:
+        run = run + 1
+      if run == 4:
+        echo "Euler #47 = ", n - 3
+        break
+    else:
+      run = 0

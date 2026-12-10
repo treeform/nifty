@@ -1,0 +1,38 @@
+# Rosetta Code: Prim's Minimum Spanning Tree
+# Computes MST weight on a 5-vertex undirected weighted graph.
+
+const V = 5
+const Inf = 10000
+
+thread main() =
+  let w: array[V, array[V, 0 .. Inf]] = [
+    [0, 2, Inf, 6, Inf],
+    [2, 0, 3, 8, 5],
+    [Inf, 3, 0, Inf, 7],
+    [6, 8, Inf, 0, 9],
+    [Inf, 5, 7, 9, 0],
+  ]
+
+  var key: array[V, 0 .. Inf]
+  var inMst: array[V, bool]
+  for i in 0 ..< V:
+    key[i] = Inf
+  key[0] = 0
+
+  var total: 0 .. 100000 = 0
+  for step in 0 ..< V:
+    var best: 0 .. Inf = Inf
+    var u: 0 ..< V = 0
+    for i in 0 ..< V:
+      if not inMst[i] and key[i] < best:
+        best = key[i]
+        u = i
+    inMst[u] = true
+    if total <= 100000 - best:
+      total = total + best
+    for v in 0 ..< V:
+      if not inMst[v] and w[u][v] < key[v]:
+        key[v] = w[u][v]
+
+  # MST edges: (0,1)=2, (1,2)=3, (1,4)=5, (0,3)=6 -> total = 16
+  echo "Prim MST weight = ", total

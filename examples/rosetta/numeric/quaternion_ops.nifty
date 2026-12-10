@@ -1,0 +1,40 @@
+# Rosetta Code: Quaternions
+# https://rosettacode.org/wiki/Quaternion_type
+#
+# Quaternion algebra: add, conjugate, norm, Hamilton product, and non-commutativity check.
+
+object Quat =
+  w: float64
+  x: float64
+  y: float64
+  z: float64
+
+func qAdd(a, b: Quat): Quat =
+  return Quat(a.w + b.w, a.x + b.x, a.y + b.y, a.z + b.z)
+
+func qConj(q: Quat): Quat =
+  return Quat(q.w, -q.x, -q.y, -q.z)
+
+func qMul(a, b: Quat): Quat =
+  return Quat(
+    a.w * b.w - a.x * b.x - a.y * b.y - a.z * b.z,
+    a.w * b.x + a.x * b.w + a.y * b.z - a.z * b.y,
+    a.w * b.y - a.x * b.z + a.y * b.w + a.z * b.x,
+    a.w * b.z + a.x * b.y - a.y * b.x + a.z * b.w
+  )
+
+func qNorm2(q: Quat): float64 =
+  return q.w * q.w + q.x * q.x + q.y * q.y + q.z * q.z
+
+thread main() =
+  let q1 = Quat(2.0, 3.0, 4.0, 5.0)
+  let q2 = Quat(3.0, 4.0, 5.0, 6.0)
+  let s = qAdd(q1, q2)
+  let p12 = qMul(q1, q2)
+  let p21 = qMul(q2, q1)
+  let c1 = qConj(q1)
+  echo "norm2(q1) = ", qNorm2(q1).toInt
+  echo "q1+q2 = ", s.w.toInt, " ", s.x.toInt, " ", s.y.toInt, " ", s.z.toInt
+  echo "q1*q2 = ", p12.w.toInt, " ", p12.x.toInt, " ", p12.y.toInt, " ", p12.z.toInt
+  echo "q2*q1 = ", p21.w.toInt, " ", p21.x.toInt, " ", p21.y.toInt, " ", p21.z.toInt
+  echo "conj(q1).x = ", c1.x.toInt

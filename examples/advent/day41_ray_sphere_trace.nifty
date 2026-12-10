@@ -1,0 +1,54 @@
+# Advent-style Day 41: Mini Ray-Sphere Tracer (ASCII Shaded Sphere)
+# Exercises `float64` vector math, struct returns, and diffuse lighting.
+
+object Vec3 =
+  x: float64
+  y: float64
+  z: float64
+
+func dot3(a, b: Vec3): float64 =
+  return a.x * b.x + a.y * b.y + a.z * b.z
+
+func fsqrt(x: float64): float64 =
+  if x <= 0.0:
+    return 0.0
+  var g: float64 = x
+  for i in 0 ..< 20:
+    g = 0.5 * (g + x / g)
+  return g
+
+func norm3(v: Vec3): Vec3 =
+  let len = fsqrt(dot3(v, v))
+  if len <= 0.0:
+    return Vec3(0.0, 0.0, 0.0)
+  return Vec3(v.x / len, v.y / len, v.z / len)
+
+thread main() =
+  let light = norm3(Vec3(-0.6, -0.7, -1.0))
+  let shades: string[8] = " .:-=+*#"
+  var litPixels: 0 .. 1000 = 0
+
+  for py in 0 ..< 13:
+    var row: string[25]
+    let y = (float64(py) - 6.0) / 5.5
+    for px in 0 ..< 25:
+      let x = (float64(px) - 12.0) / 11.0
+      let r2 = x * x + y * y
+      if row.len < 25:
+        if r2 <= 1.0:
+          let z = -fsqrt(1.0 - r2)
+          let n = Vec3(x, y, z)
+          var diff = dot3(n, light)
+          if diff < 0.0:
+            diff = 0.0
+          if diff > 0.99:
+            diff = 0.99
+          let idx = (diff * 8.0).toInt
+          if idx >= 0 and idx < shades.len:
+            row.addByte(shades[idx])
+          if litPixels < 1000:
+            litPixels = litPixels + 1
+        else:
+          row.addByte(32)
+    echo row
+  echo "sphere pixels = ", litPixels

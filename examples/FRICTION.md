@@ -63,3 +63,7 @@ Friction points observed while porting Project Euler (`examples/euler/`) and Adv
 17. **Self-referential container append `s.addByte(s[idx])` loses `idx < s.len` proof**
     - Observed in: `examples/advent/day38_lz77_compress.nifty`
     - Even inside `if idx >= 0 and idx < outStr.len:`, calling `outStr.addByte(outStr[idx])` fails because the mutating method invalidates `outStr` index facts before checking its argument, requiring `let ch = outStr[idx]; outStr.addByte(ch)`.
+
+18. **`for j in 1 .. s.len:` does not record `j - 1 < s.len` for `s[j - 1]`**
+    - Observed in: `examples/advent/day43_regexp_nfa.nifty`
+    - 1-based DP loops (`for i in 1 .. text.len: ... text[i - 1]`) fail to prove `i - 1 < text.len`, requiring rewriting as `for i in 0 ..< text.len: ... dp[i + 1]`.

@@ -1,0 +1,18 @@
+# Rosetta Code: Roots of a function (Newton-Raphson method)
+# https://rosettacode.org/wiki/Roots_of_a_function
+#
+# Finds real root of f(x) = x^3 - 2*x - 5 = 0 -> x = 2.0945514815...
+
+func f(x: float64): float64 =
+  return x * x * x - 2.0 * x - 5.0
+
+func df(x: float64): float64 =
+  return 3.0 * x * x - 2.0
+
+thread main() =
+  var x: float64 = 2.0
+  for i in 0 ..< 20:
+    let d = df(x)
+    if d != 0.0:
+      x = x - f(x) / d
+  echo "root * 1000000 = ", (x * 1000000.0 + 0.5).toInt

@@ -1,0 +1,24 @@
+# Project Euler #38: Pandigital multiples
+# https://projecteuler.net/problem=38
+# Answer: 932718654 (9327 * 1 = 9327, 9327 * 2 = 18654)
+
+func isPandigital9(n: 100000000 .. 999999999): bool =
+  var used: set[1 .. 9]
+  var x: 0 .. 999999999 = n
+  for i in 0 ..< 9:
+    let d = x % 10
+    if d == 0 or used.contains(d):
+      return false
+    used.incl(d)
+    x = x / 10
+  return true
+
+thread main() =
+  var best: 0 .. 999999999 = 0
+  # 4-digit base n in 9123..9876 -> concat(n, 2*n) is 9 digits
+  for n in 9123 .. 9876:
+    let cand = n * 100000 + n * 2
+    if cand >= 100000000 and cand <= 999999999 and isPandigital9(cand):
+      if cand > best:
+        best = cand
+  echo "Euler #38 = ", best

@@ -1,0 +1,52 @@
+# Project Euler #41: Pandigital prime (largest n-digit pandigital prime)
+# https://projecteuler.net/problem=41
+# 8- and 9-digit pandigitals are divisible by 3; largest is 7-digit: 7652413.
+
+func isPrime(n: 2 .. 10000000): bool =
+  if n % 2 == 0 or n % 3 == 0:
+    return false
+  var d: 5 .. 4000 = 5
+  while d * d <= n max 1000:
+    if n % d == 0 or n % (d + 2) == 0:
+      return false
+    if d <= 3994:
+      d = d + 6
+    else:
+      break
+  return true
+
+proc prevPerm(a: var array[7, 1 .. 7]): bool =
+  var i: 0 .. 6 = 5
+  while true max 6:
+    if a[i] > a[i + 1]:
+      break
+    if i == 0:
+      return false
+    i = i - 1
+  var j: 0 .. 6 = 6
+  while a[j] >= a[i] max 6:
+    if j > 0:
+      j = j - 1
+    else:
+      break
+  swap(a[i], a[j])
+  var lo: 0 .. 7 = i + 1
+  var hi: 0 .. 6 = 6
+  while lo < hi max 7:
+    swap(a[lo], a[hi])
+    lo = lo + 1
+    hi = hi - 1
+  return true
+
+thread main() =
+  var digits: array[7, 1 .. 7] = [7, 6, 5, 4, 3, 2, 1]
+  for step in 0 ..< 5040:
+    var val: 0 .. 10000000 = 0
+    for d in digits:
+      if val <= 999999:
+        val = val * 10 + d
+    if val >= 2 and isPrime(val):
+      echo "Euler #41 = ", val
+      break
+    if not prevPerm(digits):
+      break

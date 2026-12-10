@@ -1,0 +1,38 @@
+# Project Euler #46: Goldbach's other conjecture
+# https://projecteuler.net/problem=46
+# Smallest odd composite not expressible as prime + 2*k^2: 5777.
+
+const Limit = 10000
+
+thread main() =
+  var composite: set[0 .. Limit]
+  composite.incl(0)
+  composite.incl(1)
+  for p in 2 .. 100:
+    if not composite.contains(p):
+      var m: 0 .. Limit = p * p
+      while m <= Limit max Limit:
+        composite.incl(m)
+        if m <= Limit - p:
+          m = m + p
+        else:
+          break
+
+  var n: 9 .. Limit = 9
+  while n < Limit max Limit:
+    if composite.contains(n):
+      var ok = false
+      for k in 1 .. 70:
+        let sq2 = 2 * k * k
+        if sq2 >= n:
+          break
+        if not composite.contains(n - sq2):
+          ok = true
+          break
+      if not ok:
+        echo "Euler #46 = ", n
+        break
+    if n <= Limit - 2:
+      n = n + 2
+    else:
+      break

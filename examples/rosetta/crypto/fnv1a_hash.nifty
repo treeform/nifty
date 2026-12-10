@@ -1,0 +1,24 @@
+# Rosetta Code: FNV-1a 32-bit hash
+# https://rosettacode.org/wiki/Fowler-Noll-Vo_hash
+#
+# Standard 32-bit FNV-1a hash using range-checked bitwise ops.
+
+const FnvOffset = 2166136261  # 0x811C9DC5
+const FnvPrime = 16777619     # 0x01000193
+const Mask32 = 4294967295
+
+func fnv1a32(data: string[64]): 0 .. Mask32 =
+  var h: 0 .. Mask32 = FnvOffset
+  for b in data:
+    h = h bitxor b
+    h = (h * FnvPrime) bitand Mask32
+  return h
+
+thread main() =
+  # Standard FNV-1a 32-bit test vectors:
+  # ""       -> 0x811c9dc5 = 2166136261
+  # "a"      -> 0xe40c292c = 3826002220
+  # "foobar" -> 0xbf9cf968 = 3214735720
+  echo "fnv1a('')       = ", fnv1a32("")
+  echo "fnv1a('a')      = ", fnv1a32("a")
+  echo "fnv1a('foobar') = ", fnv1a32("foobar")

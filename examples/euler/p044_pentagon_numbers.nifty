@@ -1,0 +1,45 @@
+# Project Euler #44: Pentagon numbers
+# https://projecteuler.net/problem=44
+# Smallest D = |P_k - P_j| where both P_k + P_j and P_k - P_j are pentagonal: 5482660.
+
+func pent(n: 1 .. 3000): 1 .. 20000000 =
+  return n * (3 * n - 1) / 2
+
+func isPent(x: 1 .. 40000000): bool =
+  # Binary search over n in 1 .. 5200
+  var lo: 1 .. 5200 = 1
+  var hi: 1 .. 5200 = 5200
+  while lo <= hi max 15:
+    let mid = (lo + hi) / 2
+    let p = mid * (3 * mid - 1) / 2
+    if p == x:
+      return true
+    elif p < x:
+      if mid < 5200:
+        lo = mid + 1
+      else:
+        break
+    else:
+      if mid > 1:
+        hi = mid - 1
+      else:
+        break
+  return false
+
+thread main() =
+  var bestD: 0 .. 20000000 = 0
+  for k in 2 .. 2500:
+    let pk = pent(k)
+    var found = false
+    for j in 1 ..< k:
+      let pj = pent(j)
+      if pk > pj:
+        let diff = pk - pj
+        let sum = pk + pj
+        if isPent(diff) and isPent(sum):
+          bestD = diff
+          found = true
+          break
+    if found:
+      break
+  echo "Euler #44 = ", bestD

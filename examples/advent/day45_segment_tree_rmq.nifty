@@ -1,0 +1,51 @@
+# Advent-style Day 45: Iterative Segment Tree (Range Minimum Query)
+# O(log N) point update and range minimum query over 8 elements.
+
+const N = 8
+const Inf = 10000
+
+proc segUpdate(tree: var array[16, 0 .. Inf], pos: 0 ..< N, val: 0 .. Inf) =
+  var i: 1 .. 15 = pos + N
+  tree[i] = val
+  while i > 1 max 4:
+    let parent = i shr 1
+    let left = parent shl 1
+    let right = left bitor 1
+    if parent >= 1 and left < 16 and right < 16:
+      var m = tree[left]
+      if tree[right] < m:
+        m = tree[right]
+      tree[parent] = m
+    if parent >= 1:
+      i = parent
+    else:
+      break
+
+func segMin(tree: array[16, 0 .. Inf], lInit, rInit: 0 .. N): 0 .. Inf =
+  var l: 0 .. 16 = lInit + N
+  var r: 0 .. 16 = rInit + N
+  var res: 0 .. Inf = Inf
+  while l < r max 8:
+    if (l bitand 1) == 1:
+      if l < 16 and tree[l] < res:
+        res = tree[l]
+      l = l + 1
+    if (r bitand 1) == 1:
+      r = r - 1
+      if r < 16 and tree[r] < res:
+        res = tree[r]
+    l = l shr 1
+    r = r shr 1
+  return res
+
+thread main() =
+  var tree: array[16, 0 .. Inf]
+  let init: array[N, 0 .. Inf] = [14, 7, 23, 5, 19, 3, 11, 8]
+  for i in 0 ..< N:
+    segUpdate(tree, i, init[i])
+
+  echo "min[0..8) = ", segMin(tree, 0, 8)
+  echo "min[0..4) = ", segMin(tree, 0, 4)
+  echo "min[2..5) = ", segMin(tree, 2, 5)
+  segUpdate(tree, 5, 20)
+  echo "after set[5]=20, min[0..8) = ", segMin(tree, 0, 8)

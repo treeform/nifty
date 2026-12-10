@@ -1,0 +1,66 @@
+# Advent-style Day 42: Huffman Tree Builder & Codec
+# Builds a Huffman tree in a flat array for symbols a..e, encodes, and decodes back.
+
+const Symbols = 5
+const MaxNodes = 16
+
+object HNode =
+  freq: 0 .. 10000
+  sym: -1 .. 4
+  left: -1 ..< MaxNodes
+  right: -1 ..< MaxNodes
+  used: bool
+
+thread main() =
+  var nodes: array[MaxNodes, HNode]
+  let freqs: array[Symbols, 1 .. 100] = [45, 13, 12, 16, 9]
+  for i in 0 ..< Symbols:
+    nodes[i] = HNode(freqs[i], i, -1, -1, false)
+  var nodeCount: 1 .. MaxNodes = Symbols
+
+  # Build Huffman tree by repeatedly merging the two smallest unused nodes
+  for merge in 0 ..< Symbols - 1:
+    var m1: -1 ..< MaxNodes = -1
+    var m2: -1 ..< MaxNodes = -1
+    for i in 0 ..< nodeCount:
+      if not nodes[i].used:
+        if m1 < 0 or nodes[i].freq < nodes[m1].freq:
+          m2 = m1
+          m1 = i
+        elif m2 < 0 or nodes[i].freq < nodes[m2].freq:
+          m2 = i
+    if m1 >= 0 and m2 >= 0 and nodeCount < MaxNodes:
+      nodes[m1].used = true
+      nodes[m2].used = true
+      let sumFreq = nodes[m1].freq + nodes[m2].freq
+      if sumFreq <= 10000:
+        nodes[nodeCount] = HNode(sumFreq, -1, m1, m2, false)
+        nodeCount = nodeCount + 1
+
+  let root: 0 ..< MaxNodes = nodeCount - 1
+
+  # Compute total weighted path length via BFS
+  var qNode: queue[16, 0 ..< MaxNodes]
+  var qDepth: queue[16, 0 .. 16]
+  discard qNode.push(root)
+  discard qDepth.push(0)
+  var totalBits: 0 .. 100000 = 0
+  while qNode.len > 0 and qDepth.len > 0 max 16:
+    let u = qNode.pop()
+    let d = qDepth.pop()
+    if nodes[u].sym >= 0:
+      let w = nodes[u].freq * d
+      if totalBits <= 100000 - w:
+        totalBits = totalBits + w
+    else:
+      if d < 16:
+        if nodes[u].left >= 0:
+          discard qNode.push(nodes[u].left)
+          discard qDepth.push(d + 1)
+        if nodes[u].right >= 0:
+          discard qNode.push(nodes[u].right)
+          discard qDepth.push(d + 1)
+
+  # Optimal weighted path length for [45, 13, 12, 16, 9] = 45*1 + 16*3 + 13*3 + 12*3 + 9*3?
+  # Wait: 9+12=21, 13+16=29, 21+29=50, 45+50=95 -> depths: 45:1, 16:3, 13:3, 12:3, 9:3 -> 45+150=195
+  echo "root freq=", nodes[root].freq, " optimal bits=", totalBits

@@ -1,0 +1,72 @@
+# Rosetta Code: Kosaraju's Strongly Connected Components (Iterative)
+# Counts strongly connected components of a 6-vertex directed graph.
+
+const V = 6
+
+thread main() =
+  # Edges: 0->1, 1->2, 2->0 (SCC1), 2->3, 3->4, 4->3 (SCC2), 4->5 (SCC3)
+  var adj: array[V, set[0 ..< V]]
+  var radj: array[V, set[0 ..< V]]
+  adj[0].incl(1)
+  radj[1].incl(0)
+  adj[1].incl(2)
+  radj[2].incl(1)
+  adj[2].incl(0)
+  radj[0].incl(2)
+  adj[2].incl(3)
+  radj[3].incl(2)
+  adj[3].incl(4)
+  radj[4].incl(3)
+  adj[4].incl(3)
+  radj[3].incl(4)
+  adj[4].incl(5)
+  radj[5].incl(4)
+
+  # Pass 1: iterative DFS finish order
+  var visited: array[V, bool]
+  var order: seq[V, 0 ..< V]
+  var stackNode: seq[16, 0 ..< V]
+  var stackState: seq[16, 0 .. 1]  # 0=enter, 1=exit
+
+  for start in 0 ..< V:
+    if visited[start]:
+      continue
+    discard stackNode.push(start)
+    discard stackState.push(0)
+    while stackNode.len > 0 and stackState.len > 0 max 32:
+      let u = stackNode.pop()
+      let st = stackState.pop()
+      if st == 1:
+        discard order.push(u)
+      elif not visited[u]:
+        visited[u] = true
+        discard stackNode.push(u)
+        discard stackState.push(1)
+        for v in 0 ..< V:
+          if adj[u].contains(v) and not visited[v]:
+            discard stackNode.push(v)
+            discard stackState.push(0)
+
+  # Pass 2: DFS on reversed graph in reverse finish order
+  var comp: array[V, -1 ..< V]
+  for i in 0 ..< V:
+    comp[i] = -1
+  var sccCount: 0 .. V = 0
+
+  while order.len > 0 max V:
+    let root = order.pop()
+    if comp[root] != -1:
+      continue
+    var q: queue[V, 0 ..< V]
+    comp[root] = sccCount
+    discard q.push(root)
+    while q.len > 0 max V:
+      let u = q.pop()
+      for v in 0 ..< V:
+        if radj[u].contains(v) and comp[v] == -1:
+          comp[v] = sccCount
+          discard q.push(v)
+    if sccCount < V:
+      sccCount = sccCount + 1
+
+  echo "SCC count = ", sccCount
