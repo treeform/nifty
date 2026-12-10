@@ -1,0 +1,56 @@
+# Project Euler #90: Cube Digit Pairs
+# Count distinct arrangements of two 6-sided cubes (with 6 and 9 interchangeable)
+# that allow all two-digit square numbers (01..81) to be displayed.
+# Expected answer: 1217.
+
+proc canShow(c1: set[0 .. 9], c2: set[0 .. 9], d1: 0 .. 9, d2: 0 .. 9): bool =
+  return (c1.contains(d1) and c2.contains(d2)) or (c1.contains(d2) and c2.contains(d1))
+
+proc validPair(a: set[0 .. 9], b: set[0 .. 9]): bool =
+  var c1 = a
+  var c2 = b
+  if c1.contains(6) or c1.contains(9):
+    c1.incl(6)
+    c1.incl(9)
+  if c2.contains(6) or c2.contains(9):
+    c2.incl(6)
+    c2.incl(9)
+  if not canShow(c1, c2, 0, 1): return false
+  if not canShow(c1, c2, 0, 4): return false
+  if not canShow(c1, c2, 0, 9): return false
+  if not canShow(c1, c2, 1, 6): return false
+  if not canShow(c1, c2, 2, 5): return false
+  if not canShow(c1, c2, 3, 6): return false
+  if not canShow(c1, c2, 4, 9): return false
+  if not canShow(c1, c2, 6, 4): return false
+  if not canShow(c1, c2, 8, 1): return false
+  return true
+
+thread main() =
+  var cubes: array[210, set[0 .. 9]]
+  var nCubes: 0 .. 210 = 0
+  for d0 in 0 .. 4:
+    for d1 in d0 + 1 .. 5:
+      for d2 in d1 + 1 .. 6:
+        for d3 in d2 + 1 .. 7:
+          for d4 in d3 + 1 .. 8:
+            for d5 in d4 + 1 .. 9:
+              var s: set[0 .. 9]
+              s.incl(d0)
+              s.incl(d1)
+              s.incl(d2)
+              s.incl(d3)
+              s.incl(d4)
+              s.incl(d5)
+              if nCubes < 210:
+                cubes[nCubes] = s
+                nCubes = nCubes + 1
+
+  var count: 0 .. 50000 = 0
+  for i in 0 ..< nCubes:
+    for j in i ..< nCubes:
+      if validPair(cubes[i], cubes[j]):
+        if count < 50000:
+          count = count + 1
+
+  echo "Euler #90 = ", count

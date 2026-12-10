@@ -1,0 +1,47 @@
+# Rosetta Code: Sparse Table (O(1) Static Range Minimum Query)
+# Precomputes power-of-two range minima in O(n log n) and answers RMQ queries
+# in O(1) time without updates.
+
+const N = 12
+const LOGN = 4
+
+proc minVal(a: -1000 .. 1000, b: -1000 .. 1000): -1000 .. 1000 =
+  if a < b:
+    return a
+  return b
+
+proc floorLog2(len: 1 .. N): 0 .. 3 =
+  if len >= 8:
+    return 3
+  if len >= 4:
+    return 2
+  if len >= 2:
+    return 1
+  return 0
+
+proc rmq(st: array[LOGN, array[N, -1000 .. 1000]], l: 0 ..< N, r: 0 ..< N): -1000 .. 1000 =
+  if l > r:
+    return 0
+  let span = r - l + 1
+  let k = floorLog2(span)
+  let pow2 = 1 shl k
+  let rightStart = r + 1 - pow2
+  if rightStart >= 0 and rightStart < N:
+    return minVal(st[k][l], st[k][rightStart])
+  return st[0][l]
+
+thread main() =
+  let arr: array[N, -1000 .. 1000] = [9, 4, 7, -3, 12, 5, 8, -9, 2, 15, 1, 6]
+  var st: array[LOGN, array[N, -1000 .. 1000]]
+
+  for i in 0 ..< N:
+    st[0][i] = arr[i]
+
+  for k in 1 ..< LOGN:
+    let half = 1 shl (k - 1)
+    let span = 1 shl k
+    for i in 0 ..< N:
+      if i + span <= N and i + half < N:
+        st[k][i] = minVal(st[k - 1][i], st[k - 1][i + half])
+
+  echo "rmq(0,3)=", rmq(st, 0, 3), " rmq(4,7)=", rmq(st, 4, 7), " rmq(8,11)=", rmq(st, 8, 11), " rmq(0,11)=", rmq(st, 0, 11)

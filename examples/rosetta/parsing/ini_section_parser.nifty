@@ -1,0 +1,70 @@
+# Rosetta Code: INI Section & Key=Value Parser
+# Parses a multi-line INI configuration string with `[section]` headers,
+# `#` / `;` comments, and `key=value` lines, counting sections and entries.
+
+thread main() =
+  let ini: string[256] = "# server config\n[server]\nhost=localhost\nport=8080\n; database\n[db]\nuser=admin\npool=16\n"
+  let n = ini.len
+
+  var sections: 0 .. 32 = 0
+  var pairs: 0 .. 64 = 0
+  var comments: 0 .. 32 = 0
+  var portVal: 0 .. 65535 = 0
+
+  var pos: 0 .. 256 = 0
+  while pos < n max 256:
+    var endPos: 0 .. 256 = pos
+    while endPos < n max 256:
+      if endPos < ini.len and ini[endPos] == '\n':
+        break
+      if endPos < 256:
+        endPos = endPos + 1
+      else:
+        break
+
+    if pos < endPos and pos < ini.len:
+      let first = ini[pos]
+      if first == '#' or first == ';':
+        if comments < 32:
+          comments = comments + 1
+      elif first == '[':
+        if sections < 32:
+          sections = sections + 1
+      else:
+        # Look for '=' in [pos ..< endPos]
+        var eqPos: -1 .. 256 = -1
+        var k: 0 .. 256 = pos
+        while k < endPos max 256:
+          if k < ini.len and ini[k] == '=':
+            eqPos = k
+            break
+          if k < 256:
+            k = k + 1
+          else:
+            break
+        if eqPos >= 0:
+          if pairs < 64:
+            pairs = pairs + 1
+          # Check if key is "port" (length 4, starts with 'p','o','r')
+          if eqPos < 256 and eqPos - pos == 4 and pos + 2 < ini.len and ini[pos] == 'p' and ini[pos + 1] == 'o' and ini[pos + 2] == 'r':
+            var acc: 0 .. 65535 = 0
+            var dIdx: 0 .. 256 = eqPos + 1
+            while dIdx < endPos max 16:
+              if dIdx < ini.len:
+                let ch = ini[dIdx]
+                if ch >= '0' and ch <= '9':
+                  let d = ch - '0'
+                  if acc <= 6550:
+                    acc = acc * 10 + d
+              if dIdx < 256:
+                dIdx = dIdx + 1
+              else:
+                break
+            portVal = acc
+
+    if endPos < 255:
+      pos = endPos + 1
+    else:
+      break
+
+  echo "sections=", sections, " pairs=", pairs, " comments=", comments, " port=", portVal

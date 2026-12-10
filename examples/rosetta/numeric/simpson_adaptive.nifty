@@ -1,0 +1,46 @@
+# Rosetta Code: Adaptive Simpson's Rule Numerical Integration
+# Integrates f(x) = 4 / (1 + x^2) over [0, 1] (= pi) using an explicit-stack
+# adaptive subdivision until local Richardson error is below tolerance.
+
+proc f(x: float64): float64 =
+  return 4.0 / (1.0 + x * x)
+
+proc simpson(a: float64, b: float64): float64 =
+  let m = (a + b) * 0.5
+  return (b - a) / 6.0 * (f(a) + 4.0 * f(m) + f(b))
+
+object Seg =
+  a: float64
+  b: float64
+  whole: float64
+  tol: float64
+  depth: 0 .. 16
+
+thread main() =
+  var stack: seq[Seg]
+  let w0 = simpson(0.0, 1.0)
+  discard stack.push(Seg(0.0, 1.0, w0, 0.000000001, 12))
+
+  var total: float64 = 0.0
+  var evals: 0 .. 10000 = 0
+
+  while stack.len > 0 max 2000:
+    let seg = stack.pop()
+    if evals < 10000:
+      evals = evals + 1
+    let m = (seg.a + seg.b) * 0.5
+    let left = simpson(seg.a, m)
+    let right = simpson(m, seg.b)
+    let delta = left + right - seg.whole
+    var absDelta: float64 = delta
+    if absDelta < 0.0:
+      absDelta = -absDelta
+    if seg.depth == 0 or absDelta <= 15.0 * seg.tol:
+      total = total + left + right + delta / 15.0
+    else:
+      let nd = seg.depth - 1
+      let halfTol = seg.tol * 0.5
+      discard stack.push(Seg(m, seg.b, right, halfTol, nd))
+      discard stack.push(Seg(seg.a, m, left, halfTol, nd))
+
+  echo "pi*10^6=", (total * 1000000.0 + 0.5).toInt, " segments=", evals

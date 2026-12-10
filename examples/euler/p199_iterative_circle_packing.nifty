@@ -1,0 +1,56 @@
+# Project Euler #199: Iterative Circle Packing
+# Three circles of equal radius are placed inside a larger circle so that each
+# pair is tangent. In each of 10 iterations, a maximal circle is placed in every
+# remaining gap via Descartes' circle theorem. Find the uncovered area fraction.
+# Expected answer: 0.00396087 (scaled by 10^8 -> 396087).
+
+proc sqrt64(x: float64): float64 =
+  if x <= 0.0:
+    return 0.0
+  var g = x
+  if g < 1.0:
+    g = 1.0
+  for _ in 0 ..< 40:
+    if g > 0.0:
+      g = (g + x / g) * 0.5
+  return g
+
+object Gap =
+  k1: float64
+  k2: float64
+  k3: float64
+  depth: 0 .. 10
+
+proc fillGap(k1: float64, k2: float64, k3: float64, maxDepth: 1 .. 10): float64 =
+  var stack: seq[Gap]
+  discard stack.push(Gap(k1, k2, k3, maxDepth))
+  var areaSum: float64 = 0.0
+  while stack.len > 0 max 100000:
+    let g = stack.pop()
+    let rad = g.k1 * g.k2 + g.k2 * g.k3 + g.k3 * g.k1
+    let k4 = g.k1 + g.k2 + g.k3 + 2.0 * sqrt64(rad)
+    if k4 > 0.0:
+      let r4 = 1.0 / k4
+      areaSum = areaSum + r4 * r4
+    if g.depth > 1:
+      let nd = g.depth - 1
+      discard stack.push(Gap(g.k1, g.k2, k4, nd))
+      discard stack.push(Gap(g.k2, g.k3, k4, nd))
+      discard stack.push(Gap(g.k3, g.k1, k4, nd))
+  return areaSum
+
+thread main() =
+  # Outer circle radius = 1 => curvature k0 = -1.
+  # Inner 3 circles have curvature k = 1 + 2/sqrt(3)
+  let s3 = sqrt64(3.0)
+  let k0: float64 = -1.0
+  let k: float64 = 1.0 + 2.0 / s3
+  let r: float64 = 1.0 / k
+
+  let baseArea = 3.0 * r * r
+  let centerGap = fillGap(k, k, k, 10)
+  let outerGap = fillGap(k0, k, k, 10)
+  let covered = baseArea + centerGap + 3.0 * outerGap
+  let uncovered = 1.0 - covered
+  let scaled = (uncovered * 100000000.0 + 0.5).toInt
+  echo "Euler #199 * 10^8 = ", scaled

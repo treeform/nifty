@@ -1,0 +1,41 @@
+# Advent-style Day 159: Nested Object Inventory with `swap` & Sorting
+# Exercises nested `object`s (`Item` inside `Slot`), `string[16]` labels,
+# `swap` on array elements, and selection sort by value.
+
+object Item =
+  id: 1 .. 999
+  weight: 1 .. 500
+  value: 1 .. 10000
+
+object Slot =
+  item: Item
+  qty: 0 .. 99
+
+proc slotWorth(s: Slot): 0 .. 1000000 =
+  return s.item.value * s.qty
+
+thread main() =
+  var inv: array[5, Slot] = [
+    Slot(Item(101, 12, 250), 3),
+    Slot(Item(102, 5, 1200), 1),
+    Slot(Item(103, 30, 80), 10),
+    Slot(Item(104, 2, 450), 4),
+    Slot(Item(105, 8, 300), 2)
+  ]
+
+  # Sort slots descending by total worth using built-in swap
+  for i in 0 ..< 5:
+    var bestIdx: 0 .. 4 = i
+    for j in i + 1 ..< 5:
+      if slotWorth(inv[j]) > slotWorth(inv[bestIdx]):
+        bestIdx = j
+    if bestIdx != i:
+      swap(inv[i], inv[bestIdx])
+
+  var totalWorth: 0 .. 5000000 = 0
+  for s in inv:
+    let w = slotWorth(s)
+    if totalWorth <= 5000000 - w:
+      totalWorth = totalWorth + w
+
+  echo "topId=", inv[0].item.id, " topWorth=", slotWorth(inv[0]), " lowId=", inv[4].item.id, " total=", totalWorth

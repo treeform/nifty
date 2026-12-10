@@ -1,0 +1,52 @@
+# Advent-style Day 160: Mutable Optional Cache (`array[8, Entry?]`)
+# Exercises `var Entry?` parameters, replacing and clearing optional slots
+# inside a fixed-capacity direct-mapped cache, and tracking hits/evictions.
+
+object Entry =
+  key: 0 .. 1000
+  val: -10000 .. 10000
+
+const SLOTS = 8
+
+proc putEntry(slot: var Entry?, key: 0 .. 1000, val: -10000 .. 10000): bool =
+  let evicted = slot.ok and slot.key != key
+  slot = Entry(key, val)
+  return evicted
+
+proc clearEntry(slot: var Entry?) =
+  slot = none
+
+thread main() =
+  var cache: array[SLOTS, Entry?]
+  var evictions: 0 .. 100 = 0
+  var hits: 0 .. 100 = 0
+
+  let keys: array[10, 0 .. 1000] = [10, 18, 25, 10, 33, 41, 18, 50, 25, 18]
+  let vals: array[10, -10000 .. 10000] = [100, 200, 300, 150, 400, 500, 250, 600, 350, 275]
+
+  for i in 0 ..< 10:
+    let k = keys[i]
+    let idx = k % SLOTS
+    let cur = cache[idx]
+    if cur.ok and cur.key == k:
+      if hits < 100:
+        hits = hits + 1
+    if putEntry(cache[idx], k, vals[i]):
+      if evictions < 100:
+        evictions = evictions + 1
+
+  # Clear slot 2 and count live entries + sum of values
+  clearEntry(cache[2])
+  var live: 0 .. SLOTS = 0
+  var valSum: -100000 .. 100000 = 0
+  for i in 0 ..< SLOTS:
+    let cur = cache[i]
+    if cur.ok:
+      if live < SLOTS:
+        live = live + 1
+      let v = cur.val
+      let nxt = valSum + v
+      if nxt >= -100000 and nxt <= 100000:
+        valSum = nxt
+
+  echo "hits=", hits, " evictions=", evictions, " live=", live, " sum=", valSum

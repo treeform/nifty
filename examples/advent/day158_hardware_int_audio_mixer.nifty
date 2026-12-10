@@ -1,0 +1,38 @@
+# Advent-style Day 158: Hardware-Width `int16`/`uint8`/`int32` PCM Audio Mixer
+# Mixes two 16-bit PCM tracks with 8-bit gain factors into a saturated `int16`
+# output buffer, exercising hardware-width signed and unsigned integer types.
+
+const N = 8
+
+proc clampI16(x: int32): int16 =
+  if x > 32767:
+    return 32767
+  if x < -32768:
+    return -32768
+  return x
+
+proc mixSample(a: int16, b: int16, gainA: uint8, gainB: uint8): int16 =
+  let sa: int32 = (a * gainA) / 255
+  let sb: int32 = (b * gainB) / 255
+  return clampI16(sa + sb)
+
+thread main() =
+  let trackA: array[N, int16] = [12000, -18000, 30000, -32000, 0, 15000, -9000, 24000]
+  let trackB: array[N, int16] = [10000, -20000, 20000, -15000, 8000, -15000, 9000, 18000]
+  let gainA: uint8 = 200
+  let gainB: uint8 = 180
+
+  var peak: int32 = 0
+  var sum: int32 = 0
+  for i in 0 ..< N:
+    let m = mixSample(trackA[i], trackB[i], gainA, gainB)
+    let mv: int32 = m
+    if sum >= -2000000000 and sum <= 2000000000:
+      sum = sum + mv
+    var av: int32 = mv
+    if av < 0:
+      av = -av
+    if av > peak:
+      peak = av
+
+  echo "peak=", peak, " sum=", sum

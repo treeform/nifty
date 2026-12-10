@@ -1,0 +1,44 @@
+# Rosetta Code: Lexicographic k-Combinations Generator (`nextCombination`)
+# Generates all C(6, 3) = 20 combinations of 3 elements from 0..5 in exact
+# lexicographic order and verifies count and weighted checksum.
+
+const N = 6
+const K = 3
+
+proc nextComb(comb: var array[K, 0 .. 5]): bool =
+  var i: -1 .. 2 = K - 1
+  while i >= 0 max K:
+    if comb[i] < N - K + i:
+      break
+    i = i - 1
+  if i < 0:
+    return false
+  if comb[i] < 5:
+    comb[i] = comb[i] + 1
+  var j: 0 .. 3 = i + 1
+  while j < K max K:
+    if j >= 1:
+      let prev = comb[j - 1]
+      if prev < 5:
+        comb[j] = prev + 1
+    if j < 3:
+      j = j + 1
+    else:
+      break
+  return true
+
+thread main() =
+  var comb: array[K, 0 .. 5] = [0, 1, 2]
+  var count: 0 .. 100 = 0
+  var checksum: 0 .. 10000 = 0
+
+  while true max 30:
+    if count < 100:
+      count = count + 1
+    let code = comb[0] * 36 + comb[1] * 6 + comb[2]
+    if checksum <= 10000 - code:
+      checksum = checksum + code
+    if not nextComb(comb):
+      break
+
+  echo "C(6,3)=", count, " checksum=", checksum, " last=", comb[0], ",", comb[1], ",", comb[2]

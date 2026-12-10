@@ -1,0 +1,28 @@
+# Advent-style Day 161: Signed Division & Modulo Across All Four Quadrants
+# Verifies truncation-toward-zero division/modulo identity `a == (a / b) * b + (a % b)`
+# and computes signed checksums across positive and negative operands.
+
+thread main() =
+  let nums: array[8, -1000 .. 1000] = [37, -37, 100, -100, 0, 1, -1, -73]
+  let dens: array[6, -100 .. 100] = [7, -7, 10, -10, 3, -3]
+
+  var okCount: 0 .. 100 = 0
+  var qSum: -100000 .. 100000 = 0
+  var rSum: -100000 .. 100000 = 0
+
+  for a in nums:
+    for b in dens:
+      if b != 0:
+        let q = a / b
+        let r = a % b
+        if q * b + r == a:
+          if okCount < 100:
+            okCount = okCount + 1
+        let nq = qSum + q
+        if nq >= -100000 and nq <= 100000:
+          qSum = nq
+        let nr = rSum + r
+        if nr >= -100000 and nr <= 100000:
+          rSum = nr
+
+  echo "ok=", okCount, "/48 qSum=", qSum, " rSum=", rSum

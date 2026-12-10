@@ -1,0 +1,47 @@
+# Project Euler #109: Darts
+# How many distinct ways can a player checkout with a score less than 100?
+# Last dart must be a double; prior 0, 1, or 2 darts are unordered.
+# Expected answer: 38182.
+
+thread main() =
+  # All 62 possible dart throws: S1..S20, D1..D20, T1..T20, S25, D25
+  var scores: array[62, 1 .. 60]
+  var n: 0 .. 62 = 0
+  for v in 1 .. 20:
+    if n < 62:
+      scores[n] = v
+      n = n + 1
+    if n < 62:
+      scores[n] = v * 2
+      n = n + 1
+    if n < 62:
+      scores[n] = v * 3
+      n = n + 1
+  if n < 62:
+    scores[n] = 25
+    n = n + 1
+  if n < 62:
+    scores[n] = 50
+    n = n + 1
+
+  # All 21 possible doubles: D1..D20, D25
+  var doubles: array[21, 2 .. 50]
+  for v in 1 .. 20:
+    doubles[v - 1] = v * 2
+  doubles[20] = 50
+
+  var ways: 0 .. 100000 = 0
+  for d in doubles:
+    # 1-dart checkout
+    if d < 100 and ways < 100000:
+      ways = ways + 1
+    # 2-dart checkout
+    for i in 0 ..< 62:
+      if scores[i] + d < 100 and ways < 100000:
+        ways = ways + 1
+      # 3-dart checkout (unordered first two darts: j >= i)
+      for j in i ..< 62:
+        if scores[i] + scores[j] + d < 100 and ways < 100000:
+          ways = ways + 1
+
+  echo "Euler #109 = ", ways

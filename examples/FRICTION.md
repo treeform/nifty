@@ -127,3 +127,11 @@ Friction points observed while porting Project Euler (`examples/euler/`) and Adv
 33. **Two's-complement `x bitand (-x)` lowbit idiom is rejected by `bitand`'s non-negative operand check**
     - Observed in: `examples/rosetta/data_structures/fenwick_tree.nifty`
     - For `x: 1 .. N`, `x bitand (-x)` fails (`'bitand' requires non-negative operands, got 1 .. 16 and -16 .. -1`), requiring the non-negative equivalent `x bitand (x bitxor (x - 1))`.
+
+34. **Nested `for _ in ...:` discard loops are rejected as variable shadowing**
+    - Observed in: `examples/rosetta/graphs/max_flow_dinic_mini.nifty`
+    - Nesting `for _ in 0 ..< 20:` inside an outer `for _ in 0 ..< 20:` fails with `'_' is already declared (shadowing is not allowed)`, requiring distinct dummy loop names (`for augIter in ...:`).
+
+35. **Variable-divisor multiplication guard `if a <= MAX / b:` does not prove `a * b <= MAX` or non-overflow**
+    - Observed in: `examples/euler/p110_diophantine_reciprocals_ii.nifty`, `examples/euler/p240_top_dice.nifty`, `examples/euler/p329_prime_frog.nifty`
+    - Unlike `if a <= MAX - b:` for addition, guarding `if a <= MAX / b:` when `b` is a runtime variable does not prove `a * b` fits `MAX` or stays within `int64`, forcing a narrower constant type bound or a shift-and-add multiplication helper.

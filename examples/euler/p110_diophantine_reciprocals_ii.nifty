@@ -1,0 +1,46 @@
+# Project Euler #110: Diophantine Reciprocals II
+# Find the least value of n for which the number of distinct solutions of
+# 1/x + 1/y = 1/n exceeds four million.
+# Solutions = (d(n^2) + 1) / 2 > 4_000_000  <=>  d(n^2) > 7_999_999.
+# Expected answer: 9350130049860600.
+
+const TARGET = 7999999
+const INF = 100000000000000000
+
+object State =
+  idx: 0 .. 14
+  maxExp: 0 .. 10
+  val: 1 .. INF
+  divs: 1 .. 100000000
+
+thread main() =
+  let primes: array[14, 2 .. 43] = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37, 41, 43]
+  var best: 1 .. INF = INF
+
+  var stack: seq[State]
+  discard stack.push(State(0, 6, 1, 1))
+
+  while stack.len > 0 max 200000:
+    let st = stack.pop()
+    if st.divs > TARGET:
+      if st.val < best:
+        best = st.val
+      continue
+    if st.idx >= 14:
+      continue
+    let p = primes[st.idx]
+    var curVal: 1 .. INF = st.val
+    for e in 1 .. 6:
+      if e > st.maxExp:
+        break
+      if curVal > best / p or curVal > INF / p:
+        break
+      let nxtVal = curVal * p
+      if nxtVal >= best or nxtVal > INF:
+        break
+      curVal = nxtVal
+      let nd = st.divs * (2 * e + 1)
+      if nd <= 100000000 and st.idx < 14:
+        discard stack.push(State(st.idx + 1, e, curVal, nd))
+
+  echo "Euler #110 = ", best

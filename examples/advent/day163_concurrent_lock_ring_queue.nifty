@@ -1,0 +1,54 @@
+# Advent-style Day 163: Lock-Protected Shared Ring Buffer with 2 Producers
+# Two producer threads push values into a `Lock`-protected circular buffer
+# while `main` consumes and verifies the exact total sum.
+
+const CAP = 8
+
+var bufLock: Lock
+var ring: array[CAP, 0 .. 1000]
+var head: 0 ..< CAP
+var tail: 0 ..< CAP
+var count: 0 .. CAP
+
+var itemReady: channel[32, 0 .. 1]
+var spaceReady: channel[32, 0 .. 1]
+
+proc pushRing(v: 0 .. 1000) =
+  discard spaceReady.recv()
+  with bufLock:
+    ring[tail] = v
+    tail = (tail + 1) % CAP
+    if count < CAP:
+      count = count + 1
+  itemReady.send(1)
+
+proc popRing(): 0 .. 1000 =
+  discard itemReady.recv()
+  var outVal: 0 .. 1000 = 0
+  with bufLock:
+    outVal = ring[head]
+    head = (head + 1) % CAP
+    if count > 0:
+      count = count - 1
+  spaceReady.send(1)
+  return outVal
+
+thread producerA() =
+  for i in 1 .. 10:
+    pushRing(i * 10)
+
+thread producerB() =
+  for i in 1 .. 10:
+    pushRing(i * 100)
+
+thread main() =
+  for _ in 0 ..< CAP:
+    spaceReady.send(1)
+
+  var total: 0 .. 100000 = 0
+  for _ in 0 ..< 20:
+    let v = popRing()
+    if total <= 100000 - v:
+      total = total + v
+
+  echo "ringTotal=", total

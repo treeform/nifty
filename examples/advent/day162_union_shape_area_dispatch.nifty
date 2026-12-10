@@ -1,0 +1,52 @@
+# Advent-style Day 162: 4-Variant Geometric `union` Array Area Dispatch
+# Stores `Circle`, `Rect`, `Tri`, and `Ring` variants in a fixed `array[6, Shape]`
+# and dispatches area and perimeter calculations via `type()` narrowing.
+
+object Circle =
+  r: float64
+
+object Rect =
+  w: float64
+  h: float64
+
+object Tri =
+  base: float64
+  height: float64
+
+object Ring =
+  rOut: float64
+  rIn: float64
+
+type Shape = Circle or Rect or Tri or Ring
+
+const PI_APPROX = 314159265
+
+proc shapeArea(s: Shape): float64 =
+  let pi = float64(PI_APPROX) / 100000000.0
+  if type(s) == Circle:
+    return pi * s.r * s.r
+  elif type(s) == Rect:
+    return s.w * s.h
+  elif type(s) == Tri:
+    return 0.5 * s.base * s.height
+  else:
+    return pi * (s.rOut * s.rOut - s.rIn * s.rIn)
+
+thread main() =
+  var shapes: array[6, Shape]
+  shapes[0] = Circle(3.0)
+  shapes[1] = Rect(4.5, 6.0)
+  shapes[2] = Tri(10.0, 5.0)
+  shapes[3] = Ring(5.0, 3.0)
+  shapes[4] = Circle(1.5)
+  shapes[5] = Rect(2.0, 3.5)
+
+  var totalArea: float64 = 0.0
+  var maxArea: float64 = 0.0
+  for i in 0 ..< 6:
+    let a = shapeArea(shapes[i])
+    totalArea = totalArea + a
+    if a > maxArea:
+      maxArea = a
+
+  echo "total*100=", (totalArea * 100.0 + 0.5).toInt, " max*100=", (maxArea * 100.0 + 0.5).toInt

@@ -1,0 +1,69 @@
+# Project Euler #240: Top Dice
+# Twenty 12-sided dice are rolled. How many ways can the top ten dice sum to 70?
+# Uses DP over die face values 12 down to 1 tracking (count placed, sum of top 10).
+# Expected answer: 7448717393364181966.
+
+const NUM_DICE = 20
+const TOP_K = 10
+const TARGET = 70
+const MAX_ANS = 9000000000000000000
+
+proc mulSafe(a0: 0 .. MAX_ANS, b0: 0 .. 200000): 0 .. MAX_ANS =
+  var res: 0 .. MAX_ANS = 0
+  var a: 0 .. MAX_ANS = a0
+  var b: 0 .. 200000 = b0
+  while b > 0 max 20:
+    if (b bitand 1) == 1:
+      if res <= MAX_ANS - a:
+        res = res + a
+    b = b shr 1
+    if b > 0 and a <= MAX_ANS / 2:
+      a = a + a
+  return res
+
+thread main() =
+  # Binomial coefficients C(n, k) for n <= 20
+  var binom: array[21, array[21, 0 .. 200000]]
+  for n in 0 .. 20:
+    binom[n][0] = 1
+    if n >= 1:
+      for k in 1 .. n:
+        let s = binom[n - 1][k - 1] + binom[n - 1][k]
+        if s <= 200000:
+          binom[n][k] = s
+
+  # dp[placed][sum] = number of ordered assignments of `placed` dice (from faces >= f)
+  # whose top min(placed, 10) dice sum to `sum`.
+  var dp: array[NUM_DICE + 1, array[TARGET + 1, 0 .. MAX_ANS]]
+  dp[0][0] = 1
+
+  var face: 1 .. 12 = 12
+  for _ in 0 ..< 12:
+    var nxt: array[NUM_DICE + 1, array[TARGET + 1, 0 .. MAX_ANS]]
+    for placed in 0 .. NUM_DICE:
+      for s in 0 .. TARGET:
+        let cur = dp[placed][s]
+        if cur == 0:
+          continue
+        let rem = NUM_DICE - placed
+        for take in 0 .. rem:
+          # How many of these `take` dice fall within the top TOP_K slots?
+          var topAdd: 0 .. TOP_K = 0
+          if placed < TOP_K:
+            let slotsLeft = TOP_K - placed
+            if take < slotsLeft:
+              topAdd = take
+            else:
+              topAdd = slotsLeft
+          let ns = s + topAdd * face
+          let np = placed + take
+          if ns <= TARGET and np <= NUM_DICE:
+            let mult = binom[rem][take]
+            let delta = mulSafe(cur, mult)
+            if nxt[np][ns] <= MAX_ANS - delta:
+              nxt[np][ns] = nxt[np][ns] + delta
+    dp = nxt
+    if face > 1:
+      face = face - 1
+
+  echo "Euler #240 = ", dp[NUM_DICE][TARGET]

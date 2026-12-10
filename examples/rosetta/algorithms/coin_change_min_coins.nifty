@@ -1,0 +1,39 @@
+# Rosetta Code: Minimum Coin Change (Unbounded DP + Reconstruction)
+# Finds the minimum number of coins from [1, 3, 4, 10, 25] to make amount 63
+# and verifies the reconstructed coin sum matches the target amount.
+
+const AMOUNT = 63
+const INF = 1000
+
+thread main() =
+  let coins: array[5, 1 .. 50] = [1, 3, 4, 10, 25]
+  var dp: array[AMOUNT + 1, 0 .. INF]
+  var choice: array[AMOUNT + 1, 0 .. 50]
+
+  for a in 1 .. AMOUNT:
+    dp[a] = INF
+
+  for a in 1 .. AMOUNT:
+    for c in coins:
+      if c <= a:
+        let prev = dp[a - c]
+        if prev < INF and prev + 1 < dp[a]:
+          dp[a] = prev + 1
+          choice[a] = c
+
+  # Reconstruct and verify sum
+  var rem: 0 .. AMOUNT = AMOUNT
+  var usedCount: 0 .. INF = 0
+  var checkSum: 0 .. 200 = 0
+  while rem > 0 max AMOUNT:
+    let c = choice[rem]
+    if c >= 1 and c <= rem:
+      rem = rem - c
+      if usedCount < INF:
+        usedCount = usedCount + 1
+      if checkSum <= 200 - c:
+        checkSum = checkSum + c
+    else:
+      break
+
+  echo "minCoins=", dp[AMOUNT], " reconstructed=", usedCount, " sum=", checkSum
