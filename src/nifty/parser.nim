@@ -587,8 +587,13 @@ proc parseAtom(p: var Parser): Expr =
     result = Expr(kind: IntExpr, line: t.line, ival: parseIntLit(t))
   of FloatToken:
     discard p.next
-    result = Expr(kind: FloatExpr, line: t.line,
-      fval: parseFloat(t.text))
+    if t.text.endsWith("f") or t.text.endsWith("F"):
+      result = Expr(kind: FloatExpr, line: t.line,
+        fval: parseFloat(t.text[0 ..< ^1]),
+        typ: floatType(4, "float32"))
+    else:
+      result = Expr(kind: FloatExpr, line: t.line,
+        fval: parseFloat(t.text))
   of StrToken:
     discard p.next
     result = Expr(kind: StrExpr, line: t.line, sval: t.text)

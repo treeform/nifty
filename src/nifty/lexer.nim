@@ -119,6 +119,9 @@ proc tokenize*(src: string, baseLine = 0): seq[Token] =
                 inc p
               while p < line.len and line[p].isDigit:
                 inc p
+            if p < line.len and line[p] in {'f', 'F'} and
+                (p + 1 >= line.len or not (line[p + 1].isAlphaNumeric or line[p + 1] == '_')):
+              inc p
             result.add Token(kind: FloatToken,
               text: line[s ..< p].replace("_", ""), line: lineNo)
           elif p + 1 < line.len and line[p] in {'e', 'E'} and
@@ -129,6 +132,14 @@ proc tokenize*(src: string, baseLine = 0): seq[Token] =
               inc p
             while p < line.len and line[p].isDigit:
               inc p
+            if p < line.len and line[p] in {'f', 'F'} and
+                (p + 1 >= line.len or not (line[p + 1].isAlphaNumeric or line[p + 1] == '_')):
+              inc p
+            result.add Token(kind: FloatToken,
+              text: line[s ..< p].replace("_", ""), line: lineNo)
+          elif p < line.len and line[p] in {'f', 'F'} and
+              (p + 1 >= line.len or not (line[p + 1].isAlphaNumeric or line[p + 1] == '_')):
+            inc p
             result.add Token(kind: FloatToken,
               text: line[s ..< p].replace("_", ""), line: lineNo)
           else:

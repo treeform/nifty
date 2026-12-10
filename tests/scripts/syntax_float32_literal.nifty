@@ -1,0 +1,13 @@
+func addF32(a: float32, b: float32): float32 =
+  return a + b
+
+thread main() =
+  let x = 3.41f
+  let y = -1.25F
+  let z = 2f
+  let s = 1.5e2f
+  let sum = addF32(x, y)
+  let okSum = sum > 2.15f and sum < 2.17f
+  let okZ = z == 2.0f
+  let okS = s == 150.0f
+  echo okSum, " ", okZ, " ", okS

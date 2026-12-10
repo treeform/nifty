@@ -267,9 +267,13 @@ proc coerceFloatLit(e: Expr, want: Typ): bool =
   if e == nil or want == nil or want.kind != FloatType or want.opt:
     return false
   if e.kind == FloatExpr:
+    if e.typ != nil and e.typ.width == 4:
+      return want.width == 4
     e.typ = want
     return true
   if e.kind == NegExpr and e.kids[0].kind == FloatExpr:
+    if e.kids[0].typ != nil and e.kids[0].typ.width == 4:
+      return want.width == 4
     e.kids[0].typ = want
     e.typ = want
     return true
@@ -2152,7 +2156,8 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
   of UnionWrapExpr, UnionProjectExpr, TypeIdExpr:
     discard
   of FloatExpr:
-    e.typ = floatType(8, "float64") # literals default to float64
+    if e.typ == nil:
+      e.typ = floatType(8, "float64") # unsuffixed literals default to float64
   of IntExpr:
     e.typ = intType()
     e.setFact Fact(lo: e.ival, hi: e.ival, notZero: e.ival != 0)
