@@ -35,20 +35,16 @@ thread main() =
   var triangles: 0 .. 500 = 0
   for u in 0 ..< V:
     for v in u + 1 ..< V:
-      if not adj[u].contains(v):
+      if v notin adj[u]:
         continue
       for w in v + 1 ..< V:
-        if adj[u].contains(w) and adj[v].contains(w):
+        if w in adj[u] and w in adj[v]:
           if triangles < 500:
             triangles = triangles + 1
 
   var maxDeg: 0 .. 16 = 0
   for u in 0 ..< V:
-    var deg: 0 .. 16 = 0
-    for x in adj[u]:
-      if x >= 0 and deg < 16:
-        deg = deg + 1
-    if deg > maxDeg:
-      maxDeg = deg
+    if adj[u].len > maxDeg:
+      maxDeg = adj[u].len
 
   echo "triangles=", triangles, " maxDeg=", maxDeg

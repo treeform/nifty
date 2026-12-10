@@ -1,4 +1,4 @@
-# Advent-style Day 205: Comma-Separated `key:val` Parser into Sparse `map`
+# Advent-style Day 205: Comma-Separated `key:val` Parser into Sparse `table`
 # Splits `"cpu:85,mem:62,disk:40,net:18,bad:xx"` into a sorted `table[16, string[12], 0 .. 1000]`
 # using `string.toInt` and `.or(0)`.
 

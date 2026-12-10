@@ -1,12 +1,6 @@
-# Advent Day 280: Generic `arrayEq` and `copyInto` Over `array[$N, $T]`
-# Instantiates generic equality comparison and in-place copy helpers on both
+# Advent Day 280: Built-in Array `==` and Generic `copyInto` Over `array[$N, $T]`
+# Exercises built-in array equality and a generic in-place copy helper on both
 # bounded integer arrays and `float64` arrays.
-
-func arrayEq(a: array[$N, $T], b: array[$N, $T]): bool =
-  for i in 0 ..< $N:
-    if a[i] != b[i]:
-      return false
-  return true
 
 proc copyInto(dst: var array[$N, $T], src: array[$N, $T]) =
   for i in 0 ..< $N:
@@ -15,13 +9,13 @@ proc copyInto(dst: var array[$N, $T], src: array[$N, $T]) =
 thread main() =
   let a: array[4, 0 .. 100] = [5, 10, 15, 20]
   var b: array[4, 0 .. 100]
-  let eqBefore = arrayEq(a, b)
+  let eqBefore = a == b
   copyInto(b, a)
-  let eqAfter = arrayEq(a, b)
+  let eqAfter = a == b
 
   let f1: array[3, float64] = [1.25, 2.5, 3.75]
   var f2: array[3, float64]
   copyInto(f2, f1)
-  let feq = arrayEq(f1, f2)
+  let feq = f1 == f2
 
   echo "before=", eqBefore, " after=", eqAfter, " feq=", feq

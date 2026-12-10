@@ -1,5 +1,5 @@
 # Advent-style Day 102: LZW Compression & Decompression Round-Trip
-# Compresses "ABABABAABABABA" using a string-keyed `map` dictionary, then
+# Compresses "ABABABAABABABA" using a string-keyed `table` dictionary, then
 # decompresses the code stream back and verifies exact equality.
 
 const MaxDict = 64

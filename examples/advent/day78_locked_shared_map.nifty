@@ -1,4 +1,4 @@
-# Advent-style Day 78: Lock-Protected Shared `map` Updated by Two Threads
+# Advent-style Day 78: Lock-Protected Shared `table` Updated by Two Threads
 # Two worker threads concurrently tally bucket counts into a `Lock`-protected
 # global `table[32, 0 .. 15, 0 .. 1000]`.
 

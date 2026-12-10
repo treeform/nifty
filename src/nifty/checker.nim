@@ -677,6 +677,18 @@ proc indexOffsetExpr(c: Ctx, index: Expr): tuple[name: string, offset: int64, ok
         return (index.kids[1].sval, lc.val, true)
   ("", 0'i64, false)
 
+proc clearIndexFacts(c: var Ctx, base: Expr) =
+  let path = c.stablePathName(base)
+  if path == "":
+    return
+  let prefix = path & "@index"
+  var stale: seq[string]
+  for fk in c.facts.keys:
+    if fk.startsWith(prefix):
+      stale.add fk
+  for fk in stale:
+    c.facts.del fk
+
 proc indexFactKey(c: Ctx, base, index: Expr): string =
   ## Index predicates retain the owner path and the index dependency.
   let path = c.stablePathName(base)
@@ -1806,6 +1818,7 @@ proc checkDynamicMethod(c: var Ctx, e: Expr, bt: Typ): Typ =
         ") is below the length (length is at least " & $length.lo & "); test .len first")
     if key != "":
       c.facts[key] = Fact(lo: max(length.lo - 1, 0'i64), hi: max(length.hi - 1, 0'i64))
+    c.clearIndexFacts(e.kids[0])
     result = nil
   of "popByte":
     arity(0)
@@ -1853,6 +1866,7 @@ proc checkDynamicMethod(c: var Ctx, e: Expr, bt: Typ): Typ =
       checkCopyRange(e.kids[2], bt.elem)
       if hasOwned(bt.elem):
         err(e.line, "insert on owning seq elements is not supported; use push")
+    c.clearIndexFacts(e.kids[0])
     result = Typ(kind: BoolType)
   of "pop":
     arity(0)
@@ -2650,12 +2664,18 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
       let recvPath = c.stablePathName(e.kids[0])
       let keepLen = if recvPath != "": recvPath & ".len" else: ""
       let keepCap = if recvPath != "": recvPath & ".cap" else: ""
+      let keepIdxPrefix =
+        if e.sval in ["delete", "insert"] and recvPath != "":
+          recvPath & "@index"
+        else: ""
       # The mutated variable may be serving as a map KEY in a containment
       # fact ("m@base"): that predicate is about its old value. Keep the
-      # receiver's own .len/.cap until the method checks and updates it.
+      # receiver's own .len/.cap (and the delete/insert index predicates)
+      # until the method checks and updates them.
       var staleKeys: seq[string]
       for fk in c.facts.keys:
-        if fk == keepLen or fk == keepCap:
+        if fk == keepLen or fk == keepCap or
+            (keepIdxPrefix != "" and fk.startsWith(keepIdxPrefix)):
           continue
         if fk.endsWith("@" & mutationRoot.sval) or
             fk.startsWith(mutationRoot.sval & "@index") or
@@ -2762,6 +2782,7 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
         if key != "":
           c.facts[key] = Fact(lo: min(lf.lo + 1, bt.len),
             hi: min(lf.hi + 1, bt.len))
+        c.clearIndexFacts(e.kids[0])
         e.typ = nil
       of "contains", "find":
         if bt.kind != SeqType:
@@ -2802,6 +2823,7 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
             ") is below the length (length is at least " & $lf.lo & "); test .len first")
         if key != "":
           c.facts[key] = Fact(lo: max(lf.lo - 1, 0'i64), hi: max(lf.hi - 1, 0'i64))
+        c.clearIndexFacts(e.kids[0])
         e.typ = nil
       of "pop":
         if nArgs != 0:
@@ -2915,6 +2937,7 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
             ") is below the length (length is at least " & $lf.lo & "); test .len first")
         if key != "":
           c.facts[key] = Fact(lo: max(lf.lo - 1, 0'i64), hi: max(lf.hi - 1, 0'i64))
+        c.clearIndexFacts(e.kids[0])
         e.typ = nil
       of "insert":
         if nArgs != 2:
@@ -2938,6 +2961,7 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
           err(e.kids[2].line, "cannot prove the byte (" & rangeStr(bf) & ") is 0 .. 255")
         if key != "":
           c.facts[key] = Fact(lo: min(lf.lo + 1, bt.len), hi: min(lf.hi + 1, bt.len))
+        c.clearIndexFacts(e.kids[0])
         e.typ = nil
       of "addByte":
         # Append one byte: the char/byte building block.

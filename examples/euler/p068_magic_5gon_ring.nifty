@@ -9,19 +9,6 @@ proc appendNum(s: var string, x: 1 .. 10) =
   else:
     discard s.addByte(48 + x)
 
-proc cmpStr(a: string, b: string): -1 .. 1 =
-  if a.len != b.len:
-    if a.len < b.len:
-      return -1
-    return 1
-  for i in 0 ..< a.len:
-    if i < b.len:
-      if a[i] < b[i]:
-        return -1
-      if a[i] > b[i]:
-        return 1
-  return 0
-
 thread main() =
   var best: string
   for _ in 0 ..< 16:
@@ -87,7 +74,7 @@ thread main() =
             appendNum(cand, o4)
             appendNum(cand, i4)
             appendNum(cand, i0)
-            if cmpStr(cand, best) > 0:
+            if cand.len == 16 and cand > best:
               discard best.copyFrom(cand)
 
   echo "Euler #68 = ", best

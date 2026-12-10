@@ -1,12 +1,6 @@
-# Advent Day 302: Generic `findFirst` Linear Search Over `array[$N, $T]`
-# Instantiates a generic first-index search over bounded ints, `float32`,
+# Advent Day 302: Built-in `.find()` Linear Search Over `array[N, T]`
+# Exercises built-in first-index search over bounded ints, `float32`,
 # and `float64` arrays, returning -1 when absent.
-
-func findFirst(xs: array[$N, $T], target: $T): -1 .. $N =
-  for i in 0 ..< $N:
-    if xs[i] == target:
-      return i
-  return -1
 
 thread main() =
   let ints: array[5, 0 .. 100] = [10, 25, 40, 25, 90]
@@ -15,4 +9,12 @@ thread main() =
   let f32: array[4, float32] = [1.5, 2.5, 3.5, 4.5]
   let tf32: float32 = 3.5
   let f64: array[3, float64] = [0.25, 0.5, 0.75]
-  echo "i25=", findFirst(ints, t25), " i77=", findFirst(ints, t77), " f32=", findFirst(f32, tf32), " f64=", findFirst(f64, 0.5)
+  let r25 = ints.find(t25)
+  let r77 = ints.find(t77)
+  let rf32 = f32.find(tf32)
+  let rf64 = f64.find(0.5)
+  let i25: -1 .. 4 = if r25.ok: r25 else: -1
+  let i77: -1 .. 4 = if r77.ok: r77 else: -1
+  let i32: -1 .. 3 = if rf32.ok: rf32 else: -1
+  let i64: -1 .. 2 = if rf64.ok: rf64 else: -1
+  echo "i25=", i25, " i77=", i77, " f32=", i32, " f64=", i64

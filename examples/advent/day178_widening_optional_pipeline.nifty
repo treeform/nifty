@@ -1,4 +1,4 @@
-# Advent-style Day 178: Widening Optional Ranges (`0 .. 50?` -> `0 .. 500?`) in `seq` & `map`
+# Advent-style Day 178: Widening Optional Ranges (`0 .. 50?` -> `0 .. 500?`) in `seq` & `table`
 # Exercises optional range widening across function returns, `seq[0 .. 500?]`,
 # `table[0 .. 7, 0 .. 500?]`, and `.or(default)` unwrapping.
 

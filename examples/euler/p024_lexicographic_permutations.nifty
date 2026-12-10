@@ -18,10 +18,6 @@ thread main() =
       if outStr.len < 10:
         outStr.addByte(48 + avail[pick])
       # Remove avail[pick] preserving order
-      for j in pick ..< avail.len - 1:
-        if j + 1 < avail.len:
-          avail[j] = avail[j + 1]
-      if avail.len > 0:
-        discard avail.pop()
+      avail.delete(pick)
 
   echo "Euler #24 = ", outStr

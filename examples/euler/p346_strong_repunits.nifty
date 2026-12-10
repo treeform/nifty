@@ -2,7 +2,7 @@
 # A number n is a strong repunit if it is a repunit (11...1) in at least two
 # bases >= 2. Every n = 1 + b + b^2 (b >= 2) is a 3-digit repunit in base b
 # and a 2-digit repunit in base n - 1, so we enumerate all >= 3-digit repunits
-# < 10^12 (with b <= 10^6), deduplicating via `map` for k >= 4 terms.
+# < 10^12 (with b <= 10^6), deduplicating via `table` for k >= 4 terms.
 # Expected answer: 336108797689259276
 
 const Limit = 1000000000000

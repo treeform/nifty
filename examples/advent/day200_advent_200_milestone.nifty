@@ -1,5 +1,5 @@
 # Advent-style Day 200: 200 Euler + 205 Advent + 255 Rosetta Milestone
-# Exercises `map`, `set`, `queue`, and `string` to celebrate passing 200 Euler,
+# Exercises `table`, `set`, `queue`, and `string` to celebrate passing 200 Euler,
 # 200+ Advent, and 250+ Rosetta examples (660 total).
 
 thread main() =

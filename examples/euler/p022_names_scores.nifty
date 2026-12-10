@@ -2,15 +2,6 @@
 # https://projecteuler.net/problem=22
 # Lexicographically sorts names and computes sum of (1-based rank * alpha value).
 
-func strLess(a, b: string[16]): bool =
-  var i: 0 .. 16 = 0
-  while i < a.len and i < b.len max 16:
-    if a[i] != b[i]:
-      return a[i] < b[i]
-    if i < 16:
-      i = i + 1
-  return a.len < b.len
-
 func nameValue(s: string[16]): 0 .. 500 =
   var total: 0 .. 500 = 0
   for b in s:
@@ -34,7 +25,7 @@ thread main() =
     let key = names[i]
     var j: 0 .. 6 = i
     while j > 0 max 6:
-      if strLess(key, names[j - 1]):
+      if key < names[j - 1]:
         names[j] = names[j - 1]
         j = j - 1
       else:

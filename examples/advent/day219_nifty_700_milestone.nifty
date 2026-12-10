@@ -1,5 +1,5 @@
 # Advent-style Day 219: 700 Verified Examples Milestone Summary
-# Combines `map`, `set`, `queue`, and `union` to verify the 700-example totals
+# Combines `table`, `set`, `queue`, and `union` to verify the 700-example totals
 # (269 Rosetta + 212 Project Euler + 219 Advent-style = 700).
 
 object SuiteCount =

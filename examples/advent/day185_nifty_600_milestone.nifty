@@ -1,5 +1,5 @@
 # Advent-style Day 185: 600 Verified Examples Milestone Summary
-# Exercises `map`, `set`, `queue`, and `string` to verify the 600-example totals
+# Exercises `table`, `set`, `queue`, and `string` to verify the 600-example totals
 # (235 Rosetta + 180 Project Euler + 185 Advent-style = 600).
 
 thread main() =

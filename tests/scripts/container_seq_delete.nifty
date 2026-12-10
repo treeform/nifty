@@ -6,6 +6,9 @@ thread main() =
     fs.delete(2) # [10, 20, 40, 50]
   if fs.len > 0:
     fs.delete(0) # [20, 40, 50]
+  let dynIdx: 0 .. 7 = 1
+  if dynIdx < fs.len:
+    fs.delete(dynIdx) # [20, 50]
 
   var ds: seq[0 .. 100]
   for x in [1, 2, 3, 4]:

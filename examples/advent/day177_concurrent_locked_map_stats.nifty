@@ -1,4 +1,4 @@
-# Advent-style Day 177: Concurrent `Lock`-Protected Global Dense `map`
+# Advent-style Day 177: Concurrent `Lock`-Protected Global Dense `table`
 # Three worker threads increment buckets in a shared `table[0 .. 7, 0 .. 10000]`
 # under a global `Lock` and signal completion on a channel.
 
