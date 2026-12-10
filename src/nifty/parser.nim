@@ -350,6 +350,18 @@ proc parseAtom(p: var Parser): Expr =
       discard p.next
       result = p.parseExpr()
       p.expectOp(")")
+    elif p.atOp("["):
+      discard p.next
+      if p.atOp("]"):
+        err(t.line, "array literal cannot be empty")
+      var elems = @[p.parseExpr()]
+      while p.atOp(","):
+        discard p.next
+        if p.atOp("]"):
+          break
+        elems.add p.parseExpr()
+      p.expectOp("]")
+      result = Expr(kind: ArrayExpr, line: t.line, kids: elems)
     else:
       err(t.line, "expression expected")
 

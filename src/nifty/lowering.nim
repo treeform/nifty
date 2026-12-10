@@ -730,6 +730,14 @@ proc expression(g: var Lower, e: Expr): ValueId =
           child, e.typ.fields[i].typ)
     if producesHeapOwner(e) and not e.consumedOwner:
       g.tempDrops.add((e.typ, result))
+  of ArrayExpr:
+    result = g.allocType(e.typ)
+    g.clear(result, g.size(e.typ))
+    let elemSize = g.size(e.typ.elem)
+    for i, child in e.kids:
+      g.assignExpression(g.offset(result, i * elemSize), child, e.typ.elem)
+    if producesHeapOwner(e) and not e.consumedOwner:
+      g.tempDrops.add((e.typ, result))
   of UnionWrapExpr:
     result = g.allocType(e.typ)
     g.clear(result, g.size(e.typ))

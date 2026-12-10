@@ -1,0 +1,1 @@
+array_literal_range.nifty:2: cannot prove array element (9) fits 0 .. 5; guard or clamp first

@@ -64,6 +64,7 @@ type
     FieldExpr, MethodExpr, # MethodExpr: builtin op on a container, kids[0] = base
     NoneExpr, # The absent optional value; typed by its destination.
     ObjectExpr, # Constructor payloads in declaration field order.
+    ArrayExpr, # Array literal elements [e0, e1, ...].
     UnionWrapExpr, # kids[0] is the concrete payload; typ is the union.
     UnionProjectExpr, # Proven concrete payload view into kids[0].
     TypeIdExpr # kids[0] is evaluated; ival=0 loads a union tag.
@@ -254,7 +255,7 @@ proc producesHeapOwner*(e: Expr): bool =
     e.movedLocal
   of UnionProjectExpr, UnionWrapExpr:
     e.kids.len > 0 and producesHeapOwner(e.kids[0])
-  of ObjectExpr:
+  of ObjectExpr, ArrayExpr:
     for child in e.kids:
       if producesHeapOwner(child):
         return true

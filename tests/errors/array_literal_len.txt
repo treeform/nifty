@@ -1,0 +1,1 @@
+array_literal_len.nifty:2: array literal has 3 elements, expected 4

@@ -1,0 +1,1 @@
+array_literal_empty.nifty:2: array literal cannot be empty

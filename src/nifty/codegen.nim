@@ -182,7 +182,7 @@ proc genExpr(g: var Gen, e: Expr): string =
   if e.kind == NoneExpr and typeSize(e.typ) > arenaThreshold:
     return g.genOrdered(e)
   case e.kind
-  of ObjectExpr, UnionWrapExpr:
+  of ObjectExpr, ArrayExpr, UnionWrapExpr:
     g.genOrdered(e)
   of UnionProjectExpr:
     "(" & g.genExpr(e.kids[0]) & ").m_payload.m_" & e.typ.name
@@ -399,7 +399,7 @@ proc hasEffects(g: Gen, e: Expr): bool =
   ## (func calls are pure and echo-free by construction.)
   if e.isNil:
     return false
-  if e.kind in {ObjectExpr, UnionWrapExpr} or producesHeapOwner(e):
+  if e.kind in {ObjectExpr, ArrayExpr, UnionWrapExpr} or producesHeapOwner(e):
     return true
   if e.kind == CallExpr and e.sval in g.routines and
       g.routines[e.sval].kind == ProcRoutine:
@@ -527,6 +527,21 @@ proc genOrdered(g: var Gen, e: Expr): string =
     for i, child in e.kids:
       let
         destination = temporary & ".m_" & e.typ.fields[i].name
+        value = g.genOrdered(child)
+      if child.typ.kind == ArrayType:
+        g.put "memcpy(" & destination & ", " & value & ", " &
+          $typeSize(child.typ) & "LL);"
+      else:
+        g.put destination & " = " & value & ";"
+    if producesHeapOwner(e) and not e.consumedOwner:
+      g.tempDrops.add((e.typ, temporary))
+    temporary
+  of ArrayExpr:
+    let temporary = g.freshTemp(e)
+    g.put "memset(" & temporary & ", 0, " & $typeSize(e.typ) & "LL);"
+    for i, child in e.kids:
+      let
+        destination = temporary & "[" & $i & "]"
         value = g.genOrdered(child)
       if child.typ.kind == ArrayType:
         g.put "memcpy(" & destination & ", " & value & ", " &

@@ -1,0 +1,8 @@
+1 4 60 15
+20
+2 3
+three nifty
+70
+true false true
+3 4
+7 9

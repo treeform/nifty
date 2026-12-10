@@ -1542,7 +1542,7 @@ proc freshOwnedValue(e: Expr): bool =
     e.movedLocal
   of UnionProjectExpr, UnionWrapExpr:
     freshOwnedValue(e.kids[0])
-  of ObjectExpr:
+  of ObjectExpr, ArrayExpr:
     for child in e.kids:
       if not freshOwnedValue(child):
         return false
@@ -1745,6 +1745,41 @@ proc checkDynamicMethod(c: var Ctx, e: Expr, bt: Typ): Typ =
 
 include checker_dispatch
 
+proc checkArrayLit(c: var Ctx, e: Expr, target: Typ): Typ =
+  ## Checks an ArrayExpr against an expected ArrayType destination.
+  if int64(e.kids.len) != target.len:
+    err(e.line, "array literal has " & $e.kids.len & " elements, expected " &
+      $target.len)
+  let elemT = target.elem
+  for i, child in e.kids:
+    if child.kind == NoneExpr:
+      if not elemT.opt:
+        err(child.line, "none needs an optional element type")
+      child.typ = elemT
+    elif child.kind == ArrayExpr and elemT.kind == ArrayType:
+      discard c.checkArrayLit(child, elemT)
+    else:
+      var actual = c.expectVal(child)
+      if c.coerceOpt(child, elemT) or
+          c.coerceStrLit(child, elemT) or
+          coerceFloatLit(child, elemT):
+        actual = elemT
+      if not typeEq(actual, elemT):
+        err(child.line, "array element " & $i & " expects " & $elemT &
+          ", got " & $actual)
+      if elemT.kind == IntType and not elemT.opt and
+          not exprFact(child).fits(elemT):
+        err(child.line, "cannot prove array element (" &
+          rangeStr(exprFact(child)) & ") fits " & $elemT &
+          "; guard or clamp first")
+      checkCopyRange(child, elemT)
+      if hasOwned(elemT):
+        if not freshOwnedValue(child):
+          err(child.line, "cannot copy owning element into array literal")
+        markConsumedOwner(child)
+  e.typ = target
+  target
+
 proc checkExpr(c: var Ctx, e: Expr): Typ =
   let transferHere = c.inReturnTransfer
   c.inReturnTransfer = false
@@ -1760,7 +1795,11 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
       err(e.line, "object constructor needs one value per field")
     for i, field in target.fields:
       c.inReturnTransfer = transferHere and hasOwned(field.typ)
-      var actual = c.expectVal(e.kids[i])
+      var actual: Typ
+      if e.kids[i].kind == ArrayExpr and field.typ.kind == ArrayType:
+        actual = c.checkArrayLit(e.kids[i], field.typ)
+      else:
+        actual = c.expectVal(e.kids[i])
       c.inReturnTransfer = false
       if c.coerceOpt(e.kids[i], field.typ) or
           c.coerceStrLit(e.kids[i], field.typ) or
@@ -1776,6 +1815,59 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
         if not freshOwnedValue(e.kids[i]):
           err(e.line, "cannot copy owning field '" & field.name & "'")
         markConsumedOwner(e.kids[i])
+  of ArrayExpr:
+    if e.kids.len == 0:
+      err(e.line, "array literal cannot be empty")
+    for child in e.kids:
+      if child.kind == NoneExpr:
+        err(child.line, "none needs an explicit array element type")
+      discard c.expectVal(child)
+    var elemT = e.kids[0].typ
+    if elemT.kind == IntType and not elemT.opt:
+      var lo = exprFact(e.kids[0]).lo
+      var hi = exprFact(e.kids[0]).hi
+      var sameWidth = elemT.width
+      var sameName = elemT.dname
+      for i in 1 ..< e.kids.len:
+        let ct = e.kids[i].typ
+        if ct.kind != IntType or ct.opt:
+          err(e.kids[i].line, "array literal elements must have the same type, got " &
+            $ct & " after " & $elemT)
+        let f = exprFact(e.kids[i])
+        lo = min(lo, f.lo)
+        hi = max(hi, f.hi)
+        if ct.width != sameWidth:
+          sameWidth = 0
+          sameName = ""
+      elemT = if sameWidth > 0: sizedInt(lo, hi, sameWidth, sameName)
+        else: intType(lo, hi)
+    elif elemT.kind == StringLitType:
+      var maxLen = 1
+      for child in e.kids:
+        if child.typ.kind != StringLitType:
+          err(child.line, "array literal elements must have the same type")
+        if child.sval.len > maxLen:
+          maxLen = child.sval.len
+      elemT = Typ(kind: StringType, len: int64(maxLen))
+      for child in e.kids:
+        discard c.coerceStrLit(child, elemT)
+    else:
+      for i in 1 ..< e.kids.len:
+        var ct = e.kids[i].typ
+        if coerceFloatLit(e.kids[i], elemT):
+          ct = elemT
+        elif elemT.kind == FloatType and e.kids[0].kind == FloatExpr and
+            coerceFloatLit(e.kids[0], ct):
+          elemT = ct
+        if not typeEq(ct, elemT):
+          err(e.kids[i].line, "array literal elements must have the same type, got " &
+            $ct & " after " & $elemT)
+      if hasOwned(elemT):
+        for child in e.kids:
+          if not freshOwnedValue(child):
+            err(child.line, "cannot copy owning element into array literal")
+          markConsumedOwner(child)
+    e.typ = Typ(kind: ArrayType, len: int64(e.kids.len), elem: elemT)
   of UnionWrapExpr, UnionProjectExpr, TypeIdExpr:
     discard
   of FloatExpr:
@@ -3046,6 +3138,9 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
         err(s.line, "none needs an optional destination " &
           "(e.g. var x: int? = none)")
       s.init.typ = t
+    elif s.init != nil and s.init.kind == ArrayExpr and t != nil and
+        t.kind == ArrayType:
+      discard c.checkArrayLit(s.init, t)
     elif s.init != nil:
       if s.init.kind in {CallExpr, MethodExpr}:
         c.allowBigRet = true # MethodExpr: may become a call via uniform syntax
@@ -3230,6 +3325,8 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
         err(s.line, "none needs an optional destination")
       s.rhs.typ = lt
       rt = lt
+    elif s.rhs.kind == ArrayExpr and lt != nil and lt.kind == ArrayType:
+      rt = c.checkArrayLit(s.rhs, lt)
     else:
       if s.rhs.kind in {CallExpr, MethodExpr}:
         c.allowBigRet = true
@@ -3672,6 +3769,8 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
           err(s.line, "none needs an optional return type")
         s.value.typ = c.cur.ret
         t = c.cur.ret
+      elif s.value.kind == ArrayExpr and c.cur.ret.kind == ArrayType:
+        t = c.checkArrayLit(s.value, c.cur.ret)
       else:
         if s.value.kind in {CallExpr, MethodExpr}:
           c.allowBigRet = true

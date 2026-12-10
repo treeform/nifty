@@ -1,0 +1,38 @@
+object Pt =
+  x: 0 .. 10
+  y: 0 .. 10
+
+func sumArr(a: array[$N, $T]): int =
+  var s: int = 0
+  for x in a:
+    if s >= -100000 and s <= 100000 and x >= -1000 and x <= 1000:
+      s = s + x
+  return s
+
+func makePair(x, y: 0 .. 10): array[2, 0 .. 10] =
+  return [x, y]
+
+thread main() =
+  let a: array[4, 0 .. 10] = [1, 2, 3, 4]
+  let b = [10, 20, 30]
+  var c: array[3, 0 .. 100] = [1, 2, 3]
+  c = [4, 5, 6]
+  let mat: array[2, array[2, 0 .. 9]] = [
+    [1, 2],
+    [3, 4],
+  ]
+  let words: array[3, string[8]] = ["one", "two", "three"]
+  let short = ["hi", "nifty"]
+  let fs: array[3, float32] = [1.5, 2.5, 3.0]
+  let opts: array[3, 0 .. 10?] = [1, none, 5]
+  let pts: array[2, Pt] = [Pt(1, 2), Pt(3, 4)]
+  let pair = makePair(7, 9)
+
+  echo a[0], " ", a[3], " ", sumArr(b), " ", sumArr(c)
+  echo sumArr([2, 4, 6, 8])
+  echo mat[0][1], " ", mat[1][0]
+  echo words[2], " ", short[1]
+  echo (float64(fs[0] + fs[1] + fs[2]) * 10.0).toInt
+  echo opts[0].ok, " ", opts[1].ok, " ", opts[2].ok
+  echo pts[1].x, " ", pts[1].y
+  echo pair[0], " ", pair[1]
