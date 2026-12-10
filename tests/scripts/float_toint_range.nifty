@@ -1,0 +1,12 @@
+# Regression test: float.toInt must carry full int range fact (not 0..0),
+# so guards like `if k >= 1:` are not dead-code eliminated.
+
+thread main() =
+  let a: float64 = 3.7
+  let b: float32 = -4.2
+  let k = a.toInt
+  let m = b.toInt()
+  if k >= 1 and k <= 10:
+    echo "k=", k
+  if m <= -1 and m >= -10:
+    echo "m=", m

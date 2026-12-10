@@ -2319,6 +2319,7 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
       # Saturating and NaN-safe (NaN -> 0): the one float -> int door.
       # Full-range result: guard before using it as an index or length.
       e.typ = intType()
+      e.setFact fullFact()
     else:
       err(e.line, "'.' needs an object, seq, or string, got " & $base)
   of MethodExpr:
@@ -2388,6 +2389,7 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
       # out-of-range or NaN float is undefined behavior, so nifty never
       # emits one. The result is a full-range int: guard before use.
       e.typ = intType()
+      e.setFact fullFact()
       return e.typ
     if e.sval in mutMethods:
       if c.mutBan > 0:

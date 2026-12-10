@@ -1,0 +1,4 @@
+thread main() =
+  let f: float64 = 5.5
+  let x: 0 .. 10 = f.toInt
+  echo x
