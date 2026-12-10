@@ -1,0 +1,172 @@
+# Core TCP networking utilities over POSIX/Darwin libc sockets.
+
+const NetChunk = 4096
+const SolSocket = 65535   # Darwin SOL_SOCKET
+const SoReuseAddr = 4     # Darwin SO_REUSEADDR
+
+object Socket =
+  fd: int32
+
+object IpV4 =
+  a: uint8
+  b: uint8
+  c: uint8
+  d: uint8
+
+object PollFd =
+  fd: int32
+  events: int16
+  revents: int16
+
+extern "libc":
+  proc cSocket "socket"(domain: int32, kind: int32, protocol: int32): int32
+  proc cSetsockopt "setsockopt"(fd: int32, level: int32, opt: int32, val: var int32, size: int32): int32
+  proc cBind "bind"(fd: int32, sa: array[16, uint8] boundedBy salen, salen: int32): int32
+  proc cGetsockname "getsockname"(fd: int32, sa: var array[16, uint8] boundedBy salen, salen: var int32): int32
+  proc cListen "listen"(fd: int32, backlog: int32): int32
+  proc cConnect "connect"(fd: int32, sa: array[16, uint8] boundedBy salen, salen: int32): int32
+  proc cAccept "accept"(fd: int32, sa: int64, salen: int64): int32
+  proc cRead "read"(fd: int32, buf: var string[NetChunk] boundedBy cap, cap: int64): int64
+  proc cWrite "write"(fd: int32, buf: string[NetChunk] boundedBy n, n: int64): int64
+  proc cClose "close"(fd: int32): int32
+  proc cSignal "signal"(sig: int32, handler: int64): int64
+
+func localhost(): IpV4 =
+  return IpV4(127, 0, 0, 1)
+
+func anyAddr(): IpV4 =
+  return IpV4(0, 0, 0, 0)
+
+func parseIpV4(s: string): IpV4? =
+  if s.len == 0 or s.len > 15:
+    return none
+  var octets: array[4, 0 .. 255]
+  var idx: 0 .. 3 = 0
+  var cur: 0 .. 255 = 0
+  var hasDigit = false
+  for i in 0 ..< s.len:
+    let b = s[i]
+    if b == 46:
+      if not hasDigit or idx >= 3:
+        return none
+      octets[idx] = cur
+      idx = idx + 1
+      cur = 0
+      hasDigit = false
+    elif b >= 48 and b <= 57:
+      let d = b - 48
+      let nextV = cur * 10 + d
+      if nextV > 255:
+        return none
+      cur = nextV
+      hasDigit = true
+    else:
+      return none
+  if not hasDigit or idx != 3:
+    return none
+  octets[3] = cur
+  return IpV4(octets[0], octets[1], octets[2], octets[3])
+
+func makeSockAddr(ip: IpV4, port: 0 .. 65535): array[16, uint8] =
+  var sa: array[16, uint8]
+  sa[0] = 16
+  sa[1] = 2              # AF_INET (Darwin sockaddr_in)
+  sa[2] = port / 256
+  sa[3] = port % 256
+  sa[4] = ip.a
+  sa[5] = ip.b
+  sa[6] = ip.c
+  sa[7] = ip.d
+  return sa
+
+proc ignoreSigPipe() =
+  discard cSignal(13, 1)
+
+proc closeSocket(sock: Socket) =
+  if sock.fd >= 0:
+    discard cClose(sock.fd)
+
+proc tcpListen(ip: IpV4, port: 0 .. 65535, backlog: 1 .. 1024): Socket? =
+  let fd = cSocket(2, 1, 0)
+  if fd < 0:
+    return none
+  var yes: int32 = 1
+  discard cSetsockopt(fd, SolSocket, SoReuseAddr, yes, 4)
+  let sa = makeSockAddr(ip, port)
+  if cBind(fd, sa, 16) != 0:
+    discard cClose(fd)
+    return none
+  if cListen(fd, backlog) != 0:
+    discard cClose(fd)
+    return none
+  return Socket(fd)
+
+proc localPort(sock: Socket): 0 .. 65535 =
+  var sa: array[16, uint8]
+  var salen: int32 = 16
+  if cGetsockname(sock.fd, sa, salen) != 0:
+    return 0
+  return sa[2] * 256 + sa[3]
+
+proc tcpAccept(listener: Socket): Socket? =
+  let fd = cAccept(listener.fd, 0, 0)
+  if fd < 0:
+    return none
+  return Socket(fd)
+
+proc tcpConnect(ip: IpV4, port: 1 .. 65535): Socket? =
+  let fd = cSocket(2, 1, 0)
+  if fd < 0:
+    return none
+  let sa = makeSockAddr(ip, port)
+  if cConnect(fd, sa, 16) != 0:
+    discard cClose(fd)
+    return none
+  return Socket(fd)
+
+proc sendAll(sock: Socket, data: string): bool =
+  if sock.fd < 0 or data.len > 16777216:
+    return false
+  var sent: 0 .. 16777216 = 0
+  while sent < data.len max 16777216:
+    var chunk: string[NetChunk]
+    chunk.copyRange(data, sent, data.len)
+    let n = cWrite(sock.fd, chunk, chunk.len)
+    if n <= 0 or n > NetChunk or n > chunk.len:
+      return false
+    if sent <= 16777216 - n:
+      sent = sent + n
+    else:
+      return false
+  return true
+
+proc recvChunk(sock: Socket, dst: var string): 0 .. NetChunk? =
+  if sock.fd < 0:
+    return none
+  var scratch: string[NetChunk]
+  let n = cRead(sock.fd, scratch, NetChunk)
+  if n < 0 or n > NetChunk:
+    return none
+  if n == 0:
+    dst.clear()
+    return 0
+  scratch.setLen(n)
+  if not dst.copyFrom(scratch):
+    return none
+  return n
+
+proc recvAll(sock: Socket, maxBytes: 1 .. 1048576): string? =
+  var outStr: string
+  var chunk: string
+  for _ in 0 ..< 4096:
+    let got = recvChunk(sock, chunk)
+    if not got.ok:
+      return none
+    if got == 0:
+      break
+    for i in 0 ..< chunk.len:
+      if outStr.len < maxBytes:
+        discard outStr.addByte(chunk[i])
+      else:
+        return outStr
+  return outStr

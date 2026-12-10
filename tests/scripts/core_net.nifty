@@ -1,0 +1,44 @@
+# platforms: macosx
+import core/net
+import core/time
+
+var srvPort: 0 .. 65535
+var srvLock: Lock
+
+thread server() =
+  net.ignoreSigPipe()
+  let listener = net.tcpListen(net.localhost(), 0, 8)
+  if listener.ok:
+    let p = net.localPort(listener)
+    with srvLock:
+      srvPort = p
+    let conn = net.tcpAccept(listener)
+    if conn.ok:
+      var chunk: string
+      let got = net.recvChunk(conn, chunk)
+      if got.ok and got > 0:
+        discard net.sendAll(conn, chunk)
+      net.closeSocket(conn)
+    net.closeSocket(listener)
+
+thread client() =
+  var ipStr: string
+  discard ipStr.copyFrom("127.0.0.1")
+  let ip = net.parseIpV4(ipStr)
+  var p: 0 .. 65535 = 0
+  while p == 0 max 2000:
+    with srvLock:
+      p = srvPort
+    if p == 0:
+      time.sleepMs(1)
+  if ip.ok and p > 0:
+    let conn = net.tcpConnect(ip, p)
+    if conn.ok:
+      var msg: string
+      discard msg.copyFrom("ping-core-net")
+      discard net.sendAll(conn, msg)
+      var reply: string
+      let got = net.recvChunk(conn, reply)
+      if got.ok:
+        echo ip.a, ".", ip.d, " ", reply
+      net.closeSocket(conn)
