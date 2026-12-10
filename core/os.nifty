@@ -1,0 +1,110 @@
+# Core OS and filesystem utilities via POSIX libc FFI and core/io.
+
+import core/io as cio
+
+const PathMax = 4096
+const EnvMax = 4096
+
+type CStrPtr = opaque
+
+extern "libc":
+  proc cAccess "access"(path: cstring, mode: int32): int32
+  proc cMkdir "mkdir"(path: cstring, mode: uint32): int32
+  proc cRmdir "rmdir"(path: cstring): int32
+  proc cUnlink "unlink"(path: cstring): int32
+  proc cRename "rename"(oldPath: cstring, newPath: cstring): int32
+  proc cGetenv "getenv"(name: cstring): CStrPtr
+  proc cSetenv "setenv"(name: cstring, val: cstring, overwrite: int32): int32
+  proc cUnsetenv "unsetenv"(name: cstring): int32
+  proc cGetcwd "getcwd"(buf: var string[PathMax] boundedBy cap, cap: int64): CStrPtr
+  proc cStrlen "strlen"(p: CStrPtr): int64
+  proc cMemcpy "memcpy"(dst: var string[EnvMax] boundedBy n, src: CStrPtr, n: int64): CStrPtr
+  proc cGetpid "getpid"(): int32
+  proc cExit "_exit"(code: int32)
+
+proc fileExists(path: cstring): bool =
+  return cAccess(path, 0) == 0
+
+proc createDir(path: cstring): bool =
+  return cMkdir(path, 493) == 0
+
+proc removeDir(path: cstring): bool =
+  return cRmdir(path) == 0
+
+proc removeFile(path: cstring): bool =
+  return cUnlink(path) == 0
+
+proc renameFile(oldPath: cstring, newPath: cstring): bool =
+  return cRename(oldPath, newPath) == 0
+
+proc hasEnv(name: cstring): bool =
+  let p = cGetenv(name)
+  return not p.isNull
+
+proc getEnv(name: cstring): string? =
+  let p = cGetenv(name)
+  if p.isNull:
+    return none
+  let n = cStrlen(p)
+  if n < 0 or n > EnvMax:
+    return none
+  var scratch: string[EnvMax]
+  if n > 0:
+    discard cMemcpy(scratch, p, n)
+    scratch.setLen(n)
+  var outStr: string
+  if not outStr.copyFrom(scratch):
+    return none
+  return outStr
+
+proc setEnv(name: cstring, val: cstring): bool =
+  return cSetenv(name, val, 1) == 0
+
+proc unsetEnv(name: cstring): bool =
+  return cUnsetenv(name) == 0
+
+proc getCwd(): string? =
+  var scratch: string[PathMax]
+  let p = cGetcwd(scratch, PathMax)
+  if p.isNull:
+    return none
+  let n = cStrlen(p)
+  if n < 0 or n > PathMax:
+    return none
+  scratch.setLen(n)
+  var outStr: string
+  if not outStr.copyFrom(scratch):
+    return none
+  return outStr
+
+proc getPid(): int32 =
+  return cGetpid()
+
+proc exitProcess(code: int32) =
+  cExit(code)
+
+proc writeAll(path: cstring, content: string): bool =
+  let f = cio.openWrite(path)
+  if not f.ok:
+    return false
+  let ok = cio.writeFile(f, content)
+  let closed = cio.close(f)
+  return ok and closed
+
+proc readAll(path: cstring): string? =
+  let f = cio.openRead(path)
+  if not f.ok:
+    return none
+  var outStr: string
+  var chunk: string
+  for _ in 0 ..< 16384:
+    let got = cio.readChunkGrow(f, chunk)
+    if not got.ok:
+      discard cio.close(f)
+      return none
+    if got == 0:
+      break
+    for i in 0 ..< chunk.len:
+      discard outStr.addByte(chunk[i])
+  discard cio.close(f)
+  return outStr

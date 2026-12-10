@@ -1,0 +1,26 @@
+# platforms: macosx
+import core/os
+
+thread main() =
+  let setOk = os.setEnv("NIFTY_CORE_OS_TEST", "hello-core")
+  let gotEnv = os.getEnv("NIFTY_CORE_OS_TEST")
+  let envOk = gotEnv.ok and gotEnv == "hello-core"
+  let unsetOk = os.unsetEnv("NIFTY_CORE_OS_TEST")
+  let goneOk = not os.hasEnv("NIFTY_CORE_OS_TEST")
+
+  let cwd = os.getCwd()
+  let cwdOk = cwd.ok and cwd.len > 0
+  let pidOk = os.getPid() > 0
+
+  let dirOk = os.createDir("/tmp/nifty_core_os_test_dir")
+  var payload: string
+  discard payload.copyFrom("core/os file payload")
+  let wOk = os.writeAll("/tmp/nifty_core_os_test_dir/a.txt", payload)
+  let ex1 = os.fileExists("/tmp/nifty_core_os_test_dir/a.txt")
+  let rnOk = os.renameFile("/tmp/nifty_core_os_test_dir/a.txt", "/tmp/nifty_core_os_test_dir/b.txt")
+  let rd = os.readAll("/tmp/nifty_core_os_test_dir/b.txt")
+  let rdOk = rd.ok and rd == payload
+  let rmFileOk = os.removeFile("/tmp/nifty_core_os_test_dir/b.txt")
+  let rmDirOk = os.removeDir("/tmp/nifty_core_os_test_dir")
+
+  echo setOk, " ", envOk, " ", unsetOk, " ", goneOk, " ", cwdOk, " ", pidOk, " ", dirOk, " ", wOk, " ", ex1, " ", rnOk, " ", rdOk, " ", rmFileOk, " ", rmDirOk
