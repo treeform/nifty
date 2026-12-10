@@ -1,0 +1,36 @@
+# Project Euler #125: Palindromic Sums
+# Find the sum of all numbers less than 10^8 that are both palindromic and
+# can be written as the sum of consecutive squares (at least 2 terms).
+# Expected answer: 2906969179
+
+const Limit = 100000000
+
+func isPalindrome(n: 1 .. Limit): bool =
+  let orig: 1 .. Limit = n
+  var rev: 0 .. Limit * 10 = 0
+  var t: 0 .. Limit = orig
+  while t > 0 max 10:
+    let d = t % 10
+    if rev < Limit:
+      rev = rev * 10 + d
+    t = t / 10
+  return rev == orig
+
+thread main() =
+  var seen: map[512, 1 .. Limit, 0 .. 1]
+  var total: 0 .. 10000000000 = 0
+
+  for a in 1 .. 10000:
+    var sum: 0 .. Limit = a * a
+    for b in a + 1 .. 10000:
+      let sq = b * b
+      if sum >= Limit - sq:
+        break
+      sum = sum + sq
+      if sum >= 1 and isPalindrome(sum):
+        if not seen.contains(sum):
+          discard seen.put(sum, 1)
+          if total <= 10000000000 - sum:
+            total = total + sum
+
+  echo "Euler #125 = ", total

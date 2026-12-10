@@ -1,0 +1,26 @@
+# Advent-style Day 75: Swapping Owned `string` Variables & `seq[string]` Elements
+# Exercises `swap` on heap-owning `string` locals and dynamic `seq[string]` slots
+# to verify ownership safety and backend parity.
+
+thread main() =
+  var a: string
+  if a.add("first"):
+    var b: string
+    if b.add("second"):
+      swap(a, b)
+      echo "after swap: a=", a, " b=", b
+
+  var words: seq[string]
+  var w0: string
+  if w0.add("charlie"):
+    discard words.push(w0)
+  var w1: string
+  if w1.add("alpha"):
+    discard words.push(w1)
+  var w2: string
+  if w2.add("bravo"):
+    discard words.push(w2)
+  if words.len == 3:
+    swap(words[0], words[1])
+    swap(words[1], words[2])
+    echo "seq: ", words[0], " ", words[1], " ", words[2]

@@ -91,3 +91,7 @@ Friction points observed while porting Project Euler (`examples/euler/`) and Adv
 24. **No scientific notation for float literals (`1e-12`, `1.5e6`)**
     - Observed in: `examples/rosetta/numeric/secant_method.nifty`
     - Writing `1e-12` fails to parse (`expected ':'`) because the lexer does not recognize exponent syntax on numeric literals, requiring decimal expansion (`0.000000000001`).
+
+25. **`for i in 0 ..< s.len - 1:` does not prove `i < s.len`**
+    - Observed in: `examples/rosetta/strings/boyer_moore_horspool.nifty`
+    - While `for i in 0 ..< s.len:` proves `s[i]` is in-bounds, subtracting 1 from the upper bound (`0 ..< pat.len - 1`) loses the `pat@index@i` predicate, requiring a redundant `if i < pat.len:` guard inside the loop.

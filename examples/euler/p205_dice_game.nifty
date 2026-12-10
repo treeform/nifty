@@ -1,0 +1,46 @@
+# Project Euler #205: Dice Game
+# Peter has 9 four-sided dice (1..4); Colin has 6 six-sided dice (1..6).
+# Find the probability Peter beats Colin, rounded to 7 decimal places (0.5731441).
+# Expected output: 5731441
+
+thread main() =
+  var peter: array[37, 0 .. 1000000]
+  peter[0] = 1
+  for d in 0 ..< 9:
+    var nxt: array[37, 0 .. 1000000]
+    for s in 0 .. 36:
+      let cur = peter[s]
+      if cur > 0:
+        for f in 1 .. 4:
+          let ns = s + f
+          if ns <= 36 and nxt[ns] <= 1000000 - cur:
+            nxt[ns] = nxt[ns] + cur
+    peter = nxt
+
+  var colin: array[37, 0 .. 1000000]
+  colin[0] = 1
+  for d in 0 ..< 6:
+    var nxt: array[37, 0 .. 1000000]
+    for s in 0 .. 36:
+      let cur = colin[s]
+      if cur > 0:
+        for f in 1 .. 6:
+          let ns = s + f
+          if ns <= 36 and nxt[ns] <= 1000000 - cur:
+            nxt[ns] = nxt[ns] + cur
+    colin = nxt
+
+  var wins: 0 .. 100000000000 = 0
+  var total: 0 .. 100000000000 = 0
+  for p in 9 .. 36:
+    for c in 6 .. 36:
+      let pairs = peter[p] * colin[c]
+      if total <= 100000000000 - pairs:
+        total = total + pairs
+      if p > c and wins <= 100000000000 - pairs:
+        wins = wins + pairs
+
+  # Rounded to 7 decimal places: (wins * 10000000 + total / 2) / total
+  if total > 0:
+    let scaled = (wins * 10000000 + total / 2) / total
+    echo "Euler #205 = 0.", scaled

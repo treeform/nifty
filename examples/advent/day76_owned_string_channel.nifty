@@ -1,0 +1,25 @@
+# Advent-style Day 76: Sending Bounded `string[16]` Messages Over a Channel
+# Streams fixed-capacity `string[16]` messages from a producer thread to `main`
+# across `channel[8, string[16]]` with sentinel termination.
+
+var msgCh: channel[8, string[16]]
+
+thread sender() =
+  msgCh.send("hello")
+  msgCh.send("from")
+  msgCh.send("worker")
+  msgCh.send("END")
+
+thread main() =
+  var totalLen: 0 .. 1000 = 0
+  var count: 0 .. 10 = 0
+  while true max 10:
+    let msg = msgCh.recv()
+    if msg == "END":
+      break
+    echo "recv: ", msg
+    if count < 10:
+      count = count + 1
+    if totalLen <= 1000 - msg.len:
+      totalLen = totalLen + msg.len
+  echo "count=", count, " totalLen=", totalLen

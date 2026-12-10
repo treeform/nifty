@@ -1,0 +1,27 @@
+# Project Euler #117: Red, Green, and Blue Tiles
+# How many ways can a row measuring 50 units in length be tiled using grey (1),
+# red (2), green (3), and blue (4) tiles (mixing colours allowed)?
+# Expected answer: 100808458960497
+
+const RowLen = 50
+
+thread main() =
+  var dp: array[RowLen + 1, 0 .. 1000000000000000]
+  dp[0] = 1
+  for n in 1 .. RowLen:
+    var w: 0 .. 1000000000000000 = dp[n - 1]
+    if n >= 2:
+      let a = dp[n - 2]
+      if w <= 1000000000000000 - a:
+        w = w + a
+    if n >= 3:
+      let b = dp[n - 3]
+      if w <= 1000000000000000 - b:
+        w = w + b
+    if n >= 4:
+      let c = dp[n - 4]
+      if w <= 1000000000000000 - c:
+        w = w + c
+    dp[n] = w
+
+  echo "Euler #117 = ", dp[RowLen]

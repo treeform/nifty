@@ -1,0 +1,40 @@
+# Advent-style Day 81: 2D AABB Sweep-and-Prune Collision Detection
+# Sorts axis-aligned bounding boxes by `minX` with `swap` and sweeps to count
+# overlapping 2D pairs in `float64`.
+
+const N = 6
+
+object Box =
+  id: 0 .. 10
+  minX: float64
+  maxX: float64
+  minY: float64
+  maxY: float64
+
+thread main() =
+  var boxes: array[N, Box] = [
+    Box(1, 5.0, 8.0, 1.0, 4.0),
+    Box(2, 0.0, 3.0, 0.0, 3.0),
+    Box(3, 2.0, 6.0, 2.0, 5.0),
+    Box(4, 7.0, 9.0, 3.0, 6.0),
+    Box(5, 1.0, 2.5, 4.0, 7.0),
+    Box(6, 5.5, 7.5, 0.5, 2.0)
+  ]
+
+  # Sort boxes by minX
+  for i in 0 ..< N:
+    for j in i + 1 ..< N:
+      if boxes[j].minX < boxes[i].minX:
+        swap(boxes[i], boxes[j])
+
+  # Sweep and prune on X, then test Y overlap
+  var pairs: 0 .. 32 = 0
+  for i in 0 ..< N:
+    for j in i + 1 ..< N:
+      if boxes[j].minX > boxes[i].maxX:
+        break
+      if boxes[i].minY <= boxes[j].maxY and boxes[j].minY <= boxes[i].maxY:
+        if pairs < 32:
+          pairs = pairs + 1
+
+  echo "overlapping pairs = ", pairs

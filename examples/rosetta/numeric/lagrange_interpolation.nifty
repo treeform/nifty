@@ -1,0 +1,23 @@
+# Rosetta Code: Lagrange polynomial interpolation
+# Interpolates y = x^3 - 2*x + 1 from 4 points and evaluates at x = 2.5
+# (exact value: 15.625 - 5.0 + 1.0 = 11.625).
+
+const N = 4
+
+func lagrange(xs: array[N, float64], ys: array[N, float64], x: float64): float64 =
+  var total: float64 = 0.0
+  for i in 0 ..< N:
+    var term: float64 = ys[i]
+    for j in 0 ..< N:
+      if i != j:
+        let denom = xs[i] - xs[j]
+        if denom != 0.0:
+          term = term * (x - xs[j]) / denom
+    total = total + term
+  return total
+
+thread main() =
+  let xs: array[N, float64] = [0.0, 1.0, 2.0, 3.0]
+  let ys: array[N, float64] = [1.0, 0.0, 5.0, 22.0]
+  let val = lagrange(xs, ys, 2.5)
+  echo "P(2.5)*1000 = ", (val * 1000.0 + 0.5).toInt

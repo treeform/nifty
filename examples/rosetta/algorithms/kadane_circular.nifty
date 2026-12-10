@@ -1,0 +1,40 @@
+# Rosetta Code: Maximum circular subarray sum
+# Computes max(normal Kadane, total - min Kadane) on a wrap-around array.
+
+const N = 8
+
+thread main() =
+  let a: array[N, -100 .. 100] = [8, -1, 3, 4, -20, 5, 6, 7]
+  var total: -1000 .. 1000 = 0
+  var curMax: -1000 .. 1000 = a[0]
+  var bestMax: -1000 .. 1000 = a[0]
+  var curMin: -1000 .. 1000 = a[0]
+  var bestMin: -1000 .. 1000 = a[0]
+
+  for i in 0 ..< N:
+    let x = a[i]
+    if total >= -900 and total <= 900:
+      total = total + x
+    if i > 0:
+      let addMax = curMax + x
+      if x > addMax:
+        curMax = x
+      elif addMax >= -1000 and addMax <= 1000:
+        curMax = addMax
+      if curMax > bestMax:
+        bestMax = curMax
+
+      let addMin = curMin + x
+      if x < addMin:
+        curMin = x
+      elif addMin >= -1000 and addMin <= 1000:
+        curMin = addMin
+      if curMin < bestMin:
+        bestMin = curMin
+
+  var ans: -1000 .. 1000 = bestMax
+  if bestMax > 0:
+    let wrap = total - bestMin
+    if wrap >= -1000 and wrap <= 1000 and wrap > ans:
+      ans = wrap
+  echo "max circular sum = ", ans

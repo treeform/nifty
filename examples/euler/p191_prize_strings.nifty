@@ -1,0 +1,41 @@
+# Project Euler #191: Prize Strings
+# How many 30-day attendance strings (O=on time, A=absent, L=late) contain
+# at most one 'L' and no three consecutive 'A's?
+# Expected answer: 1918080160
+
+const Days = 30
+
+thread main() =
+  # State index: late (0..1) * 3 + consecAbsent (0..2)  => 6 states
+  var dp: array[6, 0 .. 10000000000]
+  dp[0] = 1
+
+  for day in 0 ..< Days:
+    var nxt: array[6, 0 .. 10000000000]
+    for late in 0 .. 1:
+      for absCnt in 0 .. 2:
+        let ways = dp[late * 3 + absCnt]
+        if ways == 0:
+          continue
+        # Append 'O': resets consecutive absences
+        let idxO = late * 3
+        if nxt[idxO] <= 10000000000 - ways:
+          nxt[idxO] = nxt[idxO] + ways
+        # Append 'A': allowed if absCnt < 2
+        if absCnt < 2:
+          let idxA = late * 3 + (absCnt + 1)
+          if nxt[idxA] <= 10000000000 - ways:
+            nxt[idxA] = nxt[idxA] + ways
+        # Append 'L': allowed if late == 0, resets consecutive absences
+        if late == 0:
+          let idxL = 3
+          if nxt[idxL] <= 10000000000 - ways:
+            nxt[idxL] = nxt[idxL] + ways
+    dp = nxt
+
+  var total: 0 .. 10000000000 = 0
+  for s in 0 ..< 6:
+    let v = dp[s]
+    if total <= 10000000000 - v:
+      total = total + v
+  echo "Euler #191 = ", total

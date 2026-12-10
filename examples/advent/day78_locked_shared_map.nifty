@@ -1,0 +1,38 @@
+# Advent-style Day 78: Lock-Protected Shared `map` Updated by Two Threads
+# Two worker threads concurrently tally bucket counts into a `Lock`-protected
+# global `map[32, 0 .. 15, 0 .. 1000]`.
+
+var mapLock: Lock
+var tally: map[32, 0 .. 15, 0 .. 1000]
+var doneCh: channel[4, 0 .. 1]
+
+proc bump(bucket: 0 .. 15, amount: 1 .. 50) =
+  with mapLock:
+    if tally.contains(bucket):
+      let cur = tally[bucket]
+      if cur <= 1000 - amount:
+        discard tally.put(bucket, cur + amount)
+    else:
+      discard tally.put(bucket, amount)
+
+thread workerA() =
+  for i in 0 ..< 20:
+    bump(i % 5, 3)
+  doneCh.send(1)
+
+thread workerB() =
+  for i in 0 ..< 20:
+    bump(i % 5, 7)
+  doneCh.send(1)
+
+thread main() =
+  discard doneCh.recv()
+  discard doneCh.recv()
+  var grandTotal: 0 .. 5000 = 0
+  with mapLock:
+    for b in 0 ..< 5:
+      if tally.contains(b):
+        let v = tally[b]
+        if grandTotal <= 5000 - v:
+          grandTotal = grandTotal + v
+  echo "grandTotal = ", grandTotal

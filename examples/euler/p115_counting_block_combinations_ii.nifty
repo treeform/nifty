@@ -1,0 +1,32 @@
+# Project Euler #115: Counting Block Combinations II
+# For m = 50 (minimum red block length), find the least value of n for which
+# the fill-count function F(50, n) first exceeds one million.
+# Expected answer: 168
+
+const M = 50
+const MaxN = 200
+
+thread main() =
+  var ways: array[MaxN + 1, 0 .. 10000000]
+  ways[0] = 1
+  var answer: 0 .. MaxN = 0
+
+  for n in 1 .. MaxN:
+    var total: 0 .. 10000000 = ways[n - 1]
+    if n >= M:
+      for k in M .. n:
+        if k == n:
+          if total < 10000000:
+            total = total + 1
+        else:
+          let idx = n - k - 1
+          if idx >= 0 and idx <= MaxN:
+            let rem = ways[idx]
+            if total <= 10000000 - rem:
+              total = total + rem
+    ways[n] = total
+    if total > 1000000:
+      answer = n
+      break
+
+  echo "Euler #115 = ", answer

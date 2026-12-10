@@ -1,0 +1,19 @@
+# Project Euler #173: Hollow Square Laminae I
+# Using up to one million tiles, how many different square laminae can be formed?
+# A lamina with outer side a and inner hole b (same parity, a > b >= 1) uses
+# a^2 - b^2 = 4 * k * (b + k) tiles, where k = (a - b) / 2 >= 1.
+# Expected answer: 1572729
+
+const MaxTiles = 1000000
+const Quarter = MaxTiles / 4
+
+thread main() =
+  var total: 0 .. 10000000 = 0
+  # Tiles = 4 * k * (b + k) <= MaxTiles  =>  k * (b + k) <= 250000
+  for k in 1 .. 500:
+    let maxSum = Quarter / k
+    if maxSum > k:
+      let countB = maxSum - k
+      if total <= 10000000 - countB:
+        total = total + countB
+  echo "Euler #173 = ", total

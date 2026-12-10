@@ -1,0 +1,40 @@
+# Advent-style Day 77: Nested Dynamic `seq[seq[0 .. 7]]` Adjacency List BFS
+# Builds a graph dynamically as a `seq` of `seq`s and runs BFS from node 0.
+
+const N = 6
+
+thread main() =
+  var adj: seq[seq[0 .. N - 1]]
+  for u in 0 ..< N:
+    var row: seq[0 .. N - 1]
+    if u == 0:
+      discard row.push(1)
+      discard row.push(2)
+    elif u == 1:
+      discard row.push(3)
+    elif u == 2:
+      discard row.push(3)
+      discard row.push(4)
+    elif u == 3:
+      discard row.push(5)
+    elif u == 4:
+      discard row.push(5)
+    discard adj.push(row)
+
+  var dist: array[N, -1 .. N]
+  for i in 0 ..< N:
+    dist[i] = -1
+  dist[0] = 0
+  var q: queue[N, 0 .. N - 1]
+  discard q.push(0)
+
+  while q.len > 0 max N:
+    let u = q.pop()
+    if u < adj.len:
+      for i in 0 ..< adj[u].len:
+        let v = adj[u][i]
+        if dist[v] == -1 and dist[u] >= 0 and dist[u] < N:
+          dist[v] = dist[u] + 1
+          discard q.push(v)
+
+  echo "dist to 5 = ", dist[5], " dist to 3 = ", dist[3]

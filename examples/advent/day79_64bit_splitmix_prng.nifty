@@ -1,0 +1,22 @@
+# Advent-style Day 79: 62-bit Bitwise Xorshift PRNG
+# Exercises wide 64-bit integer shifts (`shl 13`, `shr 7`, `shl 17`, `shr 31`)
+# and `bitxor` / `bitand` parity across C, ARM64, WASM64, and Interpreter.
+
+const Mask62 = 4611686018427387903
+
+func nextRand(s: 0 .. Mask62): 0 .. Mask62 =
+  var x: 0 .. Mask62 = s
+  x = (x bitxor ((x bitand 562949953421311) shl 13)) bitand Mask62
+  x = (x bitxor (x shr 7)) bitand Mask62
+  x = (x bitxor ((x bitand 35184372088831) shl 17)) bitand Mask62
+  return x
+
+thread main() =
+  var state: 0 .. Mask62 = 88172645463325252
+  var hiSum: 0 .. 1000000 = 0
+  for i in 0 ..< 16:
+    state = nextRand(state)
+    let top8 = (state shr 54) bitand 255
+    if hiSum <= 1000000 - top8:
+      hiSum = hiSum + top8
+  echo "final=", state, " hiSum=", hiSum

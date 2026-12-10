@@ -1,0 +1,36 @@
+# Project Euler #123: Prime Square Remainders
+# Let p_n be the nth prime. Find the least value of n for which the remainder
+# when (p_n - 1)^n + (p_n + 1)^n is divided by p_n^2 first exceeds 10^10.
+# For odd n, the remainder is (2 * n * p_n) mod p_n^2.
+# Expected answer: 21035
+
+const Limit = 250000
+const Target = 10000000000
+
+thread main() =
+  var isComp: set[0 .. Limit]
+  isComp.incl(0)
+  isComp.incl(1)
+  for p in 2 .. 500:
+    if not isComp.contains(p):
+      var m: 0 .. Limit = p * p
+      while m <= Limit max Limit:
+        isComp.incl(m)
+        if m <= Limit - p:
+          m = m + p
+        else:
+          break
+
+  var n: 0 .. 30000 = 0
+  var answer: 0 .. 30000 = 0
+  for p in 2 .. Limit:
+    if not isComp.contains(p):
+      if n < 30000:
+        n = n + 1
+      if n % 2 == 1:
+        let rem = 2 * n * p
+        if rem > Target:
+          answer = n
+          break
+
+  echo "Euler #123 = ", answer

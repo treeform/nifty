@@ -1,0 +1,31 @@
+# Rosetta Code: Bitwise operations / Next power of two & trailing zeros
+# Computes next power of 2 >= x via bit-smearing and counts trailing zero bits.
+
+const Mask32 = 4294967295
+
+func nextPow2(x: 1 .. 1073741824): 1 .. 2147483648 =
+  var v: 0 .. Mask32 = x - 1
+  v = (v bitor (v shr 1)) bitand Mask32
+  v = (v bitor (v shr 2)) bitand Mask32
+  v = (v bitor (v shr 4)) bitand Mask32
+  v = (v bitor (v shr 8)) bitand Mask32
+  v = (v bitor (v shr 16)) bitand Mask32
+  if v < 2147483648:
+    return v + 1
+  return 2147483648
+
+func ctz32(x: 1 .. Mask32): 0 .. 31 =
+  var v: 1 .. Mask32 = x
+  var cnt: 0 .. 31 = 0
+  while (v bitand 1) == 0 and cnt < 31 max 32:
+    let nxt = v shr 1
+    if nxt >= 1:
+      v = nxt
+      cnt = cnt + 1
+    else:
+      break
+  return cnt
+
+thread main() =
+  echo "nextPow2(1)=", nextPow2(1), " nextPow2(19)=", nextPow2(19), " nextPow2(1024)=", nextPow2(1024), " nextPow2(1025)=", nextPow2(1025)
+  echo "ctz(1)=", ctz32(1), " ctz(40)=", ctz32(40), " ctz(1024)=", ctz32(1024)

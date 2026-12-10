@@ -1,0 +1,17 @@
+# Project Euler #120: Square Remainders
+# For 3 <= a <= 1000, find sum of r_max where r is the remainder when
+# (a - 1)^n + (a + 1)^n is divided by a^2.
+# Analytically, r_max = a * (a - 1) if a is odd, else a * (a - 2).
+# Expected answer: 333082500
+
+thread main() =
+  var total: 0 .. 1000000000 = 0
+  for a in 3 .. 1000:
+    var rmax: 0 .. 1000000 = 0
+    if a % 2 == 1:
+      rmax = a * (a - 1)
+    else:
+      rmax = a * (a - 2)
+    if total <= 1000000000 - rmax:
+      total = total + rmax
+  echo "Euler #120 = ", total

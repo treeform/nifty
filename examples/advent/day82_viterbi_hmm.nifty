@@ -1,0 +1,49 @@
+# Advent-style Day 82: Viterbi HMM Most-Likely State Sequence Decoder
+# Decodes the most likely sequence of weather states (0=Sunny, 1=Rainy) from
+# 6 daily observations (0=Walk, 1=Shop, 2=Clean) using integer log-scores.
+
+const T = 6
+
+thread main() =
+  # Integer log-likelihoods (scaled by 100, negative)
+  # Init: Sunny=-51 (0.6), Rainy=-92 (0.4)
+  let initScore: array[2, -1000 .. 0] = [-51, -92]
+  # Trans[prev * 2 + curr]: S->S=-36, S->R=-120, R->S=-92, R->R=-51
+  let trans: array[4, -1000 .. 0] = [-36, -120, -92, -51]
+  # Emit[state * 3 + obs]: S:(W=-51,Sh=-120,C=-230), R:(W=-230,Sh=-92,C=-69)
+  let emit: array[6, -1000 .. 0] = [-51, -120, -230, -230, -92, -69]
+  # Observations: Walk, Walk, Shop, Clean, Clean, Walk
+  let obs: array[T, 0 .. 2] = [0, 0, 1, 2, 2, 0]
+
+  var dp: array[T * 2, -10000 .. 0]
+  var back: array[T * 2, 0 .. 1]
+
+  for s in 0 .. 1:
+    dp[s] = initScore[s] + emit[s * 3 + obs[0]]
+
+  for t in 1 ..< T:
+    for cur in 0 .. 1:
+      let e = emit[cur * 3 + obs[t]]
+      let s0 = dp[(t - 1) * 2 + 0] + trans[0 * 2 + cur] + e
+      let s1 = dp[(t - 1) * 2 + 1] + trans[1 * 2 + cur] + e
+      if s0 >= s1:
+        if s0 >= -10000 and s0 <= 0:
+          dp[t * 2 + cur] = s0
+        back[t * 2 + cur] = 0
+      else:
+        if s1 >= -10000 and s1 <= 0:
+          dp[t * 2 + cur] = s1
+        back[t * 2 + cur] = 1
+
+  var path: array[T, 0 .. 1]
+  var lastState: 0 .. 1 = 0
+  if dp[(T - 1) * 2 + 1] > dp[(T - 1) * 2 + 0]:
+    lastState = 1
+  path[T - 1] = lastState
+
+  var t: 0 .. T - 1 = T - 1
+  while t > 0 max T:
+    path[t - 1] = back[t * 2 + path[t]]
+    t = t - 1
+
+  echo "bestScore=", dp[(T - 1) * 2 + lastState], " path=", path[0], path[1], path[2], path[3], path[4], path[5]

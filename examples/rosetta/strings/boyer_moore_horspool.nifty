@@ -1,0 +1,63 @@
+# Rosetta Code: Boyer-Moore-Horspool substring search
+# Uses a 128-entry ASCII bad-character shift table to locate a pattern.
+
+const MaxTxt = 64
+const MaxPat = 16
+
+func bmhSearch(text: string[MaxTxt], pat: string[MaxPat]): 0 ..< MaxTxt? =
+  if pat.len == 0 or pat.len > text.len:
+    return none
+  var skip: array[128, 1 .. MaxPat]
+  for c in 0 ..< 128:
+    skip[c] = pat.len
+  for i in 0 ..< pat.len - 1:
+    if i < pat.len:
+      let ch = pat[i]
+      if ch >= 0 and ch < 128:
+        let s = pat.len - 1 - i
+        if s >= 1 and s <= MaxPat:
+          skip[ch] = s
+
+  var pos: 0 .. MaxTxt = 0
+  let lastLimit = text.len - pat.len
+  while pos <= lastLimit max MaxTxt:
+    var j: 0 .. MaxPat = pat.len - 1
+    var matched = true
+    while true max MaxPat:
+      let tIdx = pos + j
+      if tIdx >= text.len or j >= pat.len or text[tIdx] != pat[j]:
+        matched = false
+        break
+      if j == 0:
+        break
+      j = j - 1
+    if matched:
+      if pos < MaxTxt:
+        return pos
+    let endIdx = pos + pat.len - 1
+    if endIdx < text.len:
+      let ch = text[endIdx]
+      if ch >= 0 and ch < 128:
+        let step = skip[ch]
+        if pos <= MaxTxt - step:
+          pos = pos + step
+        else:
+          break
+      else:
+        break
+    else:
+      break
+  return none
+
+thread main() =
+  let txt: string[MaxTxt] = "HERE IS A SIMPLE EXAMPLE"
+  let p1: string[MaxPat] = "EXAMPLE"
+  let p2: string[MaxPat] = "SIMPLE"
+  let p3: string[MaxPat] = "MISSING"
+
+  let r1 = bmhSearch(txt, p1)
+  let r2 = bmhSearch(txt, p2)
+  let r3 = bmhSearch(txt, p3)
+  if r1.ok: echo "EXAMPLE -> ", r1
+  if r2.ok: echo "SIMPLE -> ", r2
+  if not r3.ok: echo "MISSING -> not found"
