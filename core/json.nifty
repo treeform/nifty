@@ -1,0 +1,23 @@
+# Core JSON facade over Nifty's strict RFC 8259 JSON parser (lib/json).
+
+import "../lib/jsontypes.nifty" as jtypes
+import "../lib/json.nifty" as jparse
+
+type JsonError = jtypes.JsonError
+type NullNode = jtypes.NullNode
+type BoolNode = jtypes.BoolNode
+type NumNode = jtypes.NumNode
+type StrNode = jtypes.StrNode
+type JsonField = jtypes.JsonField
+type ArrNode = jtypes.ArrNode
+type ObjNode = jtypes.ObjNode
+type JsonNode = jtypes.JsonNode
+
+proc parse(text: string, output: var JsonNode, error: var JsonError): bool =
+  return jparse.parseJson(text, output, error)
+
+proc parseOwned(text: string, error: var JsonError): JsonNode? =
+  return jparse.parseJsonOwned(text, error)
+
+proc parseWithDepth(text: string, output: var JsonNode, error: var JsonError, maxDepth: int): bool =
+  return jparse.parseJsonWithDepth(text, output, error, maxDepth)

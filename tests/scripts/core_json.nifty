@@ -1,0 +1,22 @@
+import core/json
+
+func arrLenOf(n: json.JsonNode): 0 .. 10 =
+  if type(n) == json.ArrNode:
+    if n.items.len <= 10:
+      return n.items.len
+  return 0
+
+thread main() =
+  var text: string
+  discard text.copyFrom("{\"ok\":true,\"nums\":[1,2,3],\"name\":\"nifty\"}")
+  var err: json.JsonError
+  let parsed = json.parseOwned(text, err)
+  var fieldCount: 0 .. 10 = 0
+  var arrLen: 0 .. 10 = 0
+  if parsed.ok:
+    if type(parsed) == json.ObjNode:
+      if parsed.fields.len <= 10:
+        fieldCount = parsed.fields.len
+      if parsed.fields.len > 1:
+        arrLen = arrLenOf(parsed.fields[1].value)
+  echo parsed.ok, " ", fieldCount, " ", arrLen
