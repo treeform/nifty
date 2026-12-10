@@ -1,0 +1,1 @@
+memory_borrow_return_global.nifty:5: global owner 'shared' cannot be moved or returned

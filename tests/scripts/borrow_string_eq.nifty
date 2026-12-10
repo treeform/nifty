@@ -1,0 +1,22 @@
+# Regression test for temporary owned strings in == / != conditions
+# and iterating array[N, string] with continue.
+
+proc makeStr(x: 1 .. 3): string =
+  var s: string
+  discard s.add("v")
+  discard s.addNum(x)
+  return s
+
+thread main() =
+  if makeStr(1) == "v1":
+    echo "if_ok=true"
+  if makeStr(2) == makeStr(2):
+    echo "both_ok=true"
+  var arr: array[3, string]
+  discard arr[0].add("a")
+  discard arr[1].add("skip")
+  discard arr[2].add("b")
+  for s in arr:
+    if s == "skip":
+      continue
+    echo "elem=", s

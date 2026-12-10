@@ -165,9 +165,12 @@ proc lowerEcho*(source: Module, filename = "", portableIo = false,
           if typ.kind == StringLitType:
             typ = Typ(kind: StringType, len: int64(max(1, argument.sval.len)))
             argument.typ = typ
+          let freshOwner = producesHeapOwner(argument)
+          if freshOwner:
+            argument.consumedOwner = true
           captures.add(Stmt(kind: LetStmt, name: name, typ: typ,
             init: argument, line: argument.line,
-            nonowningTemp: hasOwned(typ)))
+            nonowningTemp: hasOwned(typ) and not freshOwner))
           var value = Expr(kind: IdentExpr, sval: name, typ: typ,
             symKind: LocalSym, line: argument.line)
           let helper = case typ.kind

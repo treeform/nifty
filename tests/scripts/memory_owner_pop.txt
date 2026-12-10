@@ -1,0 +1,7 @@
+two 1
+one 0
+false
+three
+20:twenty
+10:ten
+0

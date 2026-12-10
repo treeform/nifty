@@ -1,0 +1,1 @@
+memory_borrow_return_param.nifty:2: borrowed parameter 'text' cannot be returned

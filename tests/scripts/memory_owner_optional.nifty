@@ -1,0 +1,69 @@
+object Label =
+  code: int
+  value: string
+
+proc maybeWord(ok: bool, seed: string[16]): string? =
+  var text: string
+  if not text.add(seed):
+    return none
+  if not ok:
+    return none
+  return text
+
+proc maybeSeq(ok: bool): seq[string]? =
+  var items: seq[string]
+  let first = maybeWord(true, "alpha")
+  if not first.ok:
+    return none
+  if not items.push(first):
+    return none
+  if not ok:
+    return none
+  return items
+
+proc unwrapOrDefault(ok: bool): string =
+  var candidate = maybeWord(ok, "kept")
+  if candidate.ok:
+    discard candidate.add("!")
+    return candidate
+  var fallback: string
+  discard fallback.add("fallback")
+  return fallback
+
+proc maybeLabel(ok: bool): Label? =
+  let w = maybeWord(ok, "tag")
+  if w.ok:
+    return Label(11, w)
+  return none
+
+thread main() =
+  var current = maybeWord(false, "ignored")
+  echo current.ok
+  current = maybeWord(true, "start")
+  if current.ok:
+    discard current.add("+more")
+    echo current
+  current = none
+  echo current.ok
+  echo unwrapOrDefault(true)
+  echo unwrapOrDefault(false)
+  let list = maybeSeq(true)
+  if list.ok:
+    if list.len == 1:
+      echo list[0]
+  let emptyList = maybeSeq(false)
+  echo emptyList.ok
+  let lbl = maybeLabel(true)
+  if lbl.ok:
+    echo lbl.code, ":", lbl.value
+  var slots: seq[string?]
+  discard slots.push(maybeWord(true, "slot0"))
+  let absent: string? = none
+  discard slots.push(absent)
+  if slots.len == 2:
+    let a = slots.pop()
+    echo a.ok
+    if slots.len == 1:
+      let b = slots.pop()
+      if b.ok:
+        echo b

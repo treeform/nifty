@@ -1,0 +1,43 @@
+object Entry =
+  id: int
+  name: string
+
+proc makeWord(seed: string[16]): string =
+  var out: string
+  discard out.add(seed)
+  return out
+
+proc makeEntry(id: int, seed: string[16]): Entry =
+  let name = makeWord(seed)
+  return Entry(id, name)
+
+proc popLastWord(items: var seq[string]): string? =
+  if items.len > 0:
+    return items.pop()
+  return none
+
+thread main() =
+  var texts: seq[string]
+  discard texts.add(makeWord("one"))
+  discard texts.push(makeWord("two"))
+  if texts.len == 2:
+    let second = texts.pop()
+    echo second, " ", texts.len
+  let first = popLastWord(texts)
+  if first.ok:
+    echo first, " ", texts.len
+  let empty = popLastWord(texts)
+  echo empty.ok
+  discard texts.add(makeWord("three"))
+  if texts.len > 0:
+    echo texts.pop()
+  var entries: seq[Entry]
+  discard entries.push(makeEntry(10, "ten"))
+  discard entries.add(Entry(20, makeWord("twenty")))
+  if entries.len == 2:
+    let e2 = entries.pop()
+    echo e2.id, ":", e2.name
+    if entries.len == 1:
+      let e1 = entries.pop()
+      echo e1.id, ":", e1.name
+  echo entries.len

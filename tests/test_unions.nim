@@ -145,11 +145,23 @@ object Text =
 object Number =
   value: int
 type Value = Text or Number
+proc bad(value: Value?): Value? =
+  return value
+thread main() =
+  echo bad(none).ok
+""", "borrowed parameter 'value' cannot be returned")
+
+rejects("""
+object Text =
+  value: string
+object Number =
+  value: int
+type Value = Text or Number
 proc inspect(value: Value?) =
-  echo value.ok
+  echo type(value.or(Number(0))) == Number
 thread main() =
   inspect(none)
-""", "cannot be optional")
+""", "or() cannot copy an owning value")
 
 let workDir = getTempDir() / ("nifty-unions-" & $getCurrentProcessId())
 createDir(workDir)

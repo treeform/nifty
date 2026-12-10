@@ -1,0 +1,1 @@
+memory_borrow_move_during_iter.nifty:6: cannot move 'items' while it is borrowed by iteration

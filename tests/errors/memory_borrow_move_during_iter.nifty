@@ -1,0 +1,10 @@
+proc bad(): seq[string] =
+  var items: seq[string]
+  discard items.resize(1)
+  for item in items:
+    if item.len == 0:
+      return items
+  return items
+
+thread main() =
+  echo bad().len

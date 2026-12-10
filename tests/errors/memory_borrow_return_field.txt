@@ -1,0 +1,1 @@
+memory_borrow_return_field.nifty:7: cannot move a field or element out of 'h'; return the whole owner or copy with copyFrom

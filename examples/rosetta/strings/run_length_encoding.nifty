@@ -1,11 +1,11 @@
 # Rosetta Code: Run-length encoding
 # https://rosettacode.org/wiki/Run-length_encoding
 #
-# Encodes and decodes uppercase ASCII runs using growable strings whose
-# allocations are checked on every append and released at scope exit.
+# Encodes and decodes uppercase ASCII runs, returning owned `string?`
+# via compile-time ownership transfer (no out-parameters, no leaks).
 
-proc rleEncode(input: string, output: var string): bool =
-  output.clear()
+proc rleEncode(input: string): string? =
+  var output: string
   var i: 0 .. 4096 = 0
   while i < input.len max 4096:
     let ch = input[i]
@@ -20,14 +20,14 @@ proc rleEncode(input: string, output: var string): bool =
       if j < 4096:
         j = j + 1
     if not output.addNum(run):
-      return false
+      return none
     if not output.addByte(ch):
-      return false
+      return none
     i = j
-  return true
+  return output
 
-proc rleDecode(input: string, output: var string): bool =
-  output.clear()
+proc rleDecode(input: string): string? =
+  var output: string
   var i: 0 .. 4096 = 0
   while i < input.len max 4096:
     var count: 0 .. 4096 = 0
@@ -40,22 +40,23 @@ proc rleDecode(input: string, output: var string): bool =
       if i < 4096:
         i = i + 1
     if i >= input.len:
-      return false
+      return none
     let ch = input[i]
     if i < 4096:
       i = i + 1
     for k in 0 ..< count:
       if not output.addByte(ch):
-        return false
-  return true
+        return none
+  return output
 
 thread main() =
   var original: string
   if original.add("WWWWWWWWWWWWBWWWWWWWWWWWWBBBWWWWWWWWWWWWWWWWWWWWWWWWBWWWWWWWWWWWWWW"):
-    var encoded: string
-    var decoded: string
-    if rleEncode(original, encoded) and rleDecode(encoded, decoded):
-      echo "original: ", original
-      echo "encoded:  ", encoded
-      echo "decoded:  ", decoded
-      echo "match:    ", original == decoded
+    let encoded = rleEncode(original)
+    if encoded.ok:
+      let decoded = rleDecode(encoded)
+      if decoded.ok:
+        echo "original: ", original
+        echo "encoded:  ", encoded
+        echo "decoded:  ", decoded
+        echo "match:    ", original == decoded

@@ -1,0 +1,5 @@
+proc bad(): string =
+  return "hello"
+
+thread main() =
+  echo bad()

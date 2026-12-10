@@ -1,0 +1,12 @@
+object Pair =
+  left: string
+  right: string
+
+proc bad(): Pair =
+  var s: string
+  discard s.add("x")
+  return Pair(s, s)
+
+thread main() =
+  let p = bad()
+  echo p.left

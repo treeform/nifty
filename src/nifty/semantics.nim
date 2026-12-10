@@ -1,6 +1,6 @@
 ## Plans binding identity, borrowing, and cleanup for every backend.
 
-import std/tables
+import std/[sets, tables]
 import common, types
 
 type
@@ -65,6 +65,15 @@ proc drops(p: Planner, first: int): seq[BindingId] =
     for j in countdown(p.owners[i].high, 0):
       result.add(p.owners[i][j])
 
+proc collectMovedBindings(e: Expr, moved: var HashSet[BindingId]) =
+  ## Finds local owners whose ownership is transferred out by a return value.
+  if e.isNil:
+    return
+  if e.kind == IdentExpr and e.movedLocal and e.binding > 0:
+    moved.incl(e.binding)
+  for child in e.kids:
+    collectMovedBindings(child, moved)
+
 proc body(p: var Planner, statements: seq[Stmt],
     initial: seq[BindingId] = @[], loop = false): int
 
@@ -111,7 +120,13 @@ proc statement(p: var Planner, s: Stmt) =
       s.binding = p.resolve(s.name)
     s.bodyScope = p.body(s.body)
   of ReturnStmt:
-    s.drops = p.drops(0)
+    var moved: HashSet[BindingId]
+    collectMovedBindings(s.value, moved)
+    for id in moved:
+      p.plan.bindings[id].transferred = true
+    for id in p.drops(0):
+      if id notin moved:
+        s.drops.add(id)
   of BreakStmt, ContinueStmt:
     if p.loops.len == 0:
       raise newException(NiftyError,

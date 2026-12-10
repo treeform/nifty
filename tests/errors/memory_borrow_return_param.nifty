@@ -1,0 +1,7 @@
+proc bad(text: string): string =
+  return text
+
+thread main() =
+  var s: string
+  discard s.add("a")
+  echo bad(s)

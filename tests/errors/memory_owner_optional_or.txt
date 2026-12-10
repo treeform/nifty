@@ -1,0 +1,1 @@
+memory_owner_optional_or.nifty:8: or() cannot copy an owning value

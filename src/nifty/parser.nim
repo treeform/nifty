@@ -307,8 +307,8 @@ proc parseType(p: var Parser): Typ =
   if p.atOp("?"):
     discard p.next
     if result.kind notin {IntType, ObjectType, UnionType, StringType,
-        OpaqueType}:
-      err(p.peek.line, "only ints, objects, unions, strings, and opaque " &
+        SeqType, OpaqueType}:
+      err(p.peek.line, "only ints, objects, unions, strings, seqs, and opaque " &
         "handles can be optional")
     let source = result
     result = optOf(result)
@@ -974,7 +974,7 @@ proc aliasDependencies(aliases: Table[string, Typ], t: Typ,
 proc refreshOptional(optional: tuple[source, target: Typ]) =
   ## Copies a finished source into its optional view.
   if optional.source.kind in {IntType, ObjectType, UnionType, StringType,
-      OpaqueType}:
+      SeqType, OpaqueType}:
     optional.target[] = optional.source[]
     optional.target.opt = true
 
@@ -1077,8 +1077,8 @@ proc finishTypes(p: var Parser, m: Module) =
   ## Resolve aliases before checking nominal members and finite layouts.
   p.resolveAliases()
   for optional in p.optionals:
-    if optional.source.kind notin {IntType, ObjectType, UnionType, StringType, OpaqueType}:
-      err(0, "only ints, objects, unions, strings, and opaque handles can be optional")
+    if optional.source.kind notin {IntType, ObjectType, UnionType, StringType, SeqType, OpaqueType}:
+      err(0, "only ints, objects, unions, strings, seqs, and opaque handles can be optional")
     optional.target[] = optional.source[]
     optional.target.opt = true
   # Later passes walk types recursively, often without memoization.

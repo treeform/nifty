@@ -125,7 +125,11 @@ proc dropInline(layouts: seq[NativeLayout], id: int, address: pointer,
       for i, candidate in layouts:
         if candidate.kind == layout.kind and
             candidate.bytes == int64(layout.okOffset) and
-            not candidate.optional and candidate.dynamic == layout.dynamic:
+            not candidate.optional and candidate.dynamic == layout.dynamic and
+            candidate.typeId == layout.typeId and
+            candidate.elem == layout.elem and
+            candidate.fields == layout.fields and
+            candidate.members == layout.members:
           dropInline(layouts, i, address, memory, pending)
           break
     return
@@ -243,7 +247,11 @@ proc copyOwnedZero(layouts: seq[NativeLayout], layoutId: int,
         for i, candidate in layouts:
           if candidate.kind == layout.kind and
               candidate.bytes == int64(layout.okOffset) and
-              not candidate.optional and candidate.dynamic == layout.dynamic:
+              not candidate.optional and candidate.dynamic == layout.dynamic and
+              candidate.typeId == layout.typeId and
+              candidate.elem == layout.elem and
+              candidate.fields == layout.fields and
+              candidate.members == layout.members:
             cast[ptr bool](at(destination, layout.okOffset))[] = true
             enqueue(i, destination, source)
             break
@@ -633,10 +641,24 @@ proc executeDynamic(host: NativeHost, layouts: seq[NativeLayout],
           argument(0), layouts[layout.elem], argumentLayout(0))
       inc length(receiver)
       boolean(true)
+  of "pushMove":
+    if length(receiver) == high(int64) or
+        not reserveDynamic(receiver, layout, elementBytes,
+          length(receiver) + 1, memory):
+      dropOwned(layouts, layout.elem, argument(0), memory)
+      boolean(false)
+      return
+    copyMem(at(dataSlot(receiver), length(receiver) * elementBytes),
+      argument(0), int(elementBytes))
+    zeroMem(argument(0), int(elementBytes))
+    inc length(receiver)
+    boolean(true)
   of "pop":
     dec length(receiver)
-    copyMem(output, at(dataSlot(receiver), length(receiver) * elementBytes),
-      int(elementBytes))
+    let slot = at(dataSlot(receiver), length(receiver) * elementBytes)
+    copyMem(output, slot, int(elementBytes))
+    if layouts[layout.elem].owned:
+      zeroMem(slot, int(elementBytes))
   of "get":
     zeroMem(output, int(layouts[host.resultType].bytes))
     let index = argumentInteger(0)

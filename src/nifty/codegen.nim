@@ -26,6 +26,7 @@ type
     curThread: bool
     source: Module
     ownerPaths: Table[BindingId, string]
+    tempDrops: seq[tuple[typ: Typ, path: string]]
     typesReady: bool
     pendingOwners, pendingDynamics, pendingElements: seq[Typ]
     defaultTypes: seq[Typ]
@@ -393,7 +394,7 @@ proc hasEffects(g: Gen, e: Expr): bool =
   ## (func calls are pure and echo-free by construction.)
   if e.isNil:
     return false
-  if e.kind in {ObjectExpr, UnionWrapExpr}:
+  if e.kind in {ObjectExpr, UnionWrapExpr} or producesHeapOwner(e):
     return true
   if e.kind == CallExpr and e.sval in g.routines and
       g.routines[e.sval].kind == ProcRoutine:
@@ -404,13 +405,22 @@ proc hasEffects(g: Gen, e: Expr): bool =
     if g.hasEffects(k):
       return true
 
+proc markDropFloor(g: Gen): int =
+  g.tempDrops.len
+
+proc flushTempDrops(g: var Gen, floor = 0) =
+  while g.tempDrops.len > floor:
+    let item = g.tempDrops.pop()
+    g.put "ni_drop_" & mangle(item.typ) & "(&(" & item.path & "));"
+
 proc genPathOrdered(g: var Gen, e: Expr): string =
   ## An lvalue path with its index expressions hoisted in source order.
   case e.kind
   of UnionProjectExpr:
     "(" & g.genPathOrdered(e.kids[0]) & ").m_payload.m_" & e.typ.name
   of FieldExpr:
-    g.genPathOrdered(e.kids[0]) & ".m_" & e.sval
+    let field = g.genPathOrdered(e.kids[0]) & ".m_" & e.sval
+    if e.unwrapOpt: field & ".m_val" else: field
   of IndexExpr:
     let base = g.genPathOrdered(e.kids[0])
     let idx = g.genOrdered(e.kids[1])
@@ -465,26 +475,41 @@ proc genOrdered(g: var Gen, e: Expr): string =
   if e.wrapOpt and typeSize(e.typ) > arenaThreshold:
     let temporary = g.freshTemp(e)
     let optional = e.typ
+    let wasConsumed = e.consumedOwner
     e.wrapOpt = false
     e.typ = deOpt(optional)
+    e.consumedOwner = true
     let inner = g.genOrdered(e)
     e.typ = optional
     e.wrapOpt = true
+    e.consumedOwner = wasConsumed
     g.put "memmove(&" & temporary & ".m_val, &(" & inner &
       "), sizeof(" & temporary & ".m_val));"
     g.put temporary & ".m_ok = true;"
+    if producesHeapOwner(e) and not wasConsumed:
+      g.tempDrops.add((optional, temporary))
     return temporary
   if e.wrapOpt:
     let optT = e.typ
+    let wasConsumed = e.consumedOwner
     e.wrapOpt = false
     e.typ = deOpt(optT)
+    e.consumedOwner = true
     let inner = g.genOrdered(e)
     e.typ = optT
     e.wrapOpt = true
-    return "((" & cBase(optT) & "){ .m_val = " & inner & ", .m_ok = true })"
+    e.consumedOwner = wasConsumed
+    let wrapped = "((" & cBase(optT) & "){ .m_val = " & inner & ", .m_ok = true })"
+    if producesHeapOwner(e) and not wasConsumed:
+      let tmp = g.tempFor(e, wrapped)
+      g.tempDrops.add((optT, tmp))
+      return tmp
+    return wrapped
   if destinationCall(e):
     let temporary = g.freshTemp(e)
     g.genCallInto(e, "&" & temporary)
+    if producesHeapOwner(e) and not e.consumedOwner:
+      g.tempDrops.add((e.typ, temporary))
     return temporary
   if e.kind == NoneExpr and typeSize(e.typ) > arenaThreshold:
     let temporary = g.freshTemp(e)
@@ -503,6 +528,8 @@ proc genOrdered(g: var Gen, e: Expr): string =
           $typeSize(child.typ) & "LL);"
       else:
         g.put destination & " = " & value & ";"
+    if producesHeapOwner(e) and not e.consumedOwner:
+      g.tempDrops.add((e.typ, temporary))
     temporary
   of UnionWrapExpr:
     let
@@ -510,6 +537,8 @@ proc genOrdered(g: var Gen, e: Expr): string =
       temporary = g.freshTemp(e)
     g.put temporary & ".m_tag = " & $e.kids[0].typ.typeId & "ULL;"
     g.put temporary & ".m_payload.m_" & e.kids[0].typ.name & " = " & payload & ";"
+    if producesHeapOwner(e) and not e.consumedOwner:
+      g.tempDrops.add((e.typ, temporary))
     temporary
   of UnionProjectExpr:
     g.tempFor(e, g.genPathOrdered(e))
@@ -539,7 +568,10 @@ proc genOrdered(g: var Gen, e: Expr): string =
     elif e.sval == "toCString" and e.kids[0].typ != nil and
         e.kids[0].typ.kind == StringType:
       let base = g.genPathOrdered(e.kids[0])
-      g.tempFor(e, "ni_make_cstring(" & base & ".m_data, " & base & ".m_len)")
+      let res = g.tempFor(e, "ni_make_cstring(" & base & ".m_data, " & base & ".m_len)")
+      if producesHeapOwner(e) and not e.consumedOwner:
+        g.tempDrops.add((e.typ, res))
+      res
     elif e.sval == "toInt" and e.kids[0].typ != nil and
         e.kids[0].typ.kind == StringType:
       let base = g.tempFor(e.kids[0], g.genOrdered(e.kids[0]))
@@ -578,8 +610,10 @@ proc genOrdered(g: var Gen, e: Expr): string =
       g.put (if e.sval == "and": "if (" & t & ") {"
         else: "if (!" & t & ") {")
       inc g.ind
+      let rhsFloor = g.markDropFloor()
       let r = g.genOrdered(e.kids[1])
       g.put t & " = " & r & ";"
+      g.flushTempDrops(rhsFloor)
       dec g.ind
       g.put "}"
       t
@@ -597,7 +631,7 @@ proc genOrdered(g: var Gen, e: Expr): string =
       let a = strSliceOrd(g, e.kids[0])
       let b = strSliceOrd(g, e.kids[1])
       let eq = "ni_streq(" & a & ", " & b & ")"
-      if e.sval == "==": "(" & eq & ")" else: "(!" & eq & ")"
+      g.tempFor(e, if e.sval == "==": "(" & eq & ")" else: "(!" & eq & ")")
     else:
       let a = g.genOrdered(e.kids[0])
       let b = g.genOrdered(e.kids[1])
@@ -634,7 +668,10 @@ proc genOrdered(g: var Gen, e: Expr): string =
       g.put call & ";"
       ""
     else:
-      g.tempFor(e, call)
+      let res = g.tempFor(e, call)
+      if producesHeapOwner(e) and not e.consumedOwner:
+        g.tempDrops.add((e.typ, res))
+      res
   of MethodExpr:
     let bt = e.kids[0].typ
     if e.sval == "or" and bt != nil and bt.opt:
@@ -649,10 +686,24 @@ proc genOrdered(g: var Gen, e: Expr): string =
       if e.typ.isNil:
         g.put call & ";"
         return ""
-      return g.tempFor(e, call)
+      let res = g.tempFor(e, call)
+      if producesHeapOwner(e) and not e.consumedOwner:
+        g.tempDrops.add((e.typ, res))
+      return res
     let base = g.genPathOrdered(e.kids[0])
     let fn = cBase(bt) & "_" & e.sval
-    if bt.dynamic and bt.kind == SeqType and e.kids.len == 2 and
+    if bt.dynamic and bt.kind == SeqType and e.kids.len == 2 and e.moveAppend:
+      let moved = g.freshTemp(e.kids[1])
+      if destinationCall(e.kids[1]):
+        g.genCallInto(e.kids[1], "&" & moved)
+      elif e.kids[1].typ.kind == ArrayType:
+        let v = g.genPathOrdered(e.kids[1])
+        g.put "memcpy(" & moved & ", " & v & ", " & $typeSize(e.kids[1].typ) & "LL);"
+      else:
+        let v = g.genOrdered(e.kids[1])
+        g.put moved & " = " & v & ";"
+      call = fn & "Move(&" & base & ", &" & moved & ")"
+    elif bt.dynamic and bt.kind == SeqType and e.kids.len == 2 and
         (e.sval == "copyFrom" or
           (e.sval in ["add", "push"] and hasOwned(bt.elem))):
       let arg =
@@ -671,7 +722,10 @@ proc genOrdered(g: var Gen, e: Expr): string =
       g.put call & ";"
       ""
     else:
-      g.tempFor(e, call)
+      let res = g.tempFor(e, call)
+      if producesHeapOwner(e) and not e.consumedOwner:
+        g.tempDrops.add((e.typ, res))
+      res
 
 proc destinationCall(e: Expr): bool =
   ## Large user calls and dynamic gets can write directly to a destination.
@@ -785,6 +839,7 @@ proc genBlock(g: var Gen, body: seq[Stmt], scope: int) =
   dec g.ind
 
 proc genStmt(g: var Gen, s: Stmt) =
+  let stmtFloor = g.markDropFloor()
   case s.kind
   of VarStmt, LetStmt:
     let declaration = $s.line & ":" & s.name
@@ -823,10 +878,12 @@ proc genStmt(g: var Gen, s: Stmt) =
         g.put "*v_" & s.name & " = " & v & ";"
       else:
         g.initialize("v_" & s.name, s.typ)
+      g.flushTempDrops(stmtFloor)
       return
     if destinationCall(s.init):
       g.put cDecl("v_" & s.name, s.typ) & ";"
       g.genCallInto(s.init, "&v_" & s.name)
+      g.flushTempDrops(stmtFloor)
       return
     if s.typ.kind == ArrayType and s.init != nil:
       # C cannot initialize an array from another; declare then copy.
@@ -835,6 +892,7 @@ proc genStmt(g: var Gen, s: Stmt) =
         else: g.genExpr(s.init)
       g.put cDecl("v_" & s.name, s.typ) & ";"
       g.put "memcpy(v_" & s.name & ", " & v & ", " & $typeSize(s.typ) & "LL);"
+      g.flushTempDrops(stmtFloor)
       return
     if s.init == nil and s.typ.kind == IntType and not s.typ.opt:
       g.put cDecl("v_" & s.name, s.typ) & " = " &
@@ -853,30 +911,45 @@ proc genStmt(g: var Gen, s: Stmt) =
       elif s.typ.kind == BoolType: "false"
       else: "0"
     g.put cDecl("v_" & s.name, s.typ) & " = " & init & ";"
+    g.flushTempDrops(stmtFloor)
   of AssignStmt:
     if hasOwned(s.lhs.typ):
       let lhs = g.genPathOrdered(s.lhs)
       let captured = "ni_t" & $g.tmpN
       inc g.tmpN
       if typeSize(s.rhs.typ) > arenaThreshold:
-        let rhs = g.genOrdered(s.rhs)
+        let rhs =
+          if s.lhs.typ.kind == ArrayType: g.genPathOrdered(s.rhs)
+          else: g.genOrdered(s.rhs)
         g.put "ni_drop_" & mangle(s.lhs.typ) & "(&(" & lhs & "));"
-        g.put lhs & " = " & rhs & ";"
+        if s.lhs.typ.kind == ArrayType:
+          g.put "memcpy(" & lhs & ", " & rhs & ", " & $typeSize(s.lhs.typ) & "LL);"
+        else:
+          g.put lhs & " = " & rhs & ";"
+        g.flushTempDrops(stmtFloor)
         return
       g.put cDecl(captured, s.rhs.typ) & ";"
       if destinationCall(s.rhs):
         g.genCallInto(s.rhs, "&" & captured)
+      elif s.lhs.typ.kind == ArrayType:
+        let rhs = g.genPathOrdered(s.rhs)
+        g.put "memcpy(" & captured & ", " & rhs & ", " & $typeSize(s.lhs.typ) & "LL);"
       else:
         let rhs = g.genOrdered(s.rhs)
         g.put captured & " = " & rhs & ";"
       g.put "ni_drop_" & mangle(s.lhs.typ) & "(&(" & lhs & "));"
-      g.put lhs & " = " & captured & ";"
+      if s.lhs.typ.kind == ArrayType:
+        g.put "memcpy(" & lhs & ", " & captured & ", " & $typeSize(s.lhs.typ) & "LL);"
+      else:
+        g.put lhs & " = " & captured & ";"
+      g.flushTempDrops(stmtFloor)
       return
     if destinationCall(s.rhs):
       let lhs =
         if g.hasEffects(s.lhs): g.genPathOrdered(s.lhs)
         else: g.genExpr(s.lhs)
       g.genCallInto(s.rhs, "&(" & lhs & ")")
+      g.flushTempDrops(stmtFloor)
       return
     if s.lhs.typ != nil and s.lhs.typ.kind == ArrayType:
       var lhs, rhs: string
@@ -887,6 +960,7 @@ proc genStmt(g: var Gen, s: Stmt) =
         lhs = g.genExpr(s.lhs)
         rhs = g.genExpr(s.rhs)
       g.put "memcpy(" & lhs & ", " & rhs & ", " & $typeSize(s.lhs.typ) & "LL);"
+      g.flushTempDrops(stmtFloor)
       return
     if s.lhs.kind == IndexExpr and s.lhs.kids[0].typ != nil and
         s.lhs.kids[0].typ.kind in {DenseMapType, SparseMapType}:
@@ -912,6 +986,7 @@ proc genStmt(g: var Gen, s: Stmt) =
       g.put lhs & " = " & rhs & ";"
     else:
       g.put g.genExpr(s.lhs) & " = " & g.genExpr(s.rhs) & ";"
+    g.flushTempDrops(stmtFloor)
   of IfStmt:
     var anyEff = false
     for br in s.elifs:
@@ -930,9 +1005,11 @@ proc genStmt(g: var Gen, s: Stmt) =
       # nested else blocks give every condition its own sequence point.
       var closes = 0
       for i, br in s.elifs:
+        let condFloor = g.markDropFloor()
         let cnd =
           if g.hasEffects(br.cond): g.genOrdered(br.cond)
           else: g.genExpr(br.cond)
+        g.flushTempDrops(condFloor)
         g.put "if (" & cnd & ") {"
         g.genBlock(br.body, br.scope)
         if i < s.elifs.len - 1 or s.elseBody.len > 0:
@@ -960,7 +1037,9 @@ proc genStmt(g: var Gen, s: Stmt) =
       else:
         g.put "for (;;) {"
       inc g.ind
+      let condFloor = g.markDropFloor()
       let cnd = g.genOrdered(s.cond)
+      g.flushTempDrops(condFloor)
       g.put "if (!(" & cnd & ")) break;"
       g.genBody(s.body, s.bodyScope)
       dec g.ind
@@ -991,6 +1070,7 @@ proc genStmt(g: var Gen, s: Stmt) =
     let hiS =
       if g.hasEffects(s.hi): g.genOrdered(s.hi) else: g.genExpr(s.hi)
     g.put "const int64_t " & tmp & " = " & hiS & ";"
+    g.flushTempDrops(stmtFloor)
     g.put "for (; v_" & s.name & (if s.inclusive: " <= " else: " < ") & tmp &
       "; ++v_" & s.name & ") {"
     g.genBlock(s.body, s.bodyScope)
@@ -1035,6 +1115,7 @@ proc genStmt(g: var Gen, s: Stmt) =
           if g.hasEffects(s.value): g.genOrdered(s.value)
           else: g.genExpr(s.value)
         g.put "*ni_ret = " & v & ";"
+      g.flushTempDrops(stmtFloor)
       g.cleanup(s.drops)
       if g.curFrame > 0:
         g.put "ni_sp = ni_base;"
@@ -1046,6 +1127,7 @@ proc genStmt(g: var Gen, s: Stmt) =
       let captured = "ni_return" & $g.tmpN
       inc g.tmpN
       g.put cDecl(captured, g.curRet) & " = " & v & ";"
+      g.flushTempDrops(stmtFloor)
       g.cleanup(s.drops)
       if g.curFrame > 0:
         g.put "ni_sp = ni_base;"
@@ -1137,6 +1219,7 @@ proc genStmt(g: var Gen, s: Stmt) =
         g.put "(void)(" & v & ");"
     else:
       g.put "(void)(" & g.genExpr(s.value) & ");"
+    g.flushTempDrops(stmtFloor)
   of CallStmt:
     if g.hasEffects(s.value):
       let v = g.genOrdered(s.value)
@@ -1144,6 +1227,7 @@ proc genStmt(g: var Gen, s: Stmt) =
         g.put v & ";"
     else:
       g.put g.genExpr(s.value) & ";"
+    g.flushTempDrops(stmtFloor)
 
 const cPrelude = """
 #include <stdio.h>
@@ -1261,11 +1345,14 @@ proc emitTypeDefs(g: var Gen, t: Typ) =
     g.emitted.incl key
     let n = "NS_" & key
     let b = cBase(base)
+    if "forward:" & key notin g.emitted:
+      g.put "typedef struct " & n & " " & n & ";"
+      g.emitted.incl "forward:" & key
     g.put ""
-    g.put "typedef struct {"
+    g.put "struct " & n & " {"
     g.put "  " & b & " m_val;"
     g.put "  bool m_ok;"
-    g.put "} " & n & ";"
+    g.put "};"
     g.put "static " & b & " " & n & "_or(" & n & " r, " & b &
       " fb) { return r.m_ok ? r.m_val : fb; }"
     if base.kind == CStringType:
@@ -1370,11 +1457,14 @@ proc emitTypeDefs(g: var Gen, t: Typ) =
     g.emitted.incl key
     let n = "NS_" & key
     let e = cBase(t.elem)
+    if "forward:" & key notin g.emitted:
+      g.put "typedef struct " & n & " " & n & ";"
+      g.emitted.incl "forward:" & key
     g.put ""
-    g.put "typedef struct {"
+    g.put "struct " & n & " {"
     g.put "  int64_t m_len;"
     g.put "  " & e & " m_data[" & $t.len & "];"
-    g.put "} " & n & ";"
+    g.put "};"
     g.put "static void " & n & "_add(" & n & " *s, " & e &
       " v) { s->m_data[s->m_len] = v; s->m_len += 1; }"
     g.put "static bool " & n & "_push(" & n & " *s, " & e &
@@ -1390,11 +1480,14 @@ proc emitTypeDefs(g: var Gen, t: Typ) =
     g.emitted.incl key
     let n = "NS_" & key
     g.emitTypeDefs(optOf(intType())) # find/toInt return int?
+    if "forward:" & key notin g.emitted:
+      g.put "typedef struct " & n & " " & n & ";"
+      g.emitted.incl "forward:" & key
     g.put ""
-    g.put "typedef struct {"
+    g.put "struct " & n & " {"
     g.put "  int64_t m_len;"
     g.put "  uint8_t m_data[" & $t.len & "];"
-    g.put "} " & n & ";"
+    g.put "};"
     g.put "static void " & n & "_adds(" & n &
       " *s, const uint8_t *d, int64_t k) { " &
       "if (k > 0) memcpy(&s->m_data[s->m_len], d, (size_t)k); " &
@@ -1684,12 +1777,25 @@ proc emitTypeDefs(g: var Gen, t: Typ) =
   else:
     discard
 
+proc emitExprTypeDefs(g: var Gen, e: Expr) =
+  if e.isNil:
+    return
+  g.emitTypeDefs(e.typ)
+  g.emitTypeDefs(e.wrapSource)
+  for child in e.kids:
+    g.emitExprTypeDefs(child)
+
 proc emitBodyTypeDefs(g: var Gen, body: seq[Stmt]) =
   for s in body:
     if s.kind in {VarStmt, LetStmt, ForEachStmt}:
       g.emitTypeDefs(s.typ)
+    for e in [s.init, s.lhs, s.rhs, s.cond, s.lo, s.hi, s.value]:
+      g.emitExprTypeDefs(e)
+    for a in s.args:
+      g.emitExprTypeDefs(a)
     g.emitBodyTypeDefs(s.body)
     for br in s.elifs:
+      g.emitExprTypeDefs(br.cond)
       g.emitBodyTypeDefs(br.body)
     g.emitBodyTypeDefs(s.elseBody)
 
@@ -1755,26 +1861,49 @@ proc generatePass(m: Module, src: string,
       return
     forwards.incl mangle(t)
     if t.opt:
+      g.put "typedef struct " & cBase(t) & " " & cBase(t) & ";"
+      g.emitted.incl "forward:" & mangle(t)
       forward(deOpt(t))
-    elif t.kind in {ObjectType, UnionType} or t.dynamic:
+    elif t.kind in {ObjectType, UnionType, SeqType, StringType} or t.dynamic:
       g.put "typedef struct " & cBase(t) & " " & cBase(t) & ";"
       g.emitted.incl "forward:" & mangle(t)
       for field in t.fields:
         forward(field.typ)
       for member in t.members:
         forward(member)
-      if t.dynamic and t.kind == SeqType:
+      if t.kind == SeqType:
         forward(t.elem)
     elif t.kind == ArrayType:
       forward(t.elem)
+  proc forwardExpr(e: Expr) =
+    if e.isNil:
+      return
+    forward(e.typ)
+    forward(e.wrapSource)
+    for child in e.kids:
+      forwardExpr(child)
+  proc forwardBody(body: seq[Stmt]) =
+    for s in body:
+      if s.kind in {VarStmt, LetStmt, ForEachStmt}:
+        forward(s.typ)
+      for e in [s.init, s.lhs, s.rhs, s.cond, s.lo, s.hi, s.value]:
+        forwardExpr(e)
+      for a in s.args:
+        forwardExpr(a)
+      forwardBody(s.body)
+      for br in s.elifs:
+        forwardExpr(br.cond)
+        forwardBody(br.body)
+      forwardBody(s.elseBody)
   for td in m.types:
     forward(td.typ)
   for gd in m.globals:
     forward(gd.typ)
-  for r in m.routines:
+  for r in routines:
     for pm in r.params:
       forward(pm.typ)
     forward(r.ret)
+    forwardBody(r.body)
   for td in m.types:
     g.emitTypeDefs(td.typ)
   for gd in m.globals:

@@ -181,9 +181,16 @@ single-thread scope errors do not fire), and the report prints
 Recursion is rejected in all three: routines must be declared before use,
 there are no forward declarations, and a routine may not call itself.
 
-Routines can return non-owning values of any size — arrays, bounded strings,
-and objects without owned fields. Values containing growable storage cannot
-be returned or implicitly copied; pass a `var` output parameter instead.
+Routines can return values of any size — scalars, arrays, bounded strings,
+objects, unions, optionals, and (from a `proc`) growable `string` and `seq[T]`
+owners or aggregates containing them (`cstring` remains scoped-local-only).
+Returning an owning value transfers ownership to the caller at compile time
+with no reference counts or runtime drop flags: a returned local owner is
+omitted from callee cleanup on that return path and cleaned up by the caller
+that ultimately retains it (or at the end of the statement if the returned
+temporary is not stored). Borrowed parameters, `for`-loop borrows, global
+owners, string literals, and interior fields or elements cannot be returned
+as owners, and an owner cannot be used again after its ownership transfers.
 C cannot return arrays (and returning a big struct by value
 would land a copy on the C stack), so any return of an array or of a
 value over the arena threshold compiles to **destination passing**: the
@@ -446,8 +453,9 @@ passed to them remain valid in generic routines.
   union must have a finite statically known size.
   Objects without owned fields have C value semantics: assignment and
   non-`var` parameters copy (a fixed, compile-time-known cost), `var`
-  parameters pass by pointer. Objects with owned fields cannot be copied
-  or returned and are borrowed by parameters. Field access `a.b` nests
+  parameters pass by pointer. Objects with owned fields cannot be implicitly
+  copied, are borrowed by parameters, and transfer ownership when returned
+  from a `proc`. Field access `a.b` nests
   freely with indexing (`particles[i].pos.x`). `Vec2(x, y)` initializes
   fields in declaration order; `Vec2()` uses their defaults. Owned fields
   begin empty, and union fields select their first declared member.
@@ -481,9 +489,8 @@ values can also be inspected, for example `type(17) == int`. Type
 expressions are comparable with `==` and `!=` in either operand order;
 they do not expose a numeric tag API.
 
-A union without owned storage may be optional (`JsonLeaf?`). Prove
-presence with `.ok` before inspecting its active member with `type()`.
-Optional unions containing owned storage remain prohibited.
+A union may be optional (`JsonLeaf?`, `JsonNode?`). Prove presence with
+`.ok` before inspecting its active member with `type()`.
 
 Member values convert to their declared union at initialization,
 assignment, argument, return, and container element boundaries. An
@@ -628,8 +635,10 @@ Growth can relocate the payload, but the caller's owner remains the same.
   zeroes removed owned elements. A sequence of a nonzero range can still
   start empty and accept supplied values through `add` or `push`.
 - `add(x): bool` and `push(x): bool` append a sequence element, growing as
-  necessary. An owned element is copied into independent owned storage;
-  allocation failure leaves the destination unchanged.
+  necessary. Freshly constructed, popped, or returned owned rvalues move
+  into the sequence without copying (releasing the value if sequence growth
+  fails); existing borrowed owners are copied into independent owned
+  storage, and allocation failure leaves the destination unchanged.
 - On growable strings, `add(text): bool`, `addByte(byte): bool`, and
   `addNum(integer): bool` append, while `copyRange(src, lo, hi): bool`
   replaces the contents with the clamped source range.
@@ -640,10 +649,10 @@ Growth can relocate the payload, but the caller's owner remains the same.
   owner copy.
 - `clear()` destroys live owned elements and sets length to zero while
   retaining capacity for reuse. It does not allocate.
-- `pop()` requires proven nonempty storage and returns the last element.
-  It is available only for element types without owned storage whose value
-  size is at most 256 bytes. Shrink or clear a sequence to destroy owned
-  elements instead.
+- `pop()` requires proven nonempty storage and returns the last element
+  for any element type whose value size is at most 256 bytes. On a growable
+  sequence of owned elements, `pop()` transfers ownership of the removed
+  element to the caller and zeroes the vacated slot.
 - `get(index)` returns an optional copied element, or `none` if out of
   range; it is available only for nonoptional element types without owned
   storage. Large results use destination passing, with the same direct
@@ -662,19 +671,24 @@ program. Allocating operations are available in `proc` and `thread`, not
 in `func`.
 
 Ownership follows the containing value. `seq[string]`, objects with
-growable fields, and arrays of those objects release their contents
-recursively. Locals clean up on normal scope exit, including `return` and
-`break`; a loop-local owner is cleaned up each iteration. A global owner is
-cleaned up after all threads join. Existing restrictions against escaping
-a `with` block still apply. A nested `block:` is the way to request earlier
-cleanup without a public `free` operation.
+growable fields, optionals and unions containing them, and arrays of those
+objects release their contents recursively. Locals clean up on normal scope
+exit, including `return` and `break`, except on a `return` path that
+transfers the local owner to the caller; a loop-local owner is cleaned up
+each iteration, and an unconsumed owned call or `pop()` temporary is
+released at the end of its statement. A global owner is cleaned up after
+all threads join. Existing restrictions against escaping a `with` block
+still apply. A nested `block:` is the way to request earlier cleanup
+without a public `free` operation.
 
-Owned values cannot be initialized from another owner, assigned, returned,
-or sent through a channel. The restriction applies recursively to values
-containing owners. For this version, owned values are also excluded from
-optionals, queues, and maps. Fixed sequences can contain owners, but their
-copying `add`, `push`, and `pop` operations cannot be used on owned elements.
-Use dynamic sequences for collections of dynamically allocated values.
+Owned values cannot be initialized or assigned by copying an existing
+owner variable, or sent through a channel; initialization and assignment
+accept only fresh constructors, `none`, `seq.pop()`, or ownership-transferring
+calls, while explicit deep copies use `copyFrom`. The restriction applies
+recursively to values containing owners. Owned values remain excluded from
+queues and maps. Fixed sequences can contain owners, but their copying
+`add`, `push`, and `pop` operations cannot be used on owned elements. Use
+dynamic sequences for collections of dynamically allocated values.
 
 Read-only parameters borrow owned values for the duration of the call.
 Mutable parameters borrow exclusively: while the borrow is active, the
@@ -698,9 +712,11 @@ not destroy the global owner's storage.
 
 `T?` is a flow-typed optional: a value that may be absent. Usable
 anywhere a regular type is — variables, params, returns, object fields,
-container elements and map values; only `set` elements and map *keys*
-stay non-optional (domains, not values). Values containing growable storage
-cannot be optional in this version.
+container elements and map values (including growable `string?`, `seq[T]?`,
+and optional owning objects or unions; `cstring?` remains restricted to
+scoped `.toCString()` locals, and `.or(fallback)` requires a non-owning
+type); only `set` elements and map *keys* stay non-optional (domains, not
+values).
 
 - `none` is the absent value — for *missing*, not for failure. A plain
   value converts implicitly (it is self-evidently present). Zero-init is

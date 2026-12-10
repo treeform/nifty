@@ -1,0 +1,8 @@
+proc maybe(): string? =
+  return none
+
+thread main() =
+  let text = maybe()
+  var fallback: string
+  discard fallback.add("x")
+  echo text.or(fallback)

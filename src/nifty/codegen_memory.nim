@@ -157,10 +157,28 @@ static bool $N_reserve($N *s, int64_t k) {
     g.put "static bool " & n & "_add(" & n & " *s, " & arg & ") {"
     g.put "  return " & n & "_push(s, v);"
     g.put "}"
-    if not ownsElements:
-      g.put "static " & elem & " " & n & "_pop(" & n & " *s) {"
-      g.put "  return s->m_data[--s->m_len];"
+    if ownsElements:
+      g.put "static bool " & n & "_pushMove(" & n & " *s, " & elem & " *v) {"
+      g.put "  if (s->m_len == INT64_MAX || !" & n & "_reserve(s, s->m_len + 1)) {"
+      g.put "    ni_drop_" & child & "(v);"
+      g.put "    return false;"
+      g.put "  }"
+      g.put "  s->m_data[s->m_len++] = *v;"
+      g.put "  memset(v, 0, sizeof(*v));"
+      g.put "  return true;"
       g.put "}"
+      g.put "static bool " & n & "_addMove(" & n & " *s, " & elem & " *v) {"
+      g.put "  return " & n & "_pushMove(s, v);"
+      g.put "}"
+    if not bigRet(t.elem):
+      g.put "static " & elem & " " & n & "_pop(" & n & " *s) {"
+      g.put "  --s->m_len;"
+      g.put "  " & elem & " out = s->m_data[s->m_len];"
+      if ownsElements:
+        g.put "  memset(&s->m_data[s->m_len], 0, sizeof(out));"
+      g.put "  return out;"
+      g.put "}"
+    if not ownsElements:
       let optional = cBase(optOf(t.elem))
       if bigRet(optOf(t.elem)):
         g.put "static void " & n & "_getInto(const " & n &
@@ -339,7 +357,7 @@ proc emitWalkers(g: var Gen) =
   g.put "    ni_frame *frame = *stack;"
   g.put "    switch (frame->kind) {"
   for index, t in owned:
-    if t.dynamic and t.kind == SeqType and hasOwned(t.elem):
+    if not t.opt and t.dynamic and t.kind == SeqType and hasOwned(t.elem):
       g.put "    case " & $index & ": {"
       g.put "      " & cBase(t) & " *s = frame->owner;"
       g.put "      if (s->m_len > 0) {"
@@ -407,7 +425,7 @@ proc emitWalkers(g: var Gen) =
   g.put "  while (*tasks) { ni_task *task = *tasks; *tasks = task->next;"
   g.put "    bool ok = true; switch (task->kind) {"
   for index, t in owned:
-    if t.kind == SeqType and hasOwned(t.elem):
+    if not t.opt and t.kind == SeqType and hasOwned(t.elem):
       g.put "    case " & $index & ": {"
       g.put "      " & cBase(t) & " *s = task->dst; const " & cBase(t) & " *d = task->src;"
       g.put "      for (int64_t i = 0; ok && i < d->m_len; ++i)"

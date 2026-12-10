@@ -242,6 +242,41 @@ block:
   doAssert buildReport(locked, "locked.nifty") == before
 
 block:
+  const TransferSource = """
+object Pair =
+  left: string
+  right: string
+
+proc maybeMake(ok: bool): Pair? =
+  var a: string
+  var b: string
+  var scratch: string
+  discard a.add("a")
+  discard b.add("b")
+  discard scratch.add("tmp")
+  if not ok:
+    return none
+  return Pair(a, b)
+
+thread main() =
+  let p = maybeMake(true)
+  echo p.ok
+"""
+  let
+    m = checked(TransferSource)
+    maker = m.routine("maybeMake")
+    aId = maker.body[0].binding
+    bId = maker.body[1].binding
+    scratchId = maker.body[2].binding
+    earlyReturn = maker.body[6].elifs[0].body[0]
+    finalReturn = maker.body[7]
+  doAssert m.semantics.bindings[aId].transferred
+  doAssert m.semantics.bindings[bId].transferred
+  doAssert not m.semantics.bindings[scratchId].transferred
+  doAssert m.names(earlyReturn.drops) == @["scratch", "b", "a"]
+  doAssert m.names(finalReturn.drops) == @["scratch"]
+
+block:
   let m = parsed(PlainSource)
   doAssert m.semantics == nil
   rejectsUnchecked:
