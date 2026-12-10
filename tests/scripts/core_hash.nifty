@@ -1,0 +1,15 @@
+import core/hash
+
+thread main() =
+  var digits: string; discard digits.copyFrom("123456789")
+  var wiki: string; discard wiki.copyFrom("Wikipedia")
+  var hello: string; discard hello.copyFrom("hello")
+
+  let c32 = hash.crc32(digits)
+  let a32 = hash.adler32(wiki)
+  let fnv = hash.fnv1a32(hello)
+  let djb = hash.djb2(hello)
+  let m1 = hash.mixU32(42)
+  let m2 = hash.mixU32(43)
+
+  echo c32, " ", a32, " ", fnv, " ", djb, " ", (m1 != m2)

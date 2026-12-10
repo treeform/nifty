@@ -1,0 +1,55 @@
+# Core non-cryptographic hashes and checksums (FNV-1a, DJB2, CRC-32, Adler-32, fmix32).
+
+const Mask32 = 4294967295
+const Crc32Poly = 3988292384
+
+func mulMod32(a0: 0 .. Mask32, b0: 0 .. Mask32): uint32 =
+  let aLo = a0 bitand 65535
+  let aHi = a0 shr 16
+  let bLo = b0 bitand 65535
+  let bHi = b0 shr 16
+  let lo = aLo * bLo
+  let mid = ((aHi * bLo + aLo * bHi) bitand 65535) shl 16
+  return (lo + mid) bitand Mask32
+
+func fnv1a32(s: string): uint32 =
+  var h: 0 .. Mask32 = 2166136261
+  for i in 0 ..< s.len:
+    h = h bitxor s[i]
+    h = mulMod32(h, 16777619)
+  return h
+
+func djb2(s: string): uint32 =
+  var h: 0 .. Mask32 = 5381
+  for i in 0 ..< s.len:
+    let shifted = (h shl 5) bitand Mask32
+    h = (shifted + h + s[i]) bitand Mask32
+  return h
+
+func crc32(s: string): uint32 =
+  var crc: 0 .. Mask32 = Mask32
+  for i in 0 ..< s.len:
+    crc = crc bitxor s[i]
+    for _ in 0 ..< 8:
+      if (crc bitand 1) != 0:
+        crc = (crc shr 1) bitxor Crc32Poly
+      else:
+        crc = crc shr 1
+  return crc bitxor Mask32
+
+func adler32(s: string): uint32 =
+  var a: 0 .. 65520 = 1
+  var b: 0 .. 65520 = 0
+  for i in 0 ..< s.len:
+    a = (a + s[i]) % 65521
+    b = (b + a) % 65521
+  return ((b shl 16) bitor a) bitand Mask32
+
+func mixU32(x0: uint32): uint32 =
+  var h: 0 .. Mask32 = x0
+  h = h bitxor (h shr 16)
+  h = mulMod32(h, 2246822507)
+  h = h bitxor (h shr 13)
+  h = mulMod32(h, 3266489909)
+  h = h bitxor (h shr 16)
+  return h
