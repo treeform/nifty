@@ -1,0 +1,53 @@
+# Advent-style Day 63: Bitset Permission Algebra
+# Exercises `set[0 .. 31]` membership, inclusion, exclusion, union,
+# intersection, difference, and symmetric difference.
+
+func popcount32(s: set[0 .. 31]): 0 .. 32 =
+  var cnt: 0 .. 32 = 0
+  for bit in 0 .. 31:
+    if s.contains(bit) and cnt < 32:
+      cnt = cnt + 1
+  return cnt
+
+func setUnion(a: set[0 .. 31], b: set[0 .. 31]): set[0 .. 31] =
+  var r = a
+  for bit in 0 .. 31:
+    if b.contains(bit):
+      r.incl(bit)
+  return r
+
+func setInter(a: set[0 .. 31], b: set[0 .. 31]): set[0 .. 31] =
+  var r: set[0 .. 31]
+  for bit in 0 .. 31:
+    if a.contains(bit) and b.contains(bit):
+      r.incl(bit)
+  return r
+
+func setDiff(a: set[0 .. 31], b: set[0 .. 31]): set[0 .. 31] =
+  var r = a
+  for bit in 0 .. 31:
+    if b.contains(bit):
+      r.excl(bit)
+  return r
+
+thread main() =
+  var admin: set[0 .. 31]
+  var editor: set[0 .. 31]
+  var revoked: set[0 .. 31]
+
+  let adminPerms = [0, 1, 2, 3, 7, 15, 31]
+  let editorPerms = [1, 2, 4, 7, 12]
+  let revokedPerms = [2, 15]
+  for p in adminPerms:
+    admin.incl(p)
+  for p in editorPerms:
+    editor.incl(p)
+  for p in revokedPerms:
+    revoked.incl(p)
+
+  let both = setInter(admin, editor)
+  let anyPerm = setUnion(admin, editor)
+  let effective = setDiff(anyPerm, revoked)
+  let symDiff = setDiff(anyPerm, both)
+
+  echo "both=", popcount32(both), " union=", popcount32(anyPerm), " eff=", popcount32(effective), " sym=", popcount32(symDiff)

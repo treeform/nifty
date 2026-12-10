@@ -1,0 +1,50 @@
+# Project Euler #64: Odd Period Square Roots
+# How many continued fractions for sqrt(N), N <= 10,000, have an odd period?
+# Expected answer: 1322
+
+func isqrt(n: 1 .. 10000): 1 .. 100 =
+  var r: 1 .. 100 = 1
+  for k in 1 .. 100:
+    if k * k <= n:
+      r = k
+    else:
+      break
+  return r
+
+func cfPeriod(n: 1 .. 10000): 0 .. 500 =
+  let a0 = isqrt(n)
+  if a0 * a0 == n:
+    return 0
+  var m: 0 .. 200 = 0
+  var d: 1 .. 400 = 1
+  var a: 1 .. 200 = a0
+  var period: 0 .. 500 = 0
+
+  while true max 500:
+    let nextM = d * a - m
+    if nextM < 0 or nextM > 200:
+      break
+    m = nextM
+    let num = n - m * m
+    if num <= 0:
+      break
+    let nextD = num / d
+    if nextD < 1 or nextD > 400:
+      break
+    d = nextD
+    let nextA = (a0 + m) / d
+    if nextA < 1 or nextA > 200:
+      break
+    a = nextA
+    if period < 500:
+      period = period + 1
+    if a == 2 * a0:
+      break
+  return period
+
+thread main() =
+  var oddCount: 0 .. 10000 = 0
+  for n in 2 .. 10000:
+    if cfPeriod(n) % 2 == 1 and oddCount < 10000:
+      oddCount = oddCount + 1
+  echo "Euler #64 = ", oddCount

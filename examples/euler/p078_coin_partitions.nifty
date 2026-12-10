@@ -1,0 +1,50 @@
+# Project Euler #78: Coin Partitions
+# Find the least value of n for which p(n) is divisible by one million.
+# Uses Euler's pentagonal number theorem:
+#   p(n) = sum_{k >= 1} (-1)^{k-1} * (p(n - k(3k-1)/2) + p(n - k(3k+1)/2))
+# Expected answer: 55374
+
+const MaxN = 56000
+const Mod = 1000000
+
+thread main() =
+  var p: array[MaxN + 1, 0 .. Mod - 1]
+  p[0] = 1
+  var answer: 0 .. MaxN = 0
+
+  for n in 1 .. MaxN:
+    var acc: -10000000 .. 10000000 = 0
+    for k in 1 .. 300:
+      let g1 = k * (3 * k - 1) / 2
+      if g1 > n:
+        break
+      let v1 = p[n - g1]
+      if k % 2 == 1:
+        if acc <= 10000000 - v1:
+          acc = acc + v1
+      else:
+        let next1 = acc - v1
+        if next1 >= -10000000:
+          acc = next1
+      let g2 = k * (3 * k + 1) / 2
+      if g2 <= n:
+        let v2 = p[n - g2]
+        if k % 2 == 1:
+          if acc <= 10000000 - v2:
+            acc = acc + v2
+        else:
+          let next2 = acc - v2
+          if next2 >= -10000000:
+            acc = next2
+      # Keep acc bounded in (-Mod, Mod)
+      acc = acc % Mod
+    var rem: -Mod .. Mod = acc % Mod
+    if rem < 0:
+      rem = rem + Mod
+    if rem >= 0 and rem < Mod:
+      p[n] = rem
+    if rem == 0:
+      answer = n
+      break
+
+  echo "Euler #78 = ", answer

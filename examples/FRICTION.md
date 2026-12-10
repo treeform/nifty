@@ -79,3 +79,11 @@ Friction points observed while porting Project Euler (`examples/euler/`) and Adv
 21. **Integer literals do not unify with bounded range `$T` in generic calls**
     - Observed in: `examples/advent/day57_generic_ring_buffer.nifty`
     - Calling `ringPush(ibuf, ihead, icount, 10)` where `ibuf: array[4, 0 .. 100]` fails with `generic 'ringPush': $T is bound to both 0 .. 100 and int` because the literal `10` binds `$T` to `int` rather than checking if `10` fits the `0 .. 100` bound from `ibuf`.
+
+22. **`for x in [1, 2, 3]:` cannot iterate directly over an array literal**
+    - Observed in: `examples/advent/day63_set_algebra.nifty`
+    - Iterating directly over an array literal (`for p in [0, 1, 2, 3]:`) fails with `iterate a container through a variable path`, requiring binding it to a temporary `let` variable first.
+
+23. **Lower-bound subtraction guard `if acc >= MIN + term:` does not prove `acc - term >= MIN`**
+    - Observed in: `examples/euler/p073_counting_fractions_in_a_range.nifty`, `examples/euler/p078_coin_partitions.nifty`
+    - While `if acc <= MAX - term:` proves `acc + term <= MAX`, the symmetric subtraction form `if acc >= MIN + term:` fails to prove `acc - term >= MIN`, forcing `let next = acc - term; if next >= MIN: acc = next`.

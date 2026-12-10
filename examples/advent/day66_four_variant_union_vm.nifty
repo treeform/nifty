@@ -1,0 +1,62 @@
+# Advent-style Day 66: 4-Variant Tagged Union VM over Channel
+# Streams 4-variant `Instr` tagged unions (`Push | Add | Mul | Halt`) from a
+# producer thread to a stack-VM consumer thread via `channel`.
+
+object Push =
+  val: 0 .. 100
+
+object Add =
+  dummy: 0 .. 1
+
+object Mul =
+  dummy: 0 .. 1
+
+object Halt =
+  code: 0 .. 10
+
+type Instr = Push or Add or Mul or Halt
+
+var progCh: channel[16, Instr]
+var doneCh: channel[2, 0 .. 100000]
+
+thread producer() =
+  # Computes ((3 + 4) * (5 + 6)) + 10 = 7 * 11 + 10 = 87
+  progCh.send(Push(3))
+  progCh.send(Push(4))
+  progCh.send(Add(0))
+  progCh.send(Push(5))
+  progCh.send(Push(6))
+  progCh.send(Add(0))
+  progCh.send(Mul(0))
+  progCh.send(Push(10))
+  progCh.send(Add(0))
+  progCh.send(Halt(0))
+
+thread vm() =
+  var stack: seq[16, 0 .. 100000]
+  while true max 32:
+    let ins = progCh.recv()
+    if type(ins) == Push:
+      discard stack.push(ins.val)
+    elif type(ins) == Add:
+      if stack.len >= 2:
+        let b = stack.pop()
+        let a = stack.pop()
+        if a <= 100000 - b:
+          discard stack.push(a + b)
+    elif type(ins) == Mul:
+      if stack.len >= 2:
+        let b = stack.pop()
+        let a = stack.pop()
+        if a <= 300 and b <= 300:
+          discard stack.push(a * b)
+    elif type(ins) == Halt:
+      break
+  if stack.len > 0:
+    doneCh.send(stack[stack.len - 1])
+  else:
+    doneCh.send(0)
+
+thread main() =
+  let res = doneCh.recv()
+  echo "vm result = ", res

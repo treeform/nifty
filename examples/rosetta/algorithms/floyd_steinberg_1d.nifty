@@ -1,0 +1,30 @@
+# Rosetta Code: 1D Error-Diffusion Dithering
+# Quantizes a 16-sample grayscale ramp [0..255] to binary {0, 255} by
+# propagating quantization error forward to the next pixel.
+
+const N = 16
+
+thread main() =
+  var buf: array[N, -512 .. 512]
+  for i in 0 ..< N:
+    buf[i] = i * 17
+
+  var outBits: array[N, 0 .. 1]
+  var ones: 0 .. N = 0
+  for i in 0 ..< N:
+    let oldVal = buf[i]
+    var quant: 0 .. 255 = 0
+    if oldVal >= 128:
+      quant = 255
+      outBits[i] = 1
+      if ones < N:
+        ones = ones + 1
+    let err = oldVal - quant
+    if i + 1 < N:
+      let nxt = buf[i + 1] + err
+      if nxt >= -512 and nxt <= 512:
+        buf[i + 1] = nxt
+
+  echo "ones=", ones, "/", N
+  for i in 0 ..< N:
+    echo outBits[i]

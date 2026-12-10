@@ -1,0 +1,44 @@
+# Project Euler #62: Cubic Permutations
+# Find the smallest cube for which exactly five permutations of its digits
+# are also cube.
+# Expected answer: 127035954683
+
+# Pack digit counts (0..9, each at most 12) into a 40-bit signature (4 bits per digit)
+proc digitSig(n: 0 .. 1000000000000): 0 .. 1099511627775 =
+  var counts: array[10, 0 .. 15]
+  var t: 0 .. 1000000000000 = n
+  while t > 0 max 16:
+    let d = t % 10
+    if counts[d] < 15:
+      counts[d] = counts[d] + 1
+    t = t / 10
+  var sig: 0 .. 1099511627775 = 0
+  for d in 0 .. 9:
+    sig = (sig * 16 + counts[d]) bitand 1099511627775
+  return sig
+
+object CubeGroup =
+  count: 0 .. 10
+  firstCube: 0 .. 1000000000000
+
+thread main() =
+  # Cubes with 12 digits: n in 4642 .. 9999 (5358 values)
+  var groups: map[8192, 0 .. 1099511627775, CubeGroup]
+  var answer: 0 .. 1000000000000 = 0
+
+  for n in 4642 .. 9999:
+    let cube = n * n * n
+    let sig = digitSig(cube)
+    if groups.contains(sig):
+      let g = groups[sig]
+      var nc = g.count
+      if nc < 10:
+        nc = nc + 1
+      discard groups.put(sig, CubeGroup(nc, g.firstCube))
+      if nc == 5:
+        if answer == 0 or g.firstCube < answer:
+          answer = g.firstCube
+    else:
+      discard groups.put(sig, CubeGroup(1, cube))
+
+  echo "Euler #62 = ", answer

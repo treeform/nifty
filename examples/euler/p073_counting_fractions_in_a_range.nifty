@@ -1,0 +1,59 @@
+# Project Euler #73: Counting Fractions in a Range
+# How many reduced proper fractions lie between 1/3 and 1/2 for d <= 12,000?
+# Uses Mobius inversion: sum_{k=1..D} mu(k) * F(D / k) in O(D log D) time.
+# Expected answer: 7295372
+
+const D = 12000
+
+func rawCount(limit: 0 .. D): 0 .. 15000000 =
+  # Number of pairs (n, d) with 1 <= d <= limit and d/3 < n < d/2
+  var total: 0 .. 15000000 = 0
+  for d in 1 .. limit:
+    let hi = (d - 1) / 2
+    let lo = d / 3
+    if hi > lo:
+      let add = hi - lo
+      if total <= 15000000 - add:
+        total = total + add
+  return total
+
+thread main() =
+  var mu: array[D + 1, -1 .. 1]
+  var isComp: set[0 .. D]
+  for i in 1 .. D:
+    mu[i] = 1
+
+  for p in 2 .. D:
+    if not isComp.contains(p):
+      var m: 0 .. D = p
+      while m <= D max D:
+        if m > p:
+          isComp.incl(m)
+        mu[m] = -mu[m]
+        if m <= D - p:
+          m = m + p
+        else:
+          break
+      let p2 = p * p
+      if p2 <= D:
+        var m2: 0 .. D = p2
+        while m2 <= D max D:
+          mu[m2] = 0
+          if m2 <= D - p2:
+            m2 = m2 + p2
+          else:
+            break
+
+  var ans: -20000000 .. 20000000 = 0
+  for k in 1 .. D:
+    let mk = mu[k]
+    if mk != 0:
+      let term = rawCount(D / k)
+      if mk == 1 and ans <= 20000000 - term:
+        ans = ans + term
+      elif mk == -1:
+        let next = ans - term
+        if next >= -20000000:
+          ans = next
+
+  echo "Euler #73 = ", ans

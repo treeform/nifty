@@ -1,0 +1,44 @@
+# Advent-style Day 65: Float32 4x4 Transform Matrix & Vector Pipeline
+# Exercises `float32` 4x4 matrix multiplication and homogeneous 4-vector transform.
+
+type Mat4 = array[16, float32]
+type Vec4 = array[4, float32]
+
+func matMul(a: Mat4, b: Mat4): Mat4 =
+  var r: Mat4
+  for row in 0 ..< 4:
+    for col in 0 ..< 4:
+      var acc: float32 = 0.0
+      for k in 0 ..< 4:
+        acc = acc + a[row * 4 + k] * b[k * 4 + col]
+      r[row * 4 + col] = acc
+  return r
+
+func matVec(m: Mat4, v: Vec4): Vec4 =
+  var r: Vec4
+  for row in 0 ..< 4:
+    var acc: float32 = 0.0
+    for k in 0 ..< 4:
+      acc = acc + m[row * 4 + k] * v[k]
+    r[row] = acc
+  return r
+
+thread main() =
+  # Scale by (2, 3, 4) then translate by (10, -5, 2)
+  let scale: Mat4 = [
+    2.0, 0.0, 0.0, 0.0,
+    0.0, 3.0, 0.0, 0.0,
+    0.0, 0.0, 4.0, 0.0,
+    0.0, 0.0, 0.0, 1.0
+  ]
+  let trans: Mat4 = [
+    1.0, 0.0, 0.0, 10.0,
+    0.0, 1.0, 0.0, -5.0,
+    0.0, 0.0, 1.0, 2.0,
+    0.0, 0.0, 0.0, 1.0
+  ]
+  let m = matMul(trans, scale)
+  let p: Vec4 = [1.5, 2.0, -0.5, 1.0]
+  let outP = matVec(m, p)
+
+  echo "x=", (outP[0] * 100.0).toInt, " y=", (outP[1] * 100.0).toInt, " z=", (outP[2] * 100.0).toInt, " w=", (outP[3] * 100.0).toInt

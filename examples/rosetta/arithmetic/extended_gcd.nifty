@@ -1,0 +1,49 @@
+# Rosetta Code: Extended Euclidean algorithm & modular inverse
+# Computes gcd(a, b) and Bezout coefficients (x, y) such that a*x + b*y = gcd(a, b).
+
+object GcdRes =
+  g: 0 .. 10000
+  x: -10000 .. 10000
+  y: -10000 .. 10000
+
+func extGcd(a: 1 .. 10000, b: 1 .. 10000): GcdRes =
+  var oldR: 0 .. 10000 = a
+  var r: 0 .. 10000 = b
+  var oldS: -10000 .. 10000 = 1
+  var s: -10000 .. 10000 = 0
+  var oldT: -10000 .. 10000 = 0
+  var t: -10000 .. 10000 = 1
+
+  while r > 0 max 32:
+    let q = oldR / r
+    let nextR = oldR - q * r
+    let nextS = oldS - q * s
+    let nextT = oldT - q * t
+    oldR = r
+    if nextR >= 0 and nextR <= 10000:
+      r = nextR
+    else:
+      break
+    oldS = s
+    if nextS >= -10000 and nextS <= 10000:
+      s = nextS
+    else:
+      break
+    oldT = t
+    if nextT >= -10000 and nextT <= 10000:
+      t = nextT
+    else:
+      break
+
+  return GcdRes(oldR, oldS, oldT)
+
+thread main() =
+  let res = extGcd(240, 46)
+  echo "gcd(240,46)=", res.g, " x=", res.x, " y=", res.y, " check=", 240 * res.x + 46 * res.y
+
+  # Modular inverse of 17 mod 3120 (classic RSA example -> 2753)
+  let inv = extGcd(17, 3120)
+  var m = inv.x % 3120
+  if m < 0:
+    m = m + 3120
+  echo "inv(17, 3120) = ", m

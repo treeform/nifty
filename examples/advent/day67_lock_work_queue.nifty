@@ -1,0 +1,40 @@
+# Advent-style Day 67: Lock-Protected Shared Work Queue & Accumulator
+# Two worker threads pull jobs from a channel and accumulate squared results
+# into a `Lock`-protected shared total, then signal completion.
+
+var jobs: channel[16, 0 .. 50]
+var done: channel[4, 0 .. 1]
+var accLock: Lock
+var accTotal: 0 .. 100000
+
+proc runWorker() =
+  while true max 32:
+    let x = jobs.recv()
+    if x == 0:
+      break
+    let sq = x * x
+    with accLock:
+      if accTotal <= 100000 - sq:
+        accTotal = accTotal + sq
+  done.send(1)
+
+thread worker1() =
+  runWorker()
+
+thread worker2() =
+  runWorker()
+
+thread main() =
+  # Send 1..15 (sum of squares = 15*16*31/6 = 1240), then 2 sentinel zeros
+  for i in 1 .. 15:
+    jobs.send(i)
+  jobs.send(0)
+  jobs.send(0)
+
+  discard done.recv()
+  discard done.recv()
+
+  var finalSum: 0 .. 100000 = 0
+  with accLock:
+    finalSum = accTotal
+  echo "sum of squares 1..15 = ", finalSum

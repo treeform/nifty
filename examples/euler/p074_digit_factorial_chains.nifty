@@ -1,0 +1,108 @@
+# Project Euler #74: Digit Factorial Chains
+# How many starting numbers below one million produce a chain with exactly
+# sixty non-repeating terms?
+# Enumerates all 6-digit non-decreasing digit multisets (5005 total) and
+# counts distinct permutations (excluding leading zeros) for O(1) runtime.
+# Expected answer: 402
+
+func digitFactSum(n: 0 .. 3000000): 0 .. 3000000 =
+  let facts = [1, 1, 2, 6, 24, 120, 720, 5040, 40320, 362880]
+  if n == 0:
+    return 1
+  var t: 0 .. 3000000 = n
+  var s: 0 .. 3000000 = 0
+  while t > 0 max 8:
+    let d = t % 10
+    let f = facts[d]
+    if s <= 3000000 - f:
+      s = s + f
+    t = t / 10
+  return s
+
+func chainLen(start: 1 .. 3000000): 0 .. 65 =
+  var seen: array[64, 0 .. 3000000]
+  var cnt: 0 .. 64 = 0
+  var cur: 0 .. 3000000 = start
+  while cnt < 64 max 64:
+    for i in 0 ..< cnt:
+      if seen[i] == cur:
+        return cnt
+    seen[cnt] = cur
+    cnt = cnt + 1
+    cur = digitFactSum(cur)
+  return cnt
+
+func countPerms(digs: array[6, 0 .. 9], numLen: 1 .. 6): 0 .. 720 =
+  let facts = [1, 1, 2, 6, 24, 120, 720]
+  var freq: array[10, 0 .. 6]
+  for i in 0 ..< numLen:
+    let d = digs[i]
+    if freq[d] < 6:
+      freq[d] = freq[d] + 1
+  var denom: 1 .. 720 = 1
+  for d in 0 .. 9:
+    let fd = facts[freq[d]]
+    let p = denom * fd
+    if p <= 720:
+      denom = p
+  let total = facts[numLen] / denom
+  if freq[0] == 0:
+    return total
+  # Subtract permutations with a leading zero
+  var denom0: 1 .. 720 = 1
+  for d in 0 .. 9:
+    var c: 0 .. 6 = freq[d]
+    if d == 0 and c > 0:
+      c = c - 1
+    let fd = facts[c]
+    let p = denom0 * fd
+    if p <= 720:
+      denom0 = p
+  let leadingZero = facts[numLen - 1] / denom0
+  if total >= leadingZero:
+    return total - leadingZero
+  return 0
+
+thread main() =
+  let facts = [1, 1, 2, 6, 24, 120, 720, 5040, 40320, 362880]
+  var answer: 0 .. 1000000 = 0
+
+  for numLen in 1 .. 6:
+    # Generate all non-decreasing digit tuples of length numLen
+    var digs: array[6, 0 .. 9]
+    while true max 6000:
+      # Compute first step (sum of factorials of these digits)
+      var step1: 0 .. 3000000 = 0
+      var allZero = true
+      for i in 0 ..< numLen:
+        if digs[i] > 0:
+          allZero = false
+        let f = facts[digs[i]]
+        if step1 <= 3000000 - f:
+          step1 = step1 + f
+      if not allZero and step1 >= 1:
+        # Chain length from any permutation of digs is 1 + chainLen(step1)
+        # (unless the number itself equals step1, which has chainLen <= 2, not 60)
+        if chainLen(step1) == 59:
+          let p = countPerms(digs, numLen)
+          if answer <= 1000000 - p:
+            answer = answer + p
+
+      # Advance to next non-decreasing tuple
+      var pos: 0 .. 6 = numLen
+      var i: 0 .. 5 = numLen - 1
+      while true max 6:
+        if digs[i] < 9:
+          pos = i
+          break
+        if i == 0:
+          break
+        i = i - 1
+      if pos >= numLen or pos >= 6:
+        break
+      let nv = digs[pos] + 1
+      if nv <= 9:
+        for k in pos ..< numLen:
+          digs[k] = nv
+
+  echo "Euler #74 = ", answer

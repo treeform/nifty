@@ -1,0 +1,16 @@
+# Rosetta Code: Numerical integration (Composite Trapezoidal Rule)
+# Integrates f(x) = 4 / (1 + x^2) on [0, 1] with 1000 panels -> pi (~3.141593).
+
+const Panels = 1000
+
+func integrand(x: float64): float64 =
+  return 4.0 / (1.0 + x * x)
+
+thread main() =
+  let h: float64 = 1.0 / float64(Panels)
+  var acc: float64 = 0.5 * (integrand(0.0) + integrand(1.0))
+  for i in 1 ..< Panels:
+    let x = float64(i) * h
+    acc = acc + integrand(x)
+  let piEst = acc * h
+  echo "pi*1000000 = ", (piEst * 1000000.0 + 0.5).toInt

@@ -1,0 +1,47 @@
+# Rosetta Code: Exponential search
+# Finds a bracketing power-of-2 range [bound/2, min(bound, N-1)] and then
+# performs binary search, returning a flow-typed optional index.
+
+const N = 16
+
+func expSearch(a: array[N, 0 .. 1000], target: 0 .. 1000): 0 ..< N? =
+  if a[0] == target:
+    return 0
+  var bound: 1 .. N * 2 = 1
+  while bound < N and a[bound] < target max 8:
+    if bound <= N:
+      bound = bound * 2
+    else:
+      break
+
+  var lo: 0 .. N = bound / 2
+  var hi: 0 .. N = N
+  if bound + 1 < N:
+    hi = bound + 1
+
+  while lo < hi max 8:
+    let mid = (lo + hi) / 2
+    if mid < N:
+      if a[mid] == target:
+        return mid
+      elif a[mid] < target:
+        lo = mid + 1
+      else:
+        hi = mid
+    else:
+      break
+  return none
+
+thread main() =
+  let arr: array[N, 0 .. 1000] = [
+    2, 5, 9, 14, 21, 33, 47, 58,
+    72, 85, 101, 129, 150, 210, 340, 500
+  ]
+  let r1 = expSearch(arr, 129)
+  let r2 = expSearch(arr, 2)
+  let r3 = expSearch(arr, 500)
+  let r4 = expSearch(arr, 100)
+  if r1.ok: echo "129 -> ", r1
+  if r2.ok: echo "2 -> ", r2
+  if r3.ok: echo "500 -> ", r3
+  if not r4.ok: echo "100 -> not found"
