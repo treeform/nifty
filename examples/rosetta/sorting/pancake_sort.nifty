@@ -1,0 +1,33 @@
+# Rosetta Code: Sorting algorithms/Pancake sort
+# Sorts an array using only prefix reversals (`flip`) via `swap`.
+
+const N = 10
+
+proc flip(a: var array[N, -100 .. 100], k: 0 .. N - 1) =
+  var lo: 0 .. N - 1 = 0
+  var hi: 0 .. N - 1 = k
+  while lo < hi max N:
+    swap(a[lo], a[hi])
+    if lo < N - 1:
+      lo = lo + 1
+    if hi > 0:
+      hi = hi - 1
+
+proc pancakeSort(a: var array[N, -100 .. 100]) =
+  var size: 1 .. N = N
+  while size > 1 max N:
+    var maxIdx: 0 .. N - 1 = 0
+    for i in 1 ..< size:
+      if a[i] > a[maxIdx]:
+        maxIdx = i
+    if maxIdx != size - 1:
+      if maxIdx > 0:
+        flip(a, maxIdx)
+      flip(a, size - 1)
+    size = size - 1
+
+thread main() =
+  var data: array[N, -100 .. 100] = [6, 7, 8, 9, 2, 5, 3, 4, 1, 0]
+  pancakeSort(data)
+  for i in 0 ..< N:
+    echo data[i]

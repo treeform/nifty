@@ -1,0 +1,62 @@
+# Project Euler #51: Prime Digit Replacements
+# Find the smallest prime which, by replacing part of the number (not
+# necessarily adjacent digits) with the same digit, is part of an eight
+# prime value family.
+# Expected answer: 121313
+
+const Limit = 1000000
+
+thread main() =
+  var isComp: set[0 .. Limit]
+  isComp.incl(0)
+  isComp.incl(1)
+  for p in 2 .. 1000:
+    if not isComp.contains(p):
+      var m: 0 .. Limit = p * p
+      while m <= Limit max Limit:
+        isComp.incl(m)
+        if m <= Limit - p:
+          m = m + p
+        else:
+          break
+
+  var answer: 0 .. Limit = 0
+  # Check 6-digit primes starting from 100003; an 8-prime family must replace
+  # 3 identical digits (0, 1, or 2) so at least 8 of 0..9 avoid div-by-3.
+  for p in 100003 ..< Limit:
+    if isComp.contains(p):
+      continue
+    var digs: array[6, 0 .. 9]
+    var t: 0 .. Limit = p
+    for k in 0 ..< 6:
+      digs[k] = t % 10
+      t = t / 10
+    for target in 0 .. 2:
+      var step: 0 .. 111111 = 0
+      var countPos: 0 .. 6 = 0
+      var place: 1 .. 100000 = 1
+      for k in 0 ..< 6:
+        if digs[k] == target:
+          if step <= 111111 - place:
+            step = step + place
+          if countPos < 6:
+            countPos = countPos + 1
+        if place <= 10000:
+          place = place * 10
+      if countPos == 3 and step > 0:
+        var fam: 0 .. 10 = 1
+        let maxAdd = 9 - target
+        for delta in 1 .. 9:
+          if delta > maxAdd:
+            break
+          let cand = p + delta * step
+          if cand < Limit and not isComp.contains(cand):
+            if fam < 10:
+              fam = fam + 1
+        if fam >= 8:
+          answer = p
+          break
+    if answer != 0:
+      break
+
+  echo "Euler #51 = ", answer

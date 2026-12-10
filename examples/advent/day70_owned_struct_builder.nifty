@@ -1,0 +1,27 @@
+# Advent-style Day 70: Owned Struct Builder Returning `Report?`
+# Exercises returning a heap-owning struct (containing both a dynamic `string`
+# and a dynamic `seq[0 .. 1000]`) as a flow-typed optional `Report?`.
+
+object Report =
+  title: string
+  samples: seq[0 .. 1000]
+
+proc buildReport(n: 1 .. 10): Report? =
+  var title: string
+  if not title.add("sensor-A"):
+    return none
+  var samples: seq[0 .. 1000]
+  for i in 1 .. n:
+    if not samples.push(i * i * 3):
+      return none
+  return Report(title, samples)
+
+thread main() =
+  let rep = buildReport(5)
+  if rep.ok:
+    var sum: 0 .. 10000 = 0
+    for i in 0 ..< rep.samples.len:
+      let v = rep.samples[i]
+      if sum <= 10000 - v:
+        sum = sum + v
+    echo rep.title, " count=", rep.samples.len, " sum=", sum

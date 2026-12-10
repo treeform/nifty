@@ -1,0 +1,44 @@
+# Advent-style Day 72: 4-Thread Diamond Channel Topology
+# Source thread splits work across two parallel worker threads (`workerA` and
+# `workerB`), which both send partial sums into a collector channel read by `main`.
+
+var chA: channel[8, 0 .. 100]
+var chB: channel[8, 0 .. 100]
+var outCh: channel[4, 0 .. 100000]
+
+thread source() =
+  for i in 1 .. 20:
+    if i % 2 == 1:
+      chA.send(i)
+    else:
+      chB.send(i)
+  chA.send(0)
+  chB.send(0)
+
+thread workerA() =
+  var acc: 0 .. 100000 = 0
+  while true max 32:
+    let v = chA.recv()
+    if v == 0:
+      break
+    let cube = v * v * v
+    if acc <= 100000 - cube:
+      acc = acc + cube
+  outCh.send(acc)
+
+thread workerB() =
+  var acc: 0 .. 100000 = 0
+  while true max 32:
+    let v = chB.recv()
+    if v == 0:
+      break
+    let cube = v * v * v
+    if acc <= 100000 - cube:
+      acc = acc + cube
+  outCh.send(acc)
+
+thread main() =
+  # Sum of cubes 1^3 + ... + 20^3 = (20*21/2)^2 = 210^2 = 44100
+  let p1 = outCh.recv()
+  let p2 = outCh.recv()
+  echo "sum of cubes 1..20 = ", p1 + p2

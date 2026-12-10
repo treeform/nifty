@@ -1,0 +1,19 @@
+# Rosetta Code: Sorting algorithms/Gnome sort
+# Uses `swap` in a bounded single-index gnome walk.
+
+const N = 10
+
+proc gnomeSort(a: var array[N, -100 .. 100]) =
+  var pos: 0 .. N = 0
+  while pos < N max N * N * 2:
+    if pos == 0 or a[pos] >= a[pos - 1]:
+      pos = pos + 1
+    else:
+      swap(a[pos], a[pos - 1])
+      pos = pos - 1
+
+thread main() =
+  var data: array[N, -100 .. 100] = [34, -2, 10, 0, 7, -15, 7, 99, -50, 3]
+  gnomeSort(data)
+  for i in 0 ..< N:
+    echo data[i]

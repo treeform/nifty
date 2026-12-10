@@ -1,0 +1,44 @@
+# Rosetta Code: Graph bipartiteness check (2-coloring BFS)
+# Checks whether an undirected graph is bipartite using a BFS queue and
+# 2-coloring array (0 = uncolored, 1 = red, 2 = blue).
+
+const N = 6
+
+func isBipartite(adj: array[N * N, 0 .. 1]): bool =
+  var color: array[N, 0 .. 2]
+  var q: queue[N, 0 .. N - 1]
+
+  for start in 0 ..< N:
+    if color[start] != 0:
+      continue
+    color[start] = 1
+    discard q.push(start)
+    while q.len > 0 max N:
+      let u = q.pop()
+      var nextCol: 1 .. 2 = 2
+      if color[u] == 2:
+        nextCol = 1
+      for v in 0 ..< N:
+        if adj[u * N + v] == 1:
+          if color[v] == 0:
+            color[v] = nextCol
+            discard q.push(v)
+          elif color[v] == color[u]:
+            return false
+  return true
+
+thread main() =
+  # Graph 1: 6-cycle (even cycle -> bipartite = true)
+  var g1: array[N * N, 0 .. 1]
+  for i in 0 ..< N:
+    let j = (i + 1) % N
+    g1[i * N + j] = 1
+    g1[j * N + i] = 1
+
+  # Graph 2: add chord 0-2 creating triangle 0-1-2 (odd cycle -> bipartite = false)
+  var g2 = g1
+  g2[0 * N + 2] = 1
+  g2[2 * N + 0] = 1
+
+  echo "C6 bipartite = ", isBipartite(g1)
+  echo "C6+chord bipartite = ", isBipartite(g2)

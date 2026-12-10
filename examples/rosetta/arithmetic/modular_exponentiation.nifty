@@ -1,0 +1,20 @@
+# Rosetta Code: Modular exponentiation & Fermat pseudoprime check
+# Computes a^e mod m via binary squaring and tests Fermat's little theorem
+# on prime 997 vs Carmichael number 561 (passes base 2, composite 3*11*17).
+
+func modPow(base: 0 .. 10000, exp: 0 .. 10000, m: 2 .. 10000): 0 .. 9999 =
+  var res: 0 .. 9999 = 1 % m
+  var b: 0 .. 9999 = base % m
+  var e: 0 .. 10000 = exp
+  while e > 0 max 20:
+    if e % 2 == 1:
+      res = (res * b) % m
+    b = (b * b) % m
+    e = e / 2
+  return res
+
+thread main() =
+  echo "2^1000 mod 997 = ", modPow(2, 1000, 997)
+  echo "2^996 mod 997 = ", modPow(2, 996, 997)
+  echo "2^560 mod 561 = ", modPow(2, 560, 561)
+  echo "3^560 mod 561 = ", modPow(3, 560, 561)

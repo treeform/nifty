@@ -1,0 +1,28 @@
+# Project Euler #114: Counting Block Combinations I
+# A row measuring 50 units in length has red blocks with a minimum length
+# of 3 units placed on it, such that any two red blocks are separated by
+# at least one grey square. How many ways can a row of length 50 be filled?
+# Expected answer: 16475640049
+
+const RowLen = 50
+
+thread main() =
+  var ways: array[RowLen + 1, 0 .. 100000000000]
+  ways[0] = 1
+  for n in 1 .. RowLen:
+    # Option 1: start with a grey square
+    var total: 0 .. 100000000000 = ways[n - 1]
+    # Option 2: start with a red block of length k >= 3
+    for k in 3 .. n:
+      if k == n:
+        if total < 100000000000:
+          total = total + 1
+      else:
+        let idx = n - k - 1
+        if idx >= 0 and idx <= RowLen:
+          let rem = ways[idx]
+          if total <= 100000000000 - rem:
+            total = total + rem
+    ways[n] = total
+
+  echo "Euler #114 = ", ways[RowLen]

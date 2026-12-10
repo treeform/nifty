@@ -1,0 +1,23 @@
+# Rosetta Code: Stirling numbers of the second kind
+# Computes S(n, k) = k * S(n-1, k) + S(n-1, k-1) and Bell numbers B(n) = sum_k S(n, k).
+
+const MaxN = 10
+
+thread main() =
+  var s: array[(MaxN + 1) * (MaxN + 1), 0 .. 1000000]
+  s[0] = 1
+  for n in 1 .. MaxN:
+    for k in 1 .. n:
+      let a = s[(n - 1) * (MaxN + 1) + (k - 1)]
+      let b = s[(n - 1) * (MaxN + 1) + k]
+      let val = a + k * b
+      if val <= 1000000:
+        s[n * (MaxN + 1) + k] = val
+
+  echo "S(10, 5) = ", s[10 * (MaxN + 1) + 5]
+  var bell10: 0 .. 1000000 = 0
+  for k in 0 .. MaxN:
+    let v = s[MaxN * (MaxN + 1) + k]
+    if bell10 <= 1000000 - v:
+      bell10 = bell10 + v
+  echo "Bell(10) = ", bell10

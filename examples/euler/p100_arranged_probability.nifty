@@ -1,0 +1,24 @@
+# Project Euler #100: Arranged Probability
+# Find the number of blue discs for the first arrangement containing over
+# 10^12 discs in total such that P(two blue) = 1/2.
+# Solutions satisfy the Pell recurrence:
+#   b_{k+1} = 3*b_k + 2*n_k - 2
+#   n_{k+1} = 4*b_k + 3*n_k - 3
+# Expected answer: 756872327473
+
+const Target = 1000000000000
+
+thread main() =
+  var b: 0 .. 10000000000000 = 15
+  var n: 0 .. 10000000000000 = 21
+
+  while n <= Target max 32:
+    let nb = 3 * b + 2 * n - 2
+    let nn = 4 * b + 3 * n - 3
+    if nb >= 0 and nb <= 10000000000000 and nn >= 0 and nn <= 10000000000000:
+      b = nb
+      n = nn
+    else:
+      break
+
+  echo "Euler #100 = ", b

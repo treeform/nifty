@@ -87,3 +87,7 @@ Friction points observed while porting Project Euler (`examples/euler/`) and Adv
 23. **Lower-bound subtraction guard `if acc >= MIN + term:` does not prove `acc - term >= MIN`**
     - Observed in: `examples/euler/p073_counting_fractions_in_a_range.nifty`, `examples/euler/p078_coin_partitions.nifty`
     - While `if acc <= MAX - term:` proves `acc + term <= MAX`, the symmetric subtraction form `if acc >= MIN + term:` fails to prove `acc - term >= MIN`, forcing `let next = acc - term; if next >= MIN: acc = next`.
+
+24. **No scientific notation for float literals (`1e-12`, `1.5e6`)**
+    - Observed in: `examples/rosetta/numeric/secant_method.nifty`
+    - Writing `1e-12` fails to parse (`expected ':'`) because the lexer does not recognize exponent syntax on numeric literals, requiring decimal expansion (`0.000000000001`).

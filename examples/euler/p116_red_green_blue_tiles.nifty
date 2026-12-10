@@ -1,0 +1,26 @@
+# Project Euler #116: Red, Green or Blue Tiles
+# How many different ways can the grey tiles in a row measuring 50 units
+# in length be replaced if colours cannot be mixed and at least one coloured
+# tile must be used? (Red=2, Green=3, Blue=4)
+# Expected answer: 20492570929
+
+const RowLen = 50
+
+func countWays(tileLen: 2 .. 4): 0 .. 100000000000 =
+  var dp: array[RowLen + 1, 0 .. 100000000000]
+  dp[0] = 1
+  for n in 1 .. RowLen:
+    var w: 0 .. 100000000000 = dp[n - 1]
+    if n >= tileLen:
+      let add = dp[n - tileLen]
+      if w <= 100000000000 - add:
+        w = w + add
+    dp[n] = w
+  # Exclude the all-grey tiling
+  if dp[RowLen] >= 1:
+    return dp[RowLen] - 1
+  return 0
+
+thread main() =
+  let total = countWays(2) + countWays(3) + countWays(4)
+  echo "Euler #116 = ", total
