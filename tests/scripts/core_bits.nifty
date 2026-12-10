@@ -1,0 +1,18 @@
+import core/bits
+
+thread main() =
+  let p32 = bits.popcount32(61680)
+  let p62 = bits.popcount62(87381)
+  let lz0 = bits.clz32(0)
+  let lz1 = bits.clz32(1)
+  let lz8 = bits.clz32(8388608)
+  let tz0 = bits.ctz32(0)
+  let tz3 = bits.ctz32(40)
+  let rl = bits.rotl32(2147483649, 1)
+  let rr = bits.rotr32(2147483649, 1)
+  let s16 = bits.bswap16(4660)
+  let s32 = bits.bswap32(305419896)
+  let m8 = bits.bitMask(8)
+  let tb1 = bits.testBit(42, 1)
+  let tb2 = bits.testBit(42, 2)
+  echo p32, " ", p62, " ", lz0, " ", lz1, " ", lz8, " ", tz0, " ", tz3, " ", rl, " ", rr, " ", s16, " ", s32, " ", m8, " ", tb1, " ", tb2
