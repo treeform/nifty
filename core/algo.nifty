@@ -1,0 +1,115 @@
+# Core generic sorting, searching, and sequence/array algorithms.
+
+proc sort(a: var array[$N, $T]) =
+  var gap: 0 .. $N = $N / 2
+  while gap > 0 max 64:
+    var i: 0 .. $N = gap
+    while i < $N max $N:
+      let tmp = a[i]
+      var j: 0 .. $N = i
+      while j >= gap max $N:
+        let prev = j - gap
+        if prev < $N and a[prev] > tmp:
+          if j < $N:
+            a[j] = a[prev]
+          j = prev
+        else:
+          break
+      if j < $N:
+        a[j] = tmp
+      if i < $N: i = i + 1
+      else: break
+    gap = gap / 2
+
+proc sortSeq(s: var seq[$T]) =
+  if s.len <= 1 or s.len > 1000000:
+    return
+  var gap: 0 .. 1000000 = s.len / 2
+  while gap > 0 max 32:
+    var i: 0 .. 1000000 = gap
+    while i < s.len max 1000000:
+      let tmp = s[i]
+      var j: 0 .. 1000000 = i
+      while j >= gap max 1000000:
+        let prev = j - gap
+        if prev < s.len and s[prev] > tmp:
+          if j < s.len:
+            s[j] = s[prev]
+          j = prev
+        else:
+          break
+      if j < s.len:
+        s[j] = tmp
+      if i < 1000000: i = i + 1
+      else: break
+    gap = gap / 2
+
+proc reverse(a: var array[$N, $T]) =
+  if $N <= 1:
+    return
+  var lo: 0 .. $N = 0
+  var hi: 0 .. $N = $N - 1
+  while lo < hi max $N:
+    if lo < $N and hi < $N:
+      swap(a[lo], a[hi])
+    if lo < $N: lo = lo + 1
+    else: break
+    if hi > 0: hi = hi - 1
+    else: break
+
+proc reverseSeq(s: var seq[$T]) =
+  if s.len <= 1 or s.len > 1000000:
+    return
+  var lo: 0 .. 1000000 = 0
+  var hi: 0 .. 1000000 = s.len - 1
+  while lo < hi max 1000000:
+    if lo < s.len and hi < s.len:
+      swap(s[lo], s[hi])
+    if lo < 1000000: lo = lo + 1
+    else: break
+    if hi > 0: hi = hi - 1
+    else: break
+
+func isSorted(a: array[$N, $T]): bool =
+  for i in 1 ..< $N:
+    if a[i - 1] > a[i]:
+      return false
+  return true
+
+func isSortedSeq(s: seq[$T]): bool =
+  for i in 1 ..< s.len:
+    if s[i - 1] > s[i]:
+      return false
+  return true
+
+proc fill(a: var array[$N, $T], val: $T) =
+  for i in 0 ..< $N:
+    a[i] = val
+
+func lowerBound(a: array[$N, $T], target: $T): 0 .. $N =
+  var lo: 0 .. $N = 0
+  var hi: 0 .. $N = $N
+  while lo < hi max 64:
+    let mid = (lo + hi) / 2
+    if mid < $N and a[mid] < target:
+      lo = mid + 1
+    else:
+      hi = mid
+  return lo
+
+func upperBound(a: array[$N, $T], target: $T): 0 .. $N =
+  var lo: 0 .. $N = 0
+  var hi: 0 .. $N = $N
+  while lo < hi max 64:
+    let mid = (lo + hi) / 2
+    if mid < $N and a[mid] <= target:
+      lo = mid + 1
+    else:
+      hi = mid
+  return lo
+
+func binarySearch(a: array[$N, $T], target: $T): (0 ..< $N)? =
+  let idx = lowerBound(a, target)
+  if idx < $N and a[idx] == target:
+    return idx
+  return none
