@@ -1,0 +1,28 @@
+import core/random
+
+thread main() =
+  var r1 = random.initRng(12345)
+  var r2 = random.initRng(12345)
+  let a1 = random.nextU32(r1)
+  let a2 = random.nextU32(r2)
+  let det = a1 == a2
+
+  var inRange = true
+  for _ in 0 ..< 50:
+    let x = random.randRange(r1, -10, 10)
+    if x < -10 or x > 10:
+      inRange = false
+
+  var fOk = true
+  for _ in 0 ..< 20:
+    let f = random.randFloat(r1)
+    if f < 0.0 or f >= 1.0:
+      fOk = false
+
+  var deck: array[8, 0 .. 7] = [0, 1, 2, 3, 4, 5, 6, 7]
+  random.shuffle(r1, deck)
+  var seen: set[0 .. 7]
+  for x in deck:
+    seen.incl(x)
+
+  echo det, " ", inRange, " ", fOk, " ", (seen.len == 8)

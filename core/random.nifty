@@ -1,0 +1,55 @@
+# Core deterministic PRNG (Xorshift32) and Fisher-Yates shuffle.
+
+const Mask32 = 4294967295
+
+object Rng =
+  state: uint32
+
+func initRng(seed: uint32): Rng =
+  if seed == 0:
+    return Rng(2463534242)
+  return Rng(seed)
+
+proc nextU32(r: var Rng): uint32 =
+  var x: 0 .. Mask32 = r.state
+  if x == 0:
+    x = 2463534242
+  x = x bitxor ((x shl 13) bitand Mask32)
+  x = x bitxor (x shr 17)
+  x = x bitxor ((x shl 5) bitand Mask32)
+  r.state = x
+  return x
+
+proc randBelow(r: var Rng, bound: 1 .. 1000000000): 0 .. 999999999 =
+  let v = nextU32(r)
+  let m = v % bound
+  if m <= 999999999:
+    return m
+  return 0
+
+proc randRange(r: var Rng, lo: -1000000 .. 1000000, hi: -1000000 .. 1000000): -1000000 .. 1000000 =
+  if hi <= lo:
+    return lo
+  let span = hi - lo + 1
+  if span >= 1 and span <= 1000000000:
+    let off = randBelow(r, span)
+    let res = lo + off
+    if res >= -1000000 and res <= 1000000:
+      return res
+  return lo
+
+proc randFloat(r: var Rng): float64 =
+  let v = nextU32(r)
+  return float64(v) / 4294967296.0
+
+proc shuffle(r: var Rng, a: var array[$N, $T]) =
+  if $N <= 1:
+    return
+  var i: 0 .. $N = $N - 1
+  while i > 0 max $N:
+    let bound = i + 1
+    if bound >= 1 and bound <= 1000000000:
+      let j = randBelow(r, bound)
+      if j < $N and i < $N:
+        swap(a[i], a[j])
+    i = i - 1
