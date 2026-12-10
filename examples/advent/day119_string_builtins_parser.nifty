@@ -1,0 +1,35 @@
+# Advent-style Day 119: String Builtins & `.or()` Fallback Config Parser
+# Exercises `startsWith`, `endsWith`, `find`, `findByte`, `string.toInt` (`int?`),
+# and `opt.or(fallback)` across C, ARM64, WASM64, and Interpreter.
+
+thread main() =
+  let cfg1: string[32] = "port=8080"
+  let cfg2: string[32] = "port=bad"
+  let cfg3: string[32] = "host=localhost.local"
+
+  let isPort = cfg1.startsWith("port=")
+  let isLocal = cfg3.endsWith(".local")
+  let eq1 = cfg1.findByte(61)
+  let hostPos = cfg3.find("local").or(0)
+
+  var val1Str: string[16]
+  if eq1.ok and eq1 + 1 < cfg1.len:
+    for i in eq1 + 1 ..< cfg1.len:
+      if val1Str.len < 16:
+        discard val1Str.addByte(cfg1[i])
+
+  var val2Str: string[16]
+  let eq2 = cfg2.findByte(61)
+  if eq2.ok and eq2 + 1 < cfg2.len:
+    for i in eq2 + 1 ..< cfg2.len:
+      if val2Str.len < 16:
+        discard val2Str.addByte(cfg2[i])
+
+  let p1 = val1Str.toInt.or(3000)
+  let p2 = val2Str.toInt.or(3000)
+
+  var eqIdx: 0 .. 31 = 0
+  if eq1.ok:
+    eqIdx = eq1
+  echo "isPort=", isPort, " isLocal=", isLocal, " eqIdx=", eqIdx, " hostPos=", hostPos
+  echo "p1=", p1, " p2=", p2

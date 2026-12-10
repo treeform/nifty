@@ -1,0 +1,16 @@
+# Rosetta Code: Numerical integration (Composite Midpoint Rule)
+# Integrates f(x) = 1 / (1 + x) on [0, 1] with 1000 panels -> ln(2) (~0.693147).
+
+const Panels = 1000
+
+func f(x: float64): float64 =
+  return 1.0 / (1.0 + x)
+
+thread main() =
+  let h: float64 = 1.0 / float64(Panels)
+  var acc: float64 = 0.0
+  for i in 0 ..< Panels:
+    let mid = (float64(i) + 0.5) * h
+    acc = acc + f(mid)
+  let area = acc * h
+  echo "ln(2)*1000000 = ", (area * 1000000.0 + 0.5).toInt

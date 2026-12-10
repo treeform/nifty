@@ -1,0 +1,55 @@
+# Rosetta Code: Balanced ternary (`+`, `0`, `-`)
+# Encodes signed integers into balanced ternary (digits -1, 0, +1) and decodes
+# back, verifying round-trip on 436, -436, and 0.
+
+func encodeBT(n: -10000 .. 10000): string[16] =
+  if n == 0:
+    var z: string[16]
+    discard z.addByte(48)
+    return z
+  var digits: seq[16, 0 .. 255]
+  var v: -10000 .. 10000 = n
+  while v != 0 max 16:
+    var rem = v % 3
+    v = v / 3
+    if rem == 2:
+      rem = -1
+      if v < 10000: v = v + 1
+    elif rem == -2:
+      rem = 1
+      if v > -10000: v = v - 1
+    if rem == 1:
+      discard digits.push(43)  # '+'
+    elif rem == -1:
+      discard digits.push(45)  # '-'
+    else:
+      discard digits.push(48)  # '0'
+  var outStr: string[16]
+  if digits.len > 0:
+    var i: 0 .. 15 = digits.len - 1
+    while true max 16:
+      if i < digits.len and outStr.len < 16:
+        discard outStr.addByte(digits[i])
+      if i == 0:
+        break
+      i = i - 1
+  return outStr
+
+func decodeBT(s: string[16]): -100000 .. 100000 =
+  var acc: -100000 .. 100000 = 0
+  for i in 0 ..< s.len:
+    let ch = s[i]
+    var d: -1 .. 1 = 0
+    if ch == 43: d = 1
+    elif ch == 45: d = -1
+    if acc >= -30000 and acc <= 30000:
+      acc = acc * 3 + d
+  return acc
+
+thread main() =
+  let a = encodeBT(436)
+  let b = encodeBT(-436)
+  let c = encodeBT(0)
+  echo "436 -> ", a, " -> ", decodeBT(a)
+  echo "-436 -> ", b, " -> ", decodeBT(b)
+  echo "0 -> ", c, " -> ", decodeBT(c)

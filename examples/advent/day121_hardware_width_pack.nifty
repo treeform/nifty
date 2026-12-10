@@ -1,0 +1,23 @@
+# Advent-style Day 121: Hardware-Width Binary Packet Header Struct
+# Exercises explicit `uint8`, `uint16`, `uint32`, `int16`, and `int32` fields
+# inside a struct and packs/unpacks header checksums.
+
+object PacketHdr =
+  version: uint8
+  flags: uint8
+  length: uint16
+  seqNum: uint32
+  tempOffset: int16
+  deltaUs: int32
+
+thread main() =
+  let hdr = PacketHdr(4, 15, 1024, 987654, -42, -125000)
+  let v: 0 .. 255 = hdr.version
+  let fl: 0 .. 255 = hdr.flags
+  let ln: 0 .. 65535 = hdr.length
+  let sq: 0 .. 4294967295 = hdr.seqNum
+  let toff: -32768 .. 32767 = hdr.tempOffset
+  let dus: -2147483648 .. 2147483647 = hdr.deltaUs
+
+  let chk = (v * 256 + fl + ln + (sq % 65535)) % 65535
+  echo "chk=", chk, " toff=", toff, " dus=", dus

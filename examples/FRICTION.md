@@ -107,3 +107,7 @@ Friction points observed while porting Project Euler (`examples/euler/`) and Adv
 28. **Optional floats (`float32?`, `float64?`) are not supported**
     - Observed in: `examples/advent/day106_rpn_float_calc.nifty`
     - Declaring `func evalRpn(...): float64?` fails with `only ints, objects, unions, strings, seqs, and opaque handles can be optional`, requiring a single-field wrapper `object FloatVal = val: float64` to return `FloatVal?`.
+
+29. **UFCS is shadowed by `builtinMethods` names (e.g. `add`) even on user-defined `object` types**
+    - Observed in: `examples/advent/day120_ufcs_vec_pipeline.nifty`
+    - Calling `a.add(b)` on an immutable `let a = Vec3(...)` where `func add(a: Vec3, b: Vec3): Vec3` is defined fails with `cannot mutate immutable 'a'` because `add` is in `builtinMethods` and UFCS dispatch checks `e.sval notin builtinMethods` by name alone before inspecting the receiver type.

@@ -1,0 +1,34 @@
+# Advent-style Day 120: UFCS Vector Math Pipeline (`a.add(b).scale(k).dot(c)`)
+# Exercises Uniform Function Call Syntax (UFCS) chained across value structs.
+
+object Vec3 =
+  x: float64
+  y: float64
+  z: float64
+
+func vadd(a: Vec3, b: Vec3): Vec3 =
+  return Vec3(a.x + b.x, a.y + b.y, a.z + b.z)
+
+func scale(a: Vec3, k: float64): Vec3 =
+  return Vec3(a.x * k, a.y * k, a.z * k)
+
+func dot(a: Vec3, b: Vec3): float64 =
+  return a.x * b.x + a.y * b.y + a.z * b.z
+
+func cross(a: Vec3, b: Vec3): Vec3 =
+  return Vec3(
+    a.y * b.z - a.z * b.y,
+    a.z * b.x - a.x * b.z,
+    a.x * b.y - a.y * b.x
+  )
+
+thread main() =
+  let a = Vec3(1.0, 2.0, 3.0)
+  let b = Vec3(4.0, -1.0, 2.0)
+  let c = Vec3(0.5, 1.5, -1.0)
+
+  let d = a.vadd(b).scale(2.0).dot(c)
+  let cr = a.cross(b)
+  let ortho = cr.dot(a)
+
+  echo "d*100=", (d * 100.0 + 0.5).toInt, " cross=(", cr.x.toInt, ",", cr.y.toInt, ",", cr.z.toInt, ") ortho=", ortho.toInt

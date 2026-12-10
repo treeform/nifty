@@ -1,0 +1,13 @@
+# Project Euler #493: Under The Rainbow
+# 70 colored balls (10 of each of 7 rainbow colors) are in an urn; 20 are
+# picked at random without replacement. Find the expected number of distinct
+# colors, rounded to 9 decimal places: 7 * (1 - C(60, 20) / C(70, 20)).
+# Expected answer: 6.818741802
+
+thread main() =
+  # Compute C(60, 20) / C(70, 20) = prod_{i=0..19} (60 - i) / (70 - i)
+  var ratio: float64 = 1.0
+  for i in 0 ..< 20:
+    ratio = ratio * float64(60 - i) / float64(70 - i)
+  let expected = 7.0 * (1.0 - ratio)
+  echo "Euler #493 * 10^9 = ", (expected * 1000000000.0 + 0.5).toInt

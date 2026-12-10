@@ -1,0 +1,26 @@
+# Advent-style Day 123: Bitmask Cron-Schedule Next-Match Finder
+# Represents allowed minutes (`set[0 .. 59]`) and hours (`set[0 .. 23]`) and
+# finds the next scheduled firing minute after a given (hour, minute).
+
+thread main() =
+  # Schedule: "*/15 9-17" (minutes 0, 15, 30, 45 during hours 9..17)
+  var mins: set[0 .. 59]
+  var hrs: set[0 .. 23]
+  let minList = [0, 15, 30, 45]
+  for m in minList:
+    mins.incl(m)
+  for h in 9 .. 17:
+    hrs.incl(h)
+
+  # Start at 17:46 -> should wrap to next day 09:00 (wait = 14 + 6*60 + 9*60 = 914 min)
+  var curMin: 0 .. 1439 = 17 * 60 + 46
+  var waited: 0 .. 1440 = 0
+  for step in 1 .. 1440:
+    curMin = (curMin + 1) % 1440
+    waited = step
+    let h = curMin / 60
+    let m = curMin % 60
+    if hrs.contains(h) and mins.contains(m):
+      break
+
+  echo "next=", curMin / 60, ":", curMin % 60, " waited=", waited

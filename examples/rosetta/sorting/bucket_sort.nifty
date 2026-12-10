@@ -1,0 +1,27 @@
+# Rosetta Code: Sorting algorithms/Bucket sort
+# Distributes values in 0 .. 99 into 10 buckets of width 10, insertion-sorts
+# each bucket, and concatenates them back.
+
+const N = 12
+
+thread main() =
+  let input: array[N, 0 .. 99] = [42, 32, 33, 52, 37, 47, 51, 9, 0, 99, 15, 33]
+  var buckets: array[10, seq[N, 0 .. 99]]
+
+  for x in input:
+    let b = x / 10
+    discard buckets[b].push(x)
+
+  for b in 0 ..< 10:
+    # Insertion sort bucket b
+    for i in 1 ..< buckets[b].len:
+      if i < N:
+        var j: 0 .. N - 1 = i
+        while j > 0 max N:
+          if j < buckets[b].len and buckets[b][j - 1] > buckets[b][j]:
+            swap(buckets[b][j - 1], buckets[b][j])
+            j = j - 1
+          else:
+            break
+    for i in 0 ..< buckets[b].len:
+      echo buckets[b][i]

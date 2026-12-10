@@ -1,0 +1,63 @@
+# Rosetta Code: Undirected graph Eulerian path/circuit classifier
+# Returns 2 for Eulerian circuit (connected + 0 odd-degree vertices),
+# 1 for Eulerian trail (connected + 2 odd-degree vertices), else 0.
+
+const N = 5
+
+func eulerClass(adj: array[N * N, 0 .. 1]): 0 .. 2 =
+  var deg: array[N, 0 .. N]
+  var start: -1 .. N - 1 = -1
+  for u in 0 ..< N:
+    for v in 0 ..< N:
+      if adj[u * N + v] == 1 and deg[u] < N:
+        deg[u] = deg[u] + 1
+    if deg[u] > 0 and start == -1:
+      start = u
+  if start == -1:
+    return 2
+
+  # BFS connectivity check over all vertices with deg > 0
+  var vis: set[0 .. N - 1]
+  var q: queue[N, 0 .. N - 1]
+  vis.incl(start)
+  discard q.push(start)
+  while q.len > 0 max N:
+    let u = q.pop()
+    for v in 0 ..< N:
+      if adj[u * N + v] == 1 and not vis.contains(v):
+        vis.incl(v)
+        discard q.push(v)
+
+  var oddDeg: 0 .. N = 0
+  for u in 0 ..< N:
+    if deg[u] > 0 and not vis.contains(u):
+      return 0
+    if deg[u] % 2 == 1 and oddDeg < N:
+      oddDeg = oddDeg + 1
+
+  if oddDeg == 0:
+    return 2
+  if oddDeg == 2:
+    return 1
+  return 0
+
+thread main() =
+  # 5-cycle -> circuit (2)
+  var c5: array[N * N, 0 .. 1]
+  for i in 0 ..< N:
+    let j = (i + 1) % N
+    c5[i * N + j] = 1
+    c5[j * N + i] = 1
+
+  # Open path 0-1-2-3-4 -> trail (1)
+  var p5 = c5
+  p5[4 * N + 0] = 0
+  p5[0 * N + 4] = 0
+
+  # Star K_{1,4} (center 0, leaves 1..4 -> 4 odd vertices) -> neither (0)
+  var star: array[N * N, 0 .. 1]
+  for i in 1 ..< N:
+    star[0 * N + i] = 1
+    star[i * N + 0] = 1
+
+  echo "C5=", eulerClass(c5), " P5=", eulerClass(p5), " Star=", eulerClass(star)

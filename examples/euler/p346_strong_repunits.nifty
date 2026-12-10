@@ -1,0 +1,39 @@
+# Project Euler #346: Strong Repunits
+# A number n is a strong repunit if it is a repunit (11...1) in at least two
+# bases >= 2. Every n = 1 + b + b^2 (b >= 2) is a 3-digit repunit in base b
+# and a 2-digit repunit in base n - 1, so we enumerate all >= 3-digit repunits
+# < 10^12 (with b <= 10^6), deduplicating via `map` for k >= 4 terms.
+# Expected answer: 336108797689259276
+
+const Limit = 1000000000000
+
+thread main() =
+  # Collect all repunits of length >= 4 (b^3 + b^2 + b + 1 < 10^12 => b <= 9999)
+  # into a map so we don't double-count any number that appears twice or as 1+b+b^2.
+  var seen: map[2048, 1 .. Limit, 0 .. 1]
+  var total: 0 .. 1000000000000000000 = 1  # 1 is a strong repunit
+
+  for b in 2 .. 10000:
+    var rep: 0 .. Limit = 1 + b + b * b
+    while true max 45:
+      if rep > (Limit - 1) / b:
+        break
+      let nxt = rep * b + 1
+      if nxt >= Limit:
+        break
+      rep = nxt
+      if not seen.contains(rep):
+        discard seen.put(rep, 1)
+        if total <= 1000000000000000000 - rep:
+          total = total + rep
+
+  # Add all 3-digit repunits 1 + b + b^2 < 10^12 (2 <= b <= 999999) not already in `seen`
+  for b in 2 .. 999999:
+    let val = 1 + b + b * b
+    if val >= Limit:
+      break
+    if not seen.contains(val):
+      if total <= 1000000000000000000 - val:
+        total = total + val
+
+  echo "Euler #346 = ", total

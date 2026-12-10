@@ -1,0 +1,36 @@
+# Project Euler #225: Tribonacci Non-divisors
+# Find the 124th odd number that does NOT divide any term of the Tribonacci
+# sequence T_1 = T_2 = T_3 = 1, T_n = T_{n-1} + T_{n-2} + T_{n-3}.
+# Expected answer: 2009
+
+func isNonDivisor(m: 3 .. 3000): bool =
+  var a: 0 .. 3000 = 1
+  var b: 0 .. 3000 = 1
+  var c: 0 .. 3000 = 1
+  while true max 50000:
+    let d = (a + b + c) % m
+    if d == 0:
+      return false
+    a = b
+    b = c
+    c = d
+    if a == 1 and b == 1 and c == 1:
+      return true
+  return true
+
+thread main() =
+  var found: 0 .. 124 = 0
+  var answer: 0 .. 3000 = 0
+  var m: 3 .. 3000 = 3
+  while m < 3000 max 1500:
+    if isNonDivisor(m):
+      if found < 124:
+        found = found + 1
+      if found == 124:
+        answer = m
+        break
+    if m <= 2997:
+      m = m + 2
+    else:
+      break
+  echo "Euler #225 = ", answer

@@ -1,0 +1,42 @@
+# Project Euler #178: Step Numbers
+# How many pandigital step numbers less than 10^40 are there?
+# A step number has adjacent digits differing by 1; pandigital uses all 0..9.
+# Uses DP over (digit 0..9, bitmask 0..1023) -> 10240 states.
+# Expected answer: 126461847755
+
+const MaxCnt = 1000000000000
+
+thread main() =
+  var dp: array[10240, 0 .. MaxCnt]
+  # Length 1: digits 1..9 (no leading zero)
+  for d in 1 .. 9:
+    let m = 1 shl d
+    dp[d * 1024 + m] = 1
+
+  var total: 0 .. MaxCnt = 0
+  for length in 2 .. 40:
+    var nxt: array[10240, 0 .. MaxCnt]
+    for d in 0 .. 9:
+      for mask in 0 ..< 1024:
+        let ways = dp[d * 1024 + mask]
+        if ways == 0:
+          continue
+        if d > 0:
+          let nd = d - 1
+          let nm = mask bitor (1 shl nd)
+          let idx = nd * 1024 + nm
+          if nxt[idx] <= MaxCnt - ways:
+            nxt[idx] = nxt[idx] + ways
+        if d < 9:
+          let nd = d + 1
+          let nm = mask bitor (1 shl nd)
+          let idx = nd * 1024 + nm
+          if nxt[idx] <= MaxCnt - ways:
+            nxt[idx] = nxt[idx] + ways
+    dp = nxt
+    for d in 0 .. 9:
+      let good = dp[d * 1024 + 1023]
+      if total <= MaxCnt - good:
+        total = total + good
+
+  echo "Euler #178 = ", total

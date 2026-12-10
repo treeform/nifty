@@ -1,0 +1,84 @@
+# Advent-style Day 122: 2x3 Sliding-Tile Puzzle Shortest Path BFS
+# Encodes all 6! = 720 board permutations via Lehmer code and finds the minimum
+# number of tile slides to reach goal [1, 2, 3, 4, 5, 0].
+
+const States = 720
+
+func encodePerm(b: array[6, 0 .. 5]): 0 .. States - 1 =
+  let facts = [120, 24, 6, 2, 1, 1]
+  var code: 0 .. States - 1 = 0
+  for i in 0 ..< 6:
+    var smaller: 0 .. 5 = 0
+    for j in i + 1 ..< 6:
+      if b[j] < b[i] and smaller < 5:
+        smaller = smaller + 1
+    let add = smaller * facts[i]
+    if code <= States - 1 - add:
+      code = code + add
+  return code
+
+func decodePerm(rank: 0 .. States - 1): array[6, 0 .. 5] =
+  let facts = [120, 24, 6, 2, 1, 1]
+  var used: array[6, bool]
+  var rem: 0 .. States - 1 = rank
+  var res: array[6, 0 .. 5]
+  for i in 0 ..< 6:
+    let f = facts[i]
+    let q = rem / f
+    rem = rem % f
+    var seen: 0 .. 6 = 0
+    for d in 0 ..< 6:
+      if not used[d]:
+        if seen == q:
+          res[i] = d
+          used[d] = true
+          break
+        if seen < 6:
+          seen = seen + 1
+  return res
+
+thread main() =
+  let start: array[6, 0 .. 5] = [4, 1, 2, 5, 0, 3]
+  let goal: array[6, 0 .. 5] = [1, 2, 3, 4, 5, 0]
+  let startId = encodePerm(start)
+  let goalId = encodePerm(goal)
+
+  # Adjacency list for each of the 6 positions on a 2x3 board (padded with -1)
+  let nbrs: array[18, -1 .. 5] = [
+    1, 3, -1,
+    0, 2, 4,
+    1, 5, -1,
+    0, 4, -1,
+    1, 3, 5,
+    2, 4, -1
+  ]
+
+  var dist: array[States, -1 .. 100]
+  for i in 0 ..< States:
+    dist[i] = -1
+  dist[startId] = 0
+
+  var q: queue[States, 0 .. States - 1]
+  discard q.push(startId)
+
+  while q.len > 0 max States:
+    let curId = q.pop()
+    if curId == goalId:
+      break
+    let board = decodePerm(curId)
+    var zeroPos: 0 .. 5 = 0
+    for p in 0 ..< 6:
+      if board[p] == 0:
+        zeroPos = p
+        break
+    for k in 0 ..< 3:
+      let np = nbrs[zeroPos * 3 + k]
+      if np >= 0:
+        var nb = board
+        swap(nb[zeroPos], nb[np])
+        let nid = encodePerm(nb)
+        if dist[nid] == -1 and dist[curId] >= 0 and dist[curId] < 100:
+          dist[nid] = dist[curId] + 1
+          discard q.push(nid)
+
+  echo "min moves = ", dist[goalId]

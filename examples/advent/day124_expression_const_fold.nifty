@@ -1,0 +1,52 @@
+# Advent-style Day 124: Bottom-Up AST Constant Folder over Tagged Unions
+# Stores an expression tree (`Lit | Add | Mul`) in a flat node pool in
+# post-order (children before parents) and evaluates/folds to a single constant.
+
+const MaxNodes = 16
+
+object Lit =
+  val: -1000 .. 1000
+
+object Add =
+  lhs: 0 .. MaxNodes - 1
+  rhs: 0 .. MaxNodes - 1
+
+object Mul =
+  lhs: 0 .. MaxNodes - 1
+  rhs: 0 .. MaxNodes - 1
+
+type Expr = Lit or Add or Mul
+
+thread main() =
+  # Tree for ((3 + 4) * (10 + (-2))) + (5 * 6) = 7 * 8 + 30 = 86
+  # Node 0: Lit(3), Node 1: Lit(4), Node 2: Add(0, 1)
+  # Node 3: Lit(10), Node 4: Lit(-2), Node 5: Add(3, 4)
+  # Node 6: Mul(2, 5)
+  # Node 7: Lit(5), Node 8: Lit(6), Node 9: Mul(7, 8)
+  # Node 10: Add(6, 9)
+  let nodes: array[11, Expr] = [
+    Lit(3), Lit(4), Add(0, 1),
+    Lit(10), Lit(-2), Add(3, 4),
+    Mul(2, 5),
+    Lit(5), Lit(6), Mul(7, 8),
+    Add(6, 9)
+  ]
+
+  var vals: array[11, -1000000 .. 1000000]
+  for i in 0 ..< 11:
+    let e = nodes[i]
+    if type(e) == Lit:
+      vals[i] = e.val
+    elif type(e) == Add:
+      if e.lhs < 11 and e.rhs < 11:
+        let s = vals[e.lhs] + vals[e.rhs]
+        if s >= -1000000 and s <= 1000000:
+          vals[i] = s
+    else:
+      if e.lhs < 11 and e.rhs < 11:
+        let a = vals[e.lhs]
+        let b = vals[e.rhs]
+        if a >= -1000 and a <= 1000 and b >= -1000 and b <= 1000:
+          vals[i] = a * b
+
+  echo "folded = ", vals[10]

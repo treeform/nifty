@@ -1,0 +1,60 @@
+# Rosetta Code: K-th smallest element in a Binary Search Tree (iterative in-order)
+# Inserts 9 keys into a static-pool BST and performs iterative in-order traversal
+# with an explicit `seq` stack (no recursion) to find the 4th smallest key.
+
+const MaxNodes = 16
+
+object BstNode =
+  key: -100 .. 100
+  left: -1 .. MaxNodes - 1
+  right: -1 .. MaxNodes - 1
+
+proc bstInsert(pool: var array[MaxNodes, BstNode], cnt: var 0 .. MaxNodes, val: -100 .. 100) =
+  if cnt >= MaxNodes:
+    return
+  let idx = cnt
+  cnt = cnt + 1
+  pool[idx] = BstNode(val, -1, -1)
+  if idx == 0:
+    return
+  var cur: 0 .. MaxNodes - 1 = 0
+  while true max MaxNodes:
+    if val < pool[cur].key:
+      let l = pool[cur].left
+      if l == -1:
+        pool[cur].left = idx
+        return
+      cur = l
+    else:
+      let r = pool[cur].right
+      if r == -1:
+        pool[cur].right = idx
+        return
+      cur = r
+
+func kthSmallest(pool: array[MaxNodes, BstNode], k: 1 .. MaxNodes): -100 .. 100 =
+  var stack: seq[MaxNodes, 0 .. MaxNodes - 1]
+  var cur: -1 .. MaxNodes - 1 = 0
+  var seen: 0 .. MaxNodes = 0
+
+  while (cur != -1 or stack.len > 0) max MaxNodes * 3:
+    while cur != -1 max MaxNodes:
+      discard stack.push(cur)
+      cur = pool[cur].left
+    if stack.len > 0:
+      let nodeIdx = stack.pop()
+      if seen < MaxNodes:
+        seen = seen + 1
+      if seen == k:
+        return pool[nodeIdx].key
+      cur = pool[nodeIdx].right
+  return 0
+
+thread main() =
+  var pool: array[MaxNodes, BstNode]
+  var cnt: 0 .. MaxNodes = 0
+  let vals = [50, 30, 70, 20, 40, 60, 80, 35, 65]
+  for v in vals:
+    bstInsert(pool, cnt, v)
+
+  echo "1st=", kthSmallest(pool, 1), " 4th=", kthSmallest(pool, 4), " 7th=", kthSmallest(pool, 7), " 9th=", kthSmallest(pool, 9)
