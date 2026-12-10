@@ -1,0 +1,85 @@
+# Core UTF-8 decoding, validation, and encoding utilities.
+
+const MaxCodePoint = 1114111
+
+object RuneStep =
+  rune: 0 .. MaxCodePoint
+  width: 0 .. 4
+
+func nextRune(s: string, pos: 0 .. 10000000): RuneStep =
+  if pos >= s.len:
+    return RuneStep(0, 0)
+  let b0 = s[pos]
+  if b0 < 128:
+    return RuneStep(b0, 1)
+  if b0 >= 194 and b0 <= 223:
+    if pos + 1 < s.len:
+      let b1 = s[pos + 1]
+      if (b1 bitand 192) == 128:
+        let cp = ((b0 bitand 31) shl 6) bitor (b1 bitand 63)
+        if cp <= MaxCodePoint:
+          return RuneStep(cp, 2)
+    return RuneStep(0, 0)
+  if b0 >= 224 and b0 <= 239:
+    if pos + 2 < s.len:
+      let b1 = s[pos + 1]
+      let b2 = s[pos + 2]
+      if (b1 bitand 192) == 128 and (b2 bitand 192) == 128:
+        let cp = ((b0 bitand 15) shl 12) bitor ((b1 bitand 63) shl 6) bitor (b2 bitand 63)
+        if cp >= 2048 and cp <= MaxCodePoint and not (cp >= 55296 and cp <= 57343):
+          return RuneStep(cp, 3)
+    return RuneStep(0, 0)
+  if b0 >= 240 and b0 <= 244:
+    if pos + 3 < s.len:
+      let b1 = s[pos + 1]
+      let b2 = s[pos + 2]
+      let b3 = s[pos + 3]
+      if (b1 bitand 192) == 128 and (b2 bitand 192) == 128 and (b3 bitand 192) == 128:
+        let cp = ((b0 bitand 7) shl 18) bitor ((b1 bitand 63) shl 12) bitor ((b2 bitand 63) shl 6) bitor (b3 bitand 63)
+        if cp >= 65536 and cp <= MaxCodePoint:
+          return RuneStep(cp, 4)
+    return RuneStep(0, 0)
+  return RuneStep(0, 0)
+
+func isValidUtf8(s: string): bool =
+  var i: 0 .. 10000000 = 0
+  while i < s.len max 10000000:
+    let st = nextRune(s, i)
+    if st.width == 0:
+      return false
+    if i <= 10000000 - st.width:
+      i = i + st.width
+    else:
+      return false
+  return true
+
+func runeLen(s: string): 0 .. 10000000 =
+  var i: 0 .. 10000000 = 0
+  var count: 0 .. 10000000 = 0
+  while i < s.len max 10000000:
+    let st = nextRune(s, i)
+    if st.width == 0:
+      if i < 10000000: i = i + 1
+      else: break
+    else:
+      if i <= 10000000 - st.width: i = i + st.width
+      else: break
+    if count < 10000000:
+      count = count + 1
+  return count
+
+proc encodeRune(cp: 0 .. MaxCodePoint, dst: var string) =
+  if cp < 128:
+    discard dst.addByte(cp)
+  elif cp < 2048:
+    discard dst.addByte(192 bitor (cp shr 6))
+    discard dst.addByte(128 bitor (cp bitand 63))
+  elif cp < 65536:
+    discard dst.addByte(224 bitor (cp shr 12))
+    discard dst.addByte(128 bitor ((cp shr 6) bitand 63))
+    discard dst.addByte(128 bitor (cp bitand 63))
+  else:
+    discard dst.addByte(240 bitor (cp shr 18))
+    discard dst.addByte(128 bitor ((cp shr 12) bitand 63))
+    discard dst.addByte(128 bitor ((cp shr 6) bitand 63))
+    discard dst.addByte(128 bitor (cp bitand 63))

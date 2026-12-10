@@ -1,0 +1,24 @@
+import core/unicode
+
+thread main() =
+  var s: string
+  discard s.copyFrom("Aé中😀")
+  let ok = unicode.isValidUtf8(s)
+  let rlen = unicode.runeLen(s)
+
+  let r0 = unicode.nextRune(s, 0)
+  let r1 = unicode.nextRune(s, 1)
+  let r2 = unicode.nextRune(s, 3)
+  let r3 = unicode.nextRune(s, 6)
+
+  var rebuilt: string
+  unicode.encodeRune(r0.rune, rebuilt)
+  unicode.encodeRune(r1.rune, rebuilt)
+  unicode.encodeRune(r2.rune, rebuilt)
+  unicode.encodeRune(r3.rune, rebuilt)
+
+  var bad: string
+  discard bad.addByte(255)
+  let badOk = unicode.isValidUtf8(bad)
+
+  echo ok, " ", rlen, " ", s.len, " ", r0.rune, " ", r1.rune, " ", r2.rune, " ", r3.rune, " ", (rebuilt == s), " ", badOk
