@@ -1,0 +1,50 @@
+# Project Euler #172: Investigating Numbers with Few Repeated Digits
+# How many 18-digit numbers n (without leading zeros) are there such that no
+# digit occurs more than three times in n?
+# Uses DP over (10 digits, total length 0..18) multiplying by multinomial C(len, c).
+# Expected answer: 227485267000992000
+
+const Len = 18
+const MaxVal = 1000000000000000000
+
+func binom(n: 0 .. Len, k: 0 .. 3): 0 .. 1000 =
+  if k > n:
+    return 0
+  if k == 0:
+    return 1
+  if k == 1:
+    return n
+  if k == 2 and n >= 2:
+    return n * (n - 1) / 2
+  if k == 3 and n >= 3:
+    return n * (n - 1) * (n - 2) / 6
+  return 0
+
+thread main() =
+  # Count all 18-digit strings (including leading zeros) where each of 10 digits
+  # appears 0..3 times, then multiply by 9/10 to exclude leading zero!
+  var dp: array[Len + 1, 0 .. MaxVal]
+  dp[0] = 1
+
+  for digit in 0 ..< 10:
+    var nxt: array[Len + 1, 0 .. MaxVal]
+    for used in 0 .. Len:
+      let cur = dp[used]
+      if cur > 0:
+        for c in 0 .. 3:
+          let nu = used + c
+          if nu <= Len:
+            if c == 0:
+              if nxt[nu] <= MaxVal - cur:
+                nxt[nu] = nxt[nu] + cur
+            elif cur <= 8000000000000000:
+              let ways = binom(nu, c)
+              let add = cur * ways
+              if add <= MaxVal and nxt[nu] <= MaxVal - add:
+                nxt[nu] = nxt[nu] + add
+    dp = nxt
+
+  let allStrings = dp[Len]
+  # By symmetry of the 10 digits, 9/10 of all valid strings have non-zero first digit
+  let answer = (allStrings / 10) * 9
+  echo "Euler #172 = ", answer

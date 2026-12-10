@@ -1,0 +1,52 @@
+# Advent-style Day 126: 3-Lock Ordered Multi-Account Transfer
+# Two worker threads transfer funds across 3 accounts under strict lock order
+# (`lockA -> lockB -> lockC`), conserving total balance across all 3 accounts.
+
+var lockA: Lock
+var lockB: Lock
+var lockC: Lock
+var acctA: 0 .. 10000
+var acctB: 0 .. 10000
+var acctC: 0 .. 10000
+var doneCh: channel[4, 0 .. 1]
+
+thread workerForward() =
+  for i in 0 ..< 50:
+    with lockA:
+      with lockB:
+        with lockC:
+          if acctA >= 5 and acctB <= 9995:
+            acctA = acctA - 5
+            acctB = acctB + 5
+          if acctB >= 3 and acctC <= 9997:
+            acctB = acctB - 3
+            acctC = acctC + 3
+  doneCh.send(1)
+
+thread workerBackward() =
+  for i in 0 ..< 50:
+    with lockA:
+      with lockB:
+        with lockC:
+          if acctC >= 2 and acctA <= 9998:
+            acctC = acctC - 2
+            acctA = acctA + 2
+  doneCh.send(1)
+
+thread main() =
+  with lockA:
+    with lockB:
+      with lockC:
+        acctA = 1000
+        acctB = 1000
+        acctC = 1000
+
+  discard doneCh.recv()
+  discard doneCh.recv()
+
+  var total: 0 .. 30000 = 0
+  with lockA:
+    with lockB:
+      with lockC:
+        total = acctA + acctB + acctC
+  echo "conserved total = ", total

@@ -1,0 +1,65 @@
+# Project Euler #160: Factorial Trailing Digits
+# Find the last 5 digits before the trailing zeroes in (10^12)!.
+# Factors out all 2s and 5s, uses periodicity mod 100000 for coprime terms,
+# and multiplies back 2^(v2 - v5) mod 100000.
+# Expected answer: 16576
+
+const Mod = 100000
+const N = 1000000000000
+
+func modPow(base: 0 .. Mod, exp: 0 .. N): 0 .. Mod - 1 =
+  var res: 0 .. Mod - 1 = 1
+  var b: 0 .. Mod - 1 = base % Mod
+  var e: 0 .. N = exp
+  while e > 0 max 45:
+    if e % 2 == 1:
+      res = (res * b) % Mod
+    b = (b * b) % Mod
+    e = e / 2
+  return res
+
+func countFactor(n: 0 .. N, p: 2 .. 5): 0 .. N =
+  var t: 0 .. N = n
+  var cnt: 0 .. N = 0
+  while t >= p max 45:
+    t = t / p
+    if cnt <= N - t:
+      cnt = cnt + t
+  return cnt
+
+func coprimeFactMod(n: 0 .. N): 0 .. Mod - 1 =
+  # Product of all 1 <= k <= n with gcd(k, 10) = 1, mod 100000.
+  # Product of one full cycle [1..100000] coprime to 10 is 1 mod 100000!
+  let rem = n % Mod
+  var acc: 0 .. Mod - 1 = 1
+  for k in 1 .. rem:
+    if k % 2 != 0 and k % 5 != 0:
+      acc = (acc * k) % Mod
+  return acc
+
+thread main() =
+  # Product of odd part of n! = prod_{a >= 0, b >= 0} coprimeFactMod(N / (2^a * 5^b))
+  var prod: 0 .. Mod - 1 = 1
+  var p5: 1 .. N = 1
+  while p5 <= N max 20:
+    var p25: 1 .. N = p5
+    while p25 <= N max 45:
+      let q = N / p25
+      if q >= 1:
+        prod = (prod * coprimeFactMod(q)) % Mod
+      if p25 <= N / 2:
+        p25 = p25 * 2
+      else:
+        break
+    if p5 <= N / 5:
+      p5 = p5 * 5
+    else:
+      break
+
+  let v2 = countFactor(N, 2)
+  let v5 = countFactor(N, 5)
+  var ans: 0 .. Mod - 1 = prod
+  if v2 >= v5:
+    ans = (prod * modPow(2, v2 - v5)) % Mod
+
+  echo "Euler #160 = ", ans

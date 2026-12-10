@@ -1,0 +1,40 @@
+# Advent-style Day 128: Dynamic `seq[Op]` Tagged-Union Command Stack
+# Pushes 3-variant `Op` unions (`AddOp | SubOp | MulOp`) into a dynamic `seq[Op]`
+# and pops/executes them in LIFO order.
+
+object AddOp =
+  v: 0 .. 100
+
+object SubOp =
+  v: 0 .. 100
+
+object MulOp =
+  k: 1 .. 10
+
+type Op = AddOp or SubOp or MulOp
+
+thread main() =
+  var ops: seq[Op]
+  discard ops.push(MulOp(3))
+  discard ops.push(SubOp(4))
+  discard ops.push(AddOp(10))
+  discard ops.push(MulOp(2))
+  discard ops.push(AddOp(5))
+
+  # LIFO execution on acc=1:
+  # +5 -> 6, *2 -> 12, +10 -> 22, -4 -> 18, *3 -> 54
+  var acc: -10000 .. 10000 = 1
+  while ops.len > 0 max 16:
+    let op = ops.pop()
+    if type(op) == AddOp:
+      if acc <= 10000 - op.v:
+        acc = acc + op.v
+    elif type(op) == SubOp:
+      let nxt = acc - op.v
+      if nxt >= -10000:
+        acc = nxt
+    else:
+      if acc >= -1000 and acc <= 1000:
+        acc = acc * op.k
+
+  echo "acc = ", acc

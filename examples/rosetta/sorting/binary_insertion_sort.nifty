@@ -1,0 +1,32 @@
+# Rosetta Code: Sorting algorithms/Binary insertion sort
+# Uses binary search to find the insertion position in the sorted prefix,
+# then shifts elements right.
+
+const N = 12
+
+proc binaryInsertionSort(a: var array[N, -100 .. 100]) =
+  for i in 1 ..< N:
+    let key = a[i]
+    var lo: 0 .. N = 0
+    var hi: 0 .. N = i
+    while lo < hi max N:
+      let mid = (lo + hi) / 2
+      if mid < N:
+        if a[mid] <= key:
+          lo = mid + 1
+        else:
+          hi = mid
+      else:
+        break
+    var j: 0 .. N - 1 = i
+    while j > lo max N:
+      a[j] = a[j - 1]
+      j = j - 1
+    if lo < N:
+      a[lo] = key
+
+thread main() =
+  var data: array[N, -100 .. 100] = [37, 23, 0, 17, 12, 72, 31, -5, 46, 100, -19, 17]
+  binaryInsertionSort(data)
+  for i in 0 ..< N:
+    echo data[i]

@@ -1,0 +1,27 @@
+# Advent-style Day 127: Generic `$N`/`$T` Array Reduction Over `int`, `float32`, `float64`
+# Instantiates a single generic `firstLastSum` function on bounded ints, `float32`,
+# and `float64` arrays of different lengths.
+
+func firstVal(a: array[$N, $T]): $T =
+  return a[0]
+
+func lastVal(a: array[$N, $T]): $T =
+  return a[$N - 1]
+
+func sumFloat(a: array[$N, $T]): $T =
+  var acc: $T = a[0]
+  for i in 1 ..< $N:
+    acc = acc + a[i]
+  return acc
+
+thread main() =
+  let f64s: array[4, float64] = [1.5, 2.5, 3.5, 4.5]
+  let f32s: array[3, float32] = [10.25, 20.5, 30.25]
+  let ints: array[5, 0 .. 100] = [10, 20, 30, 40, 50]
+
+  let s64 = sumFloat(f64s)
+  let s32 = sumFloat(f32s)
+  let iFirst = firstVal(ints)
+  let iLast = lastVal(ints)
+
+  echo "s64*10=", (s64 * 10.0 + 0.5).toInt, " s32*10=", (s32 * 10.0 + 0.5).toInt, " iFirst=", iFirst, " iLast=", iLast

@@ -1,0 +1,30 @@
+# Project Euler #235: An Arithmetic Geometric Sequence
+# Given u(k) = (900 - 3*k) * r^(k - 1), find r such that
+#   s(5000) = sum_{k=1..5000} u(k) = -600,000,000,000
+# rounded to 12 decimal places via bisection in `float64`.
+# Expected answer: 1.002322108633
+
+func evalS(r: float64): float64 =
+  var acc: float64 = 0.0
+  var pw: float64 = 1.0
+  for k in 1 .. 5000:
+    acc = acc + float64(900 - 3 * k) * pw
+    pw = pw * r
+  return acc
+
+thread main() =
+  let target: float64 = -600000000000.0
+  var lo: float64 = 1.002
+  var hi: float64 = 1.003
+
+  for step in 0 ..< 60:
+    let mid = 0.5 * (lo + hi)
+    if evalS(mid) > target:
+      lo = mid
+    else:
+      hi = mid
+
+  let r = 0.5 * (lo + hi)
+  # Print fractional part scaled by 10^12 (expected: 2322108633 -> 1.002322108633)
+  let frac12 = ((r - 1.0) * 1000000000000.0 + 0.5).toInt
+  echo "Euler #235 = 1.00", frac12

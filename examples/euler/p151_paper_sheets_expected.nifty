@@ -1,0 +1,43 @@
+# Project Euler #151: Paper Sheets of Standard Sizes (Expected Value)
+# Start with 1x A1 sheet cut into (1 A2, 1 A3, 1 A4, 1 A5). Over 14 remaining
+# batches (excluding first and last), find the expected number of times the
+# envelope contains a single sheet.
+# State (a2, a3, a4, a5) with a2 in 0..1, a3 in 0..2, a4 in 0..4, a5 in 0..8
+# -> packed into 2 * 3 * 5 * 9 = 270 states; solved bottom-up in `float64`.
+# Expected answer: 0.464399
+
+const States = 270
+
+func packState(a2: 0 .. 1, a3: 0 .. 2, a4: 0 .. 4, a5: 0 .. 8): 0 .. States - 1 =
+  return ((a2 * 3 + a3) * 5 + a4) * 9 + a5
+
+thread main() =
+  var ev: array[States, float64]
+
+  # Iterate in order of increasing total area = 8*a2 + 4*a3 + 2*a4 + a5 (from 2 to 15)
+  for area in 2 .. 15:
+    for a2 in 0 .. 1:
+      for a3 in 0 .. 2:
+        for a4 in 0 .. 4:
+          for a5 in 0 .. 8:
+            if a2 * 8 + a3 * 4 + a4 * 2 + a5 != area:
+              continue
+            let cnt = a2 + a3 + a4 + a5
+            if cnt == 0:
+              continue
+            var e: float64 = 0.0
+            if cnt == 1 and area < 15:
+              e = 1.0
+            let invCnt = 1.0 / float64(cnt)
+            if a2 > 0 and a3 < 2 and a4 < 4 and a5 < 8:
+              e = e + float64(a2) * invCnt * ev[packState(a2 - 1, a3 + 1, a4 + 1, a5 + 1)]
+            if a3 > 0 and a4 < 4 and a5 < 8:
+              e = e + float64(a3) * invCnt * ev[packState(a2, a3 - 1, a4 + 1, a5 + 1)]
+            if a4 > 0 and a5 < 8:
+              e = e + float64(a4) * invCnt * ev[packState(a2, a3, a4 - 1, a5 + 1)]
+            if a5 > 0:
+              e = e + float64(a5) * invCnt * ev[packState(a2, a3, a4, a5 - 1)]
+            ev[packState(a2, a3, a4, a5)] = e
+
+  let ans = ev[packState(1, 1, 1, 1)]
+  echo "Euler #151 * 10^6 = ", (ans * 1000000.0 + 0.5).toInt

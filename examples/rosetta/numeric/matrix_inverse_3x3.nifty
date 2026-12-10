@@ -1,0 +1,57 @@
+# Rosetta Code: 3x3 Matrix Inverse (Cofactor / Adjugate) in `float64`
+# Inverts a 3x3 matrix A and verifies A * A^(-1) == I (trace = 3, off-diag = 0).
+
+type Mat3 = array[9, float64]
+
+func inv3(a: Mat3): Mat3 =
+  let c00 = a[4] * a[8] - a[5] * a[7]
+  let c01 = -(a[3] * a[8] - a[5] * a[6])
+  let c02 = a[3] * a[7] - a[4] * a[6]
+
+  let c10 = -(a[1] * a[8] - a[2] * a[7])
+  let c11 = a[0] * a[8] - a[2] * a[6]
+  let c12 = -(a[0] * a[7] - a[1] * a[6])
+
+  let c20 = a[1] * a[5] - a[2] * a[4]
+  let c21 = -(a[0] * a[5] - a[2] * a[3])
+  let c22 = a[0] * a[4] - a[1] * a[3]
+
+  let det = a[0] * c00 + a[1] * c01 + a[2] * c02
+  var r: Mat3
+  if det == 0.0:
+    return r
+  let invD = 1.0 / det
+  # Transpose of cofactor matrix divided by det
+  r[0] = c00 * invD
+  r[1] = c10 * invD
+  r[2] = c20 * invD
+  r[3] = c01 * invD
+  r[4] = c11 * invD
+  r[5] = c21 * invD
+  r[6] = c02 * invD
+  r[7] = c12 * invD
+  r[8] = c22 * invD
+  return r
+
+thread main() =
+  let a: Mat3 = [
+    3.0, 0.0, 2.0,
+    2.0, 0.0, -2.0,
+    0.0, 1.0, 1.0
+  ]
+  let b = inv3(a)
+  # Verify product A * B
+  var diagSum: float64 = 0.0
+  var offErr: float64 = 0.0
+  for r in 0 ..< 3:
+    for c in 0 ..< 3:
+      var s: float64 = 0.0
+      for k in 0 ..< 3:
+        s = s + a[r * 3 + k] * b[k * 3 + c]
+      if r == c:
+        diagSum = diagSum + s
+      else:
+        if s < 0.0: offErr = offErr - s
+        else: offErr = offErr + s
+
+  echo "trace*100=", (diagSum * 100.0 + 0.5).toInt, " offErr*1000=", (offErr * 1000.0 + 0.5).toInt

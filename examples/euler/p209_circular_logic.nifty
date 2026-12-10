@@ -1,0 +1,55 @@
+# Project Euler #209: Circular Logic
+# Count 6-input boolean truth tables tau such that
+#   tau(a,b,c,d,e,f) AND tau(b,c,d,e,f, a XOR (b AND c)) = 0
+# for all 64 inputs.
+# The map is a permutation of 0..63; decompose into disjoint cycles of length L_i
+# and multiply Lucas numbers L(L_i) (independent sets on cycle C_{L_i}).
+# Expected answer: 15964587728784
+
+func lucas(n: 1 .. 64): 1 .. 100000000000 =
+  if n == 1:
+    return 1
+  if n == 2:
+    return 3
+  var a: 1 .. 100000000000 = 1
+  var b: 1 .. 100000000000 = 3
+  for i in 3 .. n:
+    let c = a + b
+    if c <= 100000000000:
+      a = b
+      b = c
+  return b
+
+func nextState(s: 0 .. 63): 0 .. 63 =
+  let a = (s shr 5) bitand 1
+  let b = (s shr 4) bitand 1
+  let c = (s shr 3) bitand 1
+  let newBit = a bitxor (b bitand c)
+  return (((s bitand 31) shl 1) bitor newBit) bitand 63
+
+thread main() =
+  var vis: set[0 .. 63]
+  var total: 1 .. 100000000000000 = 1
+
+  for start in 0 .. 63:
+    if vis.contains(start):
+      continue
+    var cur: 0 .. 63 = start
+    var cycLen: 0 .. 64 = 0
+    while not vis.contains(cur) max 64:
+      vis.incl(cur)
+      if cycLen < 64:
+        cycLen = cycLen + 1
+      cur = nextState(cur)
+    if cycLen >= 1:
+      let factor = lucas(cycLen)
+      if total <= 10000000 and factor <= 10000000000:
+        let nxt = total * factor
+        if nxt <= 100000000000000:
+          total = nxt
+      elif total <= 100000000000000 and factor <= 10000:
+        let nxt = total * factor
+        if nxt <= 100000000000000:
+          total = nxt
+
+  echo "Euler #209 = ", total

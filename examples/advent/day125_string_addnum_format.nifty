@@ -1,0 +1,27 @@
+# Advent-style Day 125: `string.addNum` Formatting on Bounded & Dynamic Strings
+# Formats positive, zero, and negative integers into both `string[64]` and
+# dynamic `string` buffers via `addNum` and verifies parity across backends.
+
+thread main() =
+  var fixed: string[64]
+  if fixed.len <= 40:
+    discard fixed.add("vals=")
+  if fixed.len <= 40:
+    discard fixed.addNum(42)
+  if fixed.len <= 40:
+    discard fixed.add(",")
+  if fixed.len <= 40:
+    discard fixed.addNum(0)
+  if fixed.len <= 40:
+    discard fixed.add(",")
+  if fixed.len <= 40:
+    discard fixed.addNum(-12345)
+
+  var dyn: string
+  if dyn.add("["):
+    if dyn.addNum(1000000):
+      if dyn.add(", "):
+        if dyn.addNum(-999):
+          if dyn.add("]"):
+            echo fixed
+            echo dyn

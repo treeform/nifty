@@ -1,0 +1,27 @@
+# Advent-style Day 129: Discrete 8x8 Voronoi Region Area Counter
+# Assigns each cell of an 8x8 grid to the nearest of 4 seed points using
+# squared Euclidean distance and reports each Voronoi cell's area.
+
+const W = 8
+const H = 8
+
+thread main() =
+  let sx = [1, 6, 2, 6]
+  let sy = [1, 1, 6, 6]
+  var area: array[4, 0 .. 64]
+
+  for y in 0 ..< H:
+    for x in 0 ..< W:
+      var bestId: 0 .. 3 = 0
+      var bestD2: 0 .. 200 = 200
+      for s in 0 ..< 4:
+        let dx = x - sx[s]
+        let dy = y - sy[s]
+        let d2 = dx * dx + dy * dy
+        if d2 >= 0 and d2 < bestD2:
+          bestD2 = d2
+          bestId = s
+      if area[bestId] < 64:
+        area[bestId] = area[bestId] + 1
+
+  echo "areas: ", area[0], " ", area[1], " ", area[2], " ", area[3]

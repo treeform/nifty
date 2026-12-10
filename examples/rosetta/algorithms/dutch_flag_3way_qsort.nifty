@@ -1,0 +1,30 @@
+# Rosetta Code: 3-Way Quicksort Partition (Dutch National Flag)
+# Partitions an array with many duplicate keys around pivot = 5 into
+# [< pivot | == pivot | > pivot] in a single O(N) pass using `swap`.
+
+const N = 12
+
+thread main() =
+  var a: array[N, 0 .. 20] = [5, 2, 9, 5, 1, 5, 8, 5, 3, 7, 5, 0]
+  let pivot = 5
+  var lt: 0 .. N = 0
+  var i: 0 .. N = 0
+  var gt: 0 .. N - 1 = N - 1
+
+  while i <= gt max N:
+    if i < N and a[i] < pivot:
+      if lt < N:
+        swap(a[lt], a[i])
+        lt = lt + 1
+      i = i + 1
+    elif i < N and a[i] > pivot:
+      swap(a[i], a[gt])
+      if gt == 0:
+        break
+      gt = gt - 1
+    else:
+      i = i + 1
+
+  echo "lt=", lt, " gt=", gt
+  for idx in 0 ..< N:
+    echo a[idx]

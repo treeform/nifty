@@ -1,0 +1,24 @@
+# Rosetta Code: Unsigned Stirling numbers of the first kind c(n, k)
+# Recurrence: c(n, k) = (n - 1) * c(n - 1, k) + c(n - 1, k - 1).
+# Verifies sum_{k=0..8} c(8, k) == 8! = 40320.
+
+const MaxN = 8
+
+thread main() =
+  var c: array[(MaxN + 1) * (MaxN + 1), 0 .. 100000]
+  c[0] = 1
+  for n in 1 .. MaxN:
+    for k in 1 .. n:
+      let a = c[(n - 1) * (MaxN + 1) + (k - 1)]
+      let b = c[(n - 1) * (MaxN + 1) + k]
+      let val = a + (n - 1) * b
+      if val <= 100000:
+        c[n * (MaxN + 1) + k] = val
+
+  var rowSum: 0 .. 100000 = 0
+  for k in 0 .. MaxN:
+    let v = c[MaxN * (MaxN + 1) + k]
+    if rowSum <= 100000 - v:
+      rowSum = rowSum + v
+
+  echo "c(8, 3) = ", c[8 * (MaxN + 1) + 3], " sum = ", rowSum

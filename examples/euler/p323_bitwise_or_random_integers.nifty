@@ -1,0 +1,21 @@
+# Project Euler #323: Bitwise-OR Operations on Random Integers
+# Find the expected number of 32-bit random OR steps until all 32 bits are 1:
+#   E[N] = sum_{n >= 0} P(N > n) = sum_{n >= 0} (1 - (1 - 2^(-n))^32)
+# rounded to 10 decimal places in `float64`.
+# Expected answer: 6.3551758451
+
+func pow32(x: float64): float64 =
+  var p = x
+  for i in 0 ..< 5:
+    p = p * p
+  return p
+
+thread main() =
+  var ev: float64 = 0.0
+  var pHalf: float64 = 1.0
+  for n in 0 ..< 60:
+    let probAllOne = pow32(1.0 - pHalf)
+    ev = ev + (1.0 - probAllOne)
+    pHalf = pHalf * 0.5
+
+  echo "Euler #323 * 10^10 = ", (ev * 10000000000.0 + 0.5).toInt

@@ -1,0 +1,55 @@
+# Advent-style Day 130: Spherical Great-Circle Chord Distance (`float64` Taylor)
+# Computes 3D unit-sphere chord length between San Francisco (37.77N, -122.42W)
+# and New York (40.71N, -74.01W) using Taylor `sin`/`cos` and Newton `sqrt`.
+
+func taylorSin(x: float64): float64 =
+  let x2 = x * x
+  var term: float64 = x
+  var acc: float64 = x
+  for k in 1 .. 10:
+    let denom = float64((2 * k) * (2 * k + 1))
+    term = -term * x2 / denom
+    acc = acc + term
+  return acc
+
+func taylorCos(x: float64): float64 =
+  let x2 = x * x
+  var term: float64 = 1.0
+  var acc: float64 = 1.0
+  for k in 1 .. 10:
+    let denom = float64((2 * k - 1) * (2 * k))
+    term = -term * x2 / denom
+    acc = acc + term
+  return acc
+
+func mySqrt(x: float64): float64 =
+  if x <= 0.0:
+    return 0.0
+  var g: float64 = x
+  for i in 0 ..< 20:
+    if g != 0.0:
+      g = 0.5 * (g + x / g)
+  return g
+
+thread main() =
+  let deg2rad: float64 = 3.141592653589793 / 180.0
+  let lat1 = 37.7749 * deg2rad
+  let lon1 = -122.4194 * deg2rad
+  let lat2 = 40.7128 * deg2rad
+  let lon2 = -74.0060 * deg2rad
+
+  let x1 = taylorCos(lat1) * taylorCos(lon1)
+  let y1 = taylorCos(lat1) * taylorSin(lon1)
+  let z1 = taylorSin(lat1)
+
+  let x2 = taylorCos(lat2) * taylorCos(lon2)
+  let y2 = taylorCos(lat2) * taylorSin(lon2)
+  let z2 = taylorSin(lat2)
+
+  let dx = x2 - x1
+  let dy = y2 - y1
+  let dz = z2 - z1
+  let chord = mySqrt(dx * dx + dy * dy + dz * dz)
+  let chordKm = chord * 6371.0
+
+  echo "SF-NYC chord km = ", (chordKm + 0.5).toInt

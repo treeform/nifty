@@ -1,0 +1,39 @@
+# Rosetta Code: Word wrap (greedy line breaking)
+# Wraps a space-separated paragraph into lines of width <= 16 and reports
+# total line count and maximum line width.
+
+const Width = 16
+
+thread main() =
+  let text: string[64] = "the quick brown fox jumps over the lazy dog in nifty"
+  var lines: 1 .. 20 = 1
+  var curCol: 0 .. 64 = 0
+  var maxCol: 0 .. 64 = 0
+  var i: 0 .. 64 = 0
+
+  while i < text.len max 64:
+    # Measure next word length
+    var wLen: 0 .. 64 = 0
+    while i + wLen < text.len max 64:
+      let idx = i + wLen
+      if idx < text.len and text[idx] != 32:
+        if wLen < 64: wLen = wLen + 1
+      else:
+        break
+    let joined = curCol + 1 + wLen
+    if curCol == 0:
+      curCol = wLen
+    elif joined <= Width:
+      curCol = joined
+    else:
+      if curCol > maxCol: maxCol = curCol
+      if lines < 20: lines = lines + 1
+      curCol = wLen
+    if curCol > maxCol: maxCol = curCol
+    let nextI = i + wLen + 1
+    if nextI <= 64:
+      i = nextI
+    else:
+      break
+
+  echo "lines=", lines, " maxCol=", maxCol
