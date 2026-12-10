@@ -1,0 +1,44 @@
+# Project Euler #132: Large Repunit Factors
+# Find the sum of the first forty prime factors of R(10^9) = (10^(10^9) - 1) / 9.
+# A prime p != 3 divides R(10^9) iff 10^(10^9) == 1 (mod 9*p).
+# Expected answer: 843296
+
+func isPrime(n: 2 .. 200000): bool =
+  if n % 2 == 0:
+    return n == 2
+  var d: 3 .. 500 = 3
+  while d * d <= n max 250:
+    if n % d == 0:
+      return false
+    if d <= 498:
+      d = d + 2
+    else:
+      break
+  return true
+
+func modPow(base: 0 .. 2000000, exp: 0 .. 1000000000, m: 2 .. 2000000): 0 .. 2000000 =
+  var res: 0 .. 2000000 = 1 % m
+  var b: 0 .. 2000000 = base % m
+  var e: 0 .. 1000000000 = exp
+  while e > 0 max 32:
+    if e % 2 == 1:
+      res = (res * b) % m
+    b = (b * b) % m
+    e = e / 2
+  return res
+
+thread main() =
+  var count: 0 .. 40 = 0
+  var total: 0 .. 10000000 = 0
+
+  for p in 7 .. 200000:
+    if isPrime(p):
+      if modPow(10, 1000000000, 9 * p) == 1:
+        if total <= 10000000 - p:
+          total = total + p
+        if count < 40:
+          count = count + 1
+        if count == 40:
+          break
+
+  echo "Euler #132 = ", total

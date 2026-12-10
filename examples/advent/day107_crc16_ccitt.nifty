@@ -1,0 +1,20 @@
+# Advent-style Day 107: CRC-16/CCITT-FALSE Checksum
+# Computes CRC-16/CCITT-FALSE (poly 0x1021 = 4129, init 0xFFFF = 65535)
+# and verifies the standard ASCII "123456789" test vector -> 0x29B1 (10673).
+
+func crc16Ccitt(s: string[32]): 0 .. 65535 =
+  var crc: 0 .. 65535 = 65535
+  for i in 0 ..< s.len:
+    let b = s[i]
+    crc = (crc bitxor ((b shl 8) bitand 65535)) bitand 65535
+    for bit in 0 ..< 8:
+      if (crc bitand 32768) != 0:
+        crc = (((crc bitand 32767) shl 1) bitxor 4129) bitand 65535
+      else:
+        crc = ((crc bitand 32767) shl 1) bitand 65535
+  return crc
+
+thread main() =
+  let c1 = crc16Ccitt("123456789")
+  let c2 = crc16Ccitt("NIFTY")
+  echo "crc16(123456789)=", c1, " crc16(NIFTY)=", c2

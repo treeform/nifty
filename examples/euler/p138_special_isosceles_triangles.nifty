@@ -1,0 +1,22 @@
+# Project Euler #138: Special Isosceles Triangles
+# Find sum of L for the twelve smallest isosceles triangles (base b, legs L,
+# height h = b +- 1) with integer b, L, h.
+# Leg lengths satisfy the Fibonacci-bisection recurrence:
+#   L_1 = 17, L_2 = 305, L_{k+1} = 18 * L_k - L_{k-1}.
+# Expected answer: 1118049290473932
+
+thread main() =
+  var prev: 0 .. 2000000000000000 = 1
+  var curr: 0 .. 2000000000000000 = 17
+  var total: 0 .. 2000000000000000 = 17
+
+  for k in 2 .. 12:
+    if curr <= 100000000000000:
+      let nxt = 18 * curr - prev
+      if nxt >= 0 and nxt <= 2000000000000000:
+        prev = curr
+        curr = nxt
+        if total <= 2000000000000000 - curr:
+          total = total + curr
+
+  echo "Euler #138 = ", total

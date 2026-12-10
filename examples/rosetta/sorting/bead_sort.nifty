@@ -1,0 +1,27 @@
+# Rosetta Code: Sorting algorithms/Bead sort (gravity sort)
+# Simulates beads dropping down vertical rods to sort positive integers.
+
+const N = 8
+const MaxVal = 12
+
+thread main() =
+  let input: array[N, 1 .. MaxVal] = [5, 3, 1, 7, 4, 1, 12, 2]
+  var colSum: array[MaxVal, 0 .. N]
+
+  # Drop beads onto horizontal rows and count beads per vertical column
+  for i in 0 ..< N:
+    for c in 0 ..< input[i]:
+      if c < MaxVal and colSum[c] < N:
+        colSum[c] = colSum[c] + 1
+
+  # Read off sorted rows from top (smallest) to bottom (largest)
+  var sorted: array[N, 0 .. MaxVal]
+  for i in 0 ..< N:
+    var count: 0 .. MaxVal = 0
+    for c in 0 ..< MaxVal:
+      if colSum[c] >= N - i and count < MaxVal:
+        count = count + 1
+    sorted[i] = count
+
+  for i in 0 ..< N:
+    echo sorted[i]

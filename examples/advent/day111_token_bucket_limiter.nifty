@@ -1,0 +1,37 @@
+# Advent-style Day 111: Fixed-Point Token Bucket Rate Limiter
+# Simulates bursty incoming requests with capacity=10 tokens, refill=2 tokens/tick,
+# counting allowed vs throttled requests.
+
+const Cap = 10
+const Refill = 2
+
+thread main() =
+  # (timestamp, cost) pairs
+  let reqT = [0, 0, 0, 1, 2, 2, 5, 5, 6, 10]
+  let reqCost = [4, 4, 4, 3, 2, 5, 6, 4, 3, 8]
+
+  var tokens: 0 .. Cap = Cap
+  var lastT: 0 .. 100 = 0
+  var allowed: 0 .. 20 = 0
+  var denied: 0 .. 20 = 0
+
+  for i in 0 ..< 10:
+    let t = reqT[i]
+    let cost = reqCost[i]
+    if t > lastT:
+      let dt = t - lastT
+      let added = dt * Refill
+      if tokens <= Cap - added:
+        tokens = tokens + added
+      else:
+        tokens = Cap
+      lastT = t
+    if tokens >= cost:
+      tokens = tokens - cost
+      if allowed < 20:
+        allowed = allowed + 1
+    else:
+      if denied < 20:
+        denied = denied + 1
+
+  echo "allowed=", allowed, " denied=", denied, " remaining=", tokens

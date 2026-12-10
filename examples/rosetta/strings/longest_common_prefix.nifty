@@ -1,0 +1,36 @@
+# Rosetta Code: Longest common prefix
+# Finds the longest common prefix across an array of bounded `string[32]` words.
+
+const N = 4
+
+func lcpAll(words: array[N, string[32]]): string[32] =
+  var res: string[32]
+  let first = words[0]
+  for pos in 0 ..< first.len:
+    let ch = first[pos]
+    var allMatch = true
+    for i in 1 ..< N:
+      if pos >= words[i].len or words[i][pos] != ch:
+        allMatch = false
+        break
+    if not allMatch:
+      break
+    if res.len < 32:
+      discard res.addByte(ch)
+  return res
+
+thread main() =
+  var g1: array[N, string[32]]
+  g1[0] = "interspecies"
+  g1[1] = "interstellar"
+  g1[2] = "interstate"
+  g1[3] = "internet"
+
+  var g2: array[N, string[32]]
+  g2[0] = "throne"
+  g2[1] = "dungeon"
+  g2[2] = "throne"
+  g2[3] = "throw"
+
+  echo "lcp1 = '", lcpAll(g1), "'"
+  echo "lcp2 = '", lcpAll(g2), "'"

@@ -1,0 +1,57 @@
+# Project Euler #140: Modified Fibonacci Golden Nuggets
+# Find the sum of the first thirty golden nuggets of A_G(x) = sum G_k x^k
+# where G_1 = 1, G_2 = 4, G_k = G_{k-1} + G_{k-2}.
+# Solutions satisfy (5n + 7)^2 - 5*m^2 = 44; generated from 6 base seeds by
+# the Pell step (u', v') = (9*u + 20*v, 4*u + 9*v) where u = 5n + 7.
+# Expected answer: 5673835352990
+
+const MaxN = 100000000000000
+
+thread main() =
+  # 6 fundamental (u, v) seeds of u^2 - 5*v^2 = 44 (with u > 0)
+  let seedU = [7, 8, 13, 17, 32, 43]
+  let seedV = [1, 2, 5, 7, 14, 19]
+
+  var nuggets: seq[64, 1 .. MaxN]
+
+  for s in 0 ..< 6:
+    var u: 0 .. 1000000000000000 = seedU[s]
+    var v: 0 .. 1000000000000000 = seedV[s]
+    for step in 0 ..< 12:
+      if u > 7 and (u - 7) % 5 == 0:
+        let n = (u - 7) / 5
+        if n >= 1 and n <= MaxN:
+          discard nuggets.push(n)
+      if u <= 50000000000000 and v <= 20000000000000:
+        let nu = 9 * u + 20 * v
+        let nv = 4 * u + 9 * v
+        if nu <= 1000000000000000 and nv <= 1000000000000000:
+          u = nu
+          v = nv
+        else:
+          break
+      else:
+        break
+
+  # Sort nuggets ascending using swap
+  for i in 0 ..< nuggets.len:
+    for j in i + 1 ..< nuggets.len:
+      if i < nuggets.len and j < nuggets.len and nuggets[j] < nuggets[i]:
+        swap(nuggets[i], nuggets[j])
+
+  # Sum first 30 unique nuggets
+  var total: 0 .. MaxN = 0
+  var taken: 0 .. 30 = 0
+  var prev: 0 .. MaxN = 0
+  for i in 0 ..< nuggets.len:
+    let val = nuggets[i]
+    if val != prev:
+      prev = val
+      if total <= MaxN - val:
+        total = total + val
+      if taken < 30:
+        taken = taken + 1
+      if taken == 30:
+        break
+
+  echo "Euler #140 = ", total

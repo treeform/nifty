@@ -1,0 +1,36 @@
+# Advent-style Day 108: UTF-8 Multi-Byte Code Point Decoder
+# Decodes 1-, 2-, 3-, and 4-byte UTF-8 sequences into Unicode code points:
+#   'A' (0x41 = 65), U+00E9 'é' (233), U+20AC '€' (8364), U+1F680 '🚀' (128640).
+
+const N = 10
+
+thread main() =
+  # Bytes: [0x41] [0xC3, 0xA9] [0xE2, 0x82, 0xAC] [0xF0, 0x9F, 0x9A, 0x80]
+  let bytes: array[N, 0 .. 255] = [65, 195, 169, 226, 130, 172, 240, 159, 154, 128]
+  var i: 0 .. N = 0
+
+  while i < N max N:
+    let b0 = bytes[i]
+    if (b0 bitand 128) == 0:
+      echo "cp = ", b0
+      i = i + 1
+    elif (b0 bitand 224) == 192 and i + 1 < N:
+      let b1 = bytes[i + 1]
+      let cp = ((b0 bitand 31) shl 6) bitor (b1 bitand 63)
+      echo "cp = ", cp
+      i = i + 2
+    elif (b0 bitand 240) == 224 and i + 2 < N:
+      let b1 = bytes[i + 1]
+      let b2 = bytes[i + 2]
+      let cp = ((b0 bitand 15) shl 12) bitor ((b1 bitand 63) shl 6) bitor (b2 bitand 63)
+      echo "cp = ", cp
+      i = i + 3
+    elif (b0 bitand 248) == 240 and i + 3 < N:
+      let b1 = bytes[i + 1]
+      let b2 = bytes[i + 2]
+      let b3 = bytes[i + 3]
+      let cp = ((b0 bitand 7) shl 18) bitor ((b1 bitand 63) shl 12) bitor ((b2 bitand 63) shl 6) bitor (b3 bitand 63)
+      echo "cp = ", cp
+      i = i + 4
+    else:
+      break

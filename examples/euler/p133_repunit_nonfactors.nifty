@@ -1,0 +1,61 @@
+# Project Euler #133: Repunit Nonfactors
+# Find the sum of all primes below 100,000 that will NEVER be a factor of R(10^n).
+# A prime p >= 7 divides some R(10^n) iff ord_p(10) has only prime factors 2 and 5,
+# which holds iff 10^(2^a * 5^b) == 1 (mod p) where 2^a || (p-1) and 5^b || (p-1).
+# Expected answer: 453647705
+
+const Limit = 100000
+
+func modPow(base: 0 .. Limit, exp: 0 .. Limit, m: 2 .. Limit): 0 .. Limit =
+  var res: 0 .. Limit = 1 % m
+  var b: 0 .. Limit = base % m
+  var e: 0 .. Limit = exp
+  while e > 0 max 20:
+    if e % 2 == 1:
+      res = (res * b) % m
+    b = (b * b) % m
+    e = e / 2
+  return res
+
+func canDivideR10n(p: 7 .. Limit): bool =
+  var rem: 1 .. Limit = p - 1
+  var smooth: 1 .. Limit = 1
+  while rem % 2 == 0 max 20:
+    let nr = rem / 2
+    if nr >= 1:
+      rem = nr
+    let ns = smooth * 2
+    if ns <= Limit:
+      smooth = ns
+  while rem % 5 == 0 max 10:
+    let nr = rem / 5
+    if nr >= 1:
+      rem = nr
+    let ns = smooth * 5
+    if ns <= Limit:
+      smooth = ns
+  return modPow(10, smooth, p) == 1
+
+thread main() =
+  var isComp: set[0 .. Limit]
+  isComp.incl(0)
+  isComp.incl(1)
+  for p in 2 .. 316:
+    if not isComp.contains(p):
+      var m: 0 .. Limit = p * p
+      while m <= Limit max Limit:
+        isComp.incl(m)
+        if m <= Limit - p:
+          m = m + p
+        else:
+          break
+
+  # Primes 2, 3, 5 never divide R(10^n) -> initial sum = 10
+  var total: 0 .. 1000000000 = 10
+  for p in 7 ..< Limit:
+    if not isComp.contains(p):
+      if not canDivideR10n(p):
+        if total <= 1000000000 - p:
+          total = total + p
+
+  echo "Euler #133 = ", total

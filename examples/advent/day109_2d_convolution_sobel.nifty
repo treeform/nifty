@@ -1,0 +1,45 @@
+# Advent-style Day 109: 2D 3x3 Sobel Edge-Detection Convolution
+# Applies Sobel Gx and Gy kernels to a 6x6 grayscale image containing a
+# sharp vertical step edge and reports total L1 gradient magnitude.
+
+const W = 6
+const H = 6
+
+func absInt(x: -4000 .. 4000): 0 .. 4000 =
+  if x < 0:
+    return -x
+  return x
+
+thread main() =
+  # Step edge: left 3 columns = 10, right 3 columns = 200
+  var img: array[W * H, 0 .. 255]
+  for y in 0 ..< H:
+    for x in 0 ..< W:
+      if x < 3:
+        img[y * W + x] = 10
+      else:
+        img[y * W + x] = 200
+
+  var totalGrad: 0 .. 100000 = 0
+  var maxGrad: 0 .. 8000 = 0
+
+  for y in 1 ..< H - 1:
+    for x in 1 ..< W - 1:
+      let tl = img[(y - 1) * W + (x - 1)]
+      let tc = img[(y - 1) * W + x]
+      let tr = img[(y - 1) * W + (x + 1)]
+      let ml = img[y * W + (x - 1)]
+      let mr = img[y * W + (x + 1)]
+      let bl = img[(y + 1) * W + (x - 1)]
+      let bc = img[(y + 1) * W + x]
+      let br = img[(y + 1) * W + (x + 1)]
+
+      let gx = -tl + tr - 2 * ml + 2 * mr - bl + br
+      let gy = -tl - 2 * tc - tr + bl + 2 * bc + br
+      let mag = absInt(gx) + absInt(gy)
+      if mag > maxGrad:
+        maxGrad = mag
+      if totalGrad <= 100000 - mag:
+        totalGrad = totalGrad + mag
+
+  echo "maxGrad=", maxGrad, " totalGrad=", totalGrad

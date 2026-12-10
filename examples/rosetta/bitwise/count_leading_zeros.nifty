@@ -1,0 +1,33 @@
+# Rosetta Code: Bitwise operations / Count leading zeros (`clz32`) & `ilog2`
+# Uses O(log 32) binary-search shift steps on 32-bit unsigned integers.
+
+const Mask32 = 4294967295
+
+func clz32(x: 1 .. Mask32): 0 .. 31 =
+  var v: 1 .. Mask32 = x
+  var n: 0 .. 31 = 0
+  if (v bitand 4294901760) == 0:
+    n = n + 16
+    let s = (v bitand 65535) shl 16
+    if s >= 1: v = s
+  if (v bitand 4278190080) == 0:
+    n = n + 8
+    let s = (v bitand 16777215) shl 8
+    if s >= 1: v = s
+  if (v bitand 4026531840) == 0:
+    n = n + 4
+    let s = (v bitand 268435455) shl 4
+    if s >= 1: v = s
+  if (v bitand 3221225472) == 0:
+    n = n + 2
+    let s = (v bitand 1073741823) shl 2
+    if s >= 1: v = s
+  if (v bitand 2147483648) == 0:
+    n = n + 1
+  return n
+
+thread main() =
+  echo "clz(1)=", clz32(1), " ilog2(1)=", 31 - clz32(1)
+  echo "clz(16)=", clz32(16), " ilog2(16)=", 31 - clz32(16)
+  echo "clz(1000)=", clz32(1000), " ilog2(1000)=", 31 - clz32(1000)
+  echo "clz(2^31)=", clz32(2147483648), " ilog2(2^31)=", 31 - clz32(2147483648)

@@ -1,0 +1,26 @@
+# Project Euler #129: Repunit Divisibility
+# Let A(n) be the least k such that R(k) = (10^k - 1)/9 is divisible by n
+# (for gcd(n, 10) = 1). Find the least n for which A(n) > 1,000,000.
+# Since A(n) <= n, search n >= 1,000,001 with gcd(n, 10) = 1.
+# Expected answer: 1000023
+
+func repunitOrder(n: 1000001 .. 1000100): 1 .. 1000100 =
+  var rem: 0 .. 1000100 = 1 % n
+  var k: 1 .. 1000100 = 1
+  while rem != 0 max 1000100:
+    rem = (rem * 10 + 1) % n
+    if k < 1000100:
+      k = k + 1
+    else:
+      break
+  return k
+
+thread main() =
+  var answer: 0 .. 1000100 = 0
+  for n in 1000001 .. 1000100:
+    if n % 2 == 0 or n % 5 == 0:
+      continue
+    if repunitOrder(n) > 1000000:
+      answer = n
+      break
+  echo "Euler #129 = ", answer

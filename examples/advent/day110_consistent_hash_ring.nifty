@@ -1,0 +1,50 @@
+# Advent-style Day 110: Consistent Hashing Ring with Virtual Nodes
+# Places 3 servers x 4 virtual nodes on a 1024-slot hash ring, sorts by hash
+# with `swap`, and routes 12 keys using binary search with wraparound.
+
+const NumVNodes = 12
+
+object VNode =
+  hashVal: 0 .. 1023
+  serverId: 0 .. 2
+
+func hashKey(k: 0 .. 10000): 0 .. 1023 =
+  return ((k * 265 + 73) bitxor (k * 37)) bitand 1023
+
+func routeKey(ring: array[NumVNodes, VNode], h: 0 .. 1023): 0 .. 2 =
+  var lo: 0 .. NumVNodes = 0
+  var hi: 0 .. NumVNodes = NumVNodes
+  while lo < hi max NumVNodes:
+    let mid = (lo + hi) / 2
+    if mid < NumVNodes:
+      if ring[mid].hashVal < h:
+        lo = mid + 1
+      else:
+        hi = mid
+    else:
+      break
+  if lo < NumVNodes:
+    return ring[lo].serverId
+  return ring[0].serverId
+
+thread main() =
+  var ring: array[NumVNodes, VNode]
+  var idx: 0 .. NumVNodes = 0
+  for srv in 0 ..< 3:
+    for rep in 0 ..< 4:
+      if idx < NumVNodes:
+        ring[idx] = VNode(hashKey(srv * 100 + rep * 17 + 5), srv)
+        idx = idx + 1
+
+  for i in 0 ..< NumVNodes:
+    for j in i + 1 ..< NumVNodes:
+      if ring[j].hashVal < ring[i].hashVal:
+        swap(ring[i], ring[j])
+
+  var load: array[3, 0 .. 100]
+  for k in 1 .. 30:
+    let srv = routeKey(ring, hashKey(k * 13 + 7))
+    if load[srv] < 100:
+      load[srv] = load[srv] + 1
+
+  echo "loads: s0=", load[0], " s1=", load[1], " s2=", load[2]

@@ -1,0 +1,68 @@
+# Rosetta Code: Boruvka's Minimum Spanning Tree algorithm
+# Repeatedly selects the cheapest outgoing edge for every component in parallel
+# phases and merges components using Union-Find.
+
+const N = 6
+const E = 9
+const Inf = 10000
+
+object WEdge =
+  u: 0 .. N - 1
+  v: 0 .. N - 1
+  w: 1 .. 100
+
+func findRoot(parent: array[N, 0 .. N - 1], x: 0 .. N - 1): 0 .. N - 1 =
+  var cur: 0 .. N - 1 = x
+  while parent[cur] != cur max N:
+    cur = parent[cur]
+  return cur
+
+thread main() =
+  let edges = [
+    WEdge(0, 1, 4), WEdge(0, 2, 3), WEdge(1, 2, 1),
+    WEdge(1, 3, 2), WEdge(2, 3, 4), WEdge(3, 4, 2),
+    WEdge(4, 5, 6), WEdge(3, 5, 5), WEdge(2, 4, 7)
+  ]
+
+  var parent: array[N, 0 .. N - 1]
+  for i in 0 ..< N:
+    parent[i] = i
+
+  var comps: 1 .. N = N
+  var mstWeight: 0 .. 10000 = 0
+
+  while comps > 1 max N:
+    var bestEdge: array[N, -1 .. E - 1]
+    for i in 0 ..< N:
+      bestEdge[i] = -1
+
+    for i in 0 ..< E:
+      let e = edges[i]
+      let ru = findRoot(parent, e.u)
+      let rv = findRoot(parent, e.v)
+      if ru != rv:
+        let bu = bestEdge[ru]
+        if bu == -1 or e.w < edges[bu].w:
+          bestEdge[ru] = i
+        let bv = bestEdge[rv]
+        if bv == -1 or e.w < edges[bv].w:
+          bestEdge[rv] = i
+
+    var mergedAny = false
+    for c in 0 ..< N:
+      let ei = bestEdge[c]
+      if ei >= 0:
+        let e = edges[ei]
+        let ru = findRoot(parent, e.u)
+        let rv = findRoot(parent, e.v)
+        if ru != rv:
+          parent[ru] = rv
+          if mstWeight <= 10000 - e.w:
+            mstWeight = mstWeight + e.w
+          if comps > 1:
+            comps = comps - 1
+          mergedAny = true
+    if not mergedAny:
+      break
+
+  echo "Boruvka MST weight = ", mstWeight, " comps=", comps

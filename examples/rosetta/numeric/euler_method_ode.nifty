@@ -1,0 +1,13 @@
+# Rosetta Code: Euler method (Newton's law of cooling)
+# Solves dT/dt = -0.07 * (T - 20) from T(0) = 100 to t = 100 with step h = 2.0.
+
+thread main() =
+  let k: float64 = 0.07
+  let tEnv: float64 = 20.0
+  let h: float64 = 2.0
+  var temp: float64 = 100.0
+
+  for step in 1 .. 50:
+    temp = temp + h * (-k * (temp - tEnv))
+    if step == 10 or step == 25 or step == 50:
+      echo "t=", step * 2, " T*100=", (temp * 100.0 + 0.5).toInt
