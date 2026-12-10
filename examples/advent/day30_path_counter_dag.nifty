@@ -1,0 +1,22 @@
+# Advent-style Day 30: Adapter Array (DAG Path Counting DP)
+# AoC 2020 Day 10 Part 2: counts distinct valid chains stepping by 1, 2, or 3.
+
+const N = 13
+
+thread main() =
+  # Sorted joltage ratings including outlet (0) and built-in device (22)
+  let jolts: array[N, 0 .. 30] = [0, 1, 4, 5, 6, 7, 10, 11, 12, 15, 16, 19, 22]
+  var ways: array[N, 0 .. 1000000]
+  ways[0] = 1
+
+  for i in 1 ..< N:
+    var acc: 0 .. 1000000 = 0
+    for j in 0 ..< i:
+      let diff = jolts[i] - jolts[j]
+      if diff >= 1 and diff <= 3:
+        let w = ways[j]
+        if acc <= 1000000 - w:
+          acc = acc + w
+    ways[i] = acc
+
+  echo "distinct adapter chains = ", ways[N - 1]

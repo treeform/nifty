@@ -51,3 +51,7 @@ Friction points observed while porting Project Euler (`examples/euler/`) and Adv
 14. **No `seq.delete(idx)` for ordered removal**
     - Observed in: `examples/euler/p024_lexicographic_permutations.nifty`
     - Removing an element at index `pick` while preserving order requires a manual shift loop plus `pop()`.
+
+15. **Binding `let m = s.len` loses the `i < s.len` index predicate in `for i in 0 ..< m:`**
+    - Observed in: `examples/rosetta/strings/rabin_karp.nifty`
+    - Caching `let m = pat.len` and looping `for i in 0 ..< m:` fails to prove `pat[i]` is in-bounds (`index is 0 .. 63, length is at least 0`), requiring `for i in 0 ..< pat.len:` directly.

@@ -1,0 +1,76 @@
+# Rosetta Code: Trie (Prefix Tree)
+# Flat-array lowercase ASCII Trie supporting insert, exact lookup, and prefix count.
+
+const MaxNodes = 64
+
+object Trie =
+  child: array[MaxNodes, array[26, -1 ..< MaxNodes]]
+  isWord: array[MaxNodes, bool]
+  prefixCount: array[MaxNodes, 0 .. 100]
+  nodeCount: 1 .. MaxNodes
+
+proc initTrie(t: var Trie) =
+  t.nodeCount = 1
+  for n in 0 ..< MaxNodes:
+    t.isWord[n] = false
+    t.prefixCount[n] = 0
+    for ch in 0 ..< 26:
+      t.child[n][ch] = -1
+
+proc insert(t: var Trie, word: string[16]) =
+  var cur: 0 ..< MaxNodes = 0
+  for b in word:
+    if b < 97 or b > 122:
+      return
+    let idx = b - 97
+    let nxt = t.child[cur][idx]
+    if nxt < 0:
+      if t.nodeCount >= MaxNodes:
+        return
+      let fresh = t.nodeCount
+      t.child[cur][idx] = fresh
+      t.nodeCount = t.nodeCount + 1
+      cur = fresh
+    else:
+      cur = nxt
+    if t.prefixCount[cur] < 100:
+      t.prefixCount[cur] = t.prefixCount[cur] + 1
+  t.isWord[cur] = true
+
+func hasWord(t: Trie, word: string[16]): bool =
+  var cur: 0 ..< MaxNodes = 0
+  for b in word:
+    if b < 97 or b > 122:
+      return false
+    let nxt = t.child[cur][b - 97]
+    if nxt < 0:
+      return false
+    cur = nxt
+  return t.isWord[cur]
+
+func countPrefix(t: Trie, prefix: string[16]): 0 .. 100 =
+  var cur: 0 ..< MaxNodes = 0
+  for b in prefix:
+    if b < 97 or b > 122:
+      return 0
+    let nxt = t.child[cur][b - 97]
+    if nxt < 0:
+      return 0
+    cur = nxt
+  return t.prefixCount[cur]
+
+thread main() =
+  var t: Trie
+  initTrie(t)
+  insert(t, "apple")
+  insert(t, "app")
+  insert(t, "application")
+  insert(t, "banana")
+  insert(t, "band")
+
+  echo "has app:    ", hasWord(t, "app")
+  echo "has appl:   ", hasWord(t, "appl")
+  echo "has banana: ", hasWord(t, "banana")
+  echo "prefix app: ", countPrefix(t, "app")
+  echo "prefix ban: ", countPrefix(t, "ban")
+  echo "prefix cat: ", countPrefix(t, "cat")

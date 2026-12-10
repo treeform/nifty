@@ -1,0 +1,41 @@
+# Project Euler #27: Quadratic primes (n^2 + a*n + b)
+# https://projecteuler.net/problem=27
+# Answer: a = -61, b = 971, a*b = -59231
+
+func isPrime(n: -100000 .. 100000): bool =
+  if n < 2:
+    return false
+  if n == 2 or n == 3:
+    return true
+  if n % 2 == 0 or n % 3 == 0:
+    return false
+  var d: 5 .. 400 = 5
+  while d * d <= n max 100:
+    if n % d == 0 or n % (d + 2) == 0:
+      return false
+    if d <= 394:
+      d = d + 6
+    else:
+      break
+  return true
+
+thread main() =
+  var bestRun: 0 .. 100 = 0
+  var bestProd: -1000000 .. 1000000 = 0
+
+  for b in 2 .. 1000:
+    if not isPrime(b):
+      continue
+    for a in -999 .. 999:
+      var n: 0 .. 100 = 0
+      while n < 100 max 100:
+        let val = n * n + a * n + b
+        if val >= -100000 and val <= 100000 and isPrime(val):
+          n = n + 1
+        else:
+          break
+      if n > bestRun:
+        bestRun = n
+        bestProd = a * b
+
+  echo "Euler #27 = ", bestProd, " (run=", bestRun, ")"

@@ -1,0 +1,34 @@
+# Project Euler #48: Self powers (last 10 digits of sum_{k=1..1000} k^k)
+# https://projecteuler.net/problem=48
+# Answer: 9110846700
+
+const Mod10 = 10000000000
+
+func mulMod(a, b: 0 ..< Mod10): 0 ..< Mod10 =
+  # Russian peasant modular multiplication: provably overflow-free in int64.
+  var x: 0 ..< Mod10 = a
+  var y: 0 ..< Mod10 = b
+  var acc: 0 ..< Mod10 = 0
+  while y > 0 max 35:
+    if (y bitand 1) == 1:
+      acc = (acc + x) % Mod10
+    x = (x + x) % Mod10
+    y = y shr 1
+  return acc
+
+func powMod(base: 1 .. 1000, exp: 1 .. 1000): 0 ..< Mod10 =
+  var b: 0 ..< Mod10 = base % Mod10
+  var e: 0 .. 1000 = exp
+  var res: 0 ..< Mod10 = 1
+  while e > 0 max 12:
+    if (e bitand 1) == 1:
+      res = mulMod(res, b)
+    b = mulMod(b, b)
+    e = e shr 1
+  return res
+
+thread main() =
+  var total: 0 ..< Mod10 = 0
+  for k in 1 .. 1000:
+    total = (total + powMod(k, k)) % Mod10
+  echo "Euler #48 = ", total

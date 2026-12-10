@@ -1,0 +1,22 @@
+# Advent-style Day 33: Compressed Sparse Row (CSR) Matrix-Vector Multiply
+# Exercises `float64` sparse linear algebra with array literals.
+
+thread main() =
+  # 4x4 sparse matrix:
+  # [10  0  0  0]
+  # [ 0 20 30  0]
+  # [ 0  0 40  5]
+  # [ 2  0  0 50]
+  let rowPtr: array[5, 0 .. 7] = [0, 1, 3, 5, 7]
+  let colIdx: array[7, 0 .. 3] = [0, 1, 2, 2, 3, 0, 3]
+  let vals: array[7, float64] = [10.0, 20.0, 30.0, 40.0, 5.0, 2.0, 50.0]
+  let x: array[4, float64] = [1.0, 2.0, 3.0, 4.0]
+
+  for r in 0 ..< 4:
+    var acc: float64 = 0.0
+    let start = rowPtr[r]
+    let stop = rowPtr[r + 1]
+    for idx in start ..< stop:
+      if idx < 7:
+        acc = acc + vals[idx] * x[colIdx[idx]]
+    echo "y[", r, "] = ", acc.toInt

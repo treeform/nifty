@@ -1,0 +1,37 @@
+# Rosetta Code: Maximum sum subrectangle (2D Kadane's algorithm)
+# https://rosettacode.org/wiki/Greatest_subsequential_sum
+#
+# Finds the maximum sum submatrix of a 4x5 signed integer matrix in O(R^2 * C).
+
+const R = 4
+const C = 5
+
+thread main() =
+  let mat: array[R, array[C, -100 .. 100]] = [
+    [ 1,  2, -1, -4, -20],
+    [-8, -3,  4,  2,   1],
+    [ 3,  8, 10,  1,   3],
+    [-4, -1,  1,  7,  -6],
+  ]
+
+  var best: -10000 .. 10000 = -10000
+  for top in 0 ..< R:
+    var colSum: array[C, -1000 .. 1000]
+    for bot in top ..< R:
+      for c in 0 ..< C:
+        let next = colSum[c] + mat[bot][c]
+        if next >= -1000 and next <= 1000:
+          colSum[c] = next
+      var cur: -10000 .. 10000 = 0
+      for c in 0 ..< C:
+        let cand = cur + colSum[c]
+        if cand >= -10000 and cand <= 10000:
+          if colSum[c] > cand:
+            cur = colSum[c]
+          else:
+            cur = cand
+        if cur > best:
+          best = cur
+
+  # Subrectangle rows 1..3, cols 1..3 sums to 29
+  echo "max 2D subrectangle sum = ", best

@@ -1,0 +1,31 @@
+# Rosetta Code: Cycle detection (Floyd's tortoise and hare)
+# https://rosettacode.org/wiki/Cycle_detection
+#
+# Finds cycle start mu and length lambda for f(x) = (x*x + 1) mod 255 from x0 = 3.
+
+func f(x: 0 .. 254): 0 .. 254 =
+  return (x * x + 1) % 255
+
+thread main() =
+  var tortoise: 0 .. 254 = f(3)
+  var hare: 0 .. 254 = f(f(3))
+  while tortoise != hare max 512:
+    tortoise = f(tortoise)
+    hare = f(f(hare))
+
+  var mu: 0 .. 512 = 0
+  tortoise = 3
+  while tortoise != hare max 512:
+    tortoise = f(tortoise)
+    hare = f(hare)
+    if mu < 512:
+      mu = mu + 1
+
+  var lam: 1 .. 512 = 1
+  hare = f(tortoise)
+  while tortoise != hare max 512:
+    hare = f(hare)
+    if lam < 512:
+      lam = lam + 1
+
+  echo "floyd mu=", mu, " lambda=", lam

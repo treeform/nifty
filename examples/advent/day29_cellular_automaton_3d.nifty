@@ -1,0 +1,40 @@
+# Advent-style Day 29: Conway Cubes (3D Cellular Automaton)
+# AoC 2020 Day 17 style: 3D boolean grid `array[9, array[9, array[9, bool]]]`.
+
+const S = 9
+
+thread main() =
+  var cur: array[S, array[S, array[S, bool]]]
+  var nxt: array[S, array[S, array[S, bool]]]
+
+  # Initial 3x3 glider pattern centered at z=4, y=3..5, x=3..5
+  cur[4][3][4] = true
+  cur[4][4][5] = true
+  cur[4][5][3] = true
+  cur[4][5][4] = true
+  cur[4][5][5] = true
+
+  for cycle in 0 ..< 2:
+    for z in 1 ..< S - 1:
+      for y in 1 ..< S - 1:
+        for x in 1 ..< S - 1:
+          var neighbors: 0 .. 27 = 0
+          for dz in -1 .. 1:
+            for dy in -1 .. 1:
+              for dx in -1 .. 1:
+                if dz != 0 or dy != 0 or dx != 0:
+                  if cur[z + dz][y + dy][x + dx] and neighbors < 27:
+                    neighbors = neighbors + 1
+          if cur[z][y][x]:
+            nxt[z][y][x] = neighbors == 2 or neighbors == 3
+          else:
+            nxt[z][y][x] = neighbors == 3
+    cur = nxt
+
+  var active: 0 .. 1000 = 0
+  for z in 0 ..< S:
+    for y in 0 ..< S:
+      for x in 0 ..< S:
+        if cur[z][y][x] and active < 1000:
+          active = active + 1
+  echo "active 3D cubes after 2 cycles = ", active

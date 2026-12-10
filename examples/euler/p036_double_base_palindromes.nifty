@@ -1,0 +1,46 @@
+# Project Euler #36: Double-base palindromes (< 1,000,000)
+# https://projecteuler.net/problem=36
+# Generates all base-10 palindromes < 1,000,000 and tests base-2 palindromicity.
+# Answer: 872187
+
+func isBinPalindrome(n: 1 .. 1000000): bool =
+  var x: 0 .. 1000000 = n
+  var rev: 0 .. 2097151 = 0
+  while x > 0 max 21:
+    if rev <= 1048575:
+      rev = (rev shl 1) bitor (x bitand 1)
+    x = x shr 1
+  return rev == n
+
+func makeOddPalin(half: 1 .. 999): 1 .. 999999 =
+  var res: 0 .. 999999 = half
+  var x: 0 .. 999 = half / 10
+  while x > 0 max 3:
+    if res <= 99999:
+      res = res * 10 + (x % 10)
+    x = x / 10
+  if res >= 1:
+    return res
+  return 1
+
+func makeEvenPalin(half: 1 .. 999): 1 .. 999999 =
+  var res: 0 .. 999999 = half
+  var x: 0 .. 999 = half
+  while x > 0 max 3:
+    if res <= 99999:
+      res = res * 10 + (x % 10)
+    x = x / 10
+  if res >= 1:
+    return res
+  return 1
+
+thread main() =
+  var total: 0 .. 10000000 = 0
+  for half in 1 .. 999:
+    let p1 = makeOddPalin(half)
+    if (p1 bitand 1) == 1 and isBinPalindrome(p1) and total <= 10000000 - p1:
+      total = total + p1
+    let p2 = makeEvenPalin(half)
+    if (p2 bitand 1) == 1 and isBinPalindrome(p2) and total <= 10000000 - p2:
+      total = total + p2
+  echo "Euler #36 = ", total

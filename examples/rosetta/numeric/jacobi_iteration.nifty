@@ -1,0 +1,29 @@
+# Rosetta Code: Jacobi iterative linear solver
+# Solves diagonally dominant 3x3 system:
+#   4x - y + z = 7
+#   4x - 8y + z = -21
+#   -2x + y + 5z = 15
+# Exact solution: x = 2, y = 4, z = 3.
+
+const N = 3
+
+thread main() =
+  let a: array[N, array[N, float64]] = [
+    [ 4.0, -1.0, 1.0],
+    [ 4.0, -8.0, 1.0],
+    [-2.0,  1.0, 5.0],
+  ]
+  let b: array[N, float64] = [7.0, -21.0, 15.0]
+  var x: array[N, float64] = [0.0, 0.0, 0.0]
+  var nextX: array[N, float64] = [0.0, 0.0, 0.0]
+
+  for iter in 0 ..< 40:
+    for i in 0 ..< N:
+      var s = b[i]
+      for j in 0 ..< N:
+        if j != i:
+          s = s - a[i][j] * x[j]
+      nextX[i] = s / a[i][i]
+    x = nextX
+
+  echo "x=", (x[0] + 0.0001).toInt, " y=", (x[1] + 0.0001).toInt, " z=", (x[2] + 0.0001).toInt

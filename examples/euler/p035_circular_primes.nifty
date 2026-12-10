@@ -1,0 +1,52 @@
+# Project Euler #35: Circular primes below 100,000
+# https://projecteuler.net/problem=35
+# Answer (below 100,000): 43
+
+const Limit = 100000
+
+thread main() =
+  var composite: set[0 .. Limit]
+  composite.incl(0)
+  composite.incl(1)
+  for p in 2 .. 316:
+    if not composite.contains(p):
+      var m: 0 .. Limit = p * p
+      while m <= Limit max Limit:
+        composite.incl(m)
+        if m <= Limit - p:
+          m = m + p
+        else:
+          break
+
+  var count: 0 .. 1000 = 0
+  for n in 2 ..< Limit:
+    if composite.contains(n):
+      continue
+    var pow10: 1 .. 100000 = 1
+    var digits: 1 .. 6 = 1
+    var tmp: 0 .. Limit = n / 10
+    while tmp > 0 max 6:
+      if pow10 <= 10000:
+        pow10 = pow10 * 10
+      if digits < 6:
+        digits = digits + 1
+      tmp = tmp / 10
+
+    var rot: 0 .. Limit = n
+    var allPrime = true
+    for r in 0 ..< digits:
+      if composite.contains(rot):
+        allPrime = false
+        break
+      let last = rot % 10
+      let rest = rot / 10
+      let cand = last * pow10 + rest
+      if cand <= Limit:
+        rot = cand
+      else:
+        allPrime = false
+        break
+    if allPrime and count < 1000:
+      count = count + 1
+
+  echo "Euler #35 (below 100000) = ", count

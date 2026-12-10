@@ -1,0 +1,50 @@
+# Advent-style Day 32: Arena-Allocated Union Expression Tree
+# Stores tagged-union AST nodes in a flat `seq[16, ExprNode]` and evaluates bottom-up.
+
+object LitNode =
+  val: -1000 .. 1000
+
+object NegNode =
+  child: 0 ..< 16
+
+object AddNode =
+  left: 0 ..< 16
+  right: 0 ..< 16
+
+object MulNode =
+  left: 0 ..< 16
+  right: 0 ..< 16
+
+type ExprNode = LitNode or NegNode or AddNode or MulNode
+
+thread main() =
+  # Tree for: (-(3 + 4)) * (2 + 5) = -7 * 7 = -49
+  var nodes: seq[16, ExprNode]
+  discard nodes.push(LitNode(3))     # 0
+  discard nodes.push(LitNode(4))     # 1
+  discard nodes.push(AddNode(0, 1))  # 2: 7
+  discard nodes.push(NegNode(2))     # 3: -7
+  discard nodes.push(LitNode(2))     # 4
+  discard nodes.push(LitNode(5))     # 5
+  discard nodes.push(AddNode(4, 5))  # 6: 7
+  discard nodes.push(MulNode(3, 6))  # 7: -49
+
+  var vals: array[16, -1000000 .. 1000000]
+  for i in 0 ..< nodes.len:
+    let node = nodes[i]
+    if i < 16:
+      if type(node) == LitNode:
+        vals[i] = node.val
+      elif type(node) == NegNode:
+        vals[i] = -vals[node.child]
+      elif type(node) == AddNode:
+        let s = vals[node.left] + vals[node.right]
+        if s >= -1000000 and s <= 1000000:
+          vals[i] = s
+      else:
+        let a = vals[node.left]
+        let b = vals[node.right]
+        if a >= -1000 and a <= 1000 and b >= -1000 and b <= 1000:
+          vals[i] = a * b
+
+  echo "ast result = ", vals[7]

@@ -1,0 +1,30 @@
+# Advent-style Day 31: Langton's Ant (500 Steps on 32x32 Grid)
+# White cell: turn right, flip black, step; Black cell: turn left, flip white, step.
+
+const Size = 32
+
+thread main() =
+  var grid: array[Size, array[Size, bool]]
+  var x: 0 ..< Size = 16
+  var y: 0 ..< Size = 16
+  var dir: 0 .. 3 = 0  # 0=N, 1=E, 2=S, 3=W
+
+  for step in 0 ..< 500:
+    if grid[y][x]:
+      dir = (dir + 3) bitand 3
+      grid[y][x] = false
+    else:
+      dir = (dir + 1) bitand 3
+      grid[y][x] = true
+
+    if dir == 0 and y > 0: y = y - 1
+    elif dir == 1 and x < Size - 1: x = x + 1
+    elif dir == 2 and y < Size - 1: y = y + 1
+    elif dir == 3 and x > 0: x = x - 1
+
+  var blacks: 0 .. 1024 = 0
+  for r in 0 ..< Size:
+    for c in 0 ..< Size:
+      if grid[r][c] and blacks < 1024:
+        blacks = blacks + 1
+  echo "ant=(", x, ",", y, ") black=", blacks

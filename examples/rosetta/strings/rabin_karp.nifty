@@ -1,0 +1,55 @@
+# Rosetta Code: Rabin-Karp rolling hash substring search
+# https://rosettacode.org/wiki/String_matching
+#
+# Finds the first index of a pattern in text using a polynomial rolling hash.
+
+const Base = 257
+const Mod = 1000003
+
+func rabinKarp(text, pat: string[64]): 0 .. 64? =
+  let n = text.len
+  let m = pat.len
+  if m == 0 or m > n:
+    return none
+
+  var highPow: 0 ..< Mod = 1
+  for i in 1 ..< m:
+    highPow = (highPow * Base) % Mod
+
+  var patHash: 0 ..< Mod = 0
+  var winHash: 0 ..< Mod = 0
+  for i in 0 ..< pat.len:
+    patHash = (patHash * Base + pat[i]) % Mod
+    if i < text.len:
+      winHash = (winHash * Base + text[i]) % Mod
+
+  for i in 0 .. n - m:
+    if winHash == patHash:
+      var matched = true
+      for j in 0 ..< pat.len:
+        let idx = i + j
+        if idx >= text.len or text[idx] != pat[j]:
+          matched = false
+          break
+      if matched:
+        return i
+    if i < n - m:
+      let leadIdx = i
+      let trailIdx = i + m
+      if leadIdx < text.len and trailIdx < text.len:
+        let drop = (text[leadIdx] * highPow) % Mod
+        let shifted = (winHash + Mod - drop) % Mod
+        winHash = (shifted * Base + text[trailIdx]) % Mod
+  return none
+
+proc findAndPrint(text, pat: string[64]) =
+  let pos = rabinKarp(text, pat)
+  if pos.ok:
+    echo "found '", pat, "' at ", pos
+  else:
+    echo "'", pat, "' not found"
+
+thread main() =
+  findAndPrint("abracadabra", "cada")
+  findAndPrint("the quick brown fox", "brown")
+  findAndPrint("the quick brown fox", "wolf")

@@ -1,0 +1,38 @@
+# Advent-style Day 34: 3-Stage Channel Ring Pipeline
+# Four threads connected in a pipeline: main -> ch1 -> stageA (+3) -> ch2 -> stageB (*2) -> ch3 -> main.
+
+var ch1: channel[8, -1 .. 1000]
+var ch2: channel[8, -1 .. 2000]
+var ch3: channel[8, -1 .. 4000]
+
+thread stageA() =
+  for step in 0 ..< 16:
+    let v = ch1.recv()
+    if v < 0:
+      ch2.send(-1)
+      break
+    ch2.send(v + 3)
+
+thread stageB() =
+  for step in 0 ..< 16:
+    let v = ch2.recv()
+    if v < 0:
+      ch3.send(-1)
+      break
+    ch3.send(v * 2)
+
+thread main() =
+  let inputs: array[5, 0 .. 100] = [1, 2, 5, 10, 20]
+  for x in inputs:
+    ch1.send(x)
+  ch1.send(-1)
+
+  var total: 0 .. 100000 = 0
+  for step in 0 ..< 16:
+    let v = ch3.recv()
+    if v < 0:
+      break
+    if total <= 100000 - v:
+      total = total + v
+  # sum of (x + 3) * 2 for [1, 2, 5, 10, 20] = 8 + 10 + 16 + 26 + 46 = 106
+  echo "ring pipeline total = ", total
