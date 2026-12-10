@@ -1,0 +1,36 @@
+# Rosetta Code: Strongly connected components via Warshall transitive closure
+# Computes reachability matrix R, groups mutually reachable vertices
+# (R[u,v] == 1 and R[v,u] == 1), and counts distinct SCCs.
+
+const N = 6
+
+thread main() =
+  # Edges: 0->1, 1->2, 2->0 (SCC {0,1,2}), 2->3, 3->4, 4->3 (SCC {3,4}), 4->5 (SCC {5})
+  var reach: array[N * N, 0 .. 1]
+  for i in 0 ..< N:
+    reach[i * N + i] = 1
+  reach[0 * N + 1] = 1
+  reach[1 * N + 2] = 1
+  reach[2 * N + 0] = 1
+  reach[2 * N + 3] = 1
+  reach[3 * N + 4] = 1
+  reach[4 * N + 3] = 1
+  reach[4 * N + 5] = 1
+
+  for k in 0 ..< N:
+    for i in 0 ..< N:
+      for j in 0 ..< N:
+        if reach[i * N + k] == 1 and reach[k * N + j] == 1:
+          reach[i * N + j] = 1
+
+  var comp: array[N, 0 .. N]
+  var numSccs: 0 .. N = 0
+  for u in 0 ..< N:
+    if comp[u] == 0:
+      if numSccs < N:
+        numSccs = numSccs + 1
+      for v in 0 ..< N:
+        if reach[u * N + v] == 1 and reach[v * N + u] == 1:
+          comp[v] = numSccs
+
+  echo "sccs=", numSccs, " c0=", comp[0], " c3=", comp[3], " c5=", comp[5]

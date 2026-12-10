@@ -1,0 +1,24 @@
+# Rosetta Code: Numerical integration (Composite Simpson's 3/8 rule)
+# Integrates f(x) = exp(x) (via 12-term Taylor series) on [0, 1] -> e - 1 (~1.718282).
+
+const Panels = 90
+
+func taylorExp(x: float64): float64 =
+  var term: float64 = 1.0
+  var acc: float64 = 1.0
+  for k in 1 .. 14:
+    term = term * x / float64(k)
+    acc = acc + term
+  return acc
+
+thread main() =
+  let h: float64 = 1.0 / float64(Panels)
+  var sum: float64 = taylorExp(0.0) + taylorExp(1.0)
+  for i in 1 ..< Panels:
+    let x = float64(i) * h
+    if i % 3 == 0:
+      sum = sum + 2.0 * taylorExp(x)
+    else:
+      sum = sum + 3.0 * taylorExp(x)
+  let integral = 3.0 * h / 8.0 * sum
+  echo "(e-1)*1000000 = ", (integral * 1000000.0 + 0.5).toInt

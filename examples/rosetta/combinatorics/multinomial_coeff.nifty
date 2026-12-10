@@ -1,0 +1,28 @@
+# Rosetta Code: Multinomial coefficients via Pascal's triangle
+# Computes C(12; 3, 4, 5) = 27720 and C(15; 5, 5, 5) = 756756.
+
+const MaxN = 15
+
+func binom(n: 0 .. MaxN, k: 0 .. MaxN): 0 .. 10000 =
+  if k > n:
+    return 0
+  var row: array[MaxN + 1, 0 .. 10000]
+  row[0] = 1
+  for i in 1 .. n:
+    var nxt: array[MaxN + 1, 0 .. 10000]
+    nxt[0] = 1
+    nxt[i] = 1
+    for j in 1 ..< i:
+      let s = row[j - 1] + row[j]
+      if s <= 10000:
+        nxt[j] = s
+    row = nxt
+  return row[k]
+
+thread main() =
+  # C(12; 3, 4, 5) = C(12, 3) * C(9, 4) * C(5, 5)
+  let m1 = binom(12, 3) * binom(9, 4)
+  # C(15; 5, 5, 5) = C(15, 5) * C(10, 5)
+  let m2 = binom(15, 5) * binom(10, 5)
+  echo "C(12; 3,4,5) = ", m1
+  echo "C(15; 5,5,5) = ", m2

@@ -1,6 +1,6 @@
 # Advent-of-Code-Style Examples in Nifty
 
-100 puzzle-style programs exercising parsing, 2D/3D grid simulation, BFS/Dijkstra, Edmonds-Karp max flow, bipartite matching, LRU cache, N-body Verlet physics, bitmask TSP, convex hull, LZ77 & Huffman coding, Fenwick & segment trees, ray-sphere tracing, wildcard DP, generics, tagged unions, overloaded dispatch, hardware-width uints, sparse/dense maps, multi-lock transfers, channel ring pipelines & parallel merge sort, float32/float64 math, and dynamic owned structs/containers.
+106 puzzle-style programs exercising parsing, 2D/3D grid simulation, BFS/Dijkstra, Edmonds-Karp max flow, bipartite matching, LRU cache, N-body Verlet physics, bitmask TSP, convex hull, LZ77 & Huffman coding, Fenwick & segment trees, ray-sphere tracing, wildcard DP, generics, tagged unions, overloaded dispatch, hardware-width uints, sparse/dense maps, multi-lock transfers, channel ring pipelines & parallel merge sort, float32/float64 math, and dynamic owned structs/containers.
 
 ## Running
 

@@ -1,0 +1,102 @@
+# Advent-style Day 103: Weighted-Terrain A* Pathfinder with Min-Heap
+# Finds the minimum-cost path from (0,0) to (5,5) on a 6x6 terrain cost grid
+# using A* with a Manhattan heuristic and binary min-heap (`swap`).
+
+const W = 6
+const H = 6
+const Cells = W * H
+const Inf = 10000
+
+object Node =
+  f: 0 .. Inf
+  g: 0 .. Inf
+  pos: 0 .. Cells - 1
+
+proc heapPush(h: var seq[64, Node], item: Node) =
+  if not h.push(item):
+    return
+  if h.len == 0:
+    return
+  var i: 0 .. 63 = h.len - 1
+  while i > 0 max 64:
+    let p = (i - 1) / 2
+    if i < h.len and p < h.len and h[i].f < h[p].f:
+      swap(h[i], h[p])
+      i = p
+    else:
+      break
+
+proc heapPop(h: var seq[64, Node]): Node? =
+  if h.len == 0:
+    return none
+  let top = h[0]
+  let last = h.pop()
+  if h.len > 0:
+    h[0] = last
+    var i: 0 .. 63 = 0
+    while true max 64:
+      let l = i * 2 + 1
+      let r = i * 2 + 2
+      var sm: 0 .. 63 = i
+      if l < h.len and sm < h.len and h[l].f < h[sm].f:
+        sm = l
+      if r < h.len and sm < h.len and h[r].f < h[sm].f:
+        sm = r
+      if sm != i and i < h.len and sm < h.len:
+        swap(h[i], h[sm])
+        i = sm
+      else:
+        break
+  return top
+
+func heuristic(pos: 0 .. Cells - 1): 0 .. 20 =
+  let x = pos % W
+  let y = pos / W
+  return (W - 1 - x) + (H - 1 - y)
+
+thread main() =
+  let cost: array[Cells, 1 .. 9] = [
+    1, 1, 9, 1, 1, 1,
+    9, 1, 9, 1, 9, 1,
+    1, 1, 1, 1, 9, 1,
+    1, 9, 9, 9, 9, 1,
+    1, 1, 1, 1, 1, 1,
+    9, 9, 9, 9, 1, 1
+  ]
+
+  var bestG: array[Cells, 0 .. Inf]
+  for i in 0 ..< Cells:
+    bestG[i] = Inf
+  bestG[0] = 0
+
+  var openSet: seq[64, Node]
+  heapPush(openSet, Node(heuristic(0), 0, 0))
+
+  let dx: array[4, -1 .. 1] = [1, -1, 0, 0]
+  let dy: array[4, -1 .. 1] = [0, 0, 1, -1]
+  var expanded: 0 .. 200 = 0
+
+  while openSet.len > 0 max 200:
+    let cur = heapPop(openSet)
+    if cur.ok:
+      if cur.g > bestG[cur.pos]:
+        continue
+      if expanded < 200:
+        expanded = expanded + 1
+      if cur.pos == Cells - 1:
+        break
+      let cx = cur.pos % W
+      let cy = cur.pos / W
+      for dir in 0 ..< 4:
+        let nx = cx + dx[dir]
+        let ny = cy + dy[dir]
+        if nx >= 0 and nx < W and ny >= 0 and ny < H:
+          let npos = ny * W + nx
+          let ng = cur.g + cost[npos]
+          if ng < Inf and ng < bestG[npos]:
+            bestG[npos] = ng
+            let nf = ng + heuristic(npos)
+            if nf <= Inf:
+              heapPush(openSet, Node(nf, ng, npos))
+
+  echo "minCost=", bestG[Cells - 1], " expanded=", expanded

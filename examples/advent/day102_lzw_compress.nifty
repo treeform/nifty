@@ -1,0 +1,67 @@
+# Advent-style Day 102: LZW Compression & Decompression Round-Trip
+# Compresses "ABABABAABABABA" using a string-keyed `map` dictionary, then
+# decompresses the code stream back and verifies exact equality.
+
+const MaxDict = 64
+
+thread main() =
+  let input: string[32] = "ABABABAABABABA"
+  var dict: map[MaxDict, string[16], 0 .. 255]
+  discard dict.put("A", 0)
+  discard dict.put("B", 1)
+  var nextCode: 0 .. 255 = 2
+
+  var codes: seq[32, 0 .. 255]
+  var cur: string[16]
+  for i in 0 ..< input.len:
+    let ch = input[i]
+    var cand = cur
+    if cand.len < 16:
+      discard cand.addByte(ch)
+    if dict.contains(cand):
+      cur = cand
+    else:
+      if dict.contains(cur):
+        discard codes.push(dict[cur])
+      if nextCode < 60:
+        discard dict.put(cand, nextCode)
+        nextCode = nextCode + 1
+      cur.clear()
+      discard cur.addByte(ch)
+  if cur.len > 0 and dict.contains(cur):
+    discard codes.push(dict[cur])
+
+  # Decompress using inverse table
+  var decoded: string[32]
+  if codes.len > 0:
+    var inv: array[64, string[16]]
+    inv[0] = "A"
+    inv[1] = "B"
+    var invSize: 0 .. 64 = 2
+    let firstCode = codes[0]
+    if firstCode < invSize:
+      var prev = inv[firstCode]
+      for k in 0 ..< prev.len:
+        if decoded.len < 32:
+          discard decoded.addByte(prev[k])
+      for i in 1 ..< codes.len:
+        let code = codes[i]
+        var entry: string[16]
+        if code < invSize:
+          entry = inv[code]
+        elif code == invSize and prev.len > 0:
+          entry = prev
+          if entry.len < 16:
+            discard entry.addByte(prev[0])
+        for k in 0 ..< entry.len:
+          if decoded.len < 32:
+            discard decoded.addByte(entry[k])
+        if invSize < 64 and entry.len > 0:
+          var newWord = prev
+          if newWord.len < 16:
+            discard newWord.addByte(entry[0])
+          inv[invSize] = newWord
+          invSize = invSize + 1
+        prev = entry
+
+  echo "inLen=", input.len, " codes=", codes.len, " match=", decoded == input

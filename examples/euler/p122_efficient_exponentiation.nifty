@@ -1,0 +1,54 @@
+# Project Euler #122: Efficient Exponentiation
+# Find sum_{k=1..200} m(k), where m(k) is the minimum number of multiplications
+# needed to compute n^k (shortest addition chain for k).
+# Uses iterative depth-limited DFS over star chains (exact for all k <= 200).
+# Expected answer: 1582
+
+const MaxK = 200
+const MaxDepth = 12
+
+thread main() =
+  var best: array[MaxK + 1, 0 .. MaxDepth]
+  for k in 2 .. MaxK:
+    best[k] = MaxDepth
+  best[1] = 0
+
+  # Explicit DFS stack: chain[0..depth], childIdx[depth] iterates i from depth down to 0
+  var chain: array[MaxDepth + 1, 1 .. MaxK]
+  var iterI: array[MaxDepth + 1, 0 .. MaxDepth + 1]
+  chain[0] = 1
+  var depth: 0 .. MaxDepth = 0
+  iterI[0] = 0
+
+  while true max 200000:
+    let cur = chain[depth]
+    var pushed = false
+    while iterI[depth] <= depth max MaxDepth + 2:
+      let i = iterI[depth]
+      if i > depth:
+        break
+      if i <= MaxDepth:
+        iterI[depth] = i + 1
+      let idx = depth - i
+      if idx >= 0 and idx <= MaxDepth:
+        let nxt = cur + chain[idx]
+        if nxt <= MaxK:
+          let nextDepth = depth + 1
+          if nextDepth <= best[nxt] and nextDepth < MaxDepth:
+            best[nxt] = nextDepth
+            chain[nextDepth] = nxt
+            depth = nextDepth
+            iterI[depth] = 0
+            pushed = true
+            break
+    if not pushed:
+      if depth == 0:
+        break
+      depth = depth - 1
+
+  var total: 0 .. 10000 = 0
+  for k in 1 .. MaxK:
+    let v = best[k]
+    if total <= 10000 - v:
+      total = total + v
+  echo "Euler #122 = ", total

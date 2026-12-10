@@ -1,0 +1,33 @@
+# Project Euler #243: Resilience
+# Find the smallest denominator d having a resilience R(d) = phi(d) / (d - 1)
+# strictly less than 15499 / 94744.
+# Expected answer: 892371480
+
+thread main() =
+  let primes = [2, 3, 5, 7, 11, 13, 17, 19, 23, 29]
+  var d: 1 .. 10000000000 = 1
+  var phi: 1 .. 10000000000 = 1
+  var answer: 0 .. 10000000000 = 0
+
+  for i in 0 ..< 10:
+    let p = primes[i]
+    # Before multiplying by p, test multiples k * d (k = 2 .. p - 1)
+    for k in 2 ..< p:
+      let candD = d * k
+      let candPhi = phi * k
+      if candD > 1 and candD <= 10000000000 and candPhi <= 10000000000:
+        if candPhi * 94744 < 15499 * (candD - 1):
+          answer = candD
+          break
+    if answer != 0:
+      break
+    let nd = d * p
+    let nphi = phi * (p - 1)
+    if nd <= 10000000000 and nphi <= 10000000000:
+      d = nd
+      phi = nphi
+    if d > 1 and phi * 94744 < 15499 * (d - 1):
+      answer = d
+      break
+
+  echo "Euler #243 = ", answer

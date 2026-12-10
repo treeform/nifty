@@ -1,0 +1,54 @@
+# Rosetta Code: Longest repeated substring (suffix array + adjacent LCP)
+# Builds the suffix array of "banana_bandana" using `swap`, then scans adjacent
+# suffixes for the maximum Longest Common Prefix (LCP).
+
+const Len = 14
+
+func suffixLess(s: string[Len], a: 0 .. Len - 1, b: 0 .. Len - 1): bool =
+  var i: 0 .. Len = a
+  var j: 0 .. Len = b
+  while i < s.len and j < s.len max Len:
+    if s[i] != s[j]:
+      return s[i] < s[j]
+    i = i + 1
+    j = j + 1
+  return i == s.len and j < s.len
+
+func lcpLen(s: string[Len], a: 0 .. Len - 1, b: 0 .. Len - 1): 0 .. Len =
+  var i: 0 .. Len = a
+  var j: 0 .. Len = b
+  var cnt: 0 .. Len = 0
+  while i < s.len and j < s.len max Len:
+    if s[i] != s[j]:
+      break
+    i = i + 1
+    j = j + 1
+    if cnt < Len:
+      cnt = cnt + 1
+  return cnt
+
+thread main() =
+  let text: string[Len] = "banana_bandana"
+  var sa: array[Len, 0 .. Len - 1]
+  for i in 0 ..< Len:
+    sa[i] = i
+
+  for i in 0 ..< Len:
+    for j in i + 1 ..< Len:
+      if suffixLess(text, sa[j], sa[i]):
+        swap(sa[i], sa[j])
+
+  var bestLen: 0 .. Len = 0
+  var bestStart: 0 .. Len - 1 = 0
+  for i in 0 ..< Len - 1:
+    let l = lcpLen(text, sa[i], sa[i + 1])
+    if l > bestLen:
+      bestLen = l
+      bestStart = sa[i]
+
+  var sub: string[Len]
+  for k in 0 ..< bestLen:
+    let idx = bestStart + k
+    if idx < text.len and sub.len < Len:
+      discard sub.addByte(text[idx])
+  echo "lrs len=", bestLen, " sub=", sub

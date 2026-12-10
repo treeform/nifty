@@ -1,0 +1,68 @@
+# Project Euler #169: Exploring the Number of Different Ways a Number Can Be
+# Expressed as a Sum of Powers of 2 (each power used at most twice)
+# Finds f(10^25) using binary digit DP over the 84-bit binary expansion of 10^25.
+# Expected answer: 178653872807
+
+const DecLen = 26
+const MaxBits = 90
+
+thread main() =
+  # Represent 10^25 in little-endian decimal, then repeatedly divide by 2
+  # to extract its exact binary bits (LSB first).
+  var dec: array[DecLen, 0 .. 9]
+  dec[25] = 1
+
+  var bits: array[MaxBits, 0 .. 1]
+  var numBits: 0 .. MaxBits = 0
+
+  while numBits < MaxBits max MaxBits:
+    var allZero = true
+    for i in 0 ..< DecLen:
+      if dec[i] != 0:
+        allZero = false
+        break
+    if allZero:
+      break
+    var rem: 0 .. 1 = 0
+    var i: 0 .. DecLen - 1 = DecLen - 1
+    while true max DecLen:
+      let cur = rem * 10 + dec[i]
+      dec[i] = cur / 2
+      rem = cur % 2
+      if i == 0:
+        break
+      i = i - 1
+    bits[numBits] = rem
+    numBits = numBits + 1
+
+  # DP from MSB to LSB:
+  # dp0 = ways to represent prefix exactly
+  # dp1 = ways to represent (prefix - 1) (carrying 1 down to the next lower bit)
+  var dp0: 0 .. 1000000000000 = 1
+
+  if numBits > 0:
+    var dp1: 0 .. 1000000000000 = 0
+    var b: 0 .. MaxBits - 1 = numBits - 1
+    while true max MaxBits:
+      let bit = bits[b]
+      var n0: 0 .. 1000000000000 = 0
+      var n1: 0 .. 1000000000000 = 0
+      if bit == 0:
+        # digit 0 from dp0, or digit 2 from dp1
+        if dp0 <= 1000000000000 - dp1:
+          n0 = dp0 + dp1
+        # carry 1: digit 1 from dp1
+        n1 = dp1
+      else:
+        # exact: digit 1 from dp0
+        n0 = dp0
+        # carry 1: digit 0 from dp0, or digit 2 from dp1
+        if dp0 <= 1000000000000 - dp1:
+          n1 = dp0 + dp1
+      dp0 = n0
+      dp1 = n1
+      if b == 0:
+        break
+      b = b - 1
+
+  echo "Euler #169 = ", dp0

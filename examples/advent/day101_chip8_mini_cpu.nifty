@@ -1,0 +1,55 @@
+# Advent-style Day 101: Mini CHIP-8 Register-File CPU Emulator
+# Decodes 16-bit CHIP-8 opcodes (6xnn LD, 7xnn ADD, 8xy4 ADD reg, 3xnn SE,
+# 1nnn JP, 0000 HALT) using `shr`/`bitand` to compute sum(1..10) = 55.
+
+thread main() =
+  # Program (at word indices 0..6):
+  #   0: 0x6000  LD V0, 0      (sum = 0)
+  #   1: 0x610A  LD V1, 10     (i = 10)
+  #   2: 0x3100  SE V1, 0      (if i == 0 skip next)
+  #   3: 0x1005  JP 5          (jump to body)
+  #   4: 0x0000  HALT
+  #   5: 0x8014  ADD V0, V1    (sum += i)
+  #   6: 0x71FF  ADD V1, 255   (i = (i - 1) mod 256)
+  #   7: 0x1002  JP 2          (loop)
+  let rom: array[8, 0 .. 65535] = [
+    24576, 24842, 12544, 4101, 0, 32788, 29183, 4098
+  ]
+
+  var v: array[16, 0 .. 255]
+  var pc: 0 .. 7 = 0
+  var steps: 0 .. 200 = 0
+
+  while true max 200:
+    let op = rom[pc]
+    if steps < 200:
+      steps = steps + 1
+    if op == 0:
+      break
+    let kind = (op shr 12) bitand 15
+    let x = (op shr 8) bitand 15
+    let y = (op shr 4) bitand 15
+    let nn = op bitand 255
+    let nnn = op bitand 4095
+
+    if kind == 6:
+      v[x] = nn
+      if pc < 7: pc = pc + 1
+    elif kind == 7:
+      v[x] = (v[x] + nn) % 256
+      if pc < 7: pc = pc + 1
+    elif kind == 8:
+      v[x] = (v[x] + v[y]) % 256
+      if pc < 7: pc = pc + 1
+    elif kind == 3:
+      if v[x] == nn:
+        if pc <= 5: pc = pc + 2
+      else:
+        if pc < 7: pc = pc + 1
+    elif kind == 1:
+      if nnn <= 7:
+        pc = nnn
+    else:
+      break
+
+  echo "V0=", v[0], " V1=", v[1], " steps=", steps

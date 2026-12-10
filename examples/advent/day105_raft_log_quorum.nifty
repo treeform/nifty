@@ -1,0 +1,35 @@
+# Advent-style Day 105: Raft Leader Commit-Index Quorum Calculator
+# Given 5 followers' replicated matchIndex values and log entry terms, computes
+# the highest index replicated on a majority (>= 3) from the current term.
+
+const Nodes = 5
+const LogLen = 10
+
+func advanceCommit(matchIdx: array[Nodes, 0 .. LogLen - 1], logTerm: array[LogLen, 1 .. 10], curTerm: 1 .. 10, curCommit: 0 .. LogLen - 1): 0 .. LogLen - 1 =
+  var sorted = matchIdx
+  for i in 0 ..< Nodes:
+    for j in i + 1 ..< Nodes:
+      if sorted[j] < sorted[i]:
+        swap(sorted[i], sorted[j])
+
+  # Median (index 2 of 5) is the highest index replicated on at least 3 nodes
+  let quorumIdx = sorted[Nodes / 2]
+  if quorumIdx > curCommit and logTerm[quorumIdx] == curTerm:
+    return quorumIdx
+  return curCommit
+
+thread main() =
+  let terms: array[LogLen, 1 .. 10] = [1, 1, 1, 2, 2, 3, 3, 3, 4, 4]
+  # Case 1: majority at index 7 (term 3 == curTerm 3) -> advances from 4 to 7
+  let m1: array[Nodes, 0 .. LogLen - 1] = [8, 7, 7, 5, 3]
+  let c1 = advanceCommit(m1, terms, 3, 4)
+
+  # Case 2: majority at index 4 (term 2 != curTerm 4) -> must NOT advance!
+  let m2: array[Nodes, 0 .. LogLen - 1] = [9, 8, 4, 4, 2]
+  let c2 = advanceCommit(m2, terms, 4, 2)
+
+  # Case 3: majority at index 9 (term 4 == curTerm 4) -> advances to 9
+  let m3: array[Nodes, 0 .. LogLen - 1] = [9, 9, 9, 6, 4]
+  let c3 = advanceCommit(m3, terms, 4, 2)
+
+  echo "c1=", c1, " c2=", c2, " c3=", c3

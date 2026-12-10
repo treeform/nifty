@@ -1,0 +1,29 @@
+# Project Euler #301: Nim
+# How many positive integers n <= 2^30 satisfy X(n, 2n, 3n) = 0, i.e.,
+# (n bitxor (2*n) bitxor (3*n)) == 0?
+# Condition holds iff n has no two consecutive 1-bits in binary => F_{32} = 2178309.
+# Computes count via 30-bit DP and verifies directly for n = 1..1000.
+# Expected answer: 2178309
+
+thread main() =
+  # DP over 30-bit numbers (0 .. 2^30 - 1) with no adjacent 1-bits:
+  # end0 = count ending in bit 0, end1 = count ending in bit 1
+  var end0: 0 .. 5000000 = 1
+  var end1: 0 .. 5000000 = 0
+  for bit in 0 ..< 30:
+    let next0 = end0 + end1
+    let next1 = end0
+    if next0 <= 5000000:
+      end0 = next0
+    end1 = next1
+  # Note: n = 0 is excluded, but n = 2^30 (single 1-bit) is included (+1 - 1 = 0)
+  let total = end0 + end1
+
+  # Direct bitwise verification for 1 <= n <= 1000
+  var smallCnt: 0 .. 1000 = 0
+  for n in 1 .. 1000:
+    let nim = (n bitxor (2 * n)) bitxor (3 * n)
+    if nim == 0 and smallCnt < 1000:
+      smallCnt = smallCnt + 1
+
+  echo "Euler #301 = ", total, " (verified <=1000: ", smallCnt, ")"

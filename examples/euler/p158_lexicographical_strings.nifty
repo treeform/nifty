@@ -1,0 +1,32 @@
+# Project Euler #158: Exploring Strings for Which Only One Character Comes
+# Lexicographically After Its Neighbour to the Left
+# For each n in 1..26, p(n) = C(26, n) * (2^n - n - 1). Find max p(n).
+# Expected answer: 409511334375
+
+func comb(n: 1 .. 26, k: 0 .. 26): 0 .. 100000000 =
+  if k > n:
+    return 0
+  var kk: 0 .. 26 = k
+  let rem = n - kk
+  if rem >= 0 and rem < kk:
+    kk = rem
+  var res: 1 .. 100000000 = 1
+  for i in 1 .. kk:
+    let num = res * (n - kk + i)
+    let nxt = num / i
+    if nxt >= 1 and nxt <= 100000000:
+      res = nxt
+  return res
+
+thread main() =
+  var best: 0 .. 1000000000000 = 0
+  var pow2: 1 .. 100000000 = 1
+  for n in 1 .. 26:
+    if pow2 <= 50000000:
+      pow2 = pow2 * 2
+    let ways = pow2 - n - 1
+    if ways >= 0:
+      let p = comb(26, n) * ways
+      if p <= 1000000000000 and p > best:
+        best = p
+  echo "Euler #158 = ", best

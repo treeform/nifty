@@ -1,0 +1,90 @@
+# Advent-style Day 104: Static-Pool 2D Quadtree Point Range Count
+# Inserts 10 `float64` 2D points into a 4-way spatial quadtree and queries
+# how many points fall inside an axis-aligned query box using an explicit stack.
+
+const MaxNodes = 32
+
+object QNode =
+  cx: float64
+  cy: float64
+  half: float64
+  hasPt: bool
+  px: float64
+  py: float64
+  split: bool
+  ch: array[4, 0 .. MaxNodes - 1]
+
+func childIdx(cx: float64, cy: float64, x: float64, y: float64): 0 .. 3 =
+  var idx: 0 .. 3 = 0
+  if x >= cx:
+    idx = idx + 1
+  if y >= cy:
+    idx = idx + 2
+  return idx
+
+proc qtInsert(pool: var array[MaxNodes, QNode], cnt: var 1 .. MaxNodes, x: float64, y: float64) =
+  var cur: 0 .. MaxNodes - 1 = 0
+  for depth in 0 ..< 8:
+    if not pool[cur].split and not pool[cur].hasPt:
+      pool[cur].hasPt = true
+      pool[cur].px = x
+      pool[cur].py = y
+      return
+    if not pool[cur].split:
+      # Subdivide current node
+      if cnt > MaxNodes - 4:
+        return
+      let h = pool[cur].half * 0.5
+      let ox = pool[cur].cx
+      let oy = pool[cur].cy
+      let oldX = pool[cur].px
+      let oldY = pool[cur].py
+      pool[cur].hasPt = false
+      pool[cur].split = true
+      let dx: array[4, float64] = [-h, h, -h, h]
+      let dy: array[4, float64] = [-h, -h, h, h]
+      for k in 0 ..< 4:
+        if cnt < MaxNodes:
+          let ni = cnt
+          cnt = cnt + 1
+          pool[ni] = QNode(ox + dx[k], oy + dy[k], h, false, 0.0, 0.0, false, [0, 0, 0, 0])
+          pool[cur].ch[k] = ni
+      let oldQ = childIdx(ox, oy, oldX, oldY)
+      let oldChild = pool[cur].ch[oldQ]
+      pool[oldChild].hasPt = true
+      pool[oldChild].px = oldX
+      pool[oldChild].py = oldY
+    let q = childIdx(pool[cur].cx, pool[cur].cy, x, y)
+    cur = pool[cur].ch[q]
+
+func qtCount(pool: array[MaxNodes, QNode], x0: float64, y0: float64, x1: float64, y1: float64): 0 .. 32 =
+  var stack: seq[MaxNodes, 0 .. MaxNodes - 1]
+  discard stack.push(0)
+  var hits: 0 .. 32 = 0
+  while stack.len > 0 max MaxNodes:
+    let idx = stack.pop()
+    let n = pool[idx]
+    if n.cx + n.half < x0 or n.cx - n.half > x1 or n.cy + n.half < y0 or n.cy - n.half > y1:
+      continue
+    if n.hasPt and n.px >= x0 and n.px <= x1 and n.py >= y0 and n.py <= y1:
+      if hits < 32:
+        hits = hits + 1
+    if n.split:
+      for k in 0 ..< 4:
+        discard stack.push(n.ch[k])
+  return hits
+
+thread main() =
+  var pool: array[MaxNodes, QNode]
+  pool[0] = QNode(5.0, 5.0, 5.0, false, 0.0, 0.0, false, [0, 0, 0, 0])
+  var cnt: 1 .. MaxNodes = 1
+
+  let xs: array[8, float64] = [1.0, 2.5, 4.0, 6.0, 7.5, 8.5, 3.0, 5.5]
+  let ys: array[8, float64] = [1.0, 3.0, 2.0, 6.0, 8.0, 2.5, 7.0, 4.5]
+  for i in 0 ..< 8:
+    qtInsert(pool, cnt, xs[i], ys[i])
+
+  let c1 = qtCount(pool, 0.0, 0.0, 5.0, 5.0)
+  let c2 = qtCount(pool, 3.0, 3.0, 8.0, 8.0)
+  let c3 = qtCount(pool, 0.0, 0.0, 10.0, 10.0)
+  echo "nodes=", cnt, " q1=", c1, " q2=", c2, " all=", c3

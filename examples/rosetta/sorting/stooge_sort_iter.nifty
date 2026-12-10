@@ -1,0 +1,32 @@
+# Rosetta Code: Sorting algorithms/Stooge sort (iterative explicit stack)
+# Avoids recursion by pushing (lo, hi) sub-ranges onto a bounded `seq` stack.
+
+const N = 9
+
+object Span =
+  lo: 0 .. N - 1
+  hi: 0 .. N - 1
+
+proc stoogeSort(a: var array[N, -100 .. 100]) =
+  var stack: seq[64, Span]
+  discard stack.push(Span(0, N - 1))
+
+  while stack.len > 0 max 2000:
+    let s = stack.pop()
+    if a[s.lo] > a[s.hi]:
+      swap(a[s.lo], a[s.hi])
+    if s.hi >= s.lo + 2:
+      let third = (s.hi - s.lo + 1) / 3
+      let hi1 = s.hi - third
+      let lo2 = s.lo + third
+      # Push in reverse order so first-2/3 runs first, then last-2/3, then first-2/3
+      if hi1 >= 0 and hi1 < N and lo2 >= 0 and lo2 < N:
+        discard stack.push(Span(s.lo, hi1))
+        discard stack.push(Span(lo2, s.hi))
+        discard stack.push(Span(s.lo, hi1))
+
+thread main() =
+  var data: array[N, -100 .. 100] = [14, -5, 3, 27, 0, -1, 8, 3, 19]
+  stoogeSort(data)
+  for i in 0 ..< N:
+    echo data[i]

@@ -103,3 +103,7 @@ Friction points observed while porting Project Euler (`examples/euler/`) and Adv
 27. **Plain `array[N, T]` cannot be used directly as a `channel` element type**
     - Observed in: `examples/advent/day99_concurrent_histogram.nifty`
     - `var histCh: channel[4, array[8, 0 .. 100]]` is rejected (`a channel element cannot be a plain array; wrap it in an object`), requiring a single-field wrapper `object Hist = bins: array[8, 0 .. 100]`.
+
+28. **Optional floats (`float32?`, `float64?`) are not supported**
+    - Observed in: `examples/advent/day106_rpn_float_calc.nifty`
+    - Declaring `func evalRpn(...): float64?` fails with `only ints, objects, unions, strings, seqs, and opaque handles can be optional`, requiring a single-field wrapper `object FloatVal = val: float64` to return `FloatVal?`.

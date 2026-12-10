@@ -1,0 +1,53 @@
+# Project Euler #142: Perfect Square Collection
+# Find the smallest x + y + z with integers x > y > z > 0 such that
+# x + y, x - y, x + z, x - z, y + z, y - z are all perfect squares.
+# Parameterize: a^2 = x+y, b^2 = x-y (same parity), c^2 = x+z, d^2 = x-z,
+# e^2 = y+z = a^2 - d^2, f^2 = y-z = a^2 - c^2 (with c^2 + d^2 = a^2 + b^2 = 2x).
+# Expected answer: 1006193
+
+func isSq(n: 1 .. 4000000): bool =
+  var lo: 1 .. 2000 = 1
+  var hi: 1 .. 2000 = 2000
+  while lo <= hi max 14:
+    let mid = (lo + hi) / 2
+    let sq = mid * mid
+    if sq == n:
+      return true
+    elif sq < n:
+      if mid < 2000: lo = mid + 1
+      else: break
+    else:
+      if mid > 1: hi = mid - 1
+      else: break
+  return false
+
+thread main() =
+  var answer: 0 .. 5000000 = 0
+  for a in 4 .. 1200:
+    let a2 = a * a
+    for c in 3 ..< a:
+      let c2 = c * c
+      let f2 = a2 - c2
+      if f2 >= 1 and isSq(f2):
+        # b has same parity as a, and d^2 = a^2 + b^2 - c^2 > 0, e^2 = c^2 - b^2 > 0
+        for b in 1 ..< c:
+          if (a - b) % 2 != 0:
+            continue
+          let b2 = b * b
+          let e2 = c2 - b2
+          let d2 = a2 + b2 - c2
+          if e2 >= 1 and d2 >= 1 and d2 <= 4000000 and isSq(e2) and isSq(d2):
+            let x = (a2 + b2) / 2
+            let y = (a2 - b2) / 2
+            let z = c2 - x
+            if z > 0 and y > z and x > y:
+              let s = x + y + z
+              if s <= 5000000:
+                answer = s
+                break
+      if answer != 0:
+        break
+    if answer != 0:
+      break
+
+  echo "Euler #142 = ", answer

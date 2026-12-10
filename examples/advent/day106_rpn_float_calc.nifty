@@ -1,0 +1,52 @@
+# Advent-style Day 106: `float64` RPN Calculator with Tagged Unions & `float64?`
+# Evaluates RPN token streams (`Num | Op`), returning `none` on division by zero
+# or stack underflow.
+
+object Num =
+  v: float64
+
+object Op =
+  kind: 0 .. 3  # 0=+, 1=-, 2=*, 3=/
+
+object FloatVal =
+  val: float64
+
+type Tok = Num or Op
+
+func evalRpn(toks: array[7, Tok], n: 1 .. 7): FloatVal? =
+  var stack: seq[8, float64]
+  for i in 0 ..< n:
+    let t = toks[i]
+    if type(t) == Num:
+      discard stack.push(t.v)
+    else:
+      if stack.len < 2:
+        return none
+      let b = stack.pop()
+      let a = stack.pop()
+      if t.kind == 0:
+        discard stack.push(a + b)
+      elif t.kind == 1:
+        discard stack.push(a - b)
+      elif t.kind == 2:
+        discard stack.push(a * b)
+      else:
+        if b == 0.0:
+          return none
+        discard stack.push(a / b)
+  if stack.len != 1:
+    return none
+  return FloatVal(stack[0])
+
+thread main() =
+  # (3.5 + 4.5) * (10.0 / 2.5) = 8.0 * 4.0 = 32.0
+  let expr1: array[7, Tok] = [Num(3.5), Num(4.5), Op(0), Num(10.0), Num(2.5), Op(3), Op(2)]
+  # 5.0 / 0.0 -> none
+  let expr2: array[7, Tok] = [Num(5.0), Num(0.0), Op(3), Num(0.0), Num(0.0), Num(0.0), Num(0.0)]
+
+  let r1 = evalRpn(expr1, 7)
+  let r2 = evalRpn(expr2, 3)
+  if r1.ok:
+    echo "expr1*100 = ", (r1.val * 100.0 + 0.5).toInt
+  if not r2.ok:
+    echo "expr2 = div0 error"
