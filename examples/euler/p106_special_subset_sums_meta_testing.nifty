@@ -1,0 +1,30 @@
+# Project Euler #106: Special Subset Sums: Meta-testing
+# For n = 12 strictly increasing elements satisfying condition (ii), count how
+# many disjoint equal-sized subset pairs still need to be tested for equality.
+# Formula: sum_{k=2..n/2} C(n, 2k) * (C(2k, k)/2 - C_k), where C_k is the k-th Catalan number.
+# Expected answer: 21384.
+
+const N = 12
+
+thread main() =
+  var binom: array[N + 1, array[N + 1, 0 .. 10000]]
+  for n in 0 .. N:
+    binom[n][0] = 1
+    if n >= 1:
+      for k in 1 .. n:
+        let s = binom[n - 1][k - 1] + binom[n - 1][k]
+        if s <= 10000:
+          binom[n][k] = s
+
+  var total: 0 .. 1000000 = 0
+  for k in 2 .. N / 2:
+    let twoK = 2 * k
+    let choose2k = binom[N][twoK]
+    let totalPairs = binom[twoK][k] / 2
+    let catalan = binom[twoK][k] / (k + 1)
+    if totalPairs >= catalan:
+      let needTest = choose2k * (totalPairs - catalan)
+      if total <= 1000000 - needTest:
+        total = total + needTest
+
+  echo "Euler #106 = ", total

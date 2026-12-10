@@ -1,0 +1,27 @@
+# Advent-style Day 166: Dense `map[0 .. 31, 0 .. 1000]` Sensor Bucket Histogram
+# Exercises Nifty's dense range-keyed map (`put`, `[]`, `contains`, `get`, `remove`,
+# and ascending `for k, v in m:` iteration).
+
+thread main() =
+  var hist: map[0 .. 31, 0 .. 1000]
+  let readings: array[12, 0 .. 31] = [5, 12, 5, 29, 0, 12, 5, 31, 18, 12, 0, 5]
+
+  for r in readings:
+    let cur = hist.get(r, 0)
+    if cur < 1000:
+      hist[r] = cur + 1
+
+  # Remove bucket 18 and verify queries
+  hist.remove(18)
+
+  var maxKey: 0 .. 31 = 0
+  var maxVal: 0 .. 1000 = 0
+  var keySum: 0 .. 1000 = 0
+  for k, v in hist:
+    if keySum <= 1000 - k:
+      keySum = keySum + k
+    if v > maxVal:
+      maxVal = v
+      maxKey = k
+
+  echo "buckets=", hist.len, " has18=", hist.contains(18), " mode=", maxKey, "x", maxVal, " keySum=", keySum

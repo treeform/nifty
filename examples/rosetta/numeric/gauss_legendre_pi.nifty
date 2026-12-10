@@ -1,0 +1,32 @@
+# Rosetta Code: Gauss-Legendre Algorithm for Pi
+# Computes pi to full IEEE-754 double precision in 4 quadratically convergent
+# arithmetic-geometric mean (AGM) iterations.
+
+proc sqrt64(x: float64): float64 =
+  if x <= 0.0:
+    return 0.0
+  var g = x
+  if g < 1.0:
+    g = 1.0
+  for _ in 0 ..< 40:
+    if g > 0.0:
+      g = (g + x / g) * 0.5
+  return g
+
+thread main() =
+  var a: float64 = 1.0
+  var b: float64 = 1.0 / sqrt64(2.0)
+  var t: float64 = 0.25
+  var p: float64 = 1.0
+
+  for _ in 0 ..< 4:
+    let aNext = (a + b) * 0.5
+    let bNext = sqrt64(a * b)
+    let diff = a - aNext
+    t = t - p * diff * diff
+    a = aNext
+    b = bNext
+    p = p * 2.0
+
+  let pi = (a + b) * (a + b) / (4.0 * t)
+  echo "pi*10^9 = ", (pi * 1000000000.0 + 0.5).toInt

@@ -1,0 +1,85 @@
+# Project Euler #111: Primes with Runs
+# For 10-digit primes, find the sum of S(10, d) for d = 0..9, where S(10, d) is
+# the sum of all 10-digit primes containing the maximum possible number of repeated digit d.
+# Expected answer: 612407567715.
+
+const MAX10 = 10000000000
+const SIEVE_LIM = 100000
+
+proc isPrime10(n: 0 .. MAX10, primes: seq[2 .. SIEVE_LIM]): bool =
+  if n < 2:
+    return false
+  for i in 0 ..< primes.len:
+    let p = primes[i]
+    if p * p > n:
+      return true
+    if n % p == 0:
+      return false
+  return true
+
+proc evalDigits(ds: array[10, 0 .. 9]): 0 .. MAX10 =
+  var v: 0 .. MAX10 = 0
+  for i in 0 ..< 10:
+    if v <= MAX10 / 10 - 1:
+      v = v * 10 + ds[i]
+  return v
+
+thread main() =
+  # Sieve all primes up to sqrt(10^10) = 100000
+  var isComp: array[SIEVE_LIM + 1, bool]
+  var primes: seq[2 .. SIEVE_LIM]
+  for i in 2 .. SIEVE_LIM:
+    if not isComp[i]:
+      discard primes.push(i)
+      if i <= 316:
+        var j: 4 .. 100500 = i * i
+        while j <= SIEVE_LIM max 100000:
+          isComp[j] = true
+          j = j + i
+
+  var grandTotal: 0 .. 10000000000000 = 0
+
+  for d in 0 .. 9:
+    # First try 9 copies of d (1 other digit)
+    var sum9: 0 .. 1000000000000 = 0
+    var ds: array[10, 0 .. 9]
+    for k in 0 ..< 10:
+      ds[k] = d
+    for pos in 0 ..< 10:
+      for alt in 0 .. 9:
+        if alt == d: continue
+        if pos == 0 and alt == 0: continue
+        if pos != 0 and d == 0: continue
+        ds[pos] = alt
+        let num = evalDigits(ds)
+        if num >= 1000000000 and isPrime10(num, primes):
+          if sum9 <= 1000000000000 - num:
+            sum9 = sum9 + num
+      ds[pos] = d
+
+    if sum9 > 0:
+      if grandTotal <= 10000000000000 - sum9:
+        grandTotal = grandTotal + sum9
+    else:
+      # Try 8 copies of d (2 other digits)
+      var sum8: 0 .. 1000000000000 = 0
+      for p1 in 0 ..< 10:
+        for p2 in p1 + 1 ..< 10:
+          for a1 in 0 .. 9:
+            if a1 == d: continue
+            if p1 == 0 and a1 == 0: continue
+            if p1 != 0 and d == 0: continue
+            ds[p1] = a1
+            for a2 in 0 .. 9:
+              if a2 == d: continue
+              ds[p2] = a2
+              let num = evalDigits(ds)
+              if num >= 1000000000 and isPrime10(num, primes):
+                if sum8 <= 1000000000000 - num:
+                  sum8 = sum8 + num
+            ds[p2] = d
+          ds[p1] = d
+      if grandTotal <= 10000000000000 - sum8:
+        grandTotal = grandTotal + sum8
+
+  echo "Euler #111 = ", grandTotal

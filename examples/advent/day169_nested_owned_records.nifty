@@ -1,0 +1,35 @@
+# Advent-style Day 169: Nested Owned `object` Records (`string` + `seq` Fields)
+# Stores `Student` objects containing both an owned `string` and an owned `seq`
+# inside a `seq[Student]`, exercising deep ownership transfer and cleanup.
+
+object Student =
+  name: string
+  scores: seq[0 .. 100]
+
+proc makeStudent(nameLit: string[16], s1: 0 .. 100, s2: 0 .. 100, s3: 0 .. 100): Student =
+  var nm: string
+  discard nm.add(nameLit)
+  var sc: seq[0 .. 100]
+  discard sc.push(s1)
+  discard sc.push(s2)
+  discard sc.push(s3)
+  return Student(nm, sc)
+
+thread main() =
+  var roster: seq[Student]
+  discard roster.push(makeStudent("Ada", 95, 98, 100))
+  discard roster.push(makeStudent("Grace", 92, 96, 94))
+  discard roster.push(makeStudent("Alan", 88, 99, 97))
+
+  var totalScore: 0 .. 10000 = 0
+  var nameBytes: 0 .. 1000 = 0
+  while roster.len > 0 max 16:
+    let st = roster.pop()
+    if st.name.len <= 1000 - nameBytes:
+      nameBytes = nameBytes + st.name.len
+    for i in 0 ..< st.scores.len:
+      let v = st.scores[i]
+      if totalScore <= 10000 - v:
+        totalScore = totalScore + v
+
+  echo "nameBytes=", nameBytes, " totalScore=", totalScore

@@ -1,0 +1,46 @@
+# Rosetta Code: Monotonic Deque Sliding Window Minimum
+# Computes the minimum of every length-4 contiguous window in O(n) time
+# using an array-backed double-ended queue of indices.
+
+const N = 12
+const K = 4
+
+thread main() =
+  let arr: array[N, -100 .. 100] = [12, 7, 15, 3, 9, 11, 2, 8, 6, 14, 1, 5]
+  var deq: array[N, 0 ..< N]
+  var head: 0 .. N = 0
+  var tail: 0 .. N = 0
+
+  var mins: seq[-100 .. 100]
+  for i in 0 ..< N:
+    # Pop front if outside window [i - K + 1 .. i]
+    while head < tail max N:
+      if head < N and deq[head] + K <= i:
+        head = head + 1
+      else:
+        break
+    # Maintain increasing values from front to back
+    while head < tail max N:
+      if tail >= 1 and tail <= N:
+        let backIdx = deq[tail - 1]
+        if arr[backIdx] >= arr[i]:
+          tail = tail - 1
+        else:
+          break
+      else:
+        break
+    if tail < N:
+      deq[tail] = i
+      tail = tail + 1
+    if i >= K - 1 and head < N:
+      discard mins.push(arr[deq[head]])
+
+  var sumMins: -1000 .. 1000 = 0
+  for i in 0 ..< mins.len:
+    let v = mins[i]
+    let nxt = sumMins + v
+    if nxt >= -1000 and nxt <= 1000:
+      sumMins = nxt
+
+  if mins.len > 0:
+    echo "windows=", mins.len, " first=", mins[0], " last=", mins[mins.len - 1], " sum=", sumMins

@@ -1,0 +1,54 @@
+# Project Euler #124: Ordered Radicals
+# Compute rad(n) (product of distinct prime factors) for 1 <= n <= 100000,
+# sort by (rad(n), n) in O(N) using counting sort, and find E(10000).
+# Expected answer: 21417.
+
+const N = 100000
+const TARGET_K = 10000
+
+thread main() =
+  var rad: array[N + 1, 1 .. N]
+  for i in 1 .. N:
+    rad[i] = 1
+
+  for p in 2 .. N:
+    if rad[p] == 1:
+      var m: 2 .. N + N = p
+      while m <= N max N:
+        let prod = rad[m] * p
+        if prod <= N:
+          rad[m] = prod
+        m = m + p
+
+  # Count how many numbers have each radical value
+  var counts: array[N + 1, 0 .. N]
+  for i in 1 .. N:
+    let r = rad[i]
+    if counts[r] < N:
+      counts[r] = counts[r] + 1
+
+  # Find which radical bucket contains the TARGET_K-th element
+  var acc: 0 .. N = 0
+  var targetRad: 1 .. N = 1
+  var offsetInBucket: 1 .. N = 1
+  for r in 1 .. N:
+    if acc + counts[r] >= TARGET_K:
+      targetRad = r
+      if TARGET_K > acc:
+        offsetInBucket = TARGET_K - acc
+      break
+    if acc <= N - counts[r]:
+      acc = acc + counts[r]
+
+  # Scan n = 1..N in ascending order to pick the offsetInBucket-th n with rad[n] == targetRad
+  var seen: 0 .. N = 0
+  var ans: 0 .. N = 0
+  for i in 1 .. N:
+    if rad[i] == targetRad:
+      if seen < N:
+        seen = seen + 1
+      if seen == offsetInBucket:
+        ans = i
+        break
+
+  echo "Euler #124 = ", ans

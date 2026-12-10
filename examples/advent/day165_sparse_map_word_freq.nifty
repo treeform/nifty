@@ -1,0 +1,30 @@
+# Advent-style Day 165: Sparse `map[16, string[12], 0 .. 100]` Word Frequencies
+# Inserts words into a sorted sparse string-keyed map, increments counts on
+# collisions, removes a stopword, and prints entries in ascending key order.
+
+thread main() =
+  var counts: map[16, string[12], 0 .. 100]
+  let words: array[10, string[12]] = [
+    "pear", "apple", "banana", "apple", "cherry",
+    "pear", "apple", "date", "banana", "fig"
+  ]
+
+  for w in words:
+    let prev = counts.get(w, 0)
+    if prev < 100:
+      discard counts.put(w, prev + 1)
+
+  counts.remove("date")
+
+  var total: 0 .. 1000 = 0
+  var outStr: string
+  for k, v in counts:
+    if total <= 1000 - v:
+      total = total + v
+    if outStr.len > 0:
+      discard outStr.addByte(44)
+    discard outStr.add(k)
+    discard outStr.addByte(61)
+    discard outStr.addByte(48 + v)
+
+  echo "len=", counts.len, " total=", total, " entries=", outStr

@@ -135,3 +135,7 @@ Friction points observed while porting Project Euler (`examples/euler/`) and Adv
 35. **Variable-divisor multiplication guard `if a <= MAX / b:` does not prove `a * b <= MAX` or non-overflow**
     - Observed in: `examples/euler/p110_diophantine_reciprocals_ii.nifty`, `examples/euler/p240_top_dice.nifty`, `examples/euler/p329_prime_frog.nifty`
     - Unlike `if a <= MAX - b:` for addition, guarding `if a <= MAX / b:` when `b` is a runtime variable does not prove `a * b` fits `MAX` or stays within `int64`, forcing a narrower constant type bound or a shift-and-add multiplication helper.
+
+36. **Comparing against a bounded array element (`if x < dist[i][j]:`) does not narrow `x`'s upper bound to `dist`'s element max**
+    - Observed in: `examples/rosetta/graphs/floyd_warshall_path.nifty`
+    - Even though `dist[i][j]` has declared range `0 .. INF`, guarding `if through < dist[i][j]:` does not prove `through <= INF` for `dist[i][j] = through`, requiring a redundant `and through <= INF`.

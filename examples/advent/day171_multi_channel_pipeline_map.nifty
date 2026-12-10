@@ -1,0 +1,41 @@
+# Advent-style Day 171: 3-Stage Channel Pipeline into Dense `map[0 .. 7, 0 .. 10000]`
+# Stage 1 emits keyed samples, Stage 2 transforms values, and `main` aggregates
+# per-bucket sums in a dense map and prints the total and peak bucket.
+
+object Sample =
+  bucket: 0 .. 7
+  val: 0 .. 1000
+
+var rawCh: channel[8, Sample]
+var cookedCh: channel[8, Sample]
+
+thread emitter() =
+  for i in 1 .. 24:
+    rawCh.send(Sample(i % 8, i * 10))
+
+thread transformer() =
+  for _ in 0 ..< 24:
+    let s = rawCh.recv()
+    let nv = s.val + s.bucket * 5
+    if nv <= 1000:
+      cookedCh.send(Sample(s.bucket, nv))
+
+thread main() =
+  var totals: map[0 .. 7, 0 .. 10000]
+  for _ in 0 ..< 24:
+    let s = cookedCh.recv()
+    let prev = totals.get(s.bucket, 0)
+    if prev <= 10000 - s.val:
+      totals[s.bucket] = prev + s.val
+
+  var grand: 0 .. 100000 = 0
+  var bestKey: 0 .. 7 = 0
+  var bestVal: 0 .. 10000 = 0
+  for k, v in totals:
+    if grand <= 100000 - v:
+      grand = grand + v
+    if v > bestVal:
+      bestVal = v
+      bestKey = k
+
+  echo "buckets=", totals.len, " grand=", grand, " best=", bestKey, ":", bestVal

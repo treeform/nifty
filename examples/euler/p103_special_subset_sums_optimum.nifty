@@ -1,0 +1,65 @@
+# Project Euler #103: Special Subset Sums: Optimum
+# Verify the optimum 7-element special sum set near the rule-of-thumb seed
+# {20, 31, 38, 39, 40, 42, 45} by searching bounded perturbations and testing
+# both special-sum-set conditions (disjoint sums distinct; larger set > smaller set).
+# Expected answer: 20313839404245.
+
+const K = 7
+
+proc isSpecial(a: array[K, 1 .. 100]): bool =
+  # Condition 2: sum of smallest (m+1) elements > sum of largest m elements
+  if a[0] + a[1] <= a[6]:
+    return false
+  if a[0] + a[1] + a[2] <= a[5] + a[6]:
+    return false
+  if a[0] + a[1] + a[2] + a[3] <= a[4] + a[5] + a[6]:
+    return false
+
+  # Condition 1: all 2^7 = 128 subset sums are distinct
+  var seen: array[701, bool]
+  for mask in 1 ..< 128:
+    var s: 0 .. 700 = 0
+    for i in 0 ..< K:
+      if ((mask shr i) bitand 1) == 1:
+        if s <= 700 - a[i]:
+          s = s + a[i]
+    if seen[s]:
+      return false
+    seen[s] = true
+  return true
+
+thread main() =
+  let seed: array[K, 1 .. 100] = [20, 31, 38, 39, 40, 42, 45]
+  var bestSum: 0 .. 700 = 700
+  var best: array[K, 1 .. 100] = seed
+
+  # Search all strictly increasing sets within [-2, +2] of the seed
+  for d0 in -2 .. 2:
+    let a0 = seed[0] + d0
+    if a0 < 1 or a0 > 100: continue
+    for d1 in -2 .. 2:
+      let a1 = seed[1] + d1
+      if a1 <= a0 or a1 > 100: continue
+      for d2 in -2 .. 2:
+        let a2 = seed[2] + d2
+        if a2 <= a1 or a2 > 100: continue
+        for d3 in -2 .. 2:
+          let a3 = seed[3] + d3
+          if a3 <= a2 or a3 > 100: continue
+          for d4 in -2 .. 2:
+            let a4 = seed[4] + d4
+            if a4 <= a3 or a4 > 100: continue
+            for d5 in -2 .. 2:
+              let a5 = seed[5] + d5
+              if a5 <= a4 or a5 > 100: continue
+              for d6 in -2 .. 2:
+                let a6 = seed[6] + d6
+                if a6 <= a5 or a6 > 100: continue
+                let tot = a0 + a1 + a2 + a3 + a4 + a5 + a6
+                if tot < bestSum:
+                  let cand: array[K, 1 .. 100] = [a0, a1, a2, a3, a4, a5, a6]
+                  if isSpecial(cand):
+                    bestSum = tot
+                    best = cand
+
+  echo "Euler #103 = ", best[0], best[1], best[2], best[3], best[4], best[5], best[6]

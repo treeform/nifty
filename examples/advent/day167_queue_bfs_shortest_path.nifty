@@ -1,0 +1,48 @@
+# Advent-style Day 167: Grid Shortest Path with Built-In `queue[64, Cell]`
+# Uses Nifty's FIFO ring buffer `queue[64, Cell]` for breadth-first search
+# across an 8x8 obstacle maze.
+
+const W = 8
+const H = 8
+
+object Cell =
+  r: 0 ..< H
+  c: 0 ..< W
+
+thread main() =
+  # 0 = open, 1 = wall
+  let grid: array[H, array[W, 0 .. 1]] = [
+    [0, 0, 0, 1, 0, 0, 0, 0],
+    [1, 1, 0, 1, 0, 1, 1, 0],
+    [0, 0, 0, 0, 0, 1, 0, 0],
+    [0, 1, 1, 1, 0, 1, 0, 1],
+    [0, 0, 0, 1, 0, 0, 0, 0],
+    [1, 1, 0, 1, 1, 1, 1, 0],
+    [0, 0, 0, 0, 0, 0, 1, 0],
+    [0, 1, 1, 1, 1, 0, 0, 0]
+  ]
+
+  var dist: array[H, array[W, -1 .. 100]]
+  for r in 0 ..< H:
+    for c in 0 ..< W:
+      dist[r][c] = -1
+
+  var q: queue[64, Cell]
+  dist[0][0] = 0
+  discard q.push(Cell(0, 0))
+
+  let dr: array[4, -1 .. 1] = [-1, 1, 0, 0]
+  let dc: array[4, -1 .. 1] = [0, 0, -1, 1]
+
+  while q.len > 0 max 100:
+    let cur = q.pop()
+    let d = dist[cur.r][cur.c]
+    for k in 0 ..< 4:
+      let nr = cur.r + dr[k]
+      let nc = cur.c + dc[k]
+      if nr >= 0 and nr < H and nc >= 0 and nc < W:
+        if grid[nr][nc] == 0 and dist[nr][nc] == -1 and d >= 0 and d < 100:
+          dist[nr][nc] = d + 1
+          discard q.push(Cell(nr, nc))
+
+  echo "shortest(0,0 -> 7,7) = ", dist[7][7]

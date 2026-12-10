@@ -1,0 +1,38 @@
+# Rosetta Code: 3D Morton Code (Z-Order Curve Bit Interleaving)
+# Interleaves three 10-bit coordinates (x, y, z) into a 30-bit Morton code
+# and decodes it back, verifying exact round-trip fidelity.
+
+const MAX10 = 1023
+const MAX30 = 1073741823
+
+proc splitBy3(a: 0 .. MAX10): 0 .. MAX30 =
+  var x: 0 .. MAX30 = a
+  x = (x bitor (x shl 16)) bitand 50331903     # 0x030000FF
+  x = (x bitor (x shl 8)) bitand 50393103      # 0x0300F00F
+  x = (x bitor (x shl 4)) bitand 51130563      # 0x030C30C3
+  x = (x bitor (x shl 2)) bitand 153391689     # 0x09249249
+  return x
+
+proc compactBy3(code: 0 .. MAX30): 0 .. MAX10 =
+  var x: 0 .. MAX30 = code bitand 153391689    # 0x09249249
+  x = (x bitor (x shr 2)) bitand 51130563      # 0x030C30C3
+  x = (x bitor (x shr 4)) bitand 50393103      # 0x0300F00F
+  x = (x bitor (x shr 8)) bitand 50331903      # 0x030000FF
+  x = (x bitor (x shr 16)) bitand MAX10
+  return x
+
+proc encode3D(x: 0 .. MAX10, y: 0 .. MAX10, z: 0 .. MAX10): 0 .. MAX30 =
+  let mx = splitBy3(x)
+  let my = (splitBy3(y) shl 1) bitand MAX30
+  let mz = (splitBy3(z) shl 2) bitand MAX30
+  return (mx bitor my bitor mz) bitand MAX30
+
+thread main() =
+  let x: 0 .. MAX10 = 317
+  let y: 0 .. MAX10 = 642
+  let z: 0 .. MAX10 = 905
+  let code = encode3D(x, y, z)
+  let dx = compactBy3(code)
+  let dy = compactBy3(code shr 1)
+  let dz = compactBy3(code shr 2)
+  echo "code=", code, " decoded=(", dx, ",", dy, ",", dz, ") match=", (dx == x and dy == y and dz == z)

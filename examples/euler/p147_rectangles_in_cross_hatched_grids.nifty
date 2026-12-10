@@ -1,0 +1,30 @@
+# Project Euler #147: Rectangles in Cross-Hatched Grids
+# Count the total number of rectangles (axis-aligned and diagonal) in all
+# cross-hatched grids of size m x n with m <= 47 and n <= 43.
+# Closed form for diagonal rectangles in m x n (assuming n <= m):
+#   D(m, n) = n * ((2*m - n) * (4*n^2 - 1) - 3) / 6.
+# Expected answer: 846910284.
+
+proc countGrid(m0: 1 .. 47, n0: 1 .. 47): 0 .. 10000000 =
+  var m: 1 .. 47 = m0
+  var n: 1 .. 47 = n0
+  if m < n:
+    let t = m
+    m = n
+    n = t
+  let axis = (m * (m + 1) / 2) * (n * (n + 1) / 2)
+  let diag = n * ((2 * m - n) * (4 * n * n - 1) - 3) / 6
+  let tot = axis + diag
+  if tot >= 0 and tot <= 10000000:
+    return tot
+  return 0
+
+thread main() =
+  var total: 0 .. 2000000000 = 0
+  for m in 1 .. 47:
+    for n in 1 .. 43:
+      let c = countGrid(m, n)
+      if total <= 2000000000 - c:
+        total = total + c
+
+  echo "Euler #147 = ", total

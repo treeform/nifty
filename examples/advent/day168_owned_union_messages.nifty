@@ -1,0 +1,53 @@
+# Advent-style Day 168: Heap-Owning Tagged `union` Messages in `seq[Msg]`
+# Exercises a tagged union whose variants own heap `string`s (`TextMsg`, `AlertMsg`)
+# alongside a plain value variant (`PingMsg`), pushed into and popped from `seq[Msg]`.
+
+object TextMsg =
+  body: string
+
+object AlertMsg =
+  level: 1 .. 5
+  tag: string
+
+object PingMsg =
+  seqNo: 0 .. 1000
+
+type Msg = TextMsg or AlertMsg or PingMsg
+
+proc makeText(src: string[32]): TextMsg =
+  var s: string
+  discard s.add(src)
+  return TextMsg(s)
+
+proc makeAlert(lvl: 1 .. 5, src: string[32]): AlertMsg =
+  var s: string
+  discard s.add(src)
+  return AlertMsg(lvl, s)
+
+thread main() =
+  var inbox: seq[Msg]
+  discard inbox.push(makeText("hello"))
+  discard inbox.push(PingMsg(42))
+  discard inbox.push(makeAlert(3, "disk"))
+  discard inbox.push(makeText("nifty"))
+  discard inbox.push(makeAlert(5, "oom"))
+
+  var charCount: 0 .. 1000 = 0
+  var alertSum: 0 .. 100 = 0
+  var pingSum: 0 .. 10000 = 0
+
+  while inbox.len > 0 max 16:
+    let m = inbox.pop()
+    if type(m) == TextMsg:
+      if m.body.len <= 1000 - charCount:
+        charCount = charCount + m.body.len
+    elif type(m) == AlertMsg:
+      if alertSum <= 100 - m.level:
+        alertSum = alertSum + m.level
+      if m.tag.len <= 1000 - charCount:
+        charCount = charCount + m.tag.len
+    else:
+      if pingSum <= 10000 - m.seqNo:
+        pingSum = pingSum + m.seqNo
+
+  echo "chars=", charCount, " alertSum=", alertSum, " pingSum=", pingSum

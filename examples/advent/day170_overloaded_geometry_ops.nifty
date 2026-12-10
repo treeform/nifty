@@ -1,0 +1,44 @@
+# Advent-style Day 170: Overloaded Geometry Procedures (`normSq`, `scale`)
+# Tests static function overloading on `Vec2`, `Vec3`, and `Box2D` objects.
+
+object Vec2 =
+  x: -100 .. 100
+  y: -100 .. 100
+
+object Vec3 =
+  x: -100 .. 100
+  y: -100 .. 100
+  z: -100 .. 100
+
+object Box2D =
+  w: 1 .. 100
+  h: 1 .. 100
+
+func measure(v: Vec2): -20000 .. 20000 =
+  return v.x * v.x + v.y * v.y
+
+func measure(v: Vec3): -30000 .. 30000 =
+  return v.x * v.x + v.y * v.y + v.z * v.z
+
+func measure(b: Box2D): 1 .. 10000 =
+  return b.w * b.h
+
+func scale(v: Vec2, k: 1 .. 5): Vec2 =
+  let nx = v.x * k
+  let ny = v.y * k
+  if nx >= -100 and nx <= 100 and ny >= -100 and ny <= 100:
+    return Vec2(nx, ny)
+  return v
+
+func scale(b: Box2D, k: 1 .. 5): Box2D =
+  let nw = b.w * k
+  let nh = b.h * k
+  if nw >= 1 and nw <= 100 and nh >= 1 and nh <= 100:
+    return Box2D(nw, nh)
+  return b
+
+thread main() =
+  let v2 = scale(Vec2(3, -4), 2)
+  let v3 = Vec3(2, -3, 6)
+  let bx = scale(Box2D(5, 7), 3)
+  echo "v2=", measure(v2), " v3=", measure(v3), " box=", measure(bx)
