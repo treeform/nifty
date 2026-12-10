@@ -1,0 +1,33 @@
+# Advent Day 303: Fixed Slot Table (`array[6, Slot?]`) Alloc & Free
+# Manages a 6-slot optional struct table supporting first-fit allocation,
+# deallocation (`slots[i] = none`), active count, and payload sum.
+
+object Slot =
+  id: 1 .. 100
+  weight: 1 .. 500
+
+proc allocSlot(slots: var array[6, Slot?], id: 1 .. 100, w: 1 .. 500): -1 .. 5 =
+  for i in 0 .. 5:
+    if not slots[i].ok:
+      slots[i] = Slot(id, w)
+      return i
+  return -1
+
+thread main() =
+  var slots: array[6, Slot?]
+  let a = allocSlot(slots, 1, 100)
+  let b = allocSlot(slots, 2, 200)
+  let c = allocSlot(slots, 3, 300)
+  if b >= 0:
+    slots[b] = none
+  let d = allocSlot(slots, 4, 400) # reuses slot b (index 1)
+
+  var active: 0 .. 6 = 0
+  var sumW: 0 .. 3000 = 0
+  for i in 0 .. 5:
+    let s = slots[i]
+    if s.ok:
+      if active < 6: active = active + 1
+      if sumW <= 3000 - s.weight: sumW = sumW + s.weight
+
+  echo "a=", a, " b=", b, " c=", c, " d=", d, " active=", active, " sumW=", sumW

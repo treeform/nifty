@@ -1,0 +1,96 @@
+# Project Euler #616: Creative Numbers
+# Find the sum of all creative numbers <= 10^12.
+# Every creative number <= 10^12 is a perfect power a^b <= 10^12 (a, b >= 2)
+# excluding 16 and excluding p^q where both p and q are prime.
+# Deduplicates b >= 3 powers (~9,988 values) in a 32768-slot open-addressed
+# hash table and adds composite squares a^2 not already in b >= 3.
+# Expected answer: 310884668312456458.
+
+const LIM = 1000000000000
+const HT_SZ = 32768
+const HT_MASK = 32767
+const MAX_ANS = 1000000000000000000
+
+proc htInsert(keys: var seq[0 .. LIM], val: 1 .. LIM): bool =
+  let mixed = (val bitxor (val shr 17)) bitand 268435455
+  var h: 0 .. HT_MASK = ((mixed * 2654435761) shr 17) bitand HT_MASK
+  var step: 0 .. HT_MASK = 0
+  while step < HT_SZ max 32768:
+    if h < keys.len:
+      if keys[h] == 0:
+        keys[h] = val
+        return true
+      elif keys[h] == val:
+        return false
+    h = (h + 1) bitand HT_MASK
+    if step < HT_MASK: step = step + 1
+    else: break
+  return false
+
+proc htContains(keys: seq[0 .. LIM], val: 1 .. LIM): bool =
+  let mixed = (val bitxor (val shr 17)) bitand 268435455
+  var h: 0 .. HT_MASK = ((mixed * 2654435761) shr 17) bitand HT_MASK
+  var step: 0 .. HT_MASK = 0
+  while step < HT_SZ max 32768:
+    if h < keys.len:
+      if keys[h] == 0: return false
+      elif keys[h] == val: return true
+    h = (h + 1) bitand HT_MASK
+    if step < HT_MASK: step = step + 1
+    else: break
+  return false
+
+thread main() =
+  var isComp: seq[bool]
+  for i in 0 .. 1000000:
+    discard isComp.push(false)
+  if isComp.len >= 2:
+    isComp[0] = true
+    isComp[1] = true
+  for i in 2 .. 1000:
+    if i < isComp.len and not isComp[i]:
+      var j: 4 .. 1001000 = i * i
+      while j <= 1000000 max 1000000:
+        if j < isComp.len: isComp[j] = true
+        if j <= 1000000: j = j + i
+        else: break
+
+  var highKeys: seq[0 .. LIM]
+  for i in 0 ..< HT_SZ:
+    discard highKeys.push(0)
+
+  var total: 0 .. MAX_ANS = 0
+  for b in 3 .. 40:
+    let bComp = b < isComp.len and isComp[b]
+    var a: 2 .. 10001 = 2
+    while a <= 10000 max 10000:
+      var pw: 1 .. LIM = 1
+      var ov = false
+      for step in 1 .. 40:
+        if step > b: break
+        if pw <= LIM / a:
+          let np = pw * a
+          if np <= LIM: pw = np
+          else:
+            ov = true
+            break
+        else:
+          ov = true
+          break
+      if ov: break
+      let aComp = a < isComp.len and isComp[a]
+      if pw != 16 and (aComp or bComp):
+        if htInsert(highKeys, pw):
+          if total <= MAX_ANS - pw:
+            total = total + pw
+      if a < 10000: a = a + 1
+      else: break
+
+  for a in 4 .. 1000000:
+    if a < isComp.len and isComp[a]:
+      let sq = a * a
+      if sq != 16 and not htContains(highKeys, sq):
+        if total <= MAX_ANS - sq:
+          total = total + sq
+
+  echo "Euler #616 = ", total

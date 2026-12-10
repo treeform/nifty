@@ -1,0 +1,18 @@
+# Advent Day 302: Generic `findFirst` Linear Search Over `array[$N, $T]`
+# Instantiates a generic first-index search over bounded ints, `float32`,
+# and `float64` arrays, returning -1 when absent.
+
+func findFirst(xs: array[$N, $T], target: $T): -1 .. $N =
+  for i in 0 ..< $N:
+    if xs[i] == target:
+      return i
+  return -1
+
+thread main() =
+  let ints: array[5, 0 .. 100] = [10, 25, 40, 25, 90]
+  let t25: 0 .. 100 = 25
+  let t77: 0 .. 100 = 77
+  let f32: array[4, float32] = [1.5, 2.5, 3.5, 4.5]
+  let tf32: float32 = 3.5
+  let f64: array[3, float64] = [0.25, 0.5, 0.75]
+  echo "i25=", findFirst(ints, t25), " i77=", findFirst(ints, t77), " f32=", findFirst(f32, tf32), " f64=", findFirst(f64, 0.5)

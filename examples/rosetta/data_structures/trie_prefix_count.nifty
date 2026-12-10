@@ -1,0 +1,66 @@
+# Rosetta: Fixed-Pool Lowercase ASCII Trie with Prefix Counting
+# Inserts words into an array-pooled 26-way Trie tracking per-node prefix
+# counts and terminal flags, then answers exact-word and prefix-count queries.
+
+const MAX_NODES = 64
+
+object Trie =
+  child: array[64, array[26, 0 .. 63]]
+  prefCnt: array[64, 0 .. 32]
+  isEnd: array[64, bool]
+  used: 1 .. 64
+
+proc trieInsert(t: var Trie, w: string[16]) =
+  var cur: 0 .. 63 = 0
+  if t.prefCnt[0] < 32: t.prefCnt[0] = t.prefCnt[0] + 1
+  for i in 0 ..< w.len:
+    let ch = w[i]
+    if ch < 'a' or ch > 'z': return
+    let idx = ch - 'a'
+    if idx >= 0 and idx < 26:
+      if t.child[cur][idx] == 0:
+        if t.used < 64:
+          t.child[cur][idx] = t.used
+          t.used = t.used + 1
+        else:
+          return
+      cur = t.child[cur][idx]
+      if t.prefCnt[cur] < 32:
+        t.prefCnt[cur] = t.prefCnt[cur] + 1
+  t.isEnd[cur] = true
+
+proc trieCountPrefix(t: Trie, p: string[16]): 0 .. 32 =
+  var cur: 0 .. 63 = 0
+  for i in 0 ..< p.len:
+    let ch = p[i]
+    if ch < 'a' or ch > 'z': return 0
+    let idx = ch - 'a'
+    if idx >= 0 and idx < 26:
+      let nxt = t.child[cur][idx]
+      if nxt == 0: return 0
+      cur = nxt
+  return t.prefCnt[cur]
+
+proc trieHas(t: Trie, w: string[16]): bool =
+  var cur: 0 .. 63 = 0
+  for i in 0 ..< w.len:
+    let ch = w[i]
+    if ch < 'a' or ch > 'z': return false
+    let idx = ch - 'a'
+    if idx >= 0 and idx < 26:
+      let nxt = t.child[cur][idx]
+      if nxt == 0: return false
+      cur = nxt
+  return t.isEnd[cur]
+
+thread main() =
+  var t: Trie
+  t.used = 1
+  trieInsert(t, "apple")
+  trieInsert(t, "app")
+  trieInsert(t, "apply")
+  trieInsert(t, "apt")
+  trieInsert(t, "banana")
+  trieInsert(t, "band")
+
+  echo "pApp=", trieCountPrefix(t, "app"), " pAp=", trieCountPrefix(t, "ap"), " pBan=", trieCountPrefix(t, "ban"), " hasApp=", trieHas(t, "app"), " hasAp=", trieHas(t, "ap")

@@ -1,0 +1,21 @@
+# Rosetta: Composite Trapezoidal Rule for exp(x) on [0, 1]
+# Approximates integral_0^1 exp(x) dx = e - 1 (~1.7182818) using 100-interval
+# composite trapezoidal quadrature and Taylor-series exp(x).
+
+const N = 100
+
+proc expSmall(x: float64): float64 =
+  var term = 1.0
+  var sum = 1.0
+  for k in 1 .. 18:
+    term = term * x / float64(k)
+    sum = sum + term
+  return sum
+
+thread main() =
+  let h = 1.0 / float64(N)
+  var sum = 0.5 * (expSmall(0.0) + expSmall(1.0))
+  for i in 1 ..< N:
+    sum = sum + expSmall(float64(i) * h)
+  let area = sum * h
+  echo "trap*1e6=", (area * 1000000.0 + 0.5).toInt()

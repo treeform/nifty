@@ -1,0 +1,35 @@
+# Rosetta: Eulerian Numbers A(n, k) and Factorial Row-Sum Identity
+# Computes Eulerian numbers A(n, k) (permutations of 1..n with k ascents) for
+# n = 1..9 via A(n, k) = (k + 1)*A(n - 1, k) + (n - k)*A(n - 1, k - 1),
+# verifying sum_{k=0..n-1} A(n, k) == n! for every row.
+
+const MAX_E = 1000000
+
+thread main() =
+  var e: array[10, array[10, 0 .. MAX_E]]
+  e[1][0] = 1
+  for n in 2 .. 9:
+    e[n][0] = 1
+    for k in 1 .. 8:
+      if k >= n: break
+      let a = e[n - 1][k]
+      let b = e[n - 1][k - 1]
+      if a <= 100000 and b <= 100000:
+        let val = (k + 1) * a + (n - k) * b
+        if val <= MAX_E:
+          e[n][k] = val
+
+  var fact: 1 .. MAX_E = 1
+  var allMatch = true
+  for n in 1 .. 9:
+    if fact <= MAX_E / 9: fact = fact * n
+    var rowSum: 0 .. MAX_E = 0
+    for k in 0 .. 8:
+      if k >= n: break
+      if rowSum <= MAX_E - e[n][k]:
+        rowSum = rowSum + e[n][k]
+    if rowSum != fact:
+      allMatch = false
+
+  # A(5, 2) = 66, A(7, 3) = 2416, A(9, 4) = 156190
+  echo "A52=", e[5][2], " A73=", e[7][3], " A94=", e[9][4], " allMatch=", allMatch

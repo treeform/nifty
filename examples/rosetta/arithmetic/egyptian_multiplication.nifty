@@ -1,0 +1,25 @@
+# Rosetta: Ethiopian / Russian Peasant Multiplication
+# Computes `a * b` using only halving, doubling, and conditional addition,
+# verifying exact agreement with direct multiplication.
+
+proc ethiopianMul(a0: 0 .. 10000, b0: 0 .. 10000): 0 .. 100000000 =
+  var a: 0 .. 100000000 = a0
+  var b: 0 .. 10000 = b0
+  var acc: 0 .. 100000000 = 0
+  while b > 0 max 16:
+    if (b bitand 1) == 1:
+      if acc <= 100000000 - a:
+        acc = acc + a
+    b = b shr 1
+    if b > 0:
+      if a <= 50000000:
+        a = a shl 1
+      else:
+        break
+  return acc
+
+thread main() =
+  let p1 = ethiopianMul(17, 34)
+  let p2 = ethiopianMul(1234, 5678)
+  let p3 = ethiopianMul(9999, 0)
+  echo "p1=", p1, " ok1=", (p1 == 578), " p2=", p2, " ok2=", (p2 == 7006652), " p3=", p3

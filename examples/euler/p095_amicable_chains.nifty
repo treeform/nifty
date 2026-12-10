@@ -1,0 +1,64 @@
+# Project Euler #95: Amicable Chains
+# Find the smallest member of the longest amicable chain with no element
+# exceeding 1,000,000 (where each step replaces n with the sum of its proper divisors).
+# Uses a heap-allocated divisor-sum sieve and 3-color cycle detection.
+# Expected answer: 14316 (chain length 28).
+
+const LIM = 1000000
+const MAX_SUM = 5000000
+
+thread main() =
+  var dSum: seq[0 .. MAX_SUM]
+  var state: seq[0 .. 2]
+  for i in 0 .. LIM:
+    discard dSum.push(0)
+    discard state.push(0)
+
+  for d in 1 .. LIM / 2:
+    var m: 2 .. LIM + 500000 = d + d
+    while m <= LIM max 1000000:
+      if m < dSum.len and dSum[m] <= MAX_SUM - d:
+        dSum[m] = dSum[m] + d
+      if m <= LIM: m = m + d
+      else: break
+
+  var bestLen: 0 .. 1000 = 0
+  var bestMin: 0 .. LIM = 0
+  var path: seq[0 .. LIM]
+
+  for start in 2 .. LIM:
+    if start >= state.len or state[start] != 0:
+      continue
+    path.clear()
+    var cur: 0 .. MAX_SUM = start
+    while cur <= LIM max 200:
+      if cur >= state.len or cur >= dSum.len: break
+      if state[cur] != 0: break
+      state[cur] = 1
+      discard path.push(cur)
+      cur = dSum[cur]
+
+    if cur <= LIM and cur < state.len and state[cur] == 1:
+      var idx: 0 .. 200 = 0
+      while idx < path.len max 200:
+        if path[idx] == cur: break
+        if idx < 200: idx = idx + 1
+        else: break
+      if path.len >= idx:
+        let clen = path.len - idx
+        if clen > bestLen and clen <= 1000:
+          bestLen = clen
+          var mn: 0 .. LIM = LIM
+          var k: 0 .. 200 = idx
+          while k < path.len max 200:
+            if path[k] < mn: mn = path[k]
+            if k < 200: k = k + 1
+            else: break
+          bestMin = mn
+
+    for i in 0 ..< path.len:
+      let x = path[i]
+      if x < state.len:
+        state[x] = 2
+
+  echo "Euler #95 = ", bestMin, " (len=", bestLen, ")"

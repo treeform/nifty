@@ -1,0 +1,24 @@
+# Advent Day 305: Ordinary Least Squares Linear Regression (`y = m*x + b`)
+# Fits a straight line to 6 `(x, y)` observations in pure `float64` and
+# computes slope `m`, intercept `b`, and predicted value at `x = 10`.
+
+thread main() =
+  let xs: array[6, float64] = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]
+  let ys: array[6, float64] = [3.1, 5.0, 7.2, 8.9, 11.1, 13.0]
+
+  var sumX = 0.0
+  var sumY = 0.0
+  var sumXX = 0.0
+  var sumXY = 0.0
+  for i in 0 .. 5:
+    sumX = sumX + xs[i]
+    sumY = sumY + ys[i]
+    sumXX = sumXX + xs[i] * xs[i]
+    sumXY = sumXY + xs[i] * ys[i]
+
+  let n = 6.0
+  let slope = (n * sumXY - sumX * sumY) / (n * sumXX - sumX * sumX)
+  let intercept = (sumY - slope * sumX) / n
+  let pred10 = slope * 10.0 + intercept
+
+  echo "m*100=", (slope * 100.0 + 0.5).toInt(), " b*100=", (intercept * 100.0 + 0.5).toInt(), " y10*100=", (pred10 * 100.0 + 0.5).toInt()

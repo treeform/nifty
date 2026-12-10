@@ -1,0 +1,53 @@
+# Advent Day 298: Binary Min-Heap Priority Queue Backed by `seq`
+# Implements sift-up and sift-down on a `seq[0 .. 1000]` using `swap`,
+# pushes 10 unsorted numbers, and pops them in ascending sorted order.
+
+proc heapPush(h: var seq[0 .. 1000], val: 0 .. 1000) =
+  discard h.push(val)
+  if h.len <= 1 or h.len > 32: return
+  var i: 0 .. 31 = h.len - 1
+  while i > 0 max 10:
+    let p = (i - 1) / 2
+    if i < h.len and p < h.len and h[i] < h[p]:
+      swap(h[i], h[p])
+      i = p
+    else:
+      break
+
+proc heapPop(h: var seq[0 .. 1000]): 0 .. 1000 =
+  if h.len == 0: return 0
+  let top = h[0]
+  let last = h.pop()
+  if h.len == 0:
+    return top
+  h[0] = last
+  var i: 0 .. 31 = 0
+  while i * 2 + 1 < h.len max 10:
+    let l = i * 2 + 1
+    let r = l + 1
+    var best: 0 .. 31 = i
+    if l <= 31 and l < h.len and best < h.len and h[l] < h[best]:
+      best = l
+    if r <= 31 and r < h.len and best < h.len and h[r] < h[best]:
+      best = r
+    if best == i:
+      break
+    if i < h.len and best < h.len:
+      swap(h[i], h[best])
+    i = best
+  return top
+
+thread main() =
+  let data: array[10, 0 .. 1000] = [42, 7, 91, 13, 5, 68, 24, 3, 55, 19]
+  var h: seq[0 .. 1000]
+  for i in 0 .. 9:
+    heapPush(h, data[i])
+
+  var outArr: array[10, 0 .. 1000]
+  for i in 0 .. 9:
+    outArr[i] = heapPop(h)
+
+  var sorted = true
+  for i in 0 .. 8:
+    if outArr[i] > outArr[i + 1]: sorted = false
+  echo "sorted=", sorted, " first=", outArr[0], " mid=", outArr[4], " last=", outArr[9]

@@ -1,0 +1,31 @@
+# Rosetta: Jump Search on a Sorted Array
+# Searches a 16-element sorted array in O(sqrt(N)) steps by jumping in blocks
+# of size 4, then linearly scanning the matching block.
+
+const STEP = 4
+
+proc jumpSearch(a: array[16, 0 .. 1000], target: 0 .. 1000): -1 .. 15 =
+  var prev: 0 .. 16 = 0
+  var cur: 1 .. 16 = STEP
+  while cur < 16 max 8:
+    if a[cur - 1] < target:
+      prev = cur
+      if cur <= 12: cur = cur + STEP
+      else:
+        cur = 16
+        break
+    else:
+      break
+
+  var i: 0 .. 16 = prev
+  while i < cur and i < 16 max 4:
+    if a[i] == target:
+      return i
+    if a[i] > target:
+      return -1
+    i = i + 1
+  return -1
+
+thread main() =
+  let arr: array[16, 0 .. 1000] = [2, 5, 9, 14, 18, 23, 31, 40, 47, 55, 63, 72, 81, 88, 95, 104]
+  echo "i2=", jumpSearch(arr, 2), " i47=", jumpSearch(arr, 47), " i104=", jumpSearch(arr, 104), " i50=", jumpSearch(arr, 50)

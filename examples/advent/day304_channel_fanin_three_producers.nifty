@@ -1,0 +1,26 @@
+# Advent Day 304: 3-Producer Fan-In Channel Aggregator
+# Three producer threads (`p1`, `p2`, `p3`) each send 4 values into a single
+# shared `channel[16, 0 .. 1000]`; `main` receives all 12 and sums them.
+
+var ch: channel[16, 0 .. 1000]
+
+thread p1() =
+  for i in 1 .. 4:
+    ch.send(i * 10)
+
+thread p2() =
+  for i in 1 .. 4:
+    ch.send(i * 20)
+
+thread p3() =
+  for i in 1 .. 4:
+    ch.send(i * 30)
+
+thread main() =
+  var sum: 0 .. 10000 = 0
+  for i in 1 .. 12:
+    let v = ch.recv()
+    if sum <= 10000 - v:
+      sum = sum + v
+  # (1+2+3+4) * (10 + 20 + 30) = 10 * 60 = 600
+  echo "sum=", sum

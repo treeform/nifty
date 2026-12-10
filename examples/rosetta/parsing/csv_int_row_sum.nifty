@@ -1,0 +1,50 @@
+# Rosetta: CSV Integer Row Sum & Max Column Parser
+# Parses a multi-row CSV string of signed integers separated by ',' and '\n',
+# computing total row count, grand sum, and maximum single-row sum.
+
+thread main() =
+  let csv: string[64] = "10,20,30\n-5,15,40\n100,-20,5"
+  var rowCount: 0 .. 10 = 0
+  var grandSum: -10000 .. 10000 = 0
+  var maxRow: -10000 .. 10000 = -10000
+
+  var curRow: -10000 .. 10000 = 0
+  var sign: -1 .. 1 = 1
+  var mag: 0 .. 1000 = 0
+  var inNum = false
+
+  for i in 0 ..< csv.len:
+    let ch = csv[i]
+    if ch == '-' and not inNum:
+      sign = -1
+      inNum = true
+    elif ch >= '0' and ch <= '9':
+      let d = ch - '0'
+      if mag <= 99: mag = mag * 10 + d
+      inNum = true
+    elif ch == ',' or ch == '\n':
+      if inNum:
+        let val = sign * mag
+        if curRow >= -9000 and curRow <= 9000:
+          curRow = curRow + val
+        sign = 1
+        mag = 0
+        inNum = false
+      if ch == '\n':
+        if rowCount < 10: rowCount = rowCount + 1
+        if grandSum >= -5000 and grandSum <= 5000 and curRow >= -5000 and curRow <= 5000:
+          grandSum = grandSum + curRow
+        if curRow > maxRow: maxRow = curRow
+        curRow = 0
+
+  if inNum:
+    let val = sign * mag
+    if curRow >= -9000 and curRow <= 9000:
+      curRow = curRow + val
+    if rowCount < 10: rowCount = rowCount + 1
+    if grandSum >= -5000 and grandSum <= 5000 and curRow >= -5000 and curRow <= 5000:
+      grandSum = grandSum + curRow
+    if curRow > maxRow: maxRow = curRow
+
+  # Rows: 60, 50, 85 -> rows=3, grand=195, maxRow=85
+  echo "rows=", rowCount, " grand=", grandSum, " maxRow=", maxRow

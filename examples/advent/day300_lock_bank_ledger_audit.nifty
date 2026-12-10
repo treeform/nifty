@@ -1,0 +1,48 @@
+# Advent Day 300: Lock-Protected Bank Ledger Audit Across Two Workers
+# Two worker threads perform 30 deposits and 30 withdrawals on a Lock-protected
+# `Ledger` struct; `main` verifies final balance and transaction count.
+
+object Ledger =
+  balance: 0 .. 10000
+  txCount: 0 .. 100
+
+var ledger: Ledger
+var ledgerLock: Lock
+var startCh: channel[4, 0 .. 1]
+var done: channel[4, 0 .. 1]
+
+thread depositor() =
+  discard startCh.recv()
+  for i in 1 .. 30:
+    with ledgerLock:
+      if ledger.balance <= 9990:
+        ledger.balance = ledger.balance + 10
+      if ledger.txCount < 100:
+        ledger.txCount = ledger.txCount + 1
+  done.send(1)
+
+thread withdrawer() =
+  discard startCh.recv()
+  for i in 1 .. 30:
+    with ledgerLock:
+      if ledger.balance >= 4:
+        ledger.balance = ledger.balance - 4
+      if ledger.txCount < 100:
+        ledger.txCount = ledger.txCount + 1
+  done.send(1)
+
+thread main() =
+  with ledgerLock:
+    ledger.balance = 500
+    ledger.txCount = 0
+  startCh.send(1)
+  startCh.send(1)
+  discard done.recv()
+  discard done.recv()
+  var bal: 0 .. 10000 = 0
+  var txs: 0 .. 100 = 0
+  with ledgerLock:
+    bal = ledger.balance
+    txs = ledger.txCount
+  # 500 + 30*10 - 30*4 = 500 + 300 - 120 = 680, txs = 60
+  echo "bal=", bal, " txs=", txs

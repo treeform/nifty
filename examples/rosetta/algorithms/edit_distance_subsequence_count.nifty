@@ -1,0 +1,27 @@
+# Rosetta: Distinct Subsequences Count (2D DP)
+# Counts the number of distinct subsequences of `src` equal to `pat`:
+#   "rabbbit" / "rabbit" -> 3
+#   "babgbag" / "bag"    -> 5.
+
+proc countSubseq(src: string[32], pat: string[16]): 0 .. 10000 =
+  var dp: array[33, array[17, 0 .. 10000]]
+  for i in 0 .. 32:
+    dp[i][0] = 1
+
+  for i0 in 0 ..< src.len:
+    if i0 >= 32: break
+    for j0 in 0 ..< pat.len:
+      if j0 >= 16: break
+      var ways: 0 .. 10000 = dp[i0][j0 + 1]
+      if src[i0] == pat[j0]:
+        let add = dp[i0][j0]
+        if ways <= 10000 - add:
+          ways = ways + add
+      dp[i0 + 1][j0 + 1] = ways
+
+  if src.len <= 32 and pat.len <= 16:
+    return dp[src.len][pat.len]
+  return 0
+
+thread main() =
+  echo "rabbit=", countSubseq("rabbbit", "rabbit"), " bag=", countSubseq("babgbag", "bag")

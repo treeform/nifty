@@ -1,0 +1,41 @@
+# Rosetta: Bipartite Graph 2-Coloring via BFS
+# Tests whether an undirected 6-vertex graph is 2-colorable (bipartite) via
+# breadth-first search on both an even cycle (bipartite) and an odd cycle.
+
+type Adj6 = array[6, array[6, 0 .. 1]]
+
+proc isBipartite(adj: Adj6): bool =
+  var color: array[6, 0 .. 2] # 0=uncolored, 1=red, 2=blue
+  for start in 0 .. 5:
+    if color[start] != 0:
+      continue
+    var q: queue[16, 0 .. 5]
+    color[start] = 1
+    discard q.push(start)
+    while q.len > 0 max 16:
+      let u = q.pop()
+      var nextCol: 1 .. 2 = 2
+      if color[u] == 2: nextCol = 1
+      for v in 0 .. 5:
+        if adj[u][v] == 1:
+          if color[v] == 0:
+            color[v] = nextCol
+            discard q.push(v)
+          elif color[v] == color[u]:
+            return false
+  return true
+
+thread main() =
+  # Even cycle 0-1-2-3-4-5-0 (bipartite)
+  var g1: Adj6
+  for i in 0 .. 5:
+    let j = (i + 1) % 6
+    g1[i][j] = 1
+    g1[j][i] = 1
+
+  # Add chord 0-2 creating odd triangle 0-1-2-0 (not bipartite)
+  var g2 = g1
+  g2[0][2] = 1
+  g2[2][0] = 1
+
+  echo "evenCycle=", isBipartite(g1), " withTriangle=", isBipartite(g2)

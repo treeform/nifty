@@ -1,0 +1,35 @@
+# Advent Day 299: Tagged Union Containing an Owned `string` Payload
+# Pushes mixed `NumMsg` and `TextMsg` (with owned `string`) union values into
+# a `seq[Msg]` and inspects them via `type(m) == ...` without copying owners.
+
+object NumMsg =
+  n: 0 .. 1000
+
+object TextMsg =
+  text: string
+
+type Msg = NumMsg or TextMsg
+
+proc makeText(lit: string[16]): Msg =
+  var s: string
+  discard s.copyFrom(lit)
+  return TextMsg(s)
+
+thread main() =
+  var inbox: seq[Msg]
+  discard inbox.push(NumMsg(42))
+  discard inbox.push(makeText("hello"))
+  discard inbox.push(NumMsg(58))
+  discard inbox.push(makeText("nifty-lang"))
+
+  var numSum: 0 .. 5000 = 0
+  var textBytes: 0 .. 500 = 0
+  for i in 0 ..< inbox.len:
+    if type(inbox[i]) == NumMsg:
+      if numSum <= 5000 - inbox[i].n:
+        numSum = numSum + inbox[i].n
+    else:
+      if textBytes <= 500 - inbox[i].text.len:
+        textBytes = textBytes + inbox[i].text.len
+
+  echo "len=", inbox.len, " numSum=", numSum, " textBytes=", textBytes

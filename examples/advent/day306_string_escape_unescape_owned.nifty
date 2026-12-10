@@ -1,0 +1,44 @@
+# Advent Day 306: Owned `string` Escape and Unescape Round-Trip
+# Escapes `\n`, `\t`, and `\\` in a `string[32]` into an owned `string`,
+# unescapes it back, and verifies exact round-trip length and equality.
+
+proc escapeStr(s: string[32]): string =
+  var res: string
+  for i in 0 ..< s.len:
+    let ch = s[i]
+    if ch == '\n':
+      discard res.addByte('\\')
+      discard res.addByte('n')
+    elif ch == '\t':
+      discard res.addByte('\\')
+      discard res.addByte('t')
+    elif ch == '\\':
+      discard res.addByte('\\')
+      discard res.addByte('\\')
+    else:
+      discard res.addByte(ch)
+  return res
+
+proc unescapeStr(s: string): string =
+  var res: string
+  var i: 0 .. 128 = 0
+  while i < s.len max 128:
+    if s[i] == '\\' and i + 1 < s.len:
+      let nxt = s[i + 1]
+      if nxt == 'n': discard res.addByte('\n')
+      elif nxt == 't': discard res.addByte('\t')
+      elif nxt == '\\': discard res.addByte('\\')
+      else: discard res.addByte(nxt)
+      if i <= 126: i = i + 2
+      else: break
+    else:
+      discard res.addByte(s[i])
+      if i < 128: i = i + 1
+      else: break
+  return res
+
+thread main() =
+  let orig: string[32] = "a\tb\nc\\d"
+  let esc = escapeStr(orig)
+  let unesc = unescapeStr(esc)
+  echo "origLen=", orig.len, " escLen=", esc.len, " rt=", (unesc == "a\tb\nc\\d")
