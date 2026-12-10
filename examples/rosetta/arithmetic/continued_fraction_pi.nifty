@@ -1,0 +1,36 @@
+# Rosetta: Continued Fraction Convergents of Pi
+# Computes the rational convergents p_k / q_k from the partial quotients
+# [3; 7, 15, 1, 292, 1, 1] of pi, producing 22/7, 333/106, 355/113, and 103993/33102.
+
+const MAX_V = 10000000
+
+thread main() =
+  let terms: array[7, 1 .. 300] = [3, 7, 15, 1, 292, 1, 1]
+  var pPrev2: 0 .. MAX_V = 0
+  var pPrev1: 0 .. MAX_V = 1
+  var qPrev2: 0 .. MAX_V = 1
+  var qPrev1: 0 .. MAX_V = 0
+
+  var p3: 0 .. MAX_V = 0
+  var q3: 0 .. MAX_V = 0
+  var p4: 0 .. MAX_V = 0
+  var q4: 0 .. MAX_V = 0
+
+  for i in 0 .. 6:
+    let a = terms[i]
+    if pPrev1 <= MAX_V / 300 and qPrev1 <= MAX_V / 300:
+      let np = a * pPrev1 + pPrev2
+      let nq = a * qPrev1 + qPrev2
+      if np <= MAX_V and nq <= MAX_V:
+        pPrev2 = pPrev1
+        pPrev1 = np
+        qPrev2 = qPrev1
+        qPrev1 = nq
+        if i == 3:
+          p3 = np
+          q3 = nq
+        elif i == 4:
+          p4 = np
+          q4 = nq
+
+  echo "c3=", p3, "/", q3, " c4=", p4, "/", q4, " c6=", pPrev1, "/", qPrev1

@@ -1,0 +1,40 @@
+# Project Euler #679: Freefarea
+# Count strings of length 30 over {A, E, F, R} containing each of the 4 words
+# "FREE", "FARE", "AREA", "REEF" exactly once.
+# Uses a 64 x 16 automaton DP over (last 3 letters, bitmask of seen words).
+# Expected answer: 644997092988678.
+
+const MAX_W = 10000000000000000
+
+thread main() =
+  var dp: array[64, array[16, 0 .. MAX_W]]
+  for w in 0 .. 63:
+    dp[w][0] = 1
+
+  for pos in 4 .. 30:
+    var ndp: array[64, array[16, 0 .. MAX_W]]
+    for last3 in 0 .. 63:
+      for mask in 0 .. 15:
+        let ways = dp[last3][mask]
+        if ways == 0: continue
+        for ch in 0 .. 3:
+          let w4 = (last3 shl 2) bitor ch
+          var bit: 0 .. 8 = 0
+          if w4 == 181: bit = 1   # FREE
+          elif w4 == 141: bit = 2 # FARE
+          elif w4 == 52: bit = 4  # AREA
+          elif w4 == 214: bit = 8 # REEF
+          if (mask bitand bit) != 0:
+            continue
+          let nmask = mask bitor bit
+          let nlast3 = w4 bitand 63
+          if ndp[nlast3][nmask] <= MAX_W - ways:
+            ndp[nlast3][nmask] = ndp[nlast3][nmask] + ways
+    dp = ndp
+
+  var ans: 0 .. MAX_W = 0
+  for last3 in 0 .. 63:
+    if ans <= MAX_W - dp[last3][15]:
+      ans = ans + dp[last3][15]
+
+  echo "Euler #679 = ", ans

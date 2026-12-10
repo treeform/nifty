@@ -1,0 +1,39 @@
+# Advent Day 265: 2D 3x3 Laplacian Convolution Kernel on an 8x8 Image
+# Applies the 3x3 discrete Laplacian kernel [[0,-1,0],[-1,4,-1],[0,-1,0]]
+# over an 8x8 grayscale image with zero-padded interior bounds and sums
+# absolute edge energy.
+
+thread main() =
+  var img: array[8, array[8, 0 .. 255]]
+  # Draw a bright 4x4 square in the center (rows 2..5, cols 2..5)
+  for r in 2 .. 5:
+    for c in 2 .. 5:
+      img[r][c] = 100
+
+  let kern: array[3, array[3, -4 .. 4]] = [
+    [0, -1, 0],
+    [-1, 4, -1],
+    [0, -1, 0]
+  ]
+
+  var energy: 0 .. 100000 = 0
+  var maxResp: 0 .. 1000 = 0
+  for r in 1 .. 6:
+    for c in 1 .. 6:
+      var acc: -2000 .. 2000 = 0
+      for kr in 0 .. 2:
+        for kc in 0 .. 2:
+          let rr = r + kr - 1
+          let cc = c + kc - 1
+          let prod = img[rr][cc] * kern[kr][kc]
+          if acc >= -1000 and acc <= 1000 and prod >= -1000 and prod <= 1000:
+            acc = acc + prod
+      var mag: 0 .. 2000 = 0
+      if acc >= 0: mag = acc
+      else: mag = -acc
+      if energy <= 100000 - mag:
+        energy = energy + mag
+      if mag > maxResp and mag <= 1000:
+        maxResp = mag
+
+  echo "energy=", energy, " maxResp=", maxResp

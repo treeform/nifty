@@ -1,0 +1,30 @@
+# Advent Day 262: Generic `proc` Using a Custom `with` Resource Protocol
+# Instantiates a generic `proc accumulateGuarded(g: var ScopeGuard, xs: array[$N, $T]): $T`
+# using `with g:` (`start`/`end` hooks) over both integer and `float64` arrays.
+
+object ScopeGuard =
+  depth: 0 .. 10
+  opens: 0 .. 100
+
+proc start(g: var ScopeGuard) =
+  if g.depth < 10: g.depth = g.depth + 1
+  if g.opens < 100: g.opens = g.opens + 1
+
+proc end(g: var ScopeGuard) =
+  if g.depth > 0: g.depth = g.depth - 1
+
+proc guardedMax(g: var ScopeGuard, xs: array[$N, $T]): $T =
+  var best = xs[0]
+  with g:
+    for i in 1 ..< $N:
+      if xs[i] > best:
+        best = xs[i]
+  return best
+
+thread main() =
+  var g = ScopeGuard(0, 0)
+  let ints: array[4, 0 .. 100] = [14, 88, 27, 51]
+  let flts: array[3, float64] = [1.25, 9.5, 4.75]
+  let mI = guardedMax(g, ints)
+  let mF = guardedMax(g, flts)
+  echo "mI=", mI, " mF=", (mF * 100.0).toInt(), " depth=", g.depth, " opens=", g.opens

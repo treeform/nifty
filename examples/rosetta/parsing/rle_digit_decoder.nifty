@@ -1,0 +1,26 @@
+# Rosetta: Multi-Digit Run-Length Decoder
+# Expands a run-length encoded string with multi-digit counts (e.g. "3a12b1c4d")
+# into an owned `string` and verifies the decoded length and content.
+
+proc decodeRle(src: string[32]): string =
+  var outStr: string
+  var count: 0 .. 100 = 0
+  for i in 0 ..< src.len:
+    let ch = src[i]
+    if ch >= '0' and ch <= '9':
+      let d = ch - '0'
+      if count <= 9:
+        count = count * 10 + d
+    else:
+      var rep: 0 .. 100 = count
+      if rep == 0: rep = 1
+      for k in 1 .. 100:
+        if k > rep: break
+        discard outStr.addByte(ch)
+      count = 0
+  return outStr
+
+thread main() =
+  let dec1 = decodeRle("3a12b1c4d")
+  let dec2 = decodeRle("5x2y")
+  echo "len1=", dec1.len, " eq1=", (dec1 == "aaabbbbbbbbbbbbcdddd"), " eq2=", (dec2 == "xxxxxyy")

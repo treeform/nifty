@@ -1,0 +1,60 @@
+# Project Euler #845: Prime Digit Sum
+# Find the 10^16-th positive integer whose sum of decimal digits is prime.
+# Precomputes digit-sum counts dp[len][sum] for 0..18 digits, then constructs
+# the exact 18-digit answer greedily from most significant digit to least.
+# Expected answer: 45009328011709400.
+
+const TARGET = 10000000000000000
+const MAX_CNT = 2000000000000000000
+
+thread main() =
+  var isPrime: array[170, bool]
+  for i in 2 .. 169:
+    var ok = true
+    var d: 2 .. 20 = 2
+    while d * d <= i max 20:
+      if i % d == 0:
+        ok = false
+        break
+      if d < 20: d = d + 1
+      else: break
+    isPrime[i] = ok
+
+  var dp: array[19, array[170, 0 .. MAX_CNT]]
+  dp[0][0] = 1
+  for L in 1 .. 18:
+    let maxS = (L - 1) * 9
+    for s in 0 .. 162:
+      if s > maxS: break
+      let w = dp[L - 1][s]
+      if w == 0: continue
+      for d in 0 .. 9:
+        let ns = s + d
+        if ns < 170 and dp[L][ns] <= MAX_CNT - w:
+          dp[L][ns] = dp[L][ns] + w
+
+  var rem: 0 .. MAX_CNT = TARGET
+  var curSum: 0 .. 170 = 0
+  var ans: 0 .. MAX_CNT = 0
+
+  for step in 0 .. 17:
+    let pos = 17 - step
+    let maxS = pos * 9
+    for d in 0 .. 9:
+      var cnt: 0 .. MAX_CNT = 0
+      for s in 0 .. 162:
+        if s > maxS: break
+        let totS = curSum + d + s
+        if totS < 170 and isPrime[totS]:
+          if cnt <= MAX_CNT - dp[pos][s]:
+            cnt = cnt + dp[pos][s]
+      if rem <= cnt:
+        if ans <= MAX_CNT / 10 - 1:
+          ans = ans * 10 + d
+        if curSum <= 170 - d:
+          curSum = curSum + d
+        break
+      else:
+        rem = rem - cnt
+
+  echo "Euler #845 = ", ans

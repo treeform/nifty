@@ -167,3 +167,7 @@ Friction points observed while porting Project Euler (`examples/euler/`) and Adv
 43. **`const` declarations are only allowed at module top level, not inside `proc`/`func`/`thread` bodies**
     - Observed in: `examples/rosetta/data_structures/monotonic_queue_min.nifty`
     - Declaring `const K = 4` inside `thread main()` fails to parse (`end of line expected`), requiring either hoisting `const` to module scope or using `let` instead.
+
+44. **`with` resource protocol hooks (`start` / `end`) cannot be overloaded across multiple resource types in one module**
+    - Observed in: `examples/advent/day262_generic_with_resource_counter.nifty`
+    - Declaring `proc start(g: var DepthGuard)` and `proc start(a: var AuditGuard)` in the same file fails with `duplicate name: 'start'` because `start` and `end` are excluded from overload resolution, limiting a module to at most one user-defined `with` resource type.

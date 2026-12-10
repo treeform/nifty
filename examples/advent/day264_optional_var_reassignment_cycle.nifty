@@ -1,0 +1,39 @@
+# Advent Day 264: Mutable Optional Object Lifecycle (`none -> Some -> none`)
+# Exercises a `var Job?` optional object passed by `var` across spawn, step,
+# and cancel procs, verifying `.ok` narrowing at every transition.
+
+object Job =
+  id: 1 .. 100
+  rem: 0 .. 10
+
+proc startJob(slot: var Job?, id: 1 .. 100, work: 1 .. 10) =
+  if not slot.ok:
+    slot = Job(id, work)
+
+proc tickJob(slot: var Job?): bool =
+  if not slot.ok:
+    return false
+  if slot.rem <= 1:
+    slot = none
+    return true
+  slot = Job(slot.id, slot.rem - 1)
+  return false
+
+thread main() =
+  var slot: Job? = none
+  var completed: 0 .. 10 = 0
+  var ticks: 0 .. 20 = 0
+
+  startJob(slot, 7, 3)
+  while slot.ok max 10:
+    if ticks < 20: ticks = ticks + 1
+    if tickJob(slot):
+      if completed < 10: completed = completed + 1
+
+  startJob(slot, 12, 2)
+  while slot.ok max 10:
+    if ticks < 20: ticks = ticks + 1
+    if tickJob(slot):
+      if completed < 10: completed = completed + 1
+
+  echo "ticks=", ticks, " completed=", completed, " active=", slot.ok

@@ -1,0 +1,54 @@
+# Rosetta: Disjoint Set Union (Path Halving + Union by Size)
+# Tracks connected component count and maximum component size across a sequence
+# of edge unions on 10 vertices.
+
+object Dsu =
+  parent: array[10, 0 .. 9]
+  sz: array[10, 1 .. 10]
+  comps: 1 .. 10
+  maxSz: 1 .. 10
+
+proc initDsu(): Dsu =
+  var d: Dsu
+  for i in 0 .. 9:
+    d.parent[i] = i
+    d.sz[i] = 1
+  d.comps = 10
+  d.maxSz = 1
+  return d
+
+proc findRoot(d: var Dsu, x0: 0 .. 9): 0 .. 9 =
+  var x: 0 .. 9 = x0
+  while d.parent[x] != x max 10:
+    let p = d.parent[x]
+    d.parent[x] = d.parent[p]
+    x = d.parent[x]
+  return x
+
+proc unite(d: var Dsu, a: 0 .. 9, b: 0 .. 9) =
+  var ra = findRoot(d, a)
+  var rb = findRoot(d, b)
+  if ra == rb:
+    return
+  if d.sz[ra] < d.sz[rb]:
+    swap(ra, rb)
+  d.parent[rb] = ra
+  let ns = d.sz[ra] + d.sz[rb]
+  if ns <= 10:
+    d.sz[ra] = ns
+    if ns > d.maxSz:
+      d.maxSz = ns
+  if d.comps > 1:
+    d.comps = d.comps - 1
+
+thread main() =
+  var d = initDsu()
+  unite(d, 0, 1)
+  unite(d, 2, 3)
+  unite(d, 1, 2)
+  unite(d, 4, 5)
+  unite(d, 5, 6)
+  unite(d, 0, 3) # redundant
+  unite(d, 6, 7)
+  unite(d, 3, 4) # merges {0,1,2,3} and {4,5,6,7} -> size 8
+  echo "comps=", d.comps, " maxSz=", d.maxSz, " same07=", (findRoot(d, 0) == findRoot(d, 7)), " same09=", (findRoot(d, 0) == findRoot(d, 9))

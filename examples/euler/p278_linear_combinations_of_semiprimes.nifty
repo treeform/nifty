@@ -1,0 +1,51 @@
+# Project Euler #278: Linear Combinations of Semiprimes
+# Find sum f(p*q, p*r, q*r) over all primes p < q < r < 5000, where
+# f(pq, pr, qr) = 2*p*q*r - p*q - p*r - q*r (Frobenius number).
+# Uses prefix sums over the 669 primes < 5000 for an O(pi(5000)) solution.
+# Expected answer: 1228215747273908452.
+
+const MAX_ANS = 9000000000000000000
+
+thread main() =
+  var isComp: array[5000, bool]
+  var primes: seq[2 .. 4999]
+  for i in 2 .. 4999:
+    if not isComp[i]:
+      discard primes.push(i)
+      if i <= 70:
+        var j: 4 .. 5100 = i * i
+        while j < 5000 max 5000:
+          isComp[j] = true
+          if j <= 5100 - i: j = j + i
+          else: break
+
+  var pref: seq[0 .. 2000000]
+  var runS: 0 .. 2000000 = 0
+  discard pref.push(0)
+  for i in 0 ..< primes.len:
+    if runS <= 2000000 - primes[i]:
+      runS = runS + primes[i]
+    discard pref.push(runS)
+
+  let m = primes.len
+  var total: 0 .. MAX_ANS = 0
+  if m >= 3 and m < pref.len:
+    let totalP = pref[m]
+    for j in 1 ..< primes.len:
+      if j + 1 >= pref.len or j >= m - 1: break
+      let q = primes[j]
+      let sumP = pref[j]
+      let prefJ1 = pref[j + 1]
+      if totalP >= prefJ1:
+        let sumR = totalP - prefJ1
+        let cntP = j
+        let cntR = m - 1 - j
+        if cntP <= 1000 and cntR >= 0 and cntR <= 1000:
+          let posTerm = 2 * q * sumP * sumR
+          let negTerm = sumP * q * cntR + sumP * sumR + q * sumR * cntP
+          if posTerm >= negTerm:
+            let add = posTerm - negTerm
+            if total <= MAX_ANS - add:
+              total = total + add
+
+  echo "Euler #278 = ", total

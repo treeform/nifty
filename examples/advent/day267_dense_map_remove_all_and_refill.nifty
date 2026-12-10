@@ -1,0 +1,27 @@
+# Advent Day 267: Dense Map Drain-to-Empty and Refill Stress Test
+# Fills a dense `map[0 .. 15, 0 .. 500]`, removes every key one by one,
+# verifies `len == 0` and empty iteration, then refills with new entries.
+
+thread main() =
+  var m: map[0 .. 15, 0 .. 500]
+  for i in 0 .. 15:
+    m[i] = i * 20 + 1
+
+  let fullLen = m.len
+  for i in 0 .. 15:
+    m.remove(i)
+  let emptyLen = m.len
+
+  var ghostCnt: 0 .. 16 = 0
+  for k, v in m:
+    if ghostCnt < 16: ghostCnt = ghostCnt + 1
+
+  m[3] = 300
+  m[11] = 110
+  m[15] = 450
+  var sum: 0 .. 2000 = 0
+  for k, v in m:
+    if sum <= 2000 - v:
+      sum = sum + v
+
+  echo "full=", fullLen, " empty=", emptyLen, " ghost=", ghostCnt, " refillLen=", m.len, " sum=", sum

@@ -1,0 +1,41 @@
+# Rosetta: Narayana Numbers N(n, k) and Catalan Row-Sum Identity
+# Computes Narayana numbers N(n, k) = C(n, k) * C(n, k - 1) / n for n = 1..9
+# and verifies that sum_{k=1..n} N(n, k) equals the n-th Catalan number C_n.
+
+const MAX_V = 10000000
+
+thread main() =
+  var binom: array[19, array[19, 0 .. MAX_V]]
+  for n in 0 .. 18:
+    binom[n][0] = 1
+    for k in 1 .. 18:
+      if k > n: break
+      let a = binom[n - 1][k - 1]
+      let b = binom[n - 1][k]
+      if a <= MAX_V - b:
+        binom[n][k] = a + b
+
+  var allMatch = true
+  var n84: 0 .. MAX_V = 0
+  var c9: 0 .. MAX_V = 0
+
+  for n in 1 .. 9:
+    var rowSum: 0 .. MAX_V = 0
+    for k in 1 .. 9:
+      if k > n: break
+      let a = binom[n][k]
+      let b = binom[n][k - 1]
+      if a <= 1000 and b <= 1000:
+        let nar = (a * b) / n
+        if rowSum <= MAX_V - nar:
+          rowSum = rowSum + nar
+        if n == 8 and k == 4:
+          n84 = nar
+    let catN = binom[2 * n][n] / (n + 1)
+    if rowSum != catN:
+      allMatch = false
+    if n == 9:
+      c9 = catN
+
+  # N(8, 4) = 490, C_9 = 4862
+  echo "N(8,4)=", n84, " C9=", c9, " allMatch=", allMatch

@@ -1,0 +1,116 @@
+# Project Euler #244: Sliders
+# Find the sum of checksums (mod 100000007) of all shortest move sequences
+# transforming the 4x4 sliding puzzle from left-Red/right-Blue to checkerboard.
+# Uses BFS over (blankPos: 0..15, blueMask: 0..65535) with a 131072-slot
+# open-addressed hash table (~76,465 visited states, shortest distance = 32).
+# Expected answer: 96356848.
+
+const MOD = 100000007
+const HT_SZ = 131072
+const HT_MASK = 131071
+const MAX_ST = 1048575
+
+proc htFindOrInsert(keys: var seq[-1 .. MAX_ST], dists: var seq[0 .. 100], csums: var seq[0 .. MOD - 1], key: 0 .. MAX_ST, newD: 0 .. 100, addSum: 0 .. MOD - 1): 0 .. 2 =
+  # Returns 1 if newly inserted (enqueue), 0 if already at same/shorter distance
+  var h: 0 .. HT_MASK = ((key * 2654435761) shr 15) bitand HT_MASK
+  var step: 0 .. HT_MASK = 0
+  while step < HT_SZ max 131072:
+    if h < keys.len and h < dists.len and h < csums.len:
+      if keys[h] == -1:
+        keys[h] = key
+        dists[h] = newD
+        csums[h] = addSum
+        return 1
+      elif keys[h] == key:
+        if dists[h] == newD:
+          csums[h] = (csums[h] + addSum) % MOD
+        return 0
+    h = (h + 1) bitand HT_MASK
+    if step < HT_MASK: step = step + 1
+    else: break
+  return 0
+
+proc htLookupSlot(keys: seq[-1 .. MAX_ST], key: 0 .. MAX_ST): -1 .. HT_MASK =
+  var h: 0 .. HT_MASK = ((key * 2654435761) shr 15) bitand HT_MASK
+  var step: 0 .. HT_MASK = 0
+  while step < HT_SZ max 131072:
+    if h < keys.len:
+      if keys[h] == -1:
+        return -1
+      elif keys[h] == key:
+        return h
+    h = (h + 1) bitand HT_MASK
+    if step < HT_MASK: step = step + 1
+    else: break
+  return -1
+
+thread main() =
+  var startMask: 0 .. 65535 = 0
+  for r in 0 .. 3:
+    for c in 0 .. 3:
+      if c >= 2:
+        startMask = startMask bitor (1 shl (r * 4 + c))
+
+  var targetMask: 0 .. 65535 = 0
+  for r in 0 .. 3:
+    for c in 0 .. 3:
+      if (r != 0 or c != 0) and ((r + c) % 2 == 1):
+        targetMask = targetMask bitor (1 shl (r * 4 + c))
+
+  let startSt: 0 .. MAX_ST = startMask shl 4
+  let targetSt: 0 .. MAX_ST = targetMask shl 4
+
+  var keys: seq[-1 .. MAX_ST]
+  var dists: seq[0 .. 100]
+  var csums: seq[0 .. MOD - 1]
+  for i in 0 ..< HT_SZ:
+    discard keys.push(-1)
+    discard dists.push(0)
+    discard csums.push(0)
+
+  var q: seq[0 .. MAX_ST]
+  discard htFindOrInsert(keys, dists, csums, startSt, 0, 0)
+  discard q.push(startSt)
+
+  let dr: array[4, -1 .. 1] = [0, 0, 1, -1]
+  let dc: array[4, -1 .. 1] = [1, -1, 0, 0]
+  let ch: array[4, 68 .. 85] = [76, 82, 85, 68]
+
+  var head: 0 .. 131072 = 0
+  var targetDist: 0 .. 100 = 100
+
+  while head < q.len max 131072:
+    let st = q[head]
+    if head < 131072: head = head + 1
+    else: break
+    let slot = htLookupSlot(keys, st)
+    if slot < 0 or slot >= dists.len or slot >= csums.len: continue
+    let d = dists[slot]
+    if d >= targetDist:
+      continue
+    let curSum = csums[slot]
+    let b = st bitand 15
+    let m = st shr 4
+    let r = b shr 2
+    let c = b bitand 3
+
+    for k in 0 .. 3:
+      let nr = r + dr[k]
+      let nc = c + dc[k]
+      if nr >= 0 and nr <= 3 and nc >= 0 and nc <= 3:
+        let nb = nr * 4 + nc
+        var nm: 0 .. 65535 = m
+        if ((m shr nb) bitand 1) == 1:
+          nm = (nm bitxor (1 shl nb)) bitor (1 shl b)
+        let nst = nb + (nm shl 4)
+        let nsum = (curSum * 243 + ch[k]) % MOD
+        if nst <= MAX_ST and d < 100:
+          let inserted = htFindOrInsert(keys, dists, csums, nst, d + 1, nsum)
+          if nst == targetSt and d + 1 < targetDist:
+            targetDist = d + 1
+          if inserted == 1:
+            discard q.push(nst)
+
+  let tSlot = htLookupSlot(keys, targetSt)
+  if tSlot >= 0 and tSlot < csums.len:
+    echo "Euler #244 = ", csums[tSlot]

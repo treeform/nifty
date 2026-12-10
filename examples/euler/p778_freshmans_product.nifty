@@ -1,0 +1,75 @@
+# Project Euler #778: Freshman's Product
+# Find F(234567, 765432) mod 1000000009, the sum of digit-wise (mod 10)
+# products of all 234567-tuples from 0..765432.
+# Each of the 6 decimal positions evolves independently via a 10x10 transition
+# matrix raised to the 234567th power.
+# Expected answer: 146133880.
+
+const MOD = 1000000009
+const R_EXP = 234567
+const M_LIM = 765432
+
+type Mat10 = array[10, array[10, 0 .. MOD - 1]]
+
+proc mul10(a: Mat10, b: Mat10): Mat10 =
+  var res: Mat10
+  for i in 0 .. 9:
+    for j in 0 .. 9:
+      var s: 0 .. MOD - 1 = 0
+      for k in 0 .. 9:
+        let prod = (a[i][k] * b[k][j]) % MOD
+        s = (s + prod) % MOD
+      res[i][j] = s
+  return res
+
+proc pow10(base0: Mat10, exp0: 1 .. R_EXP): Mat10 =
+  var base = base0
+  var exp: 0 .. R_EXP = exp0
+  var res: Mat10
+  for i in 0 .. 9:
+    res[i][i] = 1
+  while exp > 0 max 20:
+    if (exp bitand 1) == 1:
+      res = mul10(res, base)
+    base = mul10(base, base)
+    exp = exp shr 1
+  return res
+
+thread main() =
+  var ans: 0 .. MOD - 1 = 0
+  var p10: 1 .. 1000000 = 1
+  let totalNums = M_LIM + 1
+
+  for pos in 0 .. 5:
+    var cnt: array[10, 0 .. 1000000]
+    let p10x10 = p10 * 10
+    let full = totalNums / p10x10
+    let rem = totalNums % p10x10
+    for d in 0 .. 9:
+      var c: 0 .. 1000000 = 0
+      let baseC = full * p10
+      if baseC <= 1000000: c = baseC
+      let lo = d * p10
+      if rem > lo:
+        var extra: 0 .. 1000000 = p10
+        let diff = rem - lo
+        if diff < extra: extra = diff
+        if c <= 1000000 - extra: c = c + extra
+      cnt[d] = c
+
+    var T: Mat10
+    for d1 in 0 .. 9:
+      for d2 in 0 .. 9:
+        let nd = (d1 * d2) % 10
+        T[d1][nd] = (T[d1][nd] + cnt[d2]) % MOD
+
+    let P = pow10(T, R_EXP)
+    var digitSum: 0 .. MOD - 1 = 0
+    for d in 0 .. 9:
+      let term = (d * P[1][d]) % MOD
+      digitSum = (digitSum + term) % MOD
+    let add = (digitSum * p10) % MOD
+    ans = (ans + add) % MOD
+    if p10 <= 100000: p10 = p10 * 10
+
+  echo "Euler #778 = ", ans

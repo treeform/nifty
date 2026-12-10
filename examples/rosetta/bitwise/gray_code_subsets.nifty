@@ -1,0 +1,36 @@
+# Rosetta: Gray-Code Subset Generation with O(1) Incremental Sum
+# Enumerates all 2^4 = 16 subsets of [10, 20, 30, 40] in single-bit Gray-code
+# order, updating the subset sum in O(1) per step and verifying total sum = 800.
+
+thread main() =
+  let weights: array[4, 1 .. 100] = [10, 20, 30, 40]
+  var curGray: 0 .. 15 = 0
+  var curSum: 0 .. 400 = 0
+  var totalOfSums: 0 .. 10000 = 0
+  var singleBitOk = true
+
+  for step in 1 .. 15:
+    let nxtGray = step bitxor (step shr 1)
+    let diff = curGray bitxor nxtGray
+    # Verify diff is a power of two (single bit flip)
+    if diff == 0 or (diff bitand (diff - 1)) != 0:
+      singleBitOk = false
+    var bitIdx: 0 .. 3 = 0
+    if diff == 1: bitIdx = 0
+    elif diff == 2: bitIdx = 1
+    elif diff == 4: bitIdx = 2
+    else: bitIdx = 3
+
+    if (nxtGray bitand diff) != 0:
+      if curSum <= 400 - weights[bitIdx]:
+        curSum = curSum + weights[bitIdx]
+    else:
+      if curSum >= weights[bitIdx]:
+        curSum = curSum - weights[bitIdx]
+
+    curGray = nxtGray
+    if totalOfSums <= 10000 - curSum:
+      totalOfSums = totalOfSums + curSum
+
+  # Each element appears in 8 of the 16 subsets -> 8 * (10+20+30+40) = 800
+  echo "singleBit=", singleBitOk, " totalOfSums=", totalOfSums

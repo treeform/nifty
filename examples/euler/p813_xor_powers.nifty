@@ -1,0 +1,62 @@
+# Project Euler #813: XOR-Powers
+# Compute the XOR-power 11^(8^12 * 12^8) mod 1000000007.
+# Over F_2[x], (a + b)^2 = a^2 + b^2, so squaring doubles all exponents.
+# Writes 8^12 * 12^8 = 2^52 * 3^8, computes 11^6561 in F_2[x] (441 terms),
+# then evaluates each term at 2^(2^52 mod (MOD-1)) mod MOD.
+# Expected answer: 14063639.
+
+const MOD = 1000000007
+const MAX_DEG = 20000
+
+proc powMod(a0: 0 .. MOD, e0: 0 .. MOD, m: 2 .. MOD): 0 .. MOD =
+  var a: 0 .. MOD = a0 % m
+  var e: 0 .. MOD = e0
+  var res: 0 .. MOD = 1
+  while e > 0 max 32:
+    if (e bitand 1) == 1:
+      res = (res * a) % m
+    a = (a * a) % m
+    e = e shr 1
+  return res
+
+thread main() =
+  var poly: seq[0 .. MAX_DEG]
+  discard poly.push(0)
+  var base: seq[0 .. MAX_DEG]
+  discard base.push(0)
+  discard base.push(1)
+  discard base.push(3)
+
+  var bits: array[20001, bool]
+  var exp: 0 .. 6561 = 6561
+
+  while exp > 0 max 16:
+    if (exp bitand 1) == 1:
+      var maxD: 0 .. MAX_DEG = 0
+      for i in 0 ..< poly.len:
+        let x = poly[i]
+        for j in 0 ..< base.len:
+          let y = base[j]
+          if x <= MAX_DEG - y:
+            let s = x + y
+            bits[s] = not bits[s]
+            if s > maxD: maxD = s
+      poly.clear()
+      for d in 0 .. MAX_DEG:
+        if d > maxD: break
+        if bits[d]:
+          discard poly.push(d)
+          bits[d] = false
+    for j in 0 ..< base.len:
+      if base[j] <= MAX_DEG / 2:
+        base[j] = base[j] * 2
+    exp = exp shr 1
+
+  let p2_52 = powMod(2, 52, MOD - 1)
+  let base2 = powMod(2, p2_52, MOD)
+  var ans: 0 .. MOD - 1 = 0
+  for i in 0 ..< poly.len:
+    let term = powMod(base2, poly[i], MOD)
+    ans = (ans + term) % MOD
+
+  echo "Euler #813 = ", ans

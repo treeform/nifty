@@ -1,0 +1,48 @@
+# Advent Day 268: Newton-Raphson Cube Root (`cbrt`) and Overflow-Safe `hypot`
+# Computes `cbrt(x)` via Newton's method (supporting negative inputs) and
+# scaled `hypot(x, y) = |a| * sqrt(1 + (b/a)^2)` in pure `float64`.
+
+proc abs64(x: float64): float64 =
+  if x < 0.0: return -x
+  return x
+
+proc sqrt64(x: float64): float64 =
+  if x <= 0.0: return 0.0
+  var g = x
+  if g < 1.0: g = 1.0
+  for i in 0 .. 50:
+    g = 0.5 * (g + x / g)
+  return g
+
+proc cbrt64(x0: float64): float64 =
+  if x0 == 0.0: return 0.0
+  var sign = 1.0
+  var x = x0
+  if x < 0.0:
+    sign = -1.0
+    x = -x
+  var g = x
+  if g < 1.0: g = 1.0
+  for i in 0 .. 60:
+    g = (2.0 * g + x / (g * g)) / 3.0
+  return sign * g
+
+proc hypot64(x: float64, y: float64): float64 =
+  var a = abs64(x)
+  var b = abs64(y)
+  if a < b:
+    let tmp = a
+    a = b
+    b = tmp
+  if a == 0.0:
+    return 0.0
+  let r = b / a
+  return a * sqrt64(1.0 + r * r)
+
+thread main() =
+  let c1 = (cbrt64(27.0) * 1000.0 + 0.5).toInt()
+  let c2 = (cbrt64(-64.0) * 1000.0 - 0.5).toInt()
+  let c3 = (cbrt64(2.0) * 1000000.0 + 0.5).toInt()
+  let h1 = (hypot64(3.0, 4.0) * 1000.0 + 0.5).toInt()
+  let h2 = (hypot64(5.0, 12.0) * 1000.0 + 0.5).toInt()
+  echo "c27=", c1, " c-64=", c2, " c2=", c3, " h34=", h1, " h512=", h2

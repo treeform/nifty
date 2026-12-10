@@ -1,0 +1,41 @@
+# Rosetta: Knight's Tour (Warnsdorff's Rule on 8x8 Chessboard)
+# Finds a complete 64-square Knight's Tour starting from (0, 0) using
+# Warnsdorff's minimum-onward-degree heuristic, and verifies all 64 squares.
+
+thread main() =
+  let dr: array[8, -2 .. 2] = [-2, -2, -1, -1, 1, 1, 2, 2]
+  let dc: array[8, -2 .. 2] = [-1, 1, -2, 2, -2, 2, -1, 1]
+
+  var board: array[8, array[8, 0 .. 64]]
+  var r: 0 .. 7 = 0
+  var c: 0 .. 7 = 0
+  board[0][0] = 1
+  var visited: 1 .. 64 = 1
+
+  for step in 2 .. 64:
+    var bestK: -1 .. 7 = -1
+    var bestDeg: 0 .. 9 = 9
+    for k in 0 .. 7:
+      let nr = r + dr[k]
+      let nc = c + dc[k]
+      if nr >= 0 and nr <= 7 and nc >= 0 and nc <= 7 and board[nr][nc] == 0:
+        var deg: 0 .. 8 = 0
+        for m in 0 .. 7:
+          let rr = nr + dr[m]
+          let cc = nc + dc[m]
+          if rr >= 0 and rr <= 7 and cc >= 0 and cc <= 7 and board[rr][cc] == 0:
+            if deg < 8: deg = deg + 1
+        if deg < bestDeg:
+          bestDeg = deg
+          bestK = k
+    if bestK < 0:
+      break
+    let nr = r + dr[bestK]
+    let nc = c + dc[bestK]
+    if nr >= 0 and nr <= 7 and nc >= 0 and nc <= 7:
+      r = nr
+      c = nc
+      board[r][c] = step
+      if visited < 64: visited = visited + 1
+
+  echo "visited=", visited, " end=", r, ",", c

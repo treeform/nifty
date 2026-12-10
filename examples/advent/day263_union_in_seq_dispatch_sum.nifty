@@ -1,0 +1,45 @@
+# Advent Day 263: Dynamic `seq[Event]` Tagged Union Stream Aggregator
+# Pushes 3-variant tagged union events (`Click | Scroll | Resize`) into a
+# dynamic `seq[Event]` and folds them with `type(ev) == ...` narrowing.
+
+object Click =
+  x: 0 .. 1000
+  y: 0 .. 1000
+
+object Scroll =
+  dy: -100 .. 100
+
+object Resize =
+  w: 1 .. 4000
+  h: 1 .. 4000
+
+type Event = Click or Scroll or Resize
+
+thread main() =
+  var log: seq[Event]
+  discard log.push(Click(120, 45))
+  discard log.push(Scroll(-30))
+  discard log.push(Resize(1280, 720))
+  discard log.push(Click(80, 55))
+  discard log.push(Scroll(45))
+  discard log.push(Resize(1920, 1080))
+
+  var clickSum: 0 .. 10000 = 0
+  var scrollNet: -1000 .. 1000 = 0
+  var lastW: 0 .. 4000 = 0
+  var lastH: 0 .. 4000 = 0
+
+  for i in 0 ..< log.len:
+    let ev = log[i]
+    if type(ev) == Click:
+      let s = ev.x + ev.y
+      if clickSum <= 10000 - s:
+        clickSum = clickSum + s
+    elif type(ev) == Scroll:
+      if scrollNet >= -900 and scrollNet <= 900:
+        scrollNet = scrollNet + ev.dy
+    else:
+      lastW = ev.w
+      lastH = ev.h
+
+  echo "len=", log.len, " clicks=", clickSum, " scroll=", scrollNet, " size=", lastW, "x", lastH
