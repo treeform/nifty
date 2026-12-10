@@ -1,0 +1,21 @@
+# Rosetta Code: Bitwise operations / 32-bit Bit Reversal
+# Reverses all 32 bits of a 32-bit unsigned value in 5 divide-and-conquer mask steps.
+
+const Mask32 = 4294967295
+
+func reverseBits32(x: 0 .. Mask32): 0 .. Mask32 =
+  var v: 0 .. Mask32 = x
+  v = (((v shr 1) bitand 1431655765) bitor (((v bitand 1431655765) shl 1) bitand Mask32)) bitand Mask32
+  v = (((v shr 2) bitand 858993459) bitor (((v bitand 858993459) shl 2) bitand Mask32)) bitand Mask32
+  v = (((v shr 4) bitand 252645135) bitor (((v bitand 252645135) shl 4) bitand Mask32)) bitand Mask32
+  v = (((v shr 8) bitand 16711935) bitor (((v bitand 16711935) shl 8) bitand Mask32)) bitand Mask32
+  v = ((v shr 16) bitor ((v shl 16) bitand Mask32)) bitand Mask32
+  return v
+
+thread main() =
+  let a: 0 .. Mask32 = 1
+  let b: 0 .. Mask32 = 43261596
+  let c: 0 .. Mask32 = 305419896
+  echo "rev(1) = ", reverseBits32(a)
+  echo "rev(43261596) = ", reverseBits32(b)
+  echo "rev(rev(0x12345678)) = ", reverseBits32(reverseBits32(c))

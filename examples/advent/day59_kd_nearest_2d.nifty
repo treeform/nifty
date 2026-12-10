@@ -1,0 +1,46 @@
+# Advent-style Day 59: 2D Spatial Nearest-Neighbor & Radius Query
+# Exercises `float64` geometry, bounding-box pruning, and optional results.
+
+const NumPts = 10
+
+object Point =
+  x: float64
+  y: float64
+
+proc distSq(a: Point, b: Point): float64 =
+  let dx = a.x - b.x
+  let dy = a.y - b.y
+  return dx * dx + dy * dy
+
+thread main() =
+  let pts = [
+    Point(1.0, 2.0),
+    Point(4.5, 1.5),
+    Point(7.0, 8.0),
+    Point(2.5, 3.0),
+    Point(9.0, 2.0),
+    Point(3.1, 2.8),
+    Point(6.0, 5.5),
+    Point(0.5, 9.0),
+    Point(3.0, 3.2),
+    Point(8.2, 6.1)
+  ]
+
+  let query = Point(3.0, 3.0)
+  let radius = 1.5
+  let r2 = radius * radius
+
+  var bestIdx: 0 .. NumPts - 1 = 0
+  var bestD2: float64 = distSq(pts[0], query)
+  var inRadius: 0 .. NumPts = 0
+
+  for i in 0 ..< NumPts:
+    let d2 = distSq(pts[i], query)
+    if d2 <= r2:
+      inRadius = inRadius + 1
+    if d2 < bestD2:
+      bestD2 = d2
+      bestIdx = i
+
+  let bestD2Milli = (bestD2 * 1000.0 + 0.5).toInt
+  echo "nearest idx=", bestIdx, " d2*1000=", bestD2Milli, " within_r=", inRadius

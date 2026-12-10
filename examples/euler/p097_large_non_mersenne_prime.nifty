@@ -1,0 +1,27 @@
+# Project Euler #97: Large Non-Mersenne Prime
+# Find the last ten digits of 28433 * 2^7830457 + 1.
+# Expected answer: 8739992577
+
+const Mod10 = 10000000000
+
+proc mulMod(a: 0 .. Mod10 - 1, b: 0 .. Mod10 - 1): 0 .. Mod10 - 1 =
+  # Split a into 5-digit hi/lo limbs so each partial product fits in int64
+  let aHi = a / 100000
+  let aLo = a % 100000
+  let pHi = (aHi * b) % 100000
+  let pLo = (aLo * b) % Mod10
+  return (pHi * 100000 + pLo) % Mod10
+
+thread main() =
+  var base: 0 .. Mod10 - 1 = 2
+  var exp: 0 .. 7830457 = 7830457
+  var acc: 0 .. Mod10 - 1 = 1
+
+  while exp > 0 max 32:
+    if exp % 2 == 1:
+      acc = mulMod(acc, base)
+    base = mulMod(base, base)
+    exp = exp / 2
+
+  let ans = (mulMod(28433, acc) + 1) % Mod10
+  echo "Euler #97 = ", ans

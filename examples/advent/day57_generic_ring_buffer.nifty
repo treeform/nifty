@@ -1,0 +1,61 @@
+# Advent-style Day 57: Generic Fixed-Capacity Ring Buffer Operations
+# Exercises generic `$N` and `$T` procs (`ringPush`, `ringPop`) over `array[$N, $T]`
+# instantiated on both bounded integers and user-defined `Packet` structs.
+
+object Packet =
+  id: 0 .. 1000
+  payload: 0 .. 10000
+
+proc ringPush(buf: var array[$N, $T], head: 0 .. 16, count: var 0 .. 16, val: $T): bool =
+  if count >= $N or head >= $N:
+    return false
+  let idx = (head + count) % $N
+  buf[idx] = val
+  if count < 16:
+    count = count + 1
+  return true
+
+proc ringPop(buf: array[$N, $T], head: var 0 .. 16, count: var 0 .. 16): $T? =
+  if count == 0 or head >= $N:
+    return none
+  let v = buf[head]
+  let nxt = (head + 1) % $N
+  if nxt <= 16:
+    head = nxt
+  count = count - 1
+  return v
+
+thread main() =
+  var ibuf: array[4, int]
+  var ihead: 0 .. 16 = 0
+  var icount: 0 .. 16 = 0
+  discard ringPush(ibuf, ihead, icount, 10)
+  discard ringPush(ibuf, ihead, icount, 20)
+  discard ringPush(ibuf, ihead, icount, 30)
+  let first = ringPop(ibuf, ihead, icount)
+  discard ringPush(ibuf, ihead, icount, 40)
+  discard ringPush(ibuf, ihead, icount, 50)
+  let overflow = ringPush(ibuf, ihead, icount, 60)
+
+  var sumInts: int = 0
+  if first.ok and first >= 0 and first <= 100:
+    sumInts = sumInts + first
+  while icount > 0 max 8:
+    let x = ringPop(ibuf, ihead, icount)
+    if x.ok and x >= 0 and x <= 100 and sumInts <= 500 - x:
+      sumInts = sumInts + x
+  echo "int ring sum=", sumInts, " overflow=", overflow
+
+  var pbuf: array[3, Packet]
+  var phead: 0 .. 16 = 0
+  var pcount: 0 .. 16 = 0
+  discard ringPush(pbuf, phead, pcount, Packet(1, 120))
+  discard ringPush(pbuf, phead, pcount, Packet(2, 340))
+  discard ringPop(pbuf, phead, pcount)
+  discard ringPush(pbuf, phead, pcount, Packet(3, 560))
+  var pktSum: 0 .. 30000 = 0
+  while pcount > 0 max 6:
+    let p = ringPop(pbuf, phead, pcount)
+    if p.ok and pktSum <= 30000 - p.payload:
+      pktSum = pktSum + p.payload
+  echo "pkt ring sum=", pktSum

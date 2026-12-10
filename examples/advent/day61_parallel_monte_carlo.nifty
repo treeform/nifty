@@ -1,0 +1,34 @@
+# Advent-style Day 61: Parallel Monte Carlo Quarter-Circle Counter
+# Runs two deterministic LCG worker threads that count points inside the
+# unit quarter-circle and report results over a channel.
+
+const SamplesPerWorker = 10000
+const Mask32 = 4294967295
+
+var results: channel[4, 0 .. SamplesPerWorker]
+
+proc runSamples(seed: 0 .. Mask32): 0 .. SamplesPerWorker =
+  var s: 0 .. Mask32 = seed
+  var inside: 0 .. SamplesPerWorker = 0
+  for i in 0 ..< SamplesPerWorker:
+    s = (s * 1664525 + 1013904223) bitand Mask32
+    let x = (s shr 16) bitand 1023
+    s = (s * 1664525 + 1013904223) bitand Mask32
+    let y = (s shr 16) bitand 1023
+    if x * x + y * y <= 1024 * 1024 and inside < SamplesPerWorker:
+      inside = inside + 1
+  return inside
+
+thread workerA() =
+  results.send(runSamples(12345))
+
+thread workerB() =
+  results.send(runSamples(67890))
+
+thread main() =
+  let a = results.recv()
+  let b = results.recv()
+  let totalInside = a + b
+  # pi ~= 4 * totalInside / (2 * SamplesPerWorker)
+  let piMilli = totalInside * 4000 / (2 * SamplesPerWorker)
+  echo "inside=", totalInside, " pi*1000=", piMilli

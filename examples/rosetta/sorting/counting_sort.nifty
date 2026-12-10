@@ -1,0 +1,25 @@
+# Rosetta Code: Sorting algorithms/Counting sort
+# Sorts an array of integers in a known bounded range 0 .. 20 in O(N + K).
+
+const N = 12
+const MaxVal = 20
+
+thread main() =
+  let input: array[N, 0 .. MaxVal] = [14, 3, 7, 3, 0, 20, 11, 7, 1, 14, 3, 9]
+  var counts: array[MaxVal + 1, 0 .. N]
+  for x in input:
+    if counts[x] < N:
+      counts[x] = counts[x] + 1
+
+  var output: array[N, 0 .. MaxVal]
+  var pos: 0 .. N = 0
+  for v in 0 .. MaxVal:
+    var c: 0 .. N = counts[v]
+    while c > 0 max N:
+      if pos < N:
+        output[pos] = v
+        pos = pos + 1
+      c = c - 1
+
+  for i in 0 ..< N:
+    echo output[i]

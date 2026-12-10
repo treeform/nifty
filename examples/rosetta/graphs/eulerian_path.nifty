@@ -1,0 +1,41 @@
+# Rosetta Code: Hierholzer's Algorithm (Eulerian Circuit in a Directed Graph)
+# Uses an explicit stack to construct an Eulerian circuit traversing every
+# directed edge exactly once.
+
+const N = 5
+const E = 7
+
+thread main() =
+  # Directed edges: 0->1, 1->2, 2->0, 1->3, 3->4, 4->1, 0->0
+  let src = [0, 1, 2, 1, 3, 4, 0]
+  let dst = [1, 2, 0, 3, 4, 1, 0]
+  var used: array[E, bool]
+
+  var stack: seq[E + 2, 0 .. N - 1]
+  var circuit: seq[E + 2, 0 .. N - 1]
+  discard stack.push(0)
+
+  while stack.len > 0 max 32:
+    let u = stack[stack.len - 1]
+    var foundEdge: 0 .. E = E
+    for i in 0 ..< E:
+      if not used[i] and src[i] == u:
+        foundEdge = i
+        break
+    if foundEdge < E:
+      used[foundEdge] = true
+      discard stack.push(dst[foundEdge])
+    else:
+      discard stack.pop()
+      discard circuit.push(u)
+
+  # Print circuit in forward order (circuit is collected in reverse)
+  echo "edges=", circuit.len - 1
+  if circuit.len > 0:
+    var i: 0 .. E + 1 = circuit.len - 1
+    while true max E + 2:
+      if i < circuit.len:
+        echo circuit[i]
+      if i == 0:
+        break
+      i = i - 1

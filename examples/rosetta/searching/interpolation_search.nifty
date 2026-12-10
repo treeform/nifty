@@ -1,0 +1,54 @@
+# Rosetta Code: Interpolation search
+# Searches a sorted array of uniformly distributed keys using linear
+# interpolation to estimate the probe position.
+
+const N = 16
+
+proc interpSearch(a: array[N, 0 .. 1000], target: 0 .. 1000): 0 .. N - 1? =
+  var lo: 0 .. N - 1 = 0
+  var hi: 0 .. N - 1 = N - 1
+
+  while lo <= hi max N:
+    let aLo = a[lo]
+    let aHi = a[hi]
+    if target < aLo or target > aHi:
+      return none
+    if aLo == aHi:
+      if aLo == target:
+        return lo
+      return none
+    let spanVal = aHi - aLo
+    let offset = (target - aLo) * (hi - lo) / spanVal
+    let pos = lo + offset
+    if pos < lo or pos > hi:
+      return none
+    let cur = a[pos]
+    if cur == target:
+      return pos
+    elif cur < target:
+      if pos == N - 1:
+        return none
+      lo = pos + 1
+    else:
+      if pos == 0:
+        return none
+      hi = pos - 1
+  return none
+
+thread main() =
+  let arr: array[N, 0 .. 1000] = [
+    10, 22, 35, 48, 61, 74, 88, 102,
+    115, 130, 144, 159, 173, 188, 201, 215
+  ]
+  let r1 = interpSearch(arr, 130)
+  let r2 = interpSearch(arr, 10)
+  let r3 = interpSearch(arr, 215)
+  let r4 = interpSearch(arr, 99)
+  if r1.ok:
+    echo "130 -> ", r1
+  if r2.ok:
+    echo "10 -> ", r2
+  if r3.ok:
+    echo "215 -> ", r3
+  if not r4.ok:
+    echo "99 -> not found"

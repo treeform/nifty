@@ -1,0 +1,34 @@
+# Rosetta Code: Permutations/Derangements
+# Computes subfactorials !n using the recurrence !n = (n - 1) * (!(n-1) + !(n-2))
+# and verifies !4 = 9 by enumerating all 4! = 24 permutations.
+
+const MaxN = 12
+
+thread main() =
+  var sub: array[MaxN + 1, 0 .. 200000000]
+  sub[0] = 1
+  sub[1] = 0
+  for n in 2 .. MaxN:
+    let sumPrev = sub[n - 1] + sub[n - 2]
+    let val = (n - 1) * sumPrev
+    if val <= 200000000:
+      sub[n] = val
+
+  for n in 0 .. MaxN:
+    echo "!", n, " = ", sub[n]
+
+  # Brute-force verify !4 = 9 over all permutations of [0, 1, 2, 3]
+  var count4: 0 .. 24 = 0
+  for a in 0 ..< 4:
+    for b in 0 ..< 4:
+      if b == a:
+        continue
+      for c in 0 ..< 4:
+        if c == a or c == b:
+          continue
+        for d in 0 ..< 4:
+          if d == a or d == b or d == c:
+            continue
+          if a != 0 and b != 1 and c != 2 and d != 3 and count4 < 24:
+            count4 = count4 + 1
+  echo "verified !4 = ", count4

@@ -1,0 +1,26 @@
+# Rosetta Code: Sorting algorithms/Shell sort
+# Sorts an array using the Ciura gap sequence [10, 4, 1].
+
+const N = 12
+
+proc shellSort(a: var array[N, -100 .. 100]) =
+  let gaps = [10, 4, 1]
+  for gIdx in 0 ..< 3:
+    let gap = gaps[gIdx]
+    for i in gap ..< N:
+      let temp = a[i]
+      var j: 0 .. N - 1 = i
+      while j >= gap max N:
+        let prev = j - gap
+        if a[prev] > temp:
+          a[j] = a[prev]
+          j = prev
+        else:
+          break
+      a[j] = temp
+
+thread main() =
+  var data: array[N, -100 .. 100] = [23, -5, 17, 0, 42, -19, 8, 17, 3, -1, 100, -100]
+  shellSort(data)
+  for i in 0 ..< N:
+    echo data[i]

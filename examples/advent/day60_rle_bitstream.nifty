@@ -1,0 +1,76 @@
+# Advent-style Day 60: Variable-Width Bitstream Packer & Unpacker
+# Packs (tag: 3 bits, count: 5 bits, value: 6 bits) records into a 32-bit word
+# stream and unpacks them back, verifying lossless round-trip.
+
+const Mask32 = 4294967295
+
+object Rec =
+  tag: 0 .. 7
+  cnt: 0 .. 31
+  val: 0 .. 63
+
+object BitWriter =
+  words: array[8, 0 .. Mask32]
+  wordIdx: 0 .. 7
+  bitPos: 0 .. 31
+
+object BitReader =
+  words: array[8, 0 .. Mask32]
+  wordIdx: 0 .. 7
+  bitPos: 0 .. 31
+
+proc writeBits(w: var BitWriter, value: 0 .. 63, width: 1 .. 16) =
+  for b in 0 ..< width:
+    let bit = (value shr b) bitand 1
+    if bit == 1:
+      let mask = (1 shl w.bitPos) bitand Mask32
+      w.words[w.wordIdx] = (w.words[w.wordIdx] bitor mask) bitand Mask32
+    if w.bitPos == 31:
+      w.bitPos = 0
+      if w.wordIdx < 7:
+        w.wordIdx = w.wordIdx + 1
+    else:
+      w.bitPos = w.bitPos + 1
+
+proc readBits(r: var BitReader, width: 1 .. 16): 0 .. 65535 =
+  var acc: 0 .. 65535 = 0
+  for b in 0 ..< width:
+    let bit = (r.words[r.wordIdx] shr r.bitPos) bitand 1
+    acc = (acc bitor (bit shl b)) bitand 65535
+    if r.bitPos == 31:
+      r.bitPos = 0
+      if r.wordIdx < 7:
+        r.wordIdx = r.wordIdx + 1
+    else:
+      r.bitPos = r.bitPos + 1
+  return acc
+
+thread main() =
+  let recs = [
+    Rec(5, 19, 42),
+    Rec(2, 31, 63),
+    Rec(7, 0, 1),
+    Rec(1, 12, 37),
+    Rec(6, 25, 58)
+  ]
+
+  var writer: BitWriter
+  for i in 0 ..< 5:
+    writeBits(writer, recs[i].tag, 3)
+    writeBits(writer, recs[i].cnt, 5)
+    writeBits(writer, recs[i].val, 6)
+
+  var reader = BitReader(writer.words, 0, 0)
+  var matched: 0 .. 5 = 0
+  var checksum: 0 .. 1000000 = 0
+  for i in 0 ..< 5:
+    let t = readBits(reader, 3)
+    let c = readBits(reader, 5)
+    let v = readBits(reader, 6)
+    if t == recs[i].tag and c == recs[i].cnt and v == recs[i].val and matched < 5:
+      matched = matched + 1
+    let term = t * 100 + c * 10 + v
+    if checksum <= 1000000 - term:
+      checksum = checksum + term
+
+  echo "matched=", matched, "/5 words=", writer.wordIdx + 1, " checksum=", checksum

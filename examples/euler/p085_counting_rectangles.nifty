@@ -1,0 +1,33 @@
+# Project Euler #85: Counting Rectangles
+# Find the area of the rectangular grid that contains the number of
+# rectangles nearest to two million.
+# Expected answer: 2772
+
+thread main() =
+  let target = 2000000
+  var bestDiff: 0 .. 10000000 = target
+  var bestArea: 0 .. 100000 = 0
+
+  for w in 1 .. 100:
+    let rw = w * (w + 1) / 2
+    for h in w .. 2000:
+      let rh = h * (h + 1) / 2
+      let count = rw * rh
+      var diff: 0 .. 10000000 = 0
+      if count >= target:
+        let d = count - target
+        if d <= 10000000:
+          diff = d
+        else:
+          break
+      else:
+        diff = target - count
+      if diff < bestDiff:
+        bestDiff = diff
+        let area = w * h
+        if area <= 100000:
+          bestArea = area
+      if count > target:
+        break
+
+  echo "Euler #85 = ", bestArea

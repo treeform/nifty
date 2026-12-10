@@ -67,3 +67,15 @@ Friction points observed while porting Project Euler (`examples/euler/`) and Adv
 18. **`for j in 1 .. s.len:` does not record `j - 1 < s.len` for `s[j - 1]`**
     - Observed in: `examples/advent/day43_regexp_nfa.nifty`
     - 1-based DP loops (`for i in 1 .. text.len: ... text[i - 1]`) fail to prove `i - 1 < text.len`, requiring rewriting as `for i in 0 ..< text.len: ... dp[i + 1]`.
+
+19. **No generic `object` definitions (`object RingBuf[$N, $T] =`)**
+    - Observed in: `examples/advent/day57_generic_ring_buffer.nifty`
+    - Size/type parameters (`$N`, `$T`) work on `proc`/`func` over built-in containers (`array[$N, $T]`, `seq[$N, $T]`), but user-defined generic structs fail to parse (`expected '='`), forcing callers to pass fields (e.g. `buf`, `head`, `count`) as separate parameters.
+
+20. **Generic size `$N` cannot appear in parameter range types (`0 ..< $N`, `0 .. $N`)**
+    - Observed in: `examples/advent/day57_generic_ring_buffer.nifty`
+    - Declaring `proc ringPush(buf: var array[$N, $T], head: 0 ..< $N, count: var 0 .. $N, ...)` fails to parse (`expression expected`), forcing wider concrete range types plus redundant `if head >= $N:` guards inside the proc.
+
+21. **Integer literals do not unify with bounded range `$T` in generic calls**
+    - Observed in: `examples/advent/day57_generic_ring_buffer.nifty`
+    - Calling `ringPush(ibuf, ihead, icount, 10)` where `ibuf: array[4, 0 .. 100]` fails with `generic 'ringPush': $T is bound to both 0 .. 100 and int` because the literal `10` binds `$T` to `int` rather than checking if `10` fits the `0 .. 100` bound from `ibuf`.

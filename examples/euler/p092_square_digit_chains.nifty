@@ -1,0 +1,46 @@
+# Project Euler #92: Square Digit Chains
+# How many starting numbers below ten million will arrive at 89?
+# Uses DP over 7 digits' sum-of-squares (max 7 * 81 = 567) for O(1) runtime.
+# Expected answer: 8581146
+
+const MaxSum = 567
+
+proc endsAt89(start: 1 .. MaxSum): bool =
+  var n: 1 .. MaxSum = start
+  while n != 1 and n != 89 max 32:
+    var nxt: 0 .. MaxSum = 0
+    var t: 0 .. MaxSum = n
+    while t > 0 max 4:
+      let d = t % 10
+      let sq = d * d
+      if nxt <= MaxSum - sq:
+        nxt = nxt + sq
+      t = t / 10
+    if nxt >= 1:
+      n = nxt
+  return n == 89
+
+thread main() =
+  # dp[s] = count of 7-digit strings (0000000..9999999) with digit-square sum s
+  var dp: array[MaxSum + 1, 0 .. 10000000]
+  dp[0] = 1
+
+  for step in 0 ..< 7:
+    var nxt: array[MaxSum + 1, 0 .. 10000000]
+    for s in 0 .. MaxSum:
+      let cur = dp[s]
+      if cur > 0:
+        for d in 0 .. 9:
+          let ns = s + d * d
+          if ns <= MaxSum:
+            if nxt[ns] <= 10000000 - cur:
+              nxt[ns] = nxt[ns] + cur
+    dp = nxt
+
+  var total: 0 .. 10000000 = 0
+  for s in 1 .. MaxSum:
+    if endsAt89(s):
+      if total <= 10000000 - dp[s]:
+        total = total + dp[s]
+
+  echo "Euler #92 = ", total

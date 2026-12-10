@@ -1,0 +1,50 @@
+# Advent-style Day 58: Critical Network Bridges
+# Finds all bridge edges in an undirected graph (edges whose removal
+# disconnects their endpoints) using BFS with bitset visited sets.
+
+const N = 8
+const E = 9
+
+object Edge =
+  u: 0 .. N - 1
+  v: 0 .. N - 1
+
+proc isReachableWithout(edges: array[E, Edge], skip: 0 .. E - 1, src: 0 .. N - 1, dst: 0 .. N - 1): bool =
+  var vis: set[0 .. N - 1]
+  var q: queue[N, 0 .. N - 1]
+  vis.incl(src)
+  discard q.push(src)
+
+  while q.len > 0 max N:
+    let cur = q.pop()
+    if cur == dst:
+      return true
+    for i in 0 ..< E:
+      if i == skip:
+        continue
+      let e = edges[i]
+      if e.u == cur and not vis.contains(e.v):
+        vis.incl(e.v)
+        discard q.push(e.v)
+      elif e.v == cur and not vis.contains(e.u):
+        vis.incl(e.u)
+        discard q.push(e.u)
+  return false
+
+thread main() =
+  # Two triangles (0-1-2) and (3-4-5) joined by bridge (2-3),
+  # plus a tail chain 5-6-7 (both 5-6 and 6-7 are bridges).
+  let edges = [
+    Edge(0, 1), Edge(1, 2), Edge(2, 0),
+    Edge(2, 3),
+    Edge(3, 4), Edge(4, 5), Edge(5, 3),
+    Edge(5, 6), Edge(6, 7)
+  ]
+
+  var bridgeCount: 0 .. E = 0
+  for i in 0 ..< E:
+    let e = edges[i]
+    if not isReachableWithout(edges, i, e.u, e.v):
+      echo "bridge: ", e.u, "-", e.v
+      bridgeCount = bridgeCount + 1
+  echo "total bridges = ", bridgeCount

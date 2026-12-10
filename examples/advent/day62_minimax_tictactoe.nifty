@@ -1,0 +1,107 @@
+# Advent-style Day 62: Iterative Minimax Tic-Tac-Toe Solver
+# Evaluates a Tic-Tac-Toe position using an explicit stack (no recursion)
+# and finds the optimal move and game-theoretic score for X (+1/0/-1).
+
+# Cell values: 0 = empty, 1 = X, 2 = O
+type Board = array[9, 0 .. 2]
+
+object Frame =
+  board: Board
+  turn: 1 .. 2
+  nextCell: 0 .. 9
+  best: -2 .. 2
+  hasChild: bool
+
+proc winner(b: Board): 0 .. 2 =
+  let lines = [
+    [0, 1, 2], [3, 4, 5], [6, 7, 8],
+    [0, 3, 6], [1, 4, 7], [2, 5, 8],
+    [0, 4, 8], [2, 4, 6]
+  ]
+  for i in 0 ..< 8:
+    let a = b[lines[i][0]]
+    if a != 0 and a == b[lines[i][1]] and a == b[lines[i][2]]:
+      return a
+  return 0
+
+proc isFull(b: Board): bool =
+  for i in 0 ..< 9:
+    if b[i] == 0:
+      return false
+  return true
+
+proc evalMinimax(startBoard: Board, startTurn: 1 .. 2): -1 .. 1 =
+  var stack: seq[12, Frame]
+  var initBest: -2 .. 2 = -2
+  if startTurn == 2:
+    initBest = 2
+  discard stack.push(Frame(startBoard, startTurn, 0, initBest, false))
+
+  var finalVal: -1 .. 1 = 0
+  while stack.len > 0 max 20000:
+    let f = stack[stack.len - 1]
+    let w = winner(f.board)
+    var done = false
+    var retVal: -1 .. 1 = 0
+
+    if w == 1:
+      done = true
+      retVal = 1
+    elif w == 2:
+      done = true
+      retVal = -1
+    elif isFull(f.board):
+      done = true
+      retVal = 0
+    else:
+      var foundCell: 0 .. 9 = 9
+      for c in f.nextCell ..< 9:
+        if f.board[c] == 0:
+          foundCell = c
+          break
+      if foundCell < 9:
+        stack[stack.len - 1].nextCell = foundCell + 1
+        var childBoard = f.board
+        childBoard[foundCell] = f.turn
+        var nextTurn: 1 .. 2 = 2
+        var childBest: -2 .. 2 = 2
+        if f.turn == 2:
+          nextTurn = 1
+          childBest = -2
+        discard stack.push(Frame(childBoard, nextTurn, 0, childBest, false))
+      else:
+        done = true
+        if f.best >= -1 and f.best <= 1:
+          retVal = f.best
+
+    if done and stack.len > 0:
+      discard stack.pop()
+      if stack.len == 0:
+        finalVal = retVal
+      else:
+        var parent = stack[stack.len - 1]
+        if not parent.hasChild:
+          parent.best = retVal
+          parent.hasChild = true
+        elif parent.turn == 1 and retVal > parent.best:
+          parent.best = retVal
+        elif parent.turn == 2 and retVal < parent.best:
+          parent.best = retVal
+        stack[stack.len - 1] = parent
+
+  return finalVal
+
+thread main() =
+  # Position: X . O / . X . / O . .  (X to move -> center-corner fork wins!)
+  let start = [1, 0, 2, 0, 1, 0, 2, 0, 0]
+  var bestMove: 0 .. 8 = 0
+  var bestScore: -2 .. 2 = -2
+  for cell in 0 ..< 9:
+    if start[cell] == 0:
+      var nxt = start
+      nxt[cell] = 1
+      let sc = evalMinimax(nxt, 2)
+      if sc > bestScore:
+        bestScore = sc
+        bestMove = cell
+  echo "bestMove=", bestMove, " score=", bestScore
