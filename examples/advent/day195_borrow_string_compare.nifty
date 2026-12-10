@@ -1,0 +1,30 @@
+# Advent-style Day 195: Read-Only Borrowed Dynamic `string` Equality & Matching
+# Builds dynamic heap `string`s and compares them via `==`/`!=` across pure
+# read-only borrows without moving or copying ownership.
+
+proc countMatches(items: seq[string], target: string): 0 .. 100 =
+  var hits: 0 .. 100 = 0
+  for i in 0 ..< items.len:
+    if items[i] == target:
+      if hits < 100:
+        hits = hits + 1
+  return hits
+
+proc makeDyn(src: string[16]): string =
+  var s: string
+  discard s.add(src)
+  return s
+
+thread main() =
+  var words: seq[string]
+  discard words.push(makeDyn("nifty"))
+  discard words.push(makeDyn("wasm"))
+  discard words.push(makeDyn("nifty"))
+  discard words.push(makeDyn("arm64"))
+  discard words.push(makeDyn("nifty"))
+
+  let q1 = makeDyn("nifty")
+  let q2 = makeDyn("c")
+  let h1 = countMatches(words, q1)
+  let h2 = countMatches(words, q2)
+  echo "hits(nifty)=", h1, " hits(c)=", h2, " neq=", q1 != q2

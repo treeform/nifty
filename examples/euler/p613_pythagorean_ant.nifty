@@ -1,0 +1,33 @@
+# Project Euler #613: Pythagorean Ant
+# Probability that an ant starting uniformly at random inside a 3-4-5 right
+# triangle and walking in a uniformly random direction exits via the hypotenuse.
+# Closed form: 1/2 - (9*ln(5/3) + 16*ln(5/4)) / (24*pi).
+# Computes ln via atanh series and pi via Machin's formula in float64.
+# Expected answer: 0.3916721504 (scaled by 10^10 -> 3916721504).
+
+proc atanSeries(x: float64): float64 =
+  let x2 = x * x
+  var term = x
+  var s = x
+  for k in 1 .. 25:
+    term = -term * x2
+    s = s + term / float64(2 * k + 1)
+  return s
+
+proc lnRatio(num: float64, den: float64): float64 =
+  # ln(num / den) = 2 * sum_{k=0..} u^(2k+1) / (2k+1) where u = (num - den) / (num + den)
+  let u = (num - den) / (num + den)
+  let u2 = u * u
+  var term = u
+  var s = u
+  for k in 1 .. 30:
+    term = term * u2
+    s = s + term / float64(2 * k + 1)
+  return 2.0 * s
+
+thread main() =
+  let pi = 16.0 * atanSeries(0.2) - 4.0 * atanSeries(1.0 / 239.0)
+  let ln53 = lnRatio(5.0, 3.0)
+  let ln54 = lnRatio(5.0, 4.0)
+  let prob = 0.5 - (9.0 * ln53 + 16.0 * ln54) / (24.0 * pi)
+  echo "Euler #613 * 10^10 = ", (prob * 10000000000.0 + 0.5).toInt

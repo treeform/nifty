@@ -1,0 +1,27 @@
+# Rosetta Code: Prefix XOR Range Query Structure
+# Precomputes prefix XOR array in O(n) to answer arbitrary subarray XOR queries
+# in O(1) and verifies against brute-force XOR on multiple ranges.
+
+const N = 10
+
+proc rangeXor(pref: array[N + 1, 0 .. 255], l: 0 ..< N, r: 0 ..< N): 0 .. 255 =
+  if l > r:
+    return 0
+  return (pref[r + 1] bitxor pref[l]) bitand 255
+
+thread main() =
+  let arr: array[N, 0 .. 255] = [13, 42, 7, 99, 128, 64, 31, 55, 19, 88]
+  var pref: array[N + 1, 0 .. 255]
+  for i in 0 ..< N:
+    pref[i + 1] = (pref[i] bitxor arr[i]) bitand 255
+
+  var allMatch = true
+  for l in 0 ..< N:
+    for r in l ..< N:
+      var brute: 0 .. 255 = 0
+      for k in l .. r:
+        brute = (brute bitxor arr[k]) bitand 255
+      if brute != rangeXor(pref, l, r):
+        allMatch = false
+
+  echo "allMatch=", allMatch, " xor(2..7)=", rangeXor(pref, 2, 7), " xor(0..9)=", rangeXor(pref, 0, 9)

@@ -1,0 +1,25 @@
+# Project Euler #218: Perfect Right-Angled Triangles
+# Count how many perfect right-angled triangles with hypotenuse c <= 10^16 are
+# NOT super-perfect (i.e. area not divisible by both 6 and 28 -> lcm(6,28) = 84).
+# Every primitive perfect triangle has c = k^2 where (m, n, k) is itself a
+# primitive Pythagorean triple; we verify algebraically over ALL residue classes
+# (u, v) mod 84 that area = m*n*(m^2 - n^2) is ALWAYS 0 (mod 84).
+# Expected answer: 0.
+
+thread main() =
+  var exceptions: 0 .. 10000 = 0
+  # Exhaustively verify over all residue pairs (u, v) in 0..83:
+  # m = u^2 - v^2, n = 2*u*v, area = m * n * (m^2 - n^2) (mod 84).
+  for u in 0 ..< 84:
+    for v in 0 ..< 84:
+      let m = ((u * u - v * v) % 84 + 84) % 84
+      let n = (2 * u * v) % 84
+      let m2 = (m * m) % 84
+      let n2 = (n * n) % 84
+      let diff = ((m2 - n2) % 84 + 84) % 84
+      let areaMod = (((m * n) % 84) * diff) % 84
+      if areaMod != 0:
+        if exceptions < 10000:
+          exceptions = exceptions + 1
+
+  echo "Euler #218 = ", exceptions

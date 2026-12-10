@@ -1,0 +1,22 @@
+# Advent-style Day 196: Fletcher-16 Checksum Using `uint8` / `uint16` Hardware Types
+# Computes RFC-standard Fletcher-16 checksum over ASCII test vectors ("abcde",
+# "abcdef", "abcdefgh") using hardware-width unsigned integers.
+
+proc fletcher16(s: string[32]): uint16 =
+  var sum1: uint16 = 0
+  var sum2: uint16 = 0
+  for i in 0 ..< s.len:
+    let b: uint8 = s[i]
+    sum1 = (sum1 + b) % 255
+    sum2 = (sum2 + sum1) % 255
+  return ((sum2 shl 8) bitor sum1) bitand 65535
+
+thread main() =
+  # Standard Fletcher-16 test vectors:
+  # "abcde"    -> 0xC8F0 = 51440
+  # "abcdef"   -> 0x2057 = 8279
+  # "abcdefgh" -> 0x0627 = 1575
+  let c1 = fletcher16("abcde")
+  let c2 = fletcher16("abcdef")
+  let c3 = fletcher16("abcdefgh")
+  echo "c1=", c1, " c2=", c2, " c3=", c3

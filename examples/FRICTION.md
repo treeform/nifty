@@ -147,3 +147,7 @@ Friction points observed while porting Project Euler (`examples/euler/`) and Adv
 38. **Tagged unions cannot directly include another union type (`union members must be nominal objects`)**
     - Observed in: `examples/advent/day179_union_of_unions_dispatch.nifty`
     - Writing `type Leaf = IntLeaf or StrLeaf; type Expr = Leaf or PairExpr` is rejected (`union members must be nominal objects`), requiring either flattening all variants into one union or wrapping the sub-union in a single-field `object LeafNode = leaf: Leaf`.
+
+39. **`none` cannot be passed directly to an object constructor's optional field**
+    - Observed in: `examples/advent/day198_optional_struct_field_chain.nifty`
+    - Calling `Config(none, none, none)` where `Config`'s fields are optional (`1 .. 65535?`, `RetryCfg?`) fails with `none needs an optional destination`, requiring pre-declaring typed `let noPort: 1 .. 65535? = none` locals first.

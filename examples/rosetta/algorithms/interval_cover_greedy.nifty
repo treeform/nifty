@@ -1,0 +1,37 @@
+# Rosetta Code: Minimum Interval Cover (Greedy Farthest-Reach)
+# Finds the minimum number of closed intervals needed to cover [0, 20].
+
+object Interval =
+  lo: 0 .. 30
+  hi: 0 .. 30
+
+const N = 8
+const TARGET = 20
+
+thread main() =
+  let segs: array[N, Interval] = [
+    Interval(0, 5),
+    Interval(2, 8),
+    Interval(4, 11),
+    Interval(7, 10),
+    Interval(10, 15),
+    Interval(12, 18),
+    Interval(14, 20),
+    Interval(17, 22)
+  ]
+
+  var covered: 0 .. 30 = 0
+  var picked: 0 .. N = 0
+
+  while covered < TARGET max N:
+    var bestReach: 0 .. 30 = covered
+    for s in segs:
+      if s.lo <= covered and s.hi > bestReach:
+        bestReach = s.hi
+    if bestReach == covered:
+      break
+    covered = bestReach
+    if picked < N:
+      picked = picked + 1
+
+  echo "covered=", covered >= TARGET, " minIntervals=", picked

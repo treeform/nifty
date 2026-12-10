@@ -1,0 +1,47 @@
+# Rosetta Code: Lowest Common Ancestor (LCA) via Binary Lifting
+# Precomputes 2^k ancestor table on a 10-node rooted tree in O(n log n)
+# and answers LCA queries in O(log n).
+
+const N = 10
+const LOGN = 4
+
+proc lca(up: array[LOGN, array[N, 0 ..< N]], depth: array[N, 0 .. N], u0: 0 ..< N, v0: 0 ..< N): 0 ..< N =
+  var u: 0 ..< N = u0
+  var v: 0 ..< N = v0
+  if depth[u] < depth[v]:
+    let t = u
+    u = v
+    v = t
+  let diff = depth[u] - depth[v]
+  if diff > 0:
+    for k in 0 ..< LOGN:
+      if ((diff shr k) bitand 1) == 1:
+        u = up[k][u]
+  if u == v:
+    return u
+  var k: 0 ..< LOGN = LOGN - 1
+  for _ in 0 ..< LOGN:
+    if up[k][u] != up[k][v]:
+      u = up[k][u]
+      v = up[k][v]
+    if k > 0:
+      k = k - 1
+  return up[0][u]
+
+thread main() =
+  # Root = 0; parents: 0->0, 1->0, 2->0, 3->1, 4->1, 5->2, 6->4, 7->4, 8->7, 9->5
+  let par: array[N, 0 ..< N] = [0, 0, 0, 1, 1, 2, 4, 4, 7, 5]
+  var depth: array[N, 0 .. N]
+  for i in 1 ..< N:
+    let p = par[i]
+    if depth[p] < N:
+      depth[i] = depth[p] + 1
+
+  var up: array[LOGN, array[N, 0 ..< N]]
+  for i in 0 ..< N:
+    up[0][i] = par[i]
+  for k in 1 ..< LOGN:
+    for i in 0 ..< N:
+      up[k][i] = up[k - 1][up[k - 1][i]]
+
+  echo "lca(8,3)=", lca(up, depth, 8, 3), " lca(8,6)=", lca(up, depth, 8, 6), " lca(8,9)=", lca(up, depth, 8, 9), " lca(7,8)=", lca(up, depth, 7, 8)

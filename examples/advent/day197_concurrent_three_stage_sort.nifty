@@ -1,0 +1,37 @@
+# Advent-style Day 197: 3-Thread Concurrent Chunk Sorter Pipeline
+# Producer sends unsorted 5-element chunks; sorter thread sorts each chunk
+# in-place via `swap` and forwards it; `main` verifies sortedness and sums medians.
+
+object Chunk =
+  a: array[5, 0 .. 1000]
+
+var inCh: channel[8, Chunk]
+var outCh: channel[8, Chunk]
+
+thread producer() =
+  inCh.send(Chunk([50, 10, 40, 20, 30]))
+  inCh.send(Chunk([9, 3, 7, 1, 5]))
+  inCh.send(Chunk([100, 250, 150, 300, 200]))
+  inCh.send(Chunk([42, 11, 88, 19, 63]))
+
+thread sorter() =
+  for _ in 0 ..< 4:
+    var ch = inCh.recv()
+    for i in 0 ..< 5:
+      for j in i + 1 ..< 5:
+        if ch.a[j] < ch.a[i]:
+          swap(ch.a[i], ch.a[j])
+    outCh.send(ch)
+
+thread main() =
+  var allSorted = true
+  var medianSum: 0 .. 10000 = 0
+  for _ in 0 ..< 4:
+    let ch = outCh.recv()
+    for i in 0 ..< 4:
+      if ch.a[i] > ch.a[i + 1]:
+        allSorted = false
+    if medianSum <= 10000 - ch.a[2]:
+      medianSum = medianSum + ch.a[2]
+
+  echo "allSorted=", allSorted, " medianSum=", medianSum

@@ -1,0 +1,22 @@
+# Rosetta Code: Subset Sum Count (0/1 Knapsack Counting DP)
+# Counts how many subsets of [2, 3, 5, 6, 8, 10, 12, 15] sum to target 20.
+
+const TARGET = 20
+
+thread main() =
+  let nums: array[8, 1 .. 20] = [2, 3, 5, 6, 8, 10, 12, 15]
+  var dp: array[TARGET + 1, 0 .. 1000]
+  dp[0] = 1
+
+  for x in nums:
+    var s: 0 .. TARGET = TARGET
+    while s >= x max TARGET + 1:
+      let prev = dp[s - x]
+      if dp[s] <= 1000 - prev:
+        dp[s] = dp[s] + prev
+      if s > 0:
+        s = s - 1
+      else:
+        break
+
+  echo "ways(sum=20)=", dp[TARGET], " ways(sum=15)=", dp[15]

@@ -1,0 +1,40 @@
+# Advent-style Day 194: Sparse `map[16, string[12], Val]` Storing Union Values
+# Stores 3-variant tagged unions (`IntVal or BoolVal or PairVal`) in a sorted
+# sparse string-keyed map and folds them in ascending key order.
+
+object IntVal =
+  n: -1000 .. 1000
+
+object BoolVal =
+  b: bool
+
+object PairVal =
+  x: 0 .. 100
+  y: 0 .. 100
+
+type Val = IntVal or BoolVal or PairVal
+
+thread main() =
+  var env: map[16, string[12], Val]
+  discard env.put("score", IntVal(420))
+  discard env.put("active", BoolVal(true))
+  discard env.put("pos", PairVal(15, 25))
+  discard env.put("delta", IntVal(-70))
+  discard env.put("debug", BoolVal(false))
+
+  var numSum: -10000 .. 10000 = 0
+  var trueCount: 0 .. 16 = 0
+  for k, v in env:
+    if type(v) == IntVal:
+      let nxt = numSum + v.n
+      if nxt >= -10000 and nxt <= 10000:
+        numSum = nxt
+    elif type(v) == BoolVal:
+      if v.b and trueCount < 16:
+        trueCount = trueCount + 1
+    else:
+      let nxt = numSum + v.x + v.y
+      if nxt >= -10000 and nxt <= 10000:
+        numSum = nxt
+
+  echo "keys=", env.len, " numSum=", numSum, " trueCount=", trueCount

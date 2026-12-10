@@ -1,0 +1,32 @@
+# Rosetta Code: 32-Bit Left & Right Circular Bit Rotation (`rotl32`, `rotr32`)
+# Implements circular bit rotations on 32-bit unsigned values and verifies
+# `rotr32(rotl32(x, k), k) == x` and `rotl32(x, 32 - k) == rotr32(x, k)`.
+
+const MASK32 = 4294967295
+
+proc rotl32(x: 0 .. MASK32, k: 0 .. 31): 0 .. MASK32 =
+  if k == 0:
+    return x
+  let leftPart = (x shl k) bitand MASK32
+  let rightPart = x shr (32 - k)
+  return (leftPart bitor rightPart) bitand MASK32
+
+proc rotr32(x: 0 .. MASK32, k: 0 .. 31): 0 .. MASK32 =
+  if k == 0:
+    return x
+  let rightPart = x shr k
+  let leftPart = (x shl (32 - k)) bitand MASK32
+  return (leftPart bitor rightPart) bitand MASK32
+
+thread main() =
+  let x: 0 .. MASK32 = 305419896 # 0x12345678
+  var allOk = true
+  for k in 0 .. 31:
+    let rl = rotl32(x, k)
+    let rr = rotr32(rl, k)
+    if rr != x:
+      allOk = false
+    if k > 0 and rotl32(x, 32 - k) != rotr32(x, k):
+      allOk = false
+
+  echo "allOk=", allOk, " rotl8=", rotl32(x, 8), " rotr4=", rotr32(x, 4)

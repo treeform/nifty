@@ -1,0 +1,39 @@
+# Advent-style Day 193: Object Containing `set` and `queue` Fields (`Scheduler`)
+# Exercises mutating `set[0 .. 15]` and `queue[16, 0 .. 15]` fields inside a
+# struct passed by `var`, preventing duplicate task enqueues.
+
+object Scheduler =
+  queued: set[0 .. 15]
+  ring: queue[16, 0 .. 15]
+
+proc enqueueUnique(sc: var Scheduler, taskId: 0 .. 15): bool =
+  if sc.queued.contains(taskId):
+    return false
+  sc.queued.incl(taskId)
+  return sc.ring.push(taskId)
+
+proc dequeueTask(sc: var Scheduler): 0 .. 15? =
+  if sc.ring.len == 0:
+    return none
+  let t = sc.ring.pop()
+  sc.queued.excl(t)
+  return t
+
+thread main() =
+  var sc: Scheduler
+  let incoming: array[10, 0 .. 15] = [3, 7, 3, 12, 1, 7, 9, 12, 0, 3]
+  var accepted: 0 .. 20 = 0
+  for id in incoming:
+    if enqueueUnique(sc, id):
+      if accepted < 20:
+        accepted = accepted + 1
+
+  var sumIds: 0 .. 200 = 0
+  var ran: 0 .. 20 = 0
+  while sc.ring.len > 0 max 20:
+    let t = dequeueTask(sc)
+    if t.ok:
+      if ran < 20: ran = ran + 1
+      if sumIds <= 200 - t: sumIds = sumIds + t
+
+  echo "accepted=", accepted, " ran=", ran, " sumIds=", sumIds, " left=", sc.queued.len

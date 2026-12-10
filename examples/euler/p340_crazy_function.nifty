@@ -1,0 +1,62 @@
+# Project Euler #340: Crazy Function
+# Compute the last 9 digits of S(a, b, c) = sum_{n=0..b} F(n) where
+# a = 21^7, b = 7^21, c = 12^7, and
+#   F(n) = n - c                  if n > b
+#   F(n) = F(a + F(a + F(a + F(a + n))))  if n <= b.
+# Closed form: for n = b - k*a - r (0 <= r < a), F(n) = n + 4*(k+1)*a - (3*k + 4)*c.
+# Expected answer: 291504964.
+
+const MOD9 = 1000000000
+
+proc mulMod(a0: 0 .. MOD9, b0: 0 .. MOD9): 0 .. MOD9 =
+  return (a0 * b0) % MOD9
+
+proc powInt(base: 1 .. 30, exp: 1 .. 21): 1 .. 9000000000000000000 =
+  var res: 1 .. 9000000000000000000 = 1
+  for _ in 0 ..< exp:
+    if res <= 9000000000000000000 / 30:
+      res = res * base
+  return res
+
+thread main() =
+  let a = powInt(21, 7)  # 1801088541
+  let b = powInt(7, 21)  # 558545864083284007
+  let c = powInt(12, 7)  # 35831808
+
+  # Total terms = b + 1 = q * a + rem
+  let totalTerms = b + 1
+  let q = totalTerms / a
+  let rem = totalTerms % a
+
+  # Sum of n from 0 to b: b * (b + 1) / 2 mod MOD9
+  var sumN: 0 .. MOD9 = 0
+  if (b bitand 1) == 0:
+    sumN = mulMod((b / 2) % MOD9, (b + 1) % MOD9)
+  else:
+    sumN = mulMod(b % MOD9, ((b + 1) / 2) % MOD9)
+
+  # Sum of (4*(k+1)*a - (3*k + 4)*c) = (4a - 4c) + k*(4a - 3c):
+  # Over k = 0..q-1 (each repeated a times) + k = q (repeated rem times)
+  let aMod = a % MOD9
+  let cMod = c % MOD9
+  let qMod = q % MOD9
+  let remMod = rem % MOD9
+  let tMod = totalTerms % MOD9
+
+  # sum_{k=0..q-1} k = q*(q-1)/2
+  var sumK: 0 .. MOD9 = 0
+  if q >= 1:
+    if (q bitand 1) == 0:
+      sumK = mulMod((q / 2) % MOD9, (q - 1) % MOD9)
+    else:
+      sumK = mulMod(qMod, ((q - 1) / 2) % MOD9)
+
+  # weightedK = a * sum_{k=0..q-1} k + rem * q (mod MOD9)
+  let weightedK = (mulMod(aMod, sumK) + mulMod(remMod, qMod)) % MOD9
+
+  # base = (4*a - 4*c) mod MOD9, step = (4*a - 3*c) mod MOD9
+  let baseTerm = ((4 * aMod - 4 * cMod) % MOD9 + MOD9) % MOD9
+  let stepTerm = ((4 * aMod - 3 * cMod) % MOD9 + MOD9) % MOD9
+
+  let ans = (sumN + mulMod(tMod, baseTerm) + mulMod(weightedK, stepTerm)) % MOD9
+  echo "Euler #340 = ", ans

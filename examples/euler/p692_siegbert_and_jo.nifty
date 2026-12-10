@@ -1,0 +1,28 @@
+# Project Euler #692: Siegbert and Jo (Fibonacci Nim)
+# Find G(23416728348467685) = sum_{k=1..N} H(k), where H(k) is the smallest
+# winning first move in Fibonacci Nim (the smallest Fibonacci term in k's Zeckendorf repr).
+# Note 23416728348467685 = F_80, and G(F_n) = G(F_{n-1}) + G(F_{n-2}) + F_{n-1}.
+# Expected answer: 842043391019219959.
+
+const MAX_V = 9000000000000000000
+
+thread main() =
+  var fPrev: 1 .. MAX_V = 1  # F_2 = 1
+  var fCurr: 1 .. MAX_V = 2  # F_3 = 2
+  var gPrev: 1 .. MAX_V = 1  # G(F_2) = G(1) = 1
+  var gCurr: 1 .. MAX_V = 3  # G(F_3) = G(2) = 1 + 2 = 3
+
+  # Advance from n = 4 to n = 80
+  for n in 4 .. 80:
+    if fPrev <= MAX_V - fCurr:
+      let fNext = fPrev + fCurr
+      if gPrev <= MAX_V - gCurr:
+        let s1 = gPrev + gCurr
+        if s1 <= MAX_V - fCurr:
+          let gNext = s1 + fCurr
+          fPrev = fCurr
+          fCurr = fNext
+          gPrev = gCurr
+          gCurr = gNext
+
+  echo "F_80=", fCurr, " Euler #692 = ", gCurr

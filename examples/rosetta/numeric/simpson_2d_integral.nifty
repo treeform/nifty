@@ -1,0 +1,29 @@
+# Rosetta Code: 2D Simpson's Rule Double Integral
+# Integrates f(x, y) = x^2 + y^2 over [0, 1] x [0, 1] (exact value = 2/3)
+# using composite 2D Simpson's rule with 10x10 subdivisions.
+
+const M = 10
+
+proc f(x: float64, y: float64): float64 =
+  return x * x + y * y
+
+proc simpsonWeight(i: 0 .. M): float64 =
+  if i == 0 or i == M:
+    return 1.0
+  if (i bitand 1) == 1:
+    return 4.0
+  return 2.0
+
+thread main() =
+  let h = 1.0 / float64(M)
+  var sum: float64 = 0.0
+  for i in 0 .. M:
+    let x = float64(i) * h
+    let wx = simpsonWeight(i)
+    for j in 0 .. M:
+      let y = float64(j) * h
+      let wy = simpsonWeight(j)
+      sum = sum + wx * wy * f(x, y)
+
+  let integral = sum * (h / 3.0) * (h / 3.0)
+  echo "integral*10^6 = ", (integral * 1000000.0 + 0.5).toInt

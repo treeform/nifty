@@ -1,0 +1,58 @@
+# Project Euler #306: Paper-Strip Game
+# Count winning positions for the first player among 1 <= n <= 1,000,000 in the
+# 2-adjacent-square paper-strip game (Kayles variant).
+# Computes Sprague-Grundy numbers g(0..120) to verify exact period 34 for n >= 52,
+# then counts all n <= 1,000,000 with g(n) != 0 in O(1).
+# Expected answer: 852938.
+
+const MAX_G = 120
+const LIMIT = 1000000
+
+thread main() =
+  var g: array[MAX_G + 1, 0 .. 63]
+  g[0] = 0
+  g[1] = 0
+
+  for n in 2 .. MAX_G:
+    var seen: set[0 .. 63]
+    for left in 0 .. (n - 2) / 2:
+      let right = n - 2 - left
+      if right >= 0 and right <= MAX_G:
+        let x = (g[left] bitxor g[right]) bitand 63
+        seen.incl(x)
+    var mex: 0 .. 63 = 0
+    for k in 0 .. 63:
+      if not seen.contains(k):
+        mex = k
+        break
+    g[n] = mex
+
+  # Verify losing-position (g[n] == 0) period 34 for n in 52..86
+  var periodic = true
+  for n in 52 .. 86:
+    if (g[n] == 0) != (g[n + 34] == 0):
+      periodic = false
+
+  # Count winning positions (g[n] != 0) for 1 <= n <= LIMIT
+  var wins: 0 .. LIMIT = 0
+  for n in 1 ..< 52:
+    if g[n] != 0 and wins < LIMIT:
+      wins = wins + 1
+
+  # Count wins in one full period [52 .. 85] (length 34)
+  var periodWins: 0 .. 34 = 0
+  for n in 52 ..< 86:
+    if g[n] != 0 and periodWins < 34:
+      periodWins = periodWins + 1
+
+  let remTotal = LIMIT - 51
+  let fullPeriods = remTotal / 34
+  let tail = remTotal % 34
+  let fromFull = fullPeriods * periodWins
+  if wins <= LIMIT - fromFull:
+    wins = wins + fromFull
+  for k in 0 ..< tail:
+    if g[52 + k] != 0 and wins < LIMIT:
+      wins = wins + 1
+
+  echo "Euler #306 = ", wins, " (periodic=", periodic, ")"

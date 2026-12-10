@@ -1,0 +1,23 @@
+# Project Euler #577: Counting Hexagons
+# Find sum_{n=3..12345} H(n), where H(n) is the number of regular hexagons
+# with vertices on a triangular lattice of side length n.
+# Formula: H(n) = sum_{k=1..n/3} k * (n - 3k + 1) * (n - 3k + 2) / 2.
+# Expected answer: 265695031399260211.
+
+const N_MAX = 12345
+const MAX_SUM = 9000000000000000000
+
+thread main() =
+  # Rewrite sum_{n=3..N} sum_{k=1..n/3} k * T(n - 3k + 1) by swapping order:
+  # For each k = 1..N/3, let M = N - 3k + 1:
+  #   sum_{m=1..M} m*(m+1)/2 = M*(M+1)*(M+2)/6.
+  # So total = sum_{k=1..N/3} k * M*(M+1)*(M+2)/6 (only 4,115 iterations!).
+  var total: 0 .. MAX_SUM = 0
+  for k in 1 .. N_MAX / 3:
+    let m = N_MAX - 3 * k + 1
+    let tetra = m * (m + 1) * (m + 2) / 6
+    let term = k * tetra
+    if total <= MAX_SUM - term:
+      total = total + term
+
+  echo "Euler #577 = ", total
