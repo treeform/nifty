@@ -16,6 +16,18 @@ type
   Field* = object
     name*: string
     typ*: Typ
+  GenericArg* = object
+    isSize*: bool
+    sizeVal*: int64
+    sizeVar*: string
+    typ*: Typ
+  GenericObjDef* = object
+    name*: string
+    params*: seq[string]
+    paramIsSize*: seq[bool]
+    toks*: seq[Token]
+    line*: int
+    constCount*: int
   Typ* = ref object
     kind*: TypKind
     len*: int64          # ArrayType/SeqType/StringType: capacity
@@ -30,6 +42,9 @@ type
     opt*: bool           # T?: an optional (value + ok flag)
     gname*: string       # TypeVarType: the $name
     lenVar*: string      # containers: a $name standing in for the size
+    genericRange*: bool  # IntType: range bound mentions a $size variable
+    genericName*: string # Generic object base name (e.g. "RingBuf")
+    genericArgs*: seq[GenericArg] # Generic object concrete or pattern args
     width*: int          # storage bytes for hardware types (0 = natural 8)
     dname*: string       # display name for named hardware types
 
@@ -145,6 +160,8 @@ type
     consts*: Table[string, int64]
     order*: Table[string, int]
     types*: Table[string, Typ]
+    genericObjects*: Table[string, GenericObjDef]
+    genericInsts*: Table[string, Typ]
   Routine* = ref object
     kind*: RoutineKind
     name*: string
@@ -216,7 +233,8 @@ proc deOpt*(t: Typ): Typ =
     fields: t.fields, members: t.members, val: t.val,
     rlo: t.rlo, rhi: t.rhi, opt: false,
     width: t.width, dname: t.dname, dynamic: t.dynamic,
-    gname: t.gname, lenVar: t.lenVar)
+    gname: t.gname, lenVar: t.lenVar, genericRange: t.genericRange,
+    genericName: t.genericName, genericArgs: t.genericArgs)
 
 proc optOf*(t: Typ): Typ =
   ## The optional flavor of a type (a copy with the flag set).
@@ -224,7 +242,8 @@ proc optOf*(t: Typ): Typ =
     fields: t.fields, members: t.members, val: t.val,
     rlo: t.rlo, rhi: t.rhi, opt: true,
     width: t.width, dname: t.dname, dynamic: t.dynamic,
-    gname: t.gname, lenVar: t.lenVar)
+    gname: t.gname, lenVar: t.lenVar, genericRange: t.genericRange,
+    genericName: t.genericName, genericArgs: t.genericArgs)
 
 proc hasOwned*(t: Typ): bool =
   ## Whether a value owns heap storage directly or through its contents.

@@ -1,0 +1,31 @@
+proc pushAt(buf: var array[$N, $T], head: 0 ..< $N, count: var 0 .. $N, val: $T): bool =
+  if count >= $N:
+    return false
+  let idx = (head + count) % $N
+  buf[idx] = val
+  count = count + 1
+  return true
+
+proc popAt(buf: array[$N, $T], head: var 0 ..< $N, count: var 0 .. $N): $T? =
+  if count == 0:
+    return none
+  let v = buf[head]
+  head = (head + 1) % $N
+  count = count - 1
+  return v
+
+thread main() =
+  var buf: array[4, 0 .. 100]
+  var head: 0 .. 3 = 0
+  var count: 0 .. 4 = 0
+  discard pushAt(buf, head, count, 10)
+  discard pushAt(buf, head, count, 20)
+  discard pushAt(buf, head, count, 30)
+  let a = popAt(buf, head, count)
+  discard pushAt(buf, head, count, 40)
+  let b = popAt(buf, head, count)
+  var av: 0 .. 100 = 0
+  var bv: 0 .. 100 = 0
+  if a.ok: av = a
+  if b.ok: bv = b
+  echo av, " ", bv, " ", head, " ", count

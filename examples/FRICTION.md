@@ -62,17 +62,11 @@ Friction points observed while porting Project Euler (`examples/euler/`) and Adv
     - Observed in: `examples/advent/day43_regexp_nfa.nifty`
     - 1-based DP loops (`for i in 1 .. text.len: ... text[i - 1]`) fail to prove `i - 1 < text.len`, requiring rewriting as `for i in 0 ..< text.len: ... dp[i + 1]`.
 
-19. **No generic `object` definitions (`object RingBuf[$N, $T] =`)**
-    - Observed in: `examples/advent/day57_generic_ring_buffer.nifty`
-    - Size/type parameters (`$N`, `$T`) work on `proc`/`func` over built-in containers (`array[$N, $T]`, `seq[$N, $T]`), but user-defined generic structs fail to parse (`expected '='`), forcing callers to pass fields (e.g. `buf`, `head`, `count`) as separate parameters.
+19. ~~**No generic `object` definitions (`object RingBuf[$N, $T] =`)**~~ *(FIXED: generic objects with size/type parameters `object Name[$N, $T] =`, concrete instantiations, constructors `Pair[A, B](...)`, and generic proc pattern matching implemented in `parser.nim` and `checker.nim`)*
 
-20. **Generic size `$N` cannot appear in parameter range types (`0 ..< $N`, `0 .. $N`)**
-    - Observed in: `examples/advent/day57_generic_ring_buffer.nifty`
-    - Declaring `proc ringPush(buf: var array[$N, $T], head: 0 ..< $N, count: var 0 .. $N, ...)` fails to parse (`expression expected`), forcing wider concrete range types plus redundant `if head >= $N:` guards inside the proc.
+20. ~~**Generic size `$N` cannot appear in parameter range types (`0 ..< $N`, `0 .. $N`)**~~ *(FIXED: symbolic range bounds mentioning `$N` are accepted in generic parameter lists and monomorphized on instantiation)*
 
-21. **Integer literals do not unify with bounded range `$T` in generic calls**
-    - Observed in: `examples/advent/day57_generic_ring_buffer.nifty`
-    - Calling `ringPush(ibuf, ihead, icount, 10)` where `ibuf: array[4, 0 .. 100]` fails with `generic 'ringPush': $T is bound to both 0 .. 100 and int` because the literal `10` binds `$T` to `int` rather than checking if `10` fits the `0 .. 100` bound from `ibuf`.
+21. ~~**Integer literals do not unify with bounded range `$T` in generic calls**~~ *(FIXED: two-pass unification in `instantiate` lets integer and float literals unify with already-bound ranged `IntType`/`FloatType` `$T` parameters)*
 
 22. ~~**`for x in [1, 2, 3]:` cannot iterate directly over an array literal**~~ *(FIXED: parser desugars `for x in [e0, e1, ...]:` into a block-scoped temporary `let` + `ForEachStmt`)*
 

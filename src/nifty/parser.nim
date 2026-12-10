@@ -27,6 +27,9 @@ type
     scope: SymbolScope           # Names shared with generic routines.
     exprs: int                   # Current parseExpr nesting.
     synthN: int                  # Counter for synthetic local names.
+    genericObjects: Table[string, GenericObjDef]
+    genericInsts: Table[string, Typ]
+    instTypeDefs: seq[TypeDef]
 
 proc peek(p: Parser): Token =
   p.toks[p.pos]
@@ -92,9 +95,195 @@ proc parseIntLit(t: Token): int64 =
 proc hasTypeVar(t: Typ): bool =
   if t.isNil:
     return false
-  if t.kind == TypeVarType or t.lenVar != "":
+  if t.kind == TypeVarType or t.lenVar != "" or t.genericRange:
     return true
+  for arg in t.genericArgs:
+    if arg.isSize:
+      if arg.sizeVar != "":
+        return true
+    elif hasTypeVar(arg.typ):
+      return true
   hasTypeVar(t.elem) or hasTypeVar(t.val)
+
+proc hasSymbolicVar(e: Expr): bool =
+  if e.isNil:
+    return false
+  if e.kind == IdentExpr and e.sval.startsWith("$"):
+    return true
+  for k in e.kids:
+    if hasSymbolicVar(k):
+      return true
+  false
+
+proc mangleGenArg(arg: GenericArg): string =
+  if arg.isSize:
+    if arg.sizeVal < 0: "m" & $(-arg.sizeVal) else: $arg.sizeVal
+  else:
+    let t = arg.typ
+    var s =
+      case t.kind
+      of IntType:
+        if t.dname != "": t.dname
+        elif t.isFullRange: "int"
+        else:
+          let lo = if t.rlo < 0: "m" & $(-t.rlo) else: $t.rlo
+          let hi = if t.rhi < 0: "m" & $(-t.rhi) else: $t.rhi
+          "r" & lo & "_" & hi
+      of FloatType: t.dname
+      of BoolType: "bool"
+      of CStringType: "cstr"
+      of StringType:
+        if t.dynamic: "str" else: "str" & $t.len
+      of SeqType:
+        (if t.dynamic: "seq_" else: "seq" & $t.len & "_") &
+          mangleGenArg(GenericArg(isSize: false, typ: t.elem))
+      of ArrayType:
+        "arr" & $t.len & "_" &
+          mangleGenArg(GenericArg(isSize: false, typ: t.elem))
+      of ObjectType, UnionType, OpaqueType: t.name
+      else: "t"
+    if t.opt: s.add "_opt"
+    s
+
+proc genTypToToks(t: Typ, line: int): seq[Token] =
+  proc op(s: string): Token = Token(kind: OpToken, text: s, line: line)
+  proc idt(s: string): Token = Token(kind: IdentToken, text: s, line: line)
+  proc num(v: int64): seq[Token] =
+    if v < 0: @[op("-"), Token(kind: IntToken, text: $(-v), line: line)]
+    else: @[Token(kind: IntToken, text: $v, line: line)]
+  case t.kind
+  of IntType:
+    if t.dname != "": result = @[idt(t.dname)]
+    elif t.isFullRange: result = @[idt("int")]
+    else: result = num(t.rlo) & @[op("..")] & num(t.rhi)
+  of FloatType: result = @[idt(t.dname)]
+  of BoolType: result = @[idt("bool")]
+  of CStringType: result = @[idt("cstring")]
+  of StringType:
+    result = @[idt("string")]
+    if not t.dynamic:
+      result.add @[op("["), Token(kind: IntToken, text: $t.len, line: line), op("]")]
+  of SeqType:
+    result = @[idt("seq"), op("[")]
+    if not t.dynamic:
+      result.add @[Token(kind: IntToken, text: $t.len, line: line), op(",")]
+    result.add genTypToToks(t.elem, line) & @[op("]")]
+  of ObjectType, UnionType, OpaqueType:
+    result = @[idt(t.name)]
+  of ArrayType:
+    result = @[idt("array"), op("["),
+      Token(kind: IntToken, text: $t.len, line: line), op(",")] &
+      genTypToToks(t.elem, line) & @[op("]")]
+  else:
+    err(line, "cannot substitute " & $t & " into generic object")
+  if t.opt:
+    result.add op("?")
+
+proc argHasRangeOp(p: Parser): bool =
+  ## True if the generic arg starting at p.pos contains '..' or '..<' before ',' or ']'.
+  var depth = 0
+  var idx = p.pos
+  while idx < p.toks.len:
+    let tok = p.toks[idx]
+    if tok.kind == OpToken:
+      if tok.text in ["(", "["]: inc depth
+      elif tok.text in [")", "]"]:
+        if depth == 0: return false
+        dec depth
+      elif depth == 0 and tok.text == ",": return false
+      elif depth == 0 and tok.text in ["..", "..<"]: return true
+    elif tok.kind == EofToken:
+      return false
+    inc idx
+  false
+
+proc argIsSizeExpr(p: Parser, paramIsSize: bool): bool =
+  if p.argHasRangeOp():
+    return false
+  let t = p.peek
+  if p.atOp("$"):
+    return paramIsSize
+  if t.kind == IntToken or (t.kind == OpToken and t.text == "-"):
+    return true
+  if t.kind == IdentToken and t.text in p.consts:
+    return true
+  false
+
+proc parseType(p: var Parser): Typ
+
+proc instantiateGenericObject(p: var Parser, def: GenericObjDef,
+    args: seq[GenericArg], line: int): Typ =
+  var parts: seq[string]
+  for a in args:
+    parts.add mangleGenArg(a)
+  let mangled = def.name & "__" & parts.join("_")
+  if mangled in p.genericInsts:
+    return p.genericInsts[mangled]
+  if mangled in p.types:
+    return p.types[mangled]
+  var paramMap: Table[string, GenericArg]
+  for i, nm in def.params:
+    paramMap[nm] = args[i]
+  var subToks: seq[Token]
+  var i = 0
+  while i < def.toks.len:
+    let tk = def.toks[i]
+    if tk.kind == OpToken and tk.text == "$" and i + 1 < def.toks.len and
+        def.toks[i + 1].kind == IdentToken and def.toks[i + 1].text in paramMap:
+      let arg = paramMap[def.toks[i + 1].text]
+      if arg.isSize:
+        if arg.sizeVal < 0:
+          subToks.add Token(kind: OpToken, text: "-", line: tk.line)
+          subToks.add Token(kind: IntToken, text: $(-arg.sizeVal), line: tk.line)
+        else:
+          subToks.add Token(kind: IntToken, text: $arg.sizeVal, line: tk.line)
+      else:
+        subToks.add genTypToToks(arg.typ, tk.line)
+      i += 2
+    else:
+      subToks.add tk
+      inc i
+  subToks.add Token(kind: EofToken, line: line)
+  var sub = Parser(
+    toks: subToks,
+    consts: p.consts,
+    types: p.types,
+    genericObjects: p.genericObjects,
+    genericInsts: p.genericInsts
+  )
+  let typ = Typ(kind: ObjectType, name: mangled, genericName: def.name,
+    genericArgs: args)
+  p.genericInsts[mangled] = typ
+  p.types[mangled] = typ
+  sub.types[mangled] = typ
+  sub.genericInsts[mangled] = typ
+  if sub.peek.kind == IndentToken:
+    discard sub.next
+  while sub.peek.kind notin {DedentToken, EofToken}:
+    if sub.peek.kind == NewlineToken:
+      discard sub.next
+      continue
+    var names = @[sub.expectIdent()]
+    while sub.atOp(","):
+      discard sub.next
+      names.add sub.expectIdent()
+    sub.expectOp(":")
+    let ft = sub.parseType()
+    if ft.kind in {LockType, ChannelType}:
+      err(sub.peek.line, $ft & " cannot be a field; it must be a global")
+    for n in names:
+      for f in typ.fields:
+        if f.name == n:
+          err(sub.peek.line, "duplicate field: '" & n & "'")
+      typ.fields.add Field(name: n, typ: ft)
+    sub.expectNewline()
+  for k, v in sub.genericInsts:
+    p.genericInsts[k] = v
+    p.types[k] = v
+  for td in sub.instTypeDefs:
+    p.instTypeDefs.add td
+  p.instTypeDefs.add TypeDef(name: mangled, typ: typ, line: line)
+  typ
 
 proc seqHasCapacity(p: Parser): bool =
   ## Distinguish seq[N, T] from seq[T] inside its opening bracket.
@@ -121,7 +310,6 @@ proc seqHasCapacity(p: Parser): bool =
 
 proc parseExpr(p: var Parser): Expr
 proc evalConst(p: Parser, e: Expr): int64
-proc parseType(p: var Parser): Typ
 
 proc parenWrapsRangeType(p: Parser): bool =
   ## True when '(' at p.pos directly wraps a range type `(lo .. hi)` rather
@@ -150,13 +338,45 @@ proc parseTypeCore(p: var Parser): Typ =
     result = p.parseTypeCore()
     p.expectOp(")")
     return result
-  if p.atOp("$"):
+  if p.atOp("$") and not (p.pos + 2 < p.toks.len and
+      p.toks[p.pos + 2].kind == OpToken and
+      p.toks[p.pos + 2].text in ["..", "..<"]):
     if not p.allowTypeVar:
       err(p.peek.line, "'$' type variables are only allowed in generic " &
         "parameter lists")
     discard p.next
     return Typ(kind: TypeVarType, gname: p.expectIdent())
   let t = p.peek
+  if t.kind == IdentToken and t.text in p.genericObjects:
+    let def = p.genericObjects[t.text]
+    discard p.next
+    p.expectOp("[")
+    var args: seq[GenericArg]
+    var hasPat = false
+    for idx in 0 ..< def.params.len:
+      if idx > 0:
+        p.expectOp(",")
+      if p.argIsSizeExpr(def.paramIsSize[idx]):
+        if p.atOp("$"):
+          if not p.allowTypeVar:
+            err(p.peek.line, "'$' size variables are only allowed in generic parameter lists")
+          discard p.next
+          let sv = p.expectIdent()
+          args.add GenericArg(isSize: true, sizeVar: sv)
+          hasPat = true
+        else:
+          let v = p.evalConst(p.parseExpr())
+          args.add GenericArg(isSize: true, sizeVal: v)
+      else:
+        let at = p.parseType()
+        if hasTypeVar(at):
+          hasPat = true
+        args.add GenericArg(isSize: false, typ: at)
+    p.expectOp("]")
+    if hasPat:
+      return Typ(kind: ObjectType, name: def.name, genericName: def.name,
+        genericArgs: args)
+    return p.instantiateGenericObject(def, args, t.line)
   if t.kind == IdentToken and
       (t.text in ["int", "bool", "Lock", "array", "seq", "string", "cstring", "set",
         "queue", "channel", "map", "int8", "uint8", "char", "int16", "uint16",
@@ -310,14 +530,24 @@ proc parseTypeCore(p: var Parser): Typ =
     # Range type: constExpr .. constExpr  (or ..< for an exclusive bound).
     if t.kind == IdentToken and t.text notin p.consts:
       err(t.line, "unknown type: '" & t.text & "'")
-    let lo = p.evalConst(p.parseExpr())
+    let savedSym = p.symbolicExpr
+    if p.allowTypeVar:
+      p.symbolicExpr = true
+    let loExpr = p.parseExpr()
     var inclusive = true
     if p.atOp("..<"):
       inclusive = false
     elif not p.atOp(".."):
+      p.symbolicExpr = savedSym
       err(t.line, "type expected")
     discard p.next
-    var hi = p.evalConst(p.parseExpr())
+    let hiExpr = p.parseExpr()
+    p.symbolicExpr = savedSym
+    if hasSymbolicVar(loExpr) or hasSymbolicVar(hiExpr):
+      return Typ(kind: IntType, rlo: low(int64), rhi: high(int64),
+        genericRange: true)
+    let lo = p.evalConst(loExpr)
+    var hi = p.evalConst(hiExpr)
     if not inclusive:
       if hi == low(int64):
         err(t.line, "empty range type")
@@ -387,6 +617,10 @@ proc parseAtom(p: var Parser): Expr =
       result = Expr(kind: BoolExpr, line: t.line, bval: false)
     elif t.text == "none":
       result = Expr(kind: NoneExpr, line: t.line)
+    elif t.text in p.genericObjects and p.atOp("["):
+      dec p.pos
+      let instTyp = p.parseTypeCore()
+      result = Expr(kind: IdentExpr, line: t.line, sval: instTyp.name)
     else:
       result = Expr(kind: IdentExpr, line: t.line, sval: t.text)
   else:
@@ -867,6 +1101,54 @@ proc parseModule(p: var Parser): Module =
       # Named shapes are reserved before parsing their field graphs.
       discard p.next
       let name = p.expectIdent()
+      if p.atOp("["):
+        if name in p.genericObjects or name in p.types or name in p.consts or
+            name in ["int", "bool", "Lock", "array"]:
+          err(t.line, "duplicate or reserved type name: '" & name & "'")
+        discard p.next
+        var params: seq[string]
+        while true:
+          p.expectOp("$")
+          let pn = p.expectIdent()
+          if pn in params:
+            err(t.line, "duplicate generic parameter: '$" & pn & "'")
+          params.add pn
+          if p.atOp(","):
+            discard p.next
+          else:
+            break
+        p.expectOp("]")
+        p.expectOp("=")
+        p.expectNewline()
+        var fieldToks: seq[Token]
+        if p.peek.kind == IndentToken:
+          var depth = 0
+          while p.peek.kind != EofToken:
+            let tk = p.next
+            fieldToks.add tk
+            if tk.kind == IndentToken: inc depth
+            elif tk.kind == DedentToken:
+              dec depth
+              if depth == 0: break
+        var paramIsSize = newSeq[bool](params.len)
+        for pi, pn in params:
+          for k in 0 ..< fieldToks.len - 1:
+            if fieldToks[k].kind == OpToken and fieldToks[k].text == "$" and
+                fieldToks[k + 1].kind == IdentToken and fieldToks[k + 1].text == pn:
+              # Size if preceded by '[', '..', '..<', '+', '-', '*', '/' or followed by '..'/'..<'/','
+              let prevTok = if k > 0: fieldToks[k - 1] else: Token(kind: EofToken)
+              let nextTok = if k + 2 < fieldToks.len: fieldToks[k + 2] else: Token(kind: EofToken)
+              if (prevTok.kind == OpToken and prevTok.text in ["[", "..", "..<", "+", "-", "*", "/"]) or
+                  (nextTok.kind == OpToken and nextTok.text in ["..", "..<", "+", "-", "*", "/"]):
+                paramIsSize[pi] = true
+                break
+        let def = GenericObjDef(name: name, params: params,
+          paramIsSize: paramIsSize, toks: fieldToks, line: t.line,
+          constCount: p.consts.len)
+        p.genericObjects[name] = def
+        if p.scope != nil:
+          p.scope.genericObjects[name] = def
+        continue
       if (name in p.types and not p.predeclared) or name in p.consts or
           name in ["int", "bool", "Lock", "array"]:
         err(t.line, "duplicate or reserved type name: '" & name & "'")
@@ -1107,6 +1389,9 @@ proc predeclare(p: var Parser) =
       continue
     if i + 1 >= p.toks.len or p.toks[i + 1].kind != IdentToken:
       continue
+    if token.text == "object" and i + 2 < p.toks.len and
+        p.toks[i + 2].kind == OpToken and p.toks[i + 2].text == "[":
+      continue
     let name = p.toks[i + 1].text
     if name in p.types or name in ["int", "bool", "Lock", "array", "seq",
         "string", "set", "queue", "channel", "map", "int8", "uint8",
@@ -1306,8 +1591,12 @@ proc parse*(toks: seq[Token]): Module =
   var p = Parser(toks: toks, scope: SymbolScope())
   p.predeclare()
   result = p.parseModule()
+  for td in p.instTypeDefs:
+    result.types.add td
   # Type names are fixed by predeclare, so generics share the final table.
   p.scope.types = p.types
+  p.scope.genericObjects = p.genericObjects
+  p.scope.genericInsts = p.genericInsts
   p.finishTypes(result)
   result.files.add(srcFiles)
   if toks.len > 0:
@@ -1327,8 +1616,17 @@ proc expressionEnd*(toks: seq[Token], start: int): int =
   p.pos
 
 proc parseInstance*(toks: seq[Token], consts: Table[string, int64],
-    otypes: Table[string, Typ]): Routine =
+    otypes: Table[string, Typ],
+    genObjs: Table[string, GenericObjDef] = initTable[string, GenericObjDef](),
+    genInsts: var Table[string, Typ],
+    newTypes: var seq[TypeDef]): Routine =
   ## Parse one substituted generic instantiation, with the consts and
   ## object types that were visible where the generic was declared.
-  var p = Parser(toks: toks, consts: consts, types: otypes)
-  p.parseModule().routines[0]
+  var p = Parser(toks: toks, consts: consts, types: otypes,
+    genericObjects: genObjs, genericInsts: genInsts)
+  let m = p.parseModule()
+  for k, v in p.genericInsts:
+    genInsts[k] = v
+  for td in p.instTypeDefs:
+    newTypes.add td
+  m.routines[0]

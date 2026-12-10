@@ -4392,16 +4392,32 @@ proc bindingKey(t: Typ): string =
     let key = bindingKey(child)
     result.add ";" & $key.len & ":" & key
 
+proc isNumericLiteral(e: Expr): bool =
+  if e.isNil: return false
+  if e.kind in {IntExpr, FloatExpr}: return true
+  if e.kind == NegExpr and e.kids.len == 1 and e.kids[0].kind in {IntExpr, FloatExpr}:
+    return true
+  false
+
 proc unifyPat(c: Ctx, pat, at: Typ, sizes: var Table[string, int64],
     typs: var Table[string, Typ], order: var seq[string],
-    line: int, gname: string) =
+    line: int, gname: string, argExpr: Expr = nil) =
   ## Match a $-pattern against a concrete argument type, binding every
   ## $name on first sight and demanding agreement after that.
   if pat.isNil or at.isNil:
     return
+  if pat.kind == IntType and pat.genericRange:
+    if at.kind != IntType or pat.opt != at.opt:
+      err(line, "generic '" & gname & "': expected " & $pat & ", got " & $at)
+    return
   if pat.kind == TypeVarType:
     if pat.gname in typs:
       let prev = typs[pat.gname]
+      if argExpr != nil and isNumericLiteral(argExpr):
+        if prev.kind == IntType and not prev.opt and at.kind == IntType and not at.opt:
+          return
+        if prev.kind == FloatType and not prev.opt and at.kind == FloatType and not at.opt:
+          return
       if not (typeEq(prev, at) and typeRangeEq(prev, at) and
           prev.opt == at.opt):
         err(line, "generic '" & gname & "': $" & pat.gname &
@@ -4409,6 +4425,30 @@ proc unifyPat(c: Ctx, pat, at: Typ, sizes: var Table[string, int64],
     else:
       typs[pat.gname] = at
       order.add pat.gname
+    return
+  if pat.genericName != "":
+    if at.genericName != pat.genericName or at.genericArgs.len != pat.genericArgs.len or
+        pat.opt != at.opt:
+      err(line, "generic '" & gname & "': expected " & $pat & ", got " & $at)
+    for idx, pa in pat.genericArgs:
+      let aa = at.genericArgs[idx]
+      if pa.isSize:
+        if not aa.isSize:
+          err(line, "generic '" & gname & "': expected size argument in " & pat.genericName)
+        if pa.sizeVar != "":
+          if pa.sizeVar in sizes:
+            if sizes[pa.sizeVar] != aa.sizeVal:
+              err(line, "generic '" & gname & "': $" & pa.sizeVar &
+                " is bound to both " & $sizes[pa.sizeVar] & " and " & $aa.sizeVal)
+          else:
+            sizes[pa.sizeVar] = aa.sizeVal
+            order.add pa.sizeVar
+        elif pa.sizeVal != aa.sizeVal:
+          err(line, "generic '" & gname & "': expected " & $pa.sizeVal & ", got " & $aa.sizeVal)
+      else:
+        if aa.isSize:
+          err(line, "generic '" & gname & "': expected type argument in " & pat.genericName)
+        c.unifyPat(pa.typ, aa.typ, sizes, typs, order, line, gname)
     return
   if pat.kind != at.kind:
     err(line, "generic '" & gname & "': expected " & $pat & ", got " & $at)
@@ -4561,7 +4601,11 @@ proc instantiate(c: var Ctx, e: Expr, ats: seq[Typ]): string =
     if ats[i] == nil:
       err(e.kids[i].line, "cannot infer generic $names from none; " &
         "pass a typed value")
-    c.unifyPat(pm.typ, ats[i], sizes, typs, order, e.kids[i].line, gname)
+    if not isNumericLiteral(e.kids[i]):
+      c.unifyPat(pm.typ, ats[i], sizes, typs, order, e.kids[i].line, gname, e.kids[i])
+  for i, pm in gr.params:
+    if isNumericLiteral(e.kids[i]):
+      c.unifyPat(pm.typ, ats[i], sizes, typs, order, e.kids[i].line, gname, e.kids[i])
   var parts: seq[string]
   var keys: seq[string]
   var binds: seq[string]
@@ -4665,7 +4709,18 @@ proc instantiate(c: var Ctx, e: Expr, ats: seq[Typ]): string =
       toks.add tk
       inc i
   toks.add Token(kind: EofToken, line: gr.toks[^1].line)
-  let inst = parseInstance(toks, instanceConsts, instanceTypes)
+  var genObjs = if gr.scope != nil: gr.scope.genericObjects else: initTable[string, GenericObjDef]()
+  var genInsts = if gr.scope != nil: gr.scope.genericInsts else: initTable[string, Typ]()
+  var newTypes: seq[TypeDef]
+  let inst = parseInstance(toks, instanceConsts, instanceTypes, genObjs, genInsts, newTypes)
+  if gr.scope != nil:
+    gr.scope.genericInsts = genInsts
+  for td in newTypes:
+    if td.name notin c.namedTypes:
+      validateOwnedType(td.typ, td.line)
+      c.namedTypes[td.name] = td.typ
+      c.module.types.add td
+      discard c.module.ensureTypeId(td.typ)
   c.allRoutines.incl mangled
   c.routineTab[mangled] = inst
   c.routineAccess[mangled] = initHashSet[string]()

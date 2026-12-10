@@ -1,0 +1,47 @@
+object Pair[$A, $B] =
+  first: $A
+  second: $B
+
+object RingBuf[$N, $T] =
+  buf: array[$N, $T]
+  head: 0 ..< $N
+  count: 0 .. $N
+
+func swapPair(p: Pair[$A, $B]): Pair[$B, $A] =
+  return Pair[$B, $A](p.second, p.first)
+
+proc ringPush(rb: var RingBuf[$N, $T], val: $T): bool =
+  if rb.count >= $N:
+    return false
+  let idx = (rb.head + rb.count) % $N
+  rb.buf[idx] = val
+  rb.count = rb.count + 1
+  return true
+
+proc ringPop(rb: var RingBuf[$N, $T]): $T? =
+  if rb.count == 0:
+    return none
+  let v = rb.buf[rb.head]
+  rb.head = (rb.head + 1) % $N
+  rb.count = rb.count - 1
+  return v
+
+thread main() =
+  let p = Pair[0 .. 100, float64](42, 3.5)
+  let sp = swapPair(p)
+
+  var rb: RingBuf[4, 0 .. 100]
+  discard ringPush(rb, 10)
+  discard ringPush(rb, 20)
+  discard ringPush(rb, 30)
+  let x = ringPop(rb)
+  discard ringPush(rb, 40)
+  discard ringPush(rb, 50)
+  let ov = ringPush(rb, 60)
+  var total: 0 .. 500 = 0
+  if x.ok and total <= 500 - x: total = total + x
+  while rb.count > 0 max 8:
+    let v = ringPop(rb)
+    if v.ok and total <= 500 - v: total = total + v
+
+  echo (sp.first * 10.0 + 0.5).toInt(), " ", sp.second, " ", total, " ", ov

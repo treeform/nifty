@@ -1,0 +1,14 @@
+func countTarget(xs: array[$N, $T], target: $T): 0 .. $N =
+  var cnt: 0 .. $N = 0
+  for i in 0 ..< $N:
+    if xs[i] == target:
+      if cnt < $N: cnt = cnt + 1
+  return cnt
+
+func countFirst(target: $T, xs: array[$N, $T]): 0 .. $N =
+  return countTarget(xs, target)
+
+thread main() =
+  let ints: array[5, 0 .. 100] = [10, 25, 40, 25, 90]
+  let f32s: array[4, float32] = [1.5, 2.5, 1.5, 3.5]
+  echo countTarget(ints, 25), " ", countFirst(90, ints), " ", countTarget(f32s, 1.5)
