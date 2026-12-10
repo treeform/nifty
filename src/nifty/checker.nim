@@ -513,18 +513,18 @@ proc tryConstEval(c: Ctx, e: Expr): tuple[known: bool, val: int64] =
     (false, 0'i64)
 
 proc factEligibleIdent(c: Ctx, e: Expr): bool =
-  ## Can flow facts attach to this identifier here? Locals and non-var
-  ## parameters always qualify. A global qualifies when it is thread-owned
-  ## (accessed by at most one thread) or when the lock that protects it is
-  ## currently held — in both cases no other thread can change it between
-  ## a test and a use. Only owning var parameters have exclusive borrows.
+  ## Can flow facts attach to this identifier here? Locals and parameters
+  ## always qualify (mutable borrows are exclusive). A global qualifies when
+  ## it is thread-owned (accessed by at most one thread) or when the lock
+  ## that protects it is currently held — in both cases no other thread can
+  ## change it between a test and a use.
   if e.kind != IdentExpr:
     return false
   case e.symKind
   of LocalSym:
     true
   of ParamSym:
-    not e.isVarParam or hasOwned(e.typ) or e.typ.kind == UnionType
+    true
   of GlobalSym:
     if e.sval notin c.sharedProt:
       true # thread-owned (or never written): sequential here
@@ -688,6 +688,10 @@ proc applyCmpFact(c: var Ctx, name, op: string, k: int64) =
   of "!=":
     if k == 0:
       f.notZero = true
+    if k == f.lo and f.lo < f.hi:
+      f.lo = satAdd(f.lo, 1).v
+    if k == f.hi and f.lo < f.hi:
+      f.hi = satSub(f.hi, 1).v
   else:
     discard
   if f.lo > 0 or f.hi < 0:

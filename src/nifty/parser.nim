@@ -183,15 +183,10 @@ proc parseTypeCore(p: var Parser): Typ =
         discard p.next
         lv = p.expectIdent()
       else:
-        let lt = p.next
-        if lt.kind == IntToken:
-          n = parseIntLit(lt)
-        elif lt.kind == IdentToken and lt.text in p.consts:
-          n = p.consts[lt.text]
-        else:
-          err(lt.line, t.text & " capacity must be an integer literal or a const")
+        let line = p.peek.line
+        n = p.evalConst(p.parseExpr())
         if n <= 0:
-          err(lt.line, t.text & " capacity must be positive")
+          err(line, t.text & " capacity must be positive")
       if not dynamic:
         p.expectOp(",")
       let e = p.parseType()
@@ -276,15 +271,10 @@ proc parseTypeCore(p: var Parser): Typ =
         discard p.next
         lv = p.expectIdent()
       else:
-        let lt = p.next
-        if lt.kind == IntToken:
-          n = parseIntLit(lt)
-        elif lt.kind == IdentToken and lt.text in p.consts:
-          n = p.consts[lt.text]
-        else:
-          err(lt.line, "string capacity must be an integer literal or a const")
+        let line = p.peek.line
+        n = p.evalConst(p.parseExpr())
         if n <= 0:
-          err(lt.line, "string capacity must be positive")
+          err(line, "string capacity must be positive")
       p.expectOp("]")
       Typ(kind: StringType, len: n, lenVar: lv)
     else:

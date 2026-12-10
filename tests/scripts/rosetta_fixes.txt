@@ -1,0 +1,5 @@
+best=2
+sum=10
+text=OK
+item=42
+last=9

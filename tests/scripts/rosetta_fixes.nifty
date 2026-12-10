@@ -1,0 +1,54 @@
+# Regression coverage for:
+# 1. Loop-unrolling an optional assignment from a for-loop variable.
+# 2. Inequality (!=) endpoint tightening (including after if x == 0: break).
+# 3. .len flow-fact narrowing on var bounded container parameters.
+# 4. Constant arithmetic expressions in array/seq/string capacities.
+
+const Base = 4
+
+proc appendChar(outBuf: var string[Base + 2], b: 0 .. 255) =
+  if outBuf.len < Base + 2:
+    outBuf.addByte(b)
+
+proc readAt(items: var seq[Base * 2, 0 .. 100], idx: 0 ..< Base * 2): 0 .. 100 =
+  if idx < items.len:
+    let cur = items[idx]
+    if cur < 100:
+      items[idx] = cur + 1
+    return items[idx]
+  return 0
+
+thread main() =
+  # 1. Optional assignment inside an unrolled constant-range for loop.
+  var best: 0 ..< Base? = none
+  for i in 0 ..< Base:
+    if not best.ok and i >= 2:
+      best = i
+  if best.ok:
+    echo "best=", best
+
+  # 2. Endpoint tightening from != (via early-exit break).
+  var c: 0 .. Base = Base
+  var sum: 0 .. 20 = 0
+  while true max Base + 1:
+    if sum <= 16:
+      sum = sum + c
+    if c == 0:
+      break
+    c = c - 1
+  echo "sum=", sum
+
+  # 3. .len narrowing on var bounded string and seq parameters.
+  var text: string[Base + 2]
+  appendChar(text, 79)  # 'O'
+  appendChar(text, 75)  # 'K'
+  echo "text=", text
+
+  var nums: seq[Base * 2, 0 .. 100]
+  discard nums.push(41)
+  echo "item=", readAt(nums, 0)
+
+  # 4. Const arithmetic in array capacity.
+  var table: array[Base + 1, 0 .. 10]
+  table[Base] = 9
+  echo "last=", table[Base]

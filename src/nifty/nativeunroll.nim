@@ -250,7 +250,7 @@ proc unrollNative*(source: Module,
     result.kids = @[]
     if value.kind == IdentExpr and value.symKind == LocalSym and
         value.binding in locals and value.typ != nil and
-        not value.typ.opt and not value.unwrapOpt:
+        (not value.typ.opt or value.wrapOpt) and not value.unwrapOpt:
       let literal = locals[value.binding]
       result.kind = literal.kind
       result.ival = literal.ival
@@ -260,7 +260,7 @@ proc unrollNative*(source: Module,
       result.rhi = literal.rhi
       result.rnz = literal.rnz
     elif value.kind == IdentExpr and value.typ != nil and value.typ.kind == IntType and
-        not value.typ.opt and not value.unwrapOpt and
+        (not value.typ.opt or value.wrapOpt) and not value.unwrapOpt and
         ((name.len > 0 and value.sval == name and value.symKind == LocalSym) or
          (value.symKind == ConstSym and value.sval in constants)):
       let number = if value.symKind == ConstSym: constants[value.sval] else: literal
