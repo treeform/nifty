@@ -1,0 +1,39 @@
+# Rosetta Code: Generalized Boyer-Moore (n/3 Majority Elements / Misra-Gries)
+# Finds all elements occurring strictly more than N/3 times in O(N) time and O(1) space.
+
+const N = 11
+
+thread main() =
+  let a: array[N, 0 .. 100] = [3, 1, 2, 3, 2, 3, 2, 4, 3, 2, 5]
+  var cand1: 0 .. 100 = 0
+  var cand2: 0 .. 100 = 0
+  var cnt1: 0 .. N = 0
+  var cnt2: 0 .. N = 0
+
+  for x in a:
+    if cnt1 > 0 and x == cand1:
+      if cnt1 < N: cnt1 = cnt1 + 1
+    elif cnt2 > 0 and x == cand2:
+      if cnt2 < N: cnt2 = cnt2 + 1
+    elif cnt1 == 0:
+      cand1 = x
+      cnt1 = 1
+    elif cnt2 == 0:
+      cand2 = x
+      cnt2 = 1
+    else:
+      cnt1 = cnt1 - 1
+      cnt2 = cnt2 - 1
+
+  var verify1: 0 .. N = 0
+  var verify2: 0 .. N = 0
+  for x in a:
+    if x == cand1 and verify1 < N:
+      verify1 = verify1 + 1
+    elif x == cand2 and verify2 < N:
+      verify2 = verify2 + 1
+
+  if verify1 > N / 3:
+    echo "heavy1=", cand1, " count=", verify1
+  if verify2 > N / 3:
+    echo "heavy2=", cand2, " count=", verify2

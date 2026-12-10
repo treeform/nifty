@@ -1,0 +1,41 @@
+# Project Euler #121: Disc Game Prize Fund
+# A bag starts with 1 blue and 1 red disc; after each turn an extra red disc
+# is added. Over 15 turns, find the maximum prize fund (floor(1 / P(win)))
+# where winning means drawing strictly more blue than red discs (>= 8 blue).
+# Expected answer: 2269
+
+const Turns = 15
+
+thread main() =
+  # dp[b] = numerator weight of drawing exactly b blue discs (denominator = 16!)
+  var dp: array[Turns + 1, 0 .. 100000000000000]
+  dp[0] = 1
+
+  for t in 1 .. Turns:
+    var nxt: array[Turns + 1, 0 .. 100000000000000]
+    for b in 0 .. t:
+      # Draw red (weight t): keeps b blue discs
+      let fromRed = dp[b] * t
+      if fromRed <= 100000000000000:
+        nxt[b] = fromRed
+      # Draw blue (weight 1): increases blue discs from b-1 to b
+      if b >= 1:
+        let fromBlue = dp[b - 1]
+        if nxt[b] <= 100000000000000 - fromBlue:
+          nxt[b] = nxt[b] + fromBlue
+    dp = nxt
+
+  var winWeight: 0 .. 100000000000000 = 0
+  for b in 8 .. Turns:
+    let v = dp[b]
+    if winWeight <= 100000000000000 - v:
+      winWeight = winWeight + v
+
+  var fact16: 1 .. 100000000000000 = 1
+  for k in 2 .. Turns + 1:
+    let nf = fact16 * k
+    if nf <= 100000000000000:
+      fact16 = nf
+
+  if winWeight > 0:
+    echo "Euler #121 = ", fact16 / winWeight

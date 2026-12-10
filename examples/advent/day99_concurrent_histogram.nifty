@@ -1,0 +1,37 @@
+# Advent-style Day 99: 3-Thread Concurrent Histogram Aggregation
+# Two worker threads tally 8-bucket histograms over disjoint slices and send
+# their entire `array[8, 0 .. 100]` histograms over a `channel` to `main`.
+
+object Hist =
+  bins: array[8, 0 .. 100]
+
+var histCh: channel[4, Hist]
+
+thread workerLeft() =
+  let data = [0, 3, 7, 3, 1, 2, 7, 0, 4, 3, 5, 6, 1, 7, 2, 3]
+  var h: Hist
+  for x in data:
+    if h.bins[x] < 100:
+      h.bins[x] = h.bins[x] + 1
+  histCh.send(h)
+
+thread workerRight() =
+  let data = [7, 2, 0, 5, 5, 3, 1, 6, 4, 4, 7, 3, 2, 1, 0, 7]
+  var h: Hist
+  for x in data:
+    if h.bins[x] < 100:
+      h.bins[x] = h.bins[x] + 1
+  histCh.send(h)
+
+thread main() =
+  let h1 = histCh.recv()
+  let h2 = histCh.recv()
+  var merged: Hist
+  var total: 0 .. 200 = 0
+  for b in 0 ..< 8:
+    let s = h1.bins[b] + h2.bins[b]
+    if s <= 100:
+      merged.bins[b] = s
+    if total <= 200 - s:
+      total = total + s
+  echo "total=", total, " b0=", merged.bins[0], " b3=", merged.bins[3], " b7=", merged.bins[7]

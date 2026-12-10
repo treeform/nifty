@@ -1,0 +1,42 @@
+# Rosetta Code: Damerau-Levenshtein (Optimal String Alignment) distance
+# Counts insertions, deletions, substitutions, and adjacent transpositions.
+
+const MaxL = 20
+const Stride = MaxL + 1
+
+func min3(a: 0 .. 42, b: 0 .. 42, c: 0 .. 42): 0 .. 42 =
+  var m = a
+  if b < m: m = b
+  if c < m: m = c
+  return m
+
+func osaDist(a: string[MaxL], b: string[MaxL]): 0 .. 40 =
+  var dp: array[Stride * Stride, 0 .. 40]
+  for i in 0 .. a.len:
+    dp[i * Stride] = i
+  for j in 0 .. b.len:
+    dp[j] = j
+
+  for i in 1 .. a.len:
+    for j in 1 .. b.len:
+      var cost: 0 .. 1 = 1
+      if i - 1 < a.len and j - 1 < b.len and a[i - 1] == b[j - 1]:
+        cost = 0
+      var best: 0 .. 42 = min3(
+        dp[(i - 1) * Stride + j] + 1,
+        dp[i * Stride + (j - 1)] + 1,
+        dp[(i - 1) * Stride + (j - 1)] + cost
+      )
+      if i >= 2 and j >= 2 and i - 1 < a.len and j - 1 < b.len and i - 2 < a.len and j - 2 < b.len:
+        if a[i - 1] == b[j - 2] and a[i - 2] == b[j - 1]:
+          let trans = dp[(i - 2) * Stride + (j - 2)] + 1
+          if trans < best:
+            best = trans
+      if best <= 40:
+        dp[i * Stride + j] = best
+  return dp[a.len * Stride + b.len]
+
+thread main() =
+  echo "ca -> abc: ", osaDist("ca", "abc")
+  echo "abcd -> acbd: ", osaDist("abcd", "acbd")
+  echo "kitten -> sitting: ", osaDist("kitten", "sitting")

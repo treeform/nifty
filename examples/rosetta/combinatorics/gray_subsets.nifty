@@ -1,0 +1,31 @@
+# Rosetta Code: Gray code subset enumeration
+# Enumerates all 2^4 = 16 subsets of {0, 1, 2, 3} in Gray-code order so
+# consecutive subsets differ by a single element, verifying Hamming distance = 1.
+
+const K = 4
+const Total = 16
+
+func pop4(x: 0 .. 15): 0 .. 4 =
+  var cnt: 0 .. 4 = 0
+  for b in 0 ..< K:
+    if ((x shr b) bitand 1) == 1 and cnt < 4:
+      cnt = cnt + 1
+  return cnt
+
+thread main() =
+  var prev: 0 .. 15 = 0
+  var badSteps: 0 .. 16 = 0
+  var sizeSum: 0 .. 100 = 0
+
+  for i in 0 ..< Total:
+    let g = (i bitxor (i shr 1)) bitand 15
+    if i > 0:
+      let diff = (g bitxor prev) bitand 15
+      if pop4(diff) != 1 and badSteps < 16:
+        badSteps = badSteps + 1
+    let sz = pop4(g)
+    if sizeSum <= 100 - sz:
+      sizeSum = sizeSum + sz
+    prev = g
+
+  echo "subsets=", Total, " badSteps=", badSteps, " sumOfSizes=", sizeSum

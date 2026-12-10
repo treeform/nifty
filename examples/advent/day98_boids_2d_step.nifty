@@ -1,0 +1,64 @@
+# Advent-style Day 98: 2D Boids Flocking Simulation Step (`float64`)
+# Updates 6 boids using cohesion, alignment, and separation rules over 5 ticks.
+
+const N = 6
+
+object Boid =
+  x: float64
+  y: float64
+  vx: float64
+  vy: float64
+
+thread main() =
+  var boids: array[N, Boid] = [
+    Boid(0.0, 0.0, 1.0, 0.2),
+    Boid(1.0, 0.5, 0.8, 0.4),
+    Boid(2.0, -0.5, 1.1, 0.1),
+    Boid(0.5, 1.5, 0.9, -0.2),
+    Boid(3.0, 1.0, 0.7, 0.3),
+    Boid(1.5, 2.0, 1.0, 0.0)
+  ]
+
+  for step in 0 ..< 5:
+    var nxt = boids
+    for i in 0 ..< N:
+      var cx: float64 = 0.0
+      var cy: float64 = 0.0
+      var avx: float64 = 0.0
+      var avy: float64 = 0.0
+      var sepX: float64 = 0.0
+      var sepY: float64 = 0.0
+      var neighbors: 0 .. N = 0
+
+      for j in 0 ..< N:
+        if i == j:
+          continue
+        let dx = boids[j].x - boids[i].x
+        let dy = boids[j].y - boids[i].y
+        let d2 = dx * dx + dy * dy
+        if d2 < 9.0:
+          cx = cx + boids[j].x
+          cy = cy + boids[j].y
+          avx = avx + boids[j].vx
+          avy = avy + boids[j].vy
+          if neighbors < N:
+            neighbors = neighbors + 1
+          if d2 < 1.5 and d2 > 0.0001:
+            sepX = sepX - dx
+            sepY = sepY - dy
+
+      var nvx = boids[i].vx + 0.05 * sepX
+      var nvy = boids[i].vy + 0.05 * sepY
+      if neighbors > 0:
+        let nf = float64(neighbors)
+        nvx = nvx + 0.02 * (cx / nf - boids[i].x) + 0.05 * (avx / nf - boids[i].vx)
+        nvy = nvy + 0.02 * (cy / nf - boids[i].y) + 0.05 * (avy / nf - boids[i].vy)
+      nxt[i] = Boid(boids[i].x + 0.2 * nvx, boids[i].y + 0.2 * nvy, nvx, nvy)
+    boids = nxt
+
+  var sumX: float64 = 0.0
+  var sumY: float64 = 0.0
+  for i in 0 ..< N:
+    sumX = sumX + boids[i].x
+    sumY = sumY + boids[i].y
+  echo "centroid*100=(", (sumX / 6.0 * 100.0 + 0.5).toInt, ",", (sumY / 6.0 * 100.0 + 0.5).toInt, ")"

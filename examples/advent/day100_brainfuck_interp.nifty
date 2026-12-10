@@ -1,0 +1,58 @@
+# Advent-style Day 100: Brainfuck Interpreter
+# Executes a Brainfuck program (with precomputed bracket-jump table and
+# bounded 32-cell tape) that computes and prints "NIFTY".
+
+const TapeSize = 32
+const ProgCap = 128
+
+thread main() =
+  # Computes ASCII N(78), I(73), F(70), T(84), Y(89)
+  let prog: string[ProgCap] = "+++++++[>++++++++++<-]>++++++++.-----.---.++++++++++++++.+++++."
+
+  # Precompute matching '[' <-> ']' jump table
+  var jump: array[ProgCap, 0 .. ProgCap - 1]
+  var bstack: seq[32, 0 .. ProgCap - 1]
+  for i in 0 ..< prog.len:
+    let c = prog[i]
+    if c == 91:
+      discard bstack.push(i)
+    elif c == 93:
+      if bstack.len > 0:
+        let openIdx = bstack.pop()
+        jump[openIdx] = i
+        jump[i] = openIdx
+
+  var tape: array[TapeSize, 0 .. 255]
+  var dp: 0 .. TapeSize - 1 = 0
+  var ip: 0 .. ProgCap = 0
+  var outStr: string[32]
+
+  while ip < prog.len max 2000:
+    let op = prog[ip]
+    if op == 62:
+      if dp < TapeSize - 1:
+        dp = dp + 1
+    elif op == 60:
+      if dp > 0:
+        dp = dp - 1
+    elif op == 43:
+      tape[dp] = (tape[dp] + 1) % 256
+    elif op == 45:
+      let cur = tape[dp]
+      if cur == 0:
+        tape[dp] = 255
+      else:
+        tape[dp] = cur - 1
+    elif op == 46:
+      if outStr.len < 32:
+        discard outStr.addByte(tape[dp])
+    elif op == 91:
+      if tape[dp] == 0:
+        ip = jump[ip]
+    elif op == 93:
+      if tape[dp] != 0:
+        ip = jump[ip]
+    if ip < ProgCap:
+      ip = ip + 1
+
+  echo "BF output = ", outStr

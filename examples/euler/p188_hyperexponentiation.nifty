@@ -1,0 +1,27 @@
+# Project Euler #188: The Hyperexponentiation of a Number
+# Find the last 8 digits of 1777 ^^ 1855 (tetration mod 10^8).
+# Since gcd(1777, 10^8) = 1, iterating a^x mod 10^8 stabilizes quickly
+# (within ~12 steps) because phi(phi(...(10^8))) reaches 1!
+# Expected answer: 95962097
+
+const Mod8 = 100000000
+
+func modPow(base: 0 .. Mod8, exp: 0 .. Mod8, m: 1 .. Mod8): 0 .. Mod8 =
+  var res: 0 .. Mod8 = 1 % m
+  var b: 0 .. Mod8 = base % m
+  var e: 0 .. Mod8 = exp
+  while e > 0 max 32:
+    if e % 2 == 1:
+      res = (res * b) % m
+    b = (b * b) % m
+    e = e / 2
+  return res
+
+thread main() =
+  var cur: 0 .. Mod8 = 1
+  for step in 1 .. 1855:
+    let nxt = modPow(1777, cur, Mod8)
+    if nxt == cur:
+      break
+    cur = nxt
+  echo "Euler #188 = ", cur

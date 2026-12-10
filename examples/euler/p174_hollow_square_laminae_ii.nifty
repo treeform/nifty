@@ -1,0 +1,24 @@
+# Project Euler #174: Hollow Square Laminae II
+# Let L(t) be the number of distinct hollow square laminae using exactly t tiles.
+# Find the number of t <= 1,000,000 such that 1 <= L(t) <= 10.
+# Since t = 4 * k * (b + k), let q = t / 4 <= 250,000.
+# Expected answer: 209566
+
+const Quarter = 250000
+
+thread main() =
+  var counts: array[Quarter + 1, 0 .. 11]
+
+  for k in 1 .. 500:
+    let maxS = Quarter / k
+    for s in k + 1 .. maxS:
+      let q = k * s
+      if q <= Quarter and counts[q] < 11:
+        counts[q] = counts[q] + 1
+
+  var total: 0 .. Quarter = 0
+  for q in 1 .. Quarter:
+    if counts[q] >= 1 and counts[q] <= 10 and total < Quarter:
+      total = total + 1
+
+  echo "Euler #174 = ", total

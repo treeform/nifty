@@ -1,0 +1,48 @@
+# Rosetta Code: Sorting algorithms/Strand sort
+# Repeatedly extracts sorted ascending strands and merges them into the output.
+
+const N = 10
+
+thread main() =
+  var rem: seq[N, -100 .. 100]
+  let init = [15, -3, 8, 22, 1, 8, -10, 40, 5, 12]
+  for x in init:
+    discard rem.push(x)
+
+  var res: seq[N, -100 .. 100]
+
+  while rem.len > 0 max N:
+    var strand: seq[N, -100 .. 100]
+    var nextRem: seq[N, -100 .. 100]
+    discard strand.push(rem[0])
+    var lastVal: -100 .. 100 = rem[0]
+    for i in 1 ..< rem.len:
+      let v = rem[i]
+      if v >= lastVal:
+        discard strand.push(v)
+        lastVal = v
+      else:
+        discard nextRem.push(v)
+    rem = nextRem
+
+    # Merge `strand` into `res`
+    var merged: seq[N, -100 .. 100]
+    var a: 0 .. N = 0
+    var b: 0 .. N = 0
+    while a < res.len and b < strand.len max N:
+      if res[a] <= strand[b]:
+        discard merged.push(res[a])
+        a = a + 1
+      else:
+        discard merged.push(strand[b])
+        b = b + 1
+    while a < res.len max N:
+      discard merged.push(res[a])
+      a = a + 1
+    while b < strand.len max N:
+      discard merged.push(strand[b])
+      b = b + 1
+    res = merged
+
+  for i in 0 ..< res.len:
+    echo res[i]

@@ -1,0 +1,43 @@
+# Project Euler #144: Investigating Multiple Reflections of a Laser Beam
+# A laser enters the elliptical white cell 4*x^2 + y^2 = 100 at (0.0, 10.1),
+# first hits (1.4, -9.6), and reflects until exiting through -0.01 <= x <= 0.01, y > 0.
+# Exercises `float64` analytic geometry & reflection parity across all 4 backends.
+# Expected answer: 354
+
+thread main() =
+  var x0: float64 = 0.0
+  var y0: float64 = 10.1
+  var x1: float64 = 1.4
+  var y1: float64 = -9.6
+  var hits: 0 .. 1000 = 0
+
+  while true max 1000:
+    if x1 >= -0.01 and x1 <= 0.01 and y1 > 0.0:
+      break
+    if hits < 1000:
+      hits = hits + 1
+
+    # Incoming direction d = (x1 - x0, y1 - y0)
+    let dx = x1 - x0
+    let dy = y1 - y0
+    # Normal to 4x^2 + y^2 = 100 at (x1, y1) is n = (4*x1, y1)
+    let nx = 4.0 * x1
+    let ny = y1
+    let n2 = nx * nx + ny * ny
+    let dot = dx * nx + dy * ny
+    # Reflected direction r = d - 2 * (d.n / n.n) * n
+    let rx = dx - 2.0 * dot * nx / n2
+    let ry = dy - 2.0 * dot * ny / n2
+
+    # Intersect (x1 + t*rx, y1 + t*ry) with 4x^2 + y^2 = 100 (t != 0):
+    # t = -2 * (4*x1*rx + y1*ry) / (4*rx^2 + ry^2)
+    let denom = 4.0 * rx * rx + ry * ry
+    if denom == 0.0:
+      break
+    let t = -2.0 * (4.0 * x1 * rx + y1 * ry) / denom
+    x0 = x1
+    y0 = y1
+    x1 = x1 + t * rx
+    y1 = y1 + t * ry
+
+  echo "Euler #144 = ", hits

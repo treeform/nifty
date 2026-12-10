@@ -1,0 +1,46 @@
+# Project Euler #162: Hexadecimal Numbers
+# How many hexadecimal numbers containing at most 16 hex digits exist with all
+# of the digits 0, 1, and A present at least once (no leading zeros)?
+# Uses 8-state bitmask DP (bits: 1=seen0, 2=seen1, 4=seenA) over length 1..16.
+# Expected answer: 4420408745587516162 (0x3D58725572C62302)
+
+const MaxCnt = 5000000000000000000
+
+thread main() =
+  # dp[mask] = count of valid non-empty hex numbers of current length with seen-mask
+  var dp: array[8, 0 .. MaxCnt]
+  # Length 1 (leading digit cannot be 0):
+  # '1' -> mask 2 (1 way), 'A' -> mask 4 (1 way), other 13 digits -> mask 0
+  dp[0] = 13
+  dp[2] = 1
+  dp[4] = 1
+
+  var total: 0 .. MaxCnt = 0
+  for length in 2 .. 16:
+    var nxt: array[8, 0 .. MaxCnt]
+    for mask in 0 .. 7:
+      let ways = dp[mask]
+      if ways > 0:
+        # Append '0' (bit 1)
+        let m0 = mask bitor 1
+        if nxt[m0] <= MaxCnt - ways:
+          nxt[m0] = nxt[m0] + ways
+        # Append '1' (bit 2)
+        let m1 = mask bitor 2
+        if nxt[m1] <= MaxCnt - ways:
+          nxt[m1] = nxt[m1] + ways
+        # Append 'A' (bit 4)
+        let mA = mask bitor 4
+        if nxt[mA] <= MaxCnt - ways:
+          nxt[mA] = nxt[mA] + ways
+        # Append any of the other 13 hex digits
+        if ways <= 380000000000000000:
+          let other = ways * 13
+          if other <= MaxCnt and nxt[mask] <= MaxCnt - other:
+            nxt[mask] = nxt[mask] + other
+    dp = nxt
+    let good = dp[7]
+    if total <= MaxCnt - good:
+      total = total + good
+
+  echo "Euler #162 = ", total

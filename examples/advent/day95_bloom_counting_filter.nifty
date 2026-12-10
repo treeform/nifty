@@ -1,0 +1,47 @@
+# Advent-style Day 95: Counting Bloom Filter (`insert`, `remove`, `query`)
+# Uses 64 4-bit counters and 3 independent hash functions so keys can be
+# inserted and deleted while preserving membership queries.
+
+const Slots = 64
+
+func h1(x: 0 .. 10000): 0 .. Slots - 1 =
+  return (x * 17 + 5) % Slots
+
+func h2(x: 0 .. 10000): 0 .. Slots - 1 =
+  return (x * 31 + 13) % Slots
+
+func h3(x: 0 .. 10000): 0 .. Slots - 1 =
+  return (x * 53 + 29) % Slots
+
+proc bfInsert(c: var array[Slots, 0 .. 15], x: 0 .. 10000) =
+  let a = h1(x)
+  let b = h2(x)
+  let d = h3(x)
+  if c[a] < 15: c[a] = c[a] + 1
+  if c[b] < 15: c[b] = c[b] + 1
+  if c[d] < 15: c[d] = c[d] + 1
+
+proc bfRemove(c: var array[Slots, 0 .. 15], x: 0 .. 10000) =
+  let a = h1(x)
+  let b = h2(x)
+  let d = h3(x)
+  if c[a] > 0: c[a] = c[a] - 1
+  if c[b] > 0: c[b] = c[b] - 1
+  if c[d] > 0: c[d] = c[d] - 1
+
+func bfQuery(c: array[Slots, 0 .. 15], x: 0 .. 10000): bool =
+  return c[h1(x)] > 0 and c[h2(x)] > 0 and c[h3(x)] > 0
+
+thread main() =
+  var filter: array[Slots, 0 .. 15]
+  let keys = [42, 108, 256, 513, 999, 1337]
+  for k in keys:
+    bfInsert(filter, k)
+
+  let beforeDel = bfQuery(filter, 256)
+  bfRemove(filter, 256)
+  let afterDel = bfQuery(filter, 256)
+  let stillHas = bfQuery(filter, 1337)
+  let absent = bfQuery(filter, 777)
+
+  echo "before=", beforeDel, " after=", afterDel, " keep=", stillHas, " absent=", absent

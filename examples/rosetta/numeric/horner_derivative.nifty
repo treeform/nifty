@@ -1,0 +1,18 @@
+# Rosetta Code: Horner's rule for polynomial value & derivative
+# Evaluates P(x) = 2x^3 - 6x^2 + 2x - 1 and P'(x) = 6x^2 - 12x + 2 at x = 3.0
+# in a single Horner pass (exact: P(3) = 5.0, P'(3) = 20.0).
+
+const Deg = 3
+
+thread main() =
+  # Coefficients from highest degree down: [2, -6, 2, -1]
+  let coeffs: array[Deg + 1, float64] = [2.0, -6.0, 2.0, -1.0]
+  let x: float64 = 3.0
+
+  var val: float64 = coeffs[0]
+  var deriv: float64 = 0.0
+  for i in 1 .. Deg:
+    deriv = deriv * x + val
+    val = val * x + coeffs[i]
+
+  echo "P(3)*100=", (val * 100.0 + 0.5).toInt, " P'(3)*100=", (deriv * 100.0 + 0.5).toInt

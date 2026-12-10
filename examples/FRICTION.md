@@ -99,3 +99,7 @@ Friction points observed while porting Project Euler (`examples/euler/`) and Adv
 26. **Squaring a signed variable (`x * x`) does not prove `>= 0`**
     - Observed in: `examples/advent/day86_overloaded_math_dispatch.nifty`
     - Interval multiplication treats `x * x` for `x: -1000 .. 1000` as two independent operands (`-1000000 .. 1000000`), so `return x * x + y * y` fails to fit a non-negative return range `0 .. 2000000` without widening the return range or adding a redundant `>= 0` guard.
+
+27. **Plain `array[N, T]` cannot be used directly as a `channel` element type**
+    - Observed in: `examples/advent/day99_concurrent_histogram.nifty`
+    - `var histCh: channel[4, array[8, 0 .. 100]]` is rejected (`a channel element cannot be a plain array; wrap it in an object`), requiring a single-field wrapper `object Hist = bins: array[8, 0 .. 100]`.

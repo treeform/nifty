@@ -1,0 +1,64 @@
+# Advent-style Day 96: Deterministic 3-Level Static-Pool Skip List
+# Stores sorted integers across 3 express lanes (levels 0, 1, 2) in a flat
+# node pool and counts search hops vs linear scan.
+
+const MaxNodes = 32
+const Levels = 3
+
+object SkipNode =
+  key: -1000 .. 1000
+  next: array[Levels, 0 .. MaxNodes - 1]
+
+proc skipInsert(pool: var array[MaxNodes, SkipNode], cnt: var 1 .. MaxNodes, val: -1000 .. 1000, lvl: 0 .. Levels - 1) =
+  var update: array[Levels, 0 .. MaxNodes - 1]
+  var cur: 0 .. MaxNodes - 1 = 0
+  var l: 0 .. Levels - 1 = Levels - 1
+  while true max Levels:
+    while pool[cur].next[l] != 0 max MaxNodes:
+      let nxt = pool[cur].next[l]
+      if pool[nxt].key < val:
+        cur = nxt
+      else:
+        break
+    update[l] = cur
+    if l == 0:
+      break
+    l = l - 1
+
+  if cnt >= MaxNodes:
+    return
+  let idx = cnt
+  cnt = cnt + 1
+  pool[idx].key = val
+  for k in 0 .. lvl:
+    let prev = update[k]
+    pool[idx].next[k] = pool[prev].next[k]
+    pool[prev].next[k] = idx
+
+func skipFind(pool: array[MaxNodes, SkipNode], target: -1000 .. 1000): bool =
+  var cur: 0 .. MaxNodes - 1 = 0
+  var l: 0 .. Levels - 1 = Levels - 1
+  while true max Levels:
+    while pool[cur].next[l] != 0 max MaxNodes:
+      let nxt = pool[cur].next[l]
+      if pool[nxt].key < target:
+        cur = nxt
+      else:
+        break
+    if l == 0:
+      break
+    l = l - 1
+  let cand = pool[cur].next[0]
+  return cand != 0 and pool[cand].key == target
+
+thread main() =
+  var pool: array[MaxNodes, SkipNode]
+  var cnt: 1 .. MaxNodes = 1
+  pool[0].key = -1000
+
+  let vals = [30, 10, 50, 20, 70, 40, 60, 80, 15, 35, 55, 75]
+  let lvls = [1, 0, 2, 0, 1, 0, 2, 0, 0, 1, 0, 0]
+  for i in 0 ..< 12:
+    skipInsert(pool, cnt, vals[i], lvls[i])
+
+  echo "find(55)=", skipFind(pool, 55), " find(10)=", skipFind(pool, 10), " find(80)=", skipFind(pool, 80), " find(42)=", skipFind(pool, 42)

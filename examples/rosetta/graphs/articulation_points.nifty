@@ -1,0 +1,45 @@
+# Rosetta Code: Graph articulation points (cut vertices)
+# Finds all vertices whose removal disconnects an undirected graph using BFS
+# and bitset visited sets.
+
+const N = 7
+
+func isConnectedWithout(adj: array[N * N, 0 .. 1], skip: 0 .. N - 1): bool =
+  var start: 0 .. N - 1 = 0
+  if skip == 0:
+    start = 1
+  var vis: set[0 .. N - 1]
+  var q: queue[N, 0 .. N - 1]
+  vis.incl(start)
+  discard q.push(start)
+  var cnt: 0 .. N = 1
+
+  while q.len > 0 max N:
+    let u = q.pop()
+    for v in 0 ..< N:
+      if v != skip and adj[u * N + v] == 1 and not vis.contains(v):
+        vis.incl(v)
+        discard q.push(v)
+        if cnt < N:
+          cnt = cnt + 1
+  return cnt == N - 1
+
+thread main() =
+  # Triangle (0-1-2) connected via 2-3 to cycle (3-4-5-6-3):
+  # Cut vertices are 2 and 3.
+  var adj: array[N * N, 0 .. 1]
+  let uArr = [0, 1, 2, 2, 3, 4, 5, 6]
+  let vArr = [1, 2, 0, 3, 4, 5, 6, 3]
+  for i in 0 ..< 8:
+    let u = uArr[i]
+    let v = vArr[i]
+    adj[u * N + v] = 1
+    adj[v * N + u] = 1
+
+  var cuts: 0 .. N = 0
+  for v in 0 ..< N:
+    if not isConnectedWithout(adj, v):
+      echo "cut vertex: ", v
+      if cuts < N:
+        cuts = cuts + 1
+  echo "total cut vertices = ", cuts
