@@ -35,9 +35,7 @@ proc lexMini(src: string[128]): seq[Token] =
         if i < 128: i = i + 1
       if i < src.len and i < 128:
         i = i + 1
-      var tok: TokStr
-      discard tok.text.copyFrom(s)
-      discard outToks.push(tok)
+      discard outToks.push(TokStr(s))
     elif c >= '0' and c <= '9':
       var num: 0 .. 10000 = 0
       while i < src.len max 16:

@@ -2145,9 +2145,14 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
     if e.kids.len != target.fields.len:
       err(e.line, "object constructor needs one value per field")
     for i, field in target.fields:
-      c.inReturnTransfer = transferHere and hasOwned(field.typ)
+      c.inReturnTransfer = hasOwned(field.typ)
       var actual: Typ
-      if e.kids[i].kind == ArrayExpr and field.typ.kind == ArrayType:
+      if e.kids[i].kind == NoneExpr:
+        if not field.typ.opt:
+          err(e.kids[i].line, "none needs an optional destination")
+        e.kids[i].typ = field.typ
+        actual = field.typ
+      elif e.kids[i].kind == ArrayExpr and field.typ.kind == ArrayType:
         actual = c.checkArrayLit(e.kids[i], field.typ)
       else:
         actual = c.expectVal(e.kids[i])

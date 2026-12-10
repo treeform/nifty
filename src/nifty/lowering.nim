@@ -692,6 +692,14 @@ proc path(g: var Lower, e: Expr): ValueId =
   else:
     result = g.expression(e)
 
+proc clearMovedLocals(g: var Lower, e: Expr) =
+  if e == nil: return
+  if e.kind == IdentExpr and e.movedLocal and e.symKind == LocalSym and e.binding > 0:
+    let b = g.bindings[e.binding]
+    g.clear(b.address, g.size(b.typ))
+  elif e.kind == UnionWrapExpr and e.kids.len == 1:
+    g.clearMovedLocals(e.kids[0])
+
 proc expression(g: var Lower, e: Expr): ValueId =
   ## Evaluates one checked expression with source language sequencing.
   g.line = e.line
@@ -728,6 +736,7 @@ proc expression(g: var Lower, e: Expr): ValueId =
         let field = layout.fields[i]
         g.assignExpression(g.fieldAddress(result, field.name, field.offset),
           child, e.typ.fields[i].typ)
+        g.clearMovedLocals(child)
     if producesHeapOwner(e) and not e.consumedOwner:
       g.tempDrops.add((e.typ, result))
   of ArrayExpr:

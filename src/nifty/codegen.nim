@@ -517,6 +517,14 @@ proc tempFor(g: var Gen, e: Expr, val: string): string =
   g.put ctype & " " & t & " = " & val & ";"
   t
 
+proc clearMovedLocals(g: var Gen, e: Expr) =
+  if e == nil: return
+  if e.kind == IdentExpr and e.movedLocal and e.symKind == LocalSym:
+    let target = if e.sval in g.curArena: "(*v_" & e.sval & ")" else: "v_" & e.sval
+    g.put "memset(&" & target & ", 0, sizeof(" & target & "));"
+  elif e.kind == UnionWrapExpr and e.kids.len == 1:
+    g.clearMovedLocals(e.kids[0])
+
 proc genOrdered(g: var Gen, e: Expr): string =
   ## Emit the expression with strict left-to-right evaluation, effects
   ## included: effectful nodes become their own C statements, and every
@@ -578,6 +586,7 @@ proc genOrdered(g: var Gen, e: Expr): string =
           $typeSize(child.typ) & "LL);"
       else:
         g.put destination & " = " & value & ";"
+      g.clearMovedLocals(child)
     if producesHeapOwner(e) and not e.consumedOwner:
       g.tempDrops.add((e.typ, temporary))
     temporary
@@ -593,6 +602,7 @@ proc genOrdered(g: var Gen, e: Expr): string =
           $typeSize(child.typ) & "LL);"
       else:
         g.put destination & " = " & value & ";"
+      g.clearMovedLocals(child)
     if producesHeapOwner(e) and not e.consumedOwner:
       g.tempDrops.add((e.typ, temporary))
     temporary

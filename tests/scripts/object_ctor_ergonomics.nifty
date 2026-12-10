@@ -1,0 +1,42 @@
+object RetryCfg =
+  attempts: 1 .. 10
+
+object Config =
+  port: (1 .. 65535)?
+  retry: RetryCfg?
+  label: string?
+
+object TokStr =
+  text: string
+
+object BoxSeq =
+  items: seq[0 .. 100]
+  tag: 0 .. 10
+
+thread main() =
+  # 1. Passing `none` directly to optional constructor fields
+  let c0 = Config(none, none, none)
+  let c1 = Config(8080, RetryCfg(3), none)
+  let p0 = c0.port.or(80)
+  let p1 = c1.port.or(80)
+  let r0 = c0.retry.ok
+  let r1 = if c1.retry.ok: c1.retry.attempts else: 0
+
+  # 2. Moving local owned string/seq into object constructors in non-return positions
+  var toks: seq[TokStr]
+  for i in 0 ..< 3:
+    var s: string
+    discard s.copyFrom("tok")
+    discard s.addNum(i)
+    discard toks.push(TokStr(s))
+
+  var ns: seq[0 .. 100]
+  for v in [10, 20, 30]:
+    discard ns.push(v)
+  let box = BoxSeq(ns, 7)
+
+  var okToks = toks.len == 3
+  if toks.len == 3:
+    okToks = toks[0].text == "tok0" and toks[2].text == "tok2"
+
+  echo p0, " ", p1, " ", r0, " ", r1, " ", okToks, " ", box.items.len, " ", box.tag

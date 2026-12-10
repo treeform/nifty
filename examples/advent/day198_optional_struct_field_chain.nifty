@@ -21,10 +21,7 @@ proc effectiveSummary(c: Config): 0 .. 100000 =
   return 100000
 
 thread main() =
-  let noPort: 1 .. 65535? = none
-  let noConn: 1 .. 1000? = none
-  let noRetry: RetryCfg? = none
   let c1 = Config(8080, 256, RetryCfg(5, 200))
-  let c2 = Config(noPort, noConn, noRetry)
-  let c3 = Config(443, noConn, RetryCfg(2, 50))
+  let c2 = Config(none, none, none)
+  let c3 = Config(443, none, RetryCfg(2, 50))
   echo "c1=", effectiveSummary(c1), " c2=", effectiveSummary(c2), " c3=", effectiveSummary(c3)
