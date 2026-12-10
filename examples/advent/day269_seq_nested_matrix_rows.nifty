@@ -1,0 +1,33 @@
+# Advent Day 269: Nested Owned `seq[seq[0 .. 100]]` Matrix Construction
+# Builds a 4x4 matrix of owned `seq[0 .. 100]` rows inside an outer `seq`,
+# reads diagonal and total sums, mutates an inner cell, and clears cleanly.
+
+proc makeRow(rowIdx: 0 .. 3): seq[0 .. 100] =
+  var row: seq[0 .. 100]
+  for c in 0 .. 3:
+    discard row.push(rowIdx * 10 + c + 1)
+  return row
+
+proc setCell(row: var seq[0 .. 100], col: 0 .. 10, val: 0 .. 100): 0 .. 100 =
+  if col < row.len:
+    row[col] = val
+    return row[col]
+  return 0
+
+thread main() =
+  var mat: seq[seq[0 .. 100]]
+  for r in 0 .. 3:
+    discard mat.push(makeRow(r))
+
+  var diag: 0 .. 500 = 0
+  var total: 0 .. 2000 = 0
+  for r in 0 ..< mat.len:
+    for c in 0 ..< mat[r].len:
+      let v = mat[r][c]
+      if total <= 2000 - v: total = total + v
+      if r == c and diag <= 500 - v: diag = diag + v
+
+  var mutVal: 0 .. 100 = 0
+  if mat.len >= 2:
+    mutVal = setCell(mat[1], 2, 99)
+  echo "rows=", mat.len, " diag=", diag, " total=", total, " mut=", mutVal

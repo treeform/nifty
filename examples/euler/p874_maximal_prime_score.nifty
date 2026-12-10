@@ -1,0 +1,50 @@
+# Project Euler #874: Maximal Prime Score
+# Let p(t) be the t-th prime (p(0)=2). Find M(7000, p(7000)), the maximum sum
+# of p(a_i) over n=p(7000) indices a_i in 0..6999 whose sum is divisible by 7000.
+# Starts from n copies of index 6999 and minimizes total prime loss for exact
+# index reduction rem = (n * 6999) mod 7000 via unbounded knapsack DP.
+# Expected answer: 4992775389.
+
+const K = 7000
+const INF = 1000000000000000
+
+thread main() =
+  var isComp: array[80000, bool]
+  var primes: seq[2 .. 80000]
+  for i in 2 .. 79999:
+    if not isComp[i]:
+      discard primes.push(i)
+      if i <= 283:
+        var j: 4 .. 81000 = i * i
+        while j < 80000 max 80000:
+          isComp[j] = true
+          if j <= 81000 - i: j = j + i
+          else: break
+
+  if primes.len > K:
+    let n = primes[K]
+    let pMax = primes[K - 1]
+    let rem = (n * (K - 1)) % K
+
+    var dp: array[7000, 0 .. INF]
+    for i in 1 .. 6999:
+      dp[i] = INF
+
+    for w in 1 .. 6999:
+      if w > rem: break
+      var best: 0 .. INF = INF
+      for d in 1 .. 60:
+        if d > w: break
+        let pIdx = (K - 1) - d
+        if pIdx < primes.len and pMax >= primes[pIdx]:
+          let loss = pMax - primes[pIdx]
+          let prev = dp[w - d]
+          if prev <= INF - loss:
+            let cost = prev + loss
+            if cost < best:
+              best = cost
+      dp[w] = best
+
+    let baseScore = n * pMax
+    if baseScore >= dp[rem]:
+      echo "Euler #874 = ", baseScore - dp[rem]

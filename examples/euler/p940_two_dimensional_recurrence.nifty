@@ -1,0 +1,57 @@
+# Project Euler #940: Two-Dimensional Recurrence
+# A(m+1, n) = A(m, n+1) + A(m, n), A(m+1, n+1) = 2*A(m+1, n) + A(m, n).
+# Find S(50) = sum_{i=2..50} sum_{j=2..50} A(f_i, f_j) mod 1123581313.
+# Since the 2x2 step matrices M_m = [[1,1],[3,2]] and M_n = [[0,1],[3,1]]
+# commute, S(50) = ((sum M_m^{f_i}) * (sum M_n^{f_j}))[0][1].
+# Expected answer: 969134784.
+
+const MOD = 1123581313
+const MAX_FIB = 20000000000
+
+type Mat2 = array[2, array[2, 0 .. MOD - 1]]
+
+proc mul2(a: Mat2, b: Mat2): Mat2 =
+  var res: Mat2
+  for i in 0 .. 1:
+    for j in 0 .. 1:
+      let t0 = (a[i][0] * b[0][j]) % MOD
+      let t1 = (a[i][1] * b[1][j]) % MOD
+      res[i][j] = (t0 + t1) % MOD
+  return res
+
+proc pow2(base0: Mat2, exp0: 1 .. MAX_FIB): Mat2 =
+  var base = base0
+  var exp: 0 .. MAX_FIB = exp0
+  var res: Mat2 = [[1, 0], [0, 1]]
+  while exp > 0 max 40:
+    if (exp bitand 1) == 1:
+      res = mul2(res, base)
+    base = mul2(base, base)
+    exp = exp shr 1
+  return res
+
+thread main() =
+  var fib: array[51, 1 .. MAX_FIB]
+  fib[1] = 1
+  fib[2] = 1
+  for i in 3 .. 50:
+    let a = fib[i - 1]
+    let b = fib[i - 2]
+    if a <= MAX_FIB - b:
+      fib[i] = a + b
+
+  let mm: Mat2 = [[1, 1], [3, 2]]
+  let mn: Mat2 = [[0, 1], [3, 1]]
+  var sumM: Mat2
+  var sumN: Mat2
+
+  for i in 2 .. 50:
+    let pm = pow2(mm, fib[i])
+    let pn = pow2(mn, fib[i])
+    for r in 0 .. 1:
+      for c in 0 .. 1:
+        sumM[r][c] = (sumM[r][c] + pm[r][c]) % MOD
+        sumN[r][c] = (sumN[r][c] + pn[r][c]) % MOD
+
+  let prod = mul2(sumM, sumN)
+  echo "Euler #940 = ", prod[0][1]

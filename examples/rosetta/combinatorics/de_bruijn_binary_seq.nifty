@@ -1,0 +1,41 @@
+# Rosetta: Binary De Bruijn Sequence B(2, 4)
+# Constructs a cyclic binary de Bruijn sequence of order n=4 (length 16) via
+# the prefer-one greedy algorithm and verifies that all 16 distinct 4-bit
+# cyclic windows occur exactly once.
+
+thread main() =
+  var bits: array[16, 0 .. 1]
+  var seen: array[16, bool]
+  # Start with 0000
+  seen[0] = true
+  var cur: 0 .. 15 = 0
+
+  for i in 4 .. 15:
+    let cand1 = ((cur shl 1) bitand 15) bitor 1
+    let cand0 = (cur shl 1) bitand 15
+    if not seen[cand1]:
+      bits[i] = 1
+      seen[cand1] = true
+      cur = cand1
+    else:
+      bits[i] = 0
+      seen[cand0] = true
+      cur = cand0
+
+  # Verify all 16 cyclic 4-bit windows are distinct
+  var check: array[16, bool]
+  var uniqueCnt: 0 .. 16 = 0
+  for start in 0 .. 15:
+    var w: 0 .. 15 = 0
+    for j in 0 .. 3:
+      w = ((w shl 1) bitand 15) bitor bits[(start + j) bitand 15]
+    if not check[w]:
+      check[w] = true
+      if uniqueCnt < 16: uniqueCnt = uniqueCnt + 1
+
+  var ones: 0 .. 16 = 0
+  for i in 0 .. 15:
+    if bits[i] == 1 and ones < 16:
+      ones = ones + 1
+
+  echo "unique=", uniqueCnt, " ones=", ones, " ok=", (uniqueCnt == 16 and ones == 8)

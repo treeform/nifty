@@ -1,0 +1,36 @@
+# Advent Day 270: Optional Tagged Union (`Result?`) Pipeline
+# Combines optionality (`.ok` / `none`) with a 2-variant tagged union
+# (`OkVal or ErrCode`) returned from a helper proc and narrowed in two steps.
+
+object OkVal =
+  value: 0 .. 1000
+
+object ErrCode =
+  code: 1 .. 99
+
+type Result = OkVal or ErrCode
+
+proc parseStep(x: 0 .. 100): Result? =
+  if x == 0:
+    return none
+  if x % 2 == 0:
+    return OkVal(x * 5)
+  return ErrCode(x % 10 + 1)
+
+thread main() =
+  var okSum: 0 .. 5000 = 0
+  var errCnt: 0 .. 20 = 0
+  var noneCnt: 0 .. 20 = 0
+
+  let inputs: array[6, 0 .. 100] = [0, 12, 7, 20, 0, 15]
+  for i in 0 .. 5:
+    let res = parseStep(inputs[i])
+    if not res.ok:
+      if noneCnt < 20: noneCnt = noneCnt + 1
+    elif type(res) == OkVal:
+      if okSum <= 5000 - res.value:
+        okSum = okSum + res.value
+    else:
+      if errCnt < 20: errCnt = errCnt + 1
+
+  echo "okSum=", okSum, " errs=", errCnt, " nones=", noneCnt

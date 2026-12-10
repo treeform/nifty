@@ -1,0 +1,77 @@
+# Project Euler #832: Mex Sequence
+# In each round, pick smallest unused a, smallest unused b with a xor b unused,
+# and c = a xor b. Find M(10^18) = sum(a + b + c) over 10^18 rounds mod 10^9+7.
+# Exploits the 4-ary block decomposition of size 4^k with 2-bit digit
+# permutations (0->0, 1->2, 2->3, 3->1 for b; 0->0, 1->3, 2->1, 3->2 for c).
+# Expected answer: 552839586 (M(10)=642, M(1000)=5432148).
+
+const MOD = 1000000007
+const INV2 = 500000004
+const MAX_N = 4611686018427387903
+
+proc sumRange(lo: 0 .. MAX_N, cnt: 0 .. MAX_N): 0 .. MOD - 1 =
+  if cnt == 0: return 0
+  let a = lo % MOD
+  let c = cnt % MOD
+  let last = (a + c + MOD - 1) % MOD
+  let s1 = ((a + last) % MOD * c) % MOD
+  return (s1 * INV2) % MOD
+
+proc sumBC(k0: 0 .. 30, rem0: 0 .. MAX_N, offB0: 0 .. MAX_N, offC0: 0 .. MAX_N): 0 .. MOD - 1 =
+  let bMap: array[4, 0 .. 3] = [0, 2, 3, 1]
+  let cMap: array[4, 0 .. 3] = [0, 3, 1, 2]
+  var total: 0 .. MOD - 1 = 0
+  var k: 0 .. 30 = k0
+  var rem: 0 .. MAX_N = rem0
+  var offB: 0 .. MAX_N = offB0
+  var offC: 0 .. MAX_N = offC0
+
+  while rem > 0 max 32:
+    let sz = 1 shl (2 * k)
+    if rem >= sz:
+      total = (total + sumRange(offB, sz) + sumRange(offC, sz)) % MOD
+      break
+    if k == 0: break
+    let q = sz shr 2
+    var advanced = false
+    for i in 0 .. 3:
+      if rem == 0: break
+      let nb = offB + bMap[i] * q
+      let nc = offC + cMap[i] * q
+      if rem >= q:
+        if nb <= MAX_N and nc <= MAX_N:
+          total = (total + sumRange(nb, q) + sumRange(nc, q)) % MOD
+        rem = rem - q
+      else:
+        if k > 0 and nb <= MAX_N and nc <= MAX_N:
+          offB = nb
+          offC = nc
+          k = k - 1
+          advanced = true
+        break
+    if not advanced:
+      break
+  return total
+
+proc solveMex(n: 1 .. 1000000000000000000): 0 .. MOD - 1 =
+  var total: 0 .. MOD - 1 = 0
+  var rem: 0 .. 1000000000000000000 = n
+  var k: 0 .. 30 = 0
+  while rem > 0 max 31:
+    let sz = 1 shl (2 * k)
+    var take: 0 .. MAX_N = sz
+    if rem < take: take = rem
+    let sumA = sumRange(sz, take)
+    let offB = 2 * sz
+    let offC = 3 * sz
+    if offB <= MAX_N and offC <= MAX_N:
+      let sBC = sumBC(k, take, offB, offC)
+      total = (total + sumA + sBC) % MOD
+    if rem >= take: rem = rem - take
+    else: break
+    if k < 30: k = k + 1
+    else: break
+  return total
+
+thread main() =
+  echo "M(10)=", solveMex(10), " M(1000)=", solveMex(1000), " Euler #832 = ", solveMex(1000000000000000000)

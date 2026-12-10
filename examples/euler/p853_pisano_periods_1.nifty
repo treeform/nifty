@@ -1,0 +1,105 @@
+# Project Euler #853: Pisano Periods 1
+# Find the sum of all positive integers n < 10^9 whose Pisano period pi(n) == 120.
+# Every such n divides F_120 = F_60 * L_60; factors F_60 and L_60, enumerates
+# all 7,483 divisors < 10^9, and tests pi(n) == 120 directly.
+# Expected answer: 44511058204.
+
+const LIM = 999999999
+const MAX_F = 10000000000000000
+const MAX_ANS = 100000000000000
+
+object DivFrame =
+  idx: 0 .. 20
+  cur: 1 .. LIM
+
+proc addFactors(n0: 1 .. MAX_F, primes: var seq[2 .. MAX_F], maxE: var seq[0 .. 20]) =
+  var n: 1 .. MAX_F = n0
+  var d: 2 .. 2000000 = 2
+  while d * d <= n max 2000000:
+    if n % d == 0:
+      var e: 0 .. 20 = 0
+      while n % d == 0 max 60:
+        let q = n / d
+        if q >= 1: n = q
+        else: break
+        if e < 20: e = e + 1
+      var found = false
+      for i in 0 ..< primes.len:
+        if primes[i] == d and i < maxE.len:
+          if maxE[i] <= 20 - e: maxE[i] = maxE[i] + e
+          found = true
+          break
+      if not found:
+        discard primes.push(d)
+        discard maxE.push(e)
+    if d < 2000000: d = d + 1
+    else: break
+  if n >= 2:
+    var found = false
+    for i in 0 ..< primes.len:
+      if primes[i] == n and i < maxE.len:
+        if maxE[i] < 20: maxE[i] = maxE[i] + 1
+        found = true
+        break
+    if not found:
+      discard primes.push(n)
+      discard maxE.push(1)
+
+proc pisanoIs120(n: 1 .. LIM): bool =
+  if n < 2: return false
+  var x: 0 .. LIM = 0
+  var y: 0 .. LIM = 1
+  for step in 1 .. 120:
+    let z = (x + y) % n
+    x = y
+    y = z
+    if x == 0 and y == 1:
+      return step == 120
+  return false
+
+thread main() =
+  var a: 0 .. MAX_F = 0
+  var b: 1 .. MAX_F = 1
+  for i in 1 .. 60:
+    if a <= MAX_F - b:
+      let c = a + b
+      a = b
+      b = c
+  let f60 = a
+  let l60 = 2 * b - a
+
+  var primes: seq[2 .. MAX_F]
+  var maxE: seq[0 .. 20]
+  if f60 >= 1 and l60 >= 1 and l60 <= MAX_F:
+    addFactors(f60, primes, maxE)
+    addFactors(l60, primes, maxE)
+
+  var stk: seq[DivFrame]
+  discard stk.push(DivFrame(0, 1))
+  var total: 0 .. MAX_ANS = 0
+
+  while stk.len > 0 max 30000:
+    let f = stk.pop()
+    let idx = f.idx
+    if idx >= primes.len:
+      if pisanoIs120(f.cur) and total <= MAX_ANS - f.cur:
+        total = total + f.cur
+      continue
+    if idx >= maxE.len: continue
+    let pr = primes[idx]
+    let me = maxE[idx]
+    var pPow: 1 .. LIM = 1
+    for e in 0 .. 20:
+      if e > me: break
+      if f.cur <= LIM / pPow:
+        let nxt = f.cur * pPow
+        if nxt >= 1 and nxt <= LIM and f.idx < 20:
+          discard stk.push(DivFrame(f.idx + 1, nxt))
+      if pr <= LIM and pPow <= LIM / pr:
+        let np = pPow * pr
+        if np <= LIM: pPow = np
+        else: break
+      else:
+        break
+
+  echo "Euler #853 = ", total

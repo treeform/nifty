@@ -1,0 +1,65 @@
+# Project Euler #901: Well Drilling
+# Find the minimum expected total drilling depth when depths satisfy the
+# optimal Euler-Lagrange recurrence d_{k+1} = exp(d_k - d_{k-1}) with d_0 = 0,
+# minimized over d_1 in [0.7, 0.8] via golden-section search (scaled by 10^9).
+# Expected answer: 2364497769 (2.364497769).
+
+proc exp64(x0: float64): float64 =
+  let ln2 = 0.6931471805599453
+  let kf = x0 / ln2
+  var k = 0
+  if kf >= 0.0: k = (kf + 0.5).toInt()
+  else: k = (kf - 0.5).toInt()
+  let r = x0 - float64(k) * ln2
+  var term = 1.0
+  var sum = 1.0
+  for i in 1 .. 20:
+    term = term * r / float64(i)
+    sum = sum + term
+  var res = sum
+  if k > 0:
+    var i: 0 .. 100 = 0
+    while i < k max 100:
+      res = res * 2.0
+      if i < 100: i = i + 1
+      else: break
+  elif k < 0 and k >= -100:
+    var i: 0 .. 100 = 0
+    let nk = -k
+    while i < nk max 100:
+      res = res * 0.5
+      if i < 100: i = i + 1
+      else: break
+  return res
+
+proc evalCost(d1: float64): float64 =
+  var prev = 0.0
+  var cur = d1
+  var cost = cur
+  for k in 1 .. 40:
+    let diff = cur - prev
+    if diff > 40.0 or cur > 40.0:
+      break
+    let nxt = exp64(diff)
+    let term = exp64(-cur) * nxt
+    cost = cost + term
+    if term < 0.000000000000001:
+      break
+    prev = cur
+    cur = nxt
+  return cost
+
+thread main() =
+  var lo = 0.7
+  var hi = 0.8
+  let phi = 0.6180339887498949
+  for step in 1 .. 100:
+    let m1 = hi - phi * (hi - lo)
+    let m2 = lo + phi * (hi - lo)
+    if evalCost(m1) < evalCost(m2):
+      hi = m2
+    else:
+      lo = m1
+  let ans = evalCost(0.5 * (lo + hi))
+  let scaled = (ans * 1000000000.0 + 0.5).toInt()
+  echo "Euler #901 = ", scaled

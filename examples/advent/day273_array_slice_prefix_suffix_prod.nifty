@@ -1,0 +1,26 @@
+# Advent Day 273: Product of Array Except Self (Without Division)
+# Computes out[i] = prod_{j != i} arr[j] in O(n) time using prefix and suffix
+# running products without any division operations.
+
+thread main() =
+  let arr: array[5, 1 .. 10] = [2, 3, 4, 5, 6]
+  var outArr: array[5, 1 .. 10000]
+
+  var pref: 1 .. 10000 = 1
+  for i in 0 .. 4:
+    outArr[i] = pref
+    if pref <= 1000:
+      pref = pref * arr[i]
+
+  var suff: 1 .. 10000 = 1
+  for step in 0 .. 4:
+    let i = 4 - step
+    if outArr[i] <= 1000 and suff <= 1000:
+      let prod = outArr[i] * suff
+      if prod >= 1 and prod <= 10000:
+        outArr[i] = prod
+    if suff <= 1000:
+      suff = suff * arr[i]
+
+  # Expected: [360, 240, 180, 144, 120]
+  echo outArr[0], ",", outArr[1], ",", outArr[2], ",", outArr[3], ",", outArr[4]

@@ -1,0 +1,19 @@
+# Rosetta: Coin Change Ways (Unbounded Combination Count DP)
+# Counts the number of distinct ways to make change for amounts 10, 50, and 100
+# cents using US coin denominations [1, 5, 10, 25].
+
+thread main() =
+  let coins: array[4, 1 .. 25] = [1, 5, 10, 25]
+  var dp: array[101, 0 .. 10000]
+  dp[0] = 1
+
+  for ci in 0 .. 3:
+    let c = coins[ci]
+    for amt in 1 .. 100:
+      if amt >= c:
+        let add = dp[amt - c]
+        if dp[amt] <= 10000 - add:
+          dp[amt] = dp[amt] + add
+
+  # ways(10) = 4, ways(50) = 49, ways(100) = 242
+  echo "w10=", dp[10], " w50=", dp[50], " w100=", dp[100]

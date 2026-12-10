@@ -1,0 +1,48 @@
+# Project Euler #710: One Million Members
+# A "twopal" is a palindromic composition of n containing at least one 2.
+# Find the least n > 42 such that t(n) is divisible by 1,000,000.
+# Tracks compositions without 2 via c(m) = 2*c(m-1) - c(m-2) + c(m-3) (mod 10^6)
+# and subtracts from total palindromic compositions 2^(n / 2).
+# Expected answer: 1275000.
+
+const MOD = 1000000
+
+thread main() =
+  var cbuf: array[4, 0 .. MOD - 1]
+  cbuf[0] = 1
+  cbuf[1] = 1
+  cbuf[2] = 1
+  cbuf[3] = 2
+
+  var sbuf: array[4, 0 .. MOD - 1]
+  sbuf[0] = 1
+  sbuf[1] = 2
+  sbuf[2] = 3
+  sbuf[3] = 5
+
+  var p2: 0 .. MOD - 1 = 8
+  var found: 0 .. 3000000 = 0
+
+  for m in 3 .. 1000000:
+    if m >= 4:
+      let c1 = cbuf[(m - 1) bitand 3]
+      let c2 = cbuf[(m - 2) bitand 3]
+      let c3 = cbuf[(m - 3) bitand 3]
+      let cm = (2 * c1 + MOD - c2 + c3) % MOD
+      cbuf[m bitand 3] = cm
+      sbuf[m bitand 3] = (sbuf[(m - 1) bitand 3] + cm) % MOD
+      p2 = (p2 * 2) % MOD
+
+    let no2Even = (cbuf[m bitand 3] + sbuf[(m - 2) bitand 3]) % MOD
+    let tEven = (p2 + MOD - no2Even) % MOD
+    if 2 * m > 42 and tEven == 0:
+      found = 2 * m
+      break
+
+    let no2Odd = sbuf[m bitand 3]
+    let tOdd = (p2 + MOD - no2Odd) % MOD
+    if 2 * m + 1 > 42 and tOdd == 0:
+      found = 2 * m + 1
+      break
+
+  echo "Euler #710 = ", found

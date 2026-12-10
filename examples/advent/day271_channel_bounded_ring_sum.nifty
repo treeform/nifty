@@ -1,0 +1,30 @@
+# Advent Day 271: 3-Stage Multi-Thread Channel Pipeline
+# Streams 6 values through `stage1` (doubles each value) -> `ch1` ->
+# `stage2` (adds 5) -> `ch2` -> `main` (sums results).
+
+var chIn: channel[8, 0 .. 100]
+var chMid: channel[8, 0 .. 200]
+var chOut: channel[8, 0 .. 210]
+
+thread doubler() =
+  for i in 1 .. 6:
+    let x = chIn.recv()
+    chMid.send(x * 2)
+
+thread adder() =
+  for i in 1 .. 6:
+    let x = chMid.recv()
+    chOut.send(x + 5)
+
+thread main() =
+  for i in 1 .. 6:
+    chIn.send(i * 3)
+
+  var sum: 0 .. 2000 = 0
+  for i in 1 .. 6:
+    let v = chOut.recv()
+    if sum <= 2000 - v:
+      sum = sum + v
+
+  # Inputs: 3,6,9,12,15,18 (sum=63) -> *2 +5 each -> 2*63 + 6*5 = 156
+  echo "sum=", sum

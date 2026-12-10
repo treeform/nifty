@@ -1,0 +1,39 @@
+# Rosetta: Circular Ring Buffer with Overwrite-Oldest Mode
+# Implements a fixed 4-slot circular buffer supporting wrap-around push
+# (overwriting the oldest entry when full), pop, and FIFO order verification.
+
+object Ring4 =
+  buf: array[4, 0 .. 100]
+  head: 0 .. 3
+  count: 0 .. 4
+
+proc ringPushOverwrite(r: var Ring4, val: 0 .. 100) =
+  if r.count < 4:
+    let pos = (r.head + r.count) bitand 3
+    r.buf[pos] = val
+    r.count = r.count + 1
+  else:
+    r.buf[r.head] = val
+    r.head = (r.head + 1) bitand 3
+
+proc ringPop(r: var Ring4): -1 .. 100 =
+  if r.count == 0:
+    return -1
+  let v = r.buf[r.head]
+  r.head = (r.head + 1) bitand 3
+  r.count = r.count - 1
+  return v
+
+thread main() =
+  var r: Ring4
+  # Push 10, 20, 30, 40, 50, 60 -> oldest two (10, 20) overwritten -> holds 30, 40, 50, 60
+  for i in 1 .. 6:
+    ringPushOverwrite(r, i * 10)
+  let a = ringPop(r)
+  let b = ringPop(r)
+  ringPushOverwrite(r, 70)
+  let c = ringPop(r)
+  let d = ringPop(r)
+  let e = ringPop(r)
+  let empty = ringPop(r)
+  echo a, ",", b, ",", c, ",", d, ",", e, " empty=", empty

@@ -1,0 +1,28 @@
+# Advent Day 274: `float32` 4D Vector Dot Product, Norm, and Unit Normalization
+# Computes dot product, Euclidean length, and unit-normalized components for
+# 4D `float32` vectors across all 4 backends.
+
+type Vec4f = array[4, float32]
+
+proc dot4(a: Vec4f, b: Vec4f): float32 =
+  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]
+
+proc sqrt32(x: float32): float32 =
+  if x <= 0.0: return 0.0
+  var g: float32 = x
+  if g < 1.0: g = 1.0
+  for i in 0 .. 20:
+    g = 0.5 * (g + x / g)
+  return g
+
+thread main() =
+  # (1, 2, 2, 4) has norm^2 = 1 + 4 + 4 + 16 = 25, norm = 5.0
+  let v: Vec4f = [1.0, 2.0, 2.0, 4.0]
+  let w: Vec4f = [2.0, -1.0, 3.0, 1.0]
+  let d = dot4(v, w)
+  let norm = sqrt32(dot4(v, v))
+  var u: Vec4f
+  for i in 0 .. 3:
+    u[i] = v[i] / norm
+  let uNormSq = dot4(u, u)
+  echo "dot=", (d * 100.0 + 0.5).toInt(), " norm=", (norm * 100.0 + 0.5).toInt(), " u3=", (u[3] * 100.0 + 0.5).toInt(), " unit=", (uNormSq * 1000.0 + 0.5).toInt()

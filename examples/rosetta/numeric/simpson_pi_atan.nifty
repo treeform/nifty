@@ -1,0 +1,19 @@
+# Rosetta: Composite Simpson's Rule for Pi (4 / (1 + x^2))
+# Approximates pi = integral_0^1 4 / (1 + x^2) dx using 100-interval composite
+# Simpson's rule (exact to 10+ digits: 3.14159265).
+
+const N = 100
+
+thread main() =
+  let h = 1.0 / float64(N)
+  var sum = 4.0 / (1.0 + 0.0) + 4.0 / (1.0 + 1.0)
+  for i in 1 ..< N:
+    let x = float64(i) * h
+    let fx = 4.0 / (1.0 + x * x)
+    if (i bitand 1) == 1:
+      sum = sum + 4.0 * fx
+    else:
+      sum = sum + 2.0 * fx
+  let piApprox = sum * (h / 3.0)
+  let scaled = (piApprox * 100000000.0 + 0.5).toInt()
+  echo "pi*1e8=", scaled

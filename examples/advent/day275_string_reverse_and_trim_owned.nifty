@@ -1,0 +1,44 @@
+# Advent Day 275: Owned `string` Trim and Reverse Helpers
+# Implements ASCII whitespace trimming and character reversal returning fresh
+# owned `string` values, verified for length and content equality.
+
+proc trimSpaces(s: string[32]): string =
+  var lo: 0 .. 32 = 0
+  while lo < s.len max 32:
+    if s[lo] == ' ':
+      if lo < 32: lo = lo + 1
+      else: break
+    else:
+      break
+  var hi: 0 .. 32 = 0
+  if s.len <= 32: hi = s.len
+  while hi > lo max 32:
+    if hi - 1 < s.len and s[hi - 1] == ' ':
+      hi = hi - 1
+    else:
+      break
+  var res: string
+  var i: 0 .. 32 = lo
+  while i < hi max 32:
+    if i < s.len:
+      discard res.addByte(s[i])
+    if i < 32: i = i + 1
+    else: break
+  return res
+
+proc reverseOwned(s: string): string =
+  var res: string
+  if s.len == 0:
+    return res
+  var i: 0 .. 64 = 0
+  if s.len <= 64: i = s.len
+  while i > 0 max 64:
+    i = i - 1
+    if i < s.len:
+      discard res.addByte(s[i])
+  return res
+
+thread main() =
+  let trimmed = trimSpaces("   nifty-lang   ")
+  let rev = reverseOwned(trimmed)
+  echo "len=", trimmed.len, " trimEq=", (trimmed == "nifty-lang"), " revEq=", (rev == "gnal-ytfin")

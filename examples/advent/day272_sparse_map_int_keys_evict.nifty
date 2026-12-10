@@ -1,0 +1,21 @@
+# Advent Day 272: Sparse `map[4, 0 .. 100000, 0 .. 500]` Full-Capacity & Eviction
+# Fills a 4-slot sparse integer-keyed map to capacity, verifies that a 5th `put`
+# returns `false`, removes one key, and confirms re-insertion succeeds.
+
+thread main() =
+  var cache: map[4, 0 .. 100000, 0 .. 500]
+  let p1 = cache.put(1001, 10)
+  let p2 = cache.put(2002, 20)
+  let p3 = cache.put(3003, 30)
+  let p4 = cache.put(4004, 40)
+  let p5 = cache.put(5005, 50) # full -> false
+
+  cache.remove(2002)
+  let p6 = cache.put(5005, 50) # succeeds -> true
+
+  var sum: 0 .. 2000 = 0
+  for k, v in cache:
+    if sum <= 2000 - v:
+      sum = sum + v
+
+  echo "p14=", (p1 and p2 and p3 and p4), " fullFail=", (not p5), " retryOk=", p6, " len=", cache.len, " sum=", sum

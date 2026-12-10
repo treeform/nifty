@@ -1,0 +1,65 @@
+# Rosetta: Tonelli-Shanks Modular Square Root
+# Computes r such that r^2 == n (mod p) for odd primes p (including p == 1 mod 4)
+# using the Tonelli-Shanks algorithm, verifying r^2 mod p == n.
+
+proc powMod(a0: 0 .. 10000, e0: 0 .. 10000, m: 2 .. 10000): 0 .. 10000 =
+  var a: 0 .. 10000 = a0 % m
+  var e: 0 .. 10000 = e0
+  var res: 0 .. 10000 = 1
+  while e > 0 max 16:
+    if (e bitand 1) == 1:
+      res = (res * a) % m
+    a = (a * a) % m
+    e = e shr 1
+  return res
+
+proc tonelliShanks(n0: 1 .. 10000, p: 3 .. 10000): -1 .. 10000 =
+  let n = n0 % p
+  if powMod(n, (p - 1) / 2, p) != 1:
+    return -1
+  var q: 1 .. 10000 = p - 1
+  var s: 0 .. 16 = 0
+  while (q bitand 1) == 0 max 16:
+    let nq = q shr 1
+    if nq >= 1: q = nq
+    else: break
+    if s < 16: s = s + 1
+  var z: 2 .. 10000 = 2
+  while powMod(z, (p - 1) / 2, p) != p - 1 max 200:
+    if z < 10000: z = z + 1
+    else: break
+
+  var m: 0 .. 16 = s
+  var c: 0 .. 10000 = powMod(z, q, p)
+  var t: 0 .. 10000 = powMod(n, q, p)
+  var r: 0 .. 10000 = powMod(n, (q + 1) / 2, p)
+
+  while t != 1 max 32:
+    var i: 1 .. 16 = 1
+    var tt: 0 .. 10000 = (t * t) % p
+    while tt != 1 max 16:
+      tt = (tt * tt) % p
+      if i < 16: i = i + 1
+      else: break
+    if m <= i:
+      break
+    let shift = m - i - 1
+    var b: 0 .. 10000 = c
+    for step in 0 .. 15:
+      if step >= shift: break
+      b = (b * b) % p
+    m = i
+    c = (b * b) % p
+    t = (t * c) % p
+    r = (r * b) % p
+
+  return r
+
+thread main() =
+  let r1 = tonelliShanks(10, 13)
+  let r2 = tonelliShanks(56, 101)
+  let r4 = tonelliShanks(2, 17)
+  let ok1 = r1 >= 0 and (r1 * r1) % 13 == 10
+  let ok2 = r2 >= 0 and (r2 * r2) % 101 == 56
+  let ok4 = r4 >= 0 and (r4 * r4) % 17 == 2
+  echo "ok1=", ok1, " ok2=", ok2, " ok4=", ok4, " nonRes=", (tonelliShanks(5, 13) == -1)
