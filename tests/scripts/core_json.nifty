@@ -7,10 +7,8 @@ func arrLenOf(n: json.JsonNode): 0 .. 10 =
   return 0
 
 thread main() =
-  var text: string
-  discard text.copyFrom("{\"ok\":true,\"nums\":[1,2,3],\"name\":\"nifty\"}")
   var err: json.JsonError
-  let parsed = json.parseOwned(text, err)
+  let parsed = json.parseOwned("{\"ok\":true,\"nums\":[1,2,3],\"name\":\"nifty\"}", err)
   var fieldCount: 0 .. 10 = 0
   var arrLen: 0 .. 10 = 0
   if parsed.ok:

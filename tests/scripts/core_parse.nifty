@@ -1,19 +1,12 @@
 import core/parse
 
 thread main() =
-  var s1: string; discard s1.copyFrom("-12345")
-  var s2: string; discard s2.copyFrom("notanint")
-  var s3: string; discard s3.copyFrom("0x1a2b")
-  var s4: string; discard s4.copyFrom("true")
-  var s5: string; discard s5.copyFrom("false")
-  var s6: string; discard s6.copyFrom("-3.25e2")
-
-  let r1 = parse.parseInt(s1)
-  let r2 = parse.parseInt(s2)
-  let r3 = parse.parseHex(s3)
-  let r4 = parse.parseBool(s4)
-  let r5 = parse.parseBool(s5)
-  let r6 = parse.parseFloat(s6)
+  let r1 = parse.parseInt("-12345")
+  let r2 = parse.parseInt("notanint")
+  let r3 = parse.parseHex("0x1a2b")
+  let r4 = parse.parseBool("true")
+  let r5 = parse.parseBool("false")
+  let r6 = parse.parseFloat("-3.25e2")
 
   let v1 = if r1.ok: r1 else: 0
   let v3 = if r3.ok: r3 else: 0

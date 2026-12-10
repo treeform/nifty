@@ -32,9 +32,7 @@ proc appendStr(dst: var string, src: string) =
 proc parseRequest(raw: string): HttpRequest? =
   if raw.len == 0 or raw.len > 1000000:
     return none
-  var crlf: string
-  discard crlf.copyFrom("\r\n")
-  let lineEnd = cstr.findSubstr(raw, crlf, 0)
+  let lineEnd = cstr.findSubstr(raw, "\r\n", 0)
   if lineEnd <= 0:
     return none
   var sp1: -1 .. 1000000 = -1
@@ -85,9 +83,7 @@ proc parseRequest(raw: string): HttpRequest? =
       if k < 1000000: k = k + 1
       else: break
 
-  var sep: string
-  discard sep.copyFrom("\r\n\r\n")
-  let hdrEnd = cstr.findSubstr(raw, sep, 0)
+  let hdrEnd = cstr.findSubstr(raw, "\r\n\r\n", 0)
   if hdrEnd >= 0 and hdrEnd <= 999996:
     k = hdrEnd + 4
     while k < raw.len max 1000000:
@@ -103,14 +99,11 @@ proc formatResponse(status: 100 .. 599, contentType: string, body: string): stri
   discard outStr.addByte(32)
   let reason = statusText(status)
   appendStr(outStr, reason)
-  var h1: string; discard h1.copyFrom("\r\nContent-Type: ")
-  appendStr(outStr, h1)
+  appendStr(outStr, "\r\nContent-Type: ")
   appendStr(outStr, contentType)
-  var h2: string; discard h2.copyFrom("\r\nContent-Length: ")
-  appendStr(outStr, h2)
+  appendStr(outStr, "\r\nContent-Length: ")
   discard outStr.addNum(body.len)
-  var h3: string; discard h3.copyFrom("\r\nConnection: close\r\n\r\n")
-  appendStr(outStr, h3)
+  appendStr(outStr, "\r\nConnection: close\r\n\r\n")
   appendStr(outStr, body)
   return outStr
 

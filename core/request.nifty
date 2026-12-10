@@ -22,9 +22,7 @@ proc appendBytes(dst: var string, src: string) =
 proc parseUrl(url: string): ParsedUrl? =
   if url.len == 0 or url.len > 4096:
     return none
-  var sep: string
-  discard sep.copyFrom("://")
-  let schemeEnd = cstr.findSubstr(url, sep, 0)
+  let schemeEnd = cstr.findSubstr(url, "://", 0)
   if schemeEnd <= 0 or schemeEnd > 16:
     return none
   var outUrl: ParsedUrl
@@ -91,9 +89,7 @@ proc parseUrl(url: string): ParsedUrl? =
 proc parseResponse(raw: string): HttpResponse? =
   if raw.len < 12 or raw.len > 1000000:
     return none
-  var crlf: string
-  discard crlf.copyFrom("\r\n")
-  let lineEnd = cstr.findSubstr(raw, crlf, 0)
+  let lineEnd = cstr.findSubstr(raw, "\r\n", 0)
   if lineEnd < 12:
     return none
   var sp1: -1 .. 1000000 = -1
@@ -117,9 +113,7 @@ proc parseResponse(raw: string): HttpResponse? =
 
   var resp: HttpResponse
   resp.status = st
-  var sep: string
-  discard sep.copyFrom("\r\n\r\n")
-  let hdrEnd = cstr.findSubstr(raw, sep, 0)
+  let hdrEnd = cstr.findSubstr(raw, "\r\n\r\n", 0)
   if hdrEnd >= 0 and hdrEnd <= 999996:
     i = hdrEnd + 4
     while i < raw.len max 1000000:
@@ -142,18 +136,14 @@ proc sendHttp(method: string, url: string, contentType: string, body: string): H
   appendBytes(req, method)
   discard req.addByte(32)
   appendBytes(req, u.path)
-  var h1: string; discard h1.copyFrom(" HTTP/1.1\r\nHost: ")
-  appendBytes(req, h1)
+  appendBytes(req, " HTTP/1.1\r\nHost: ")
   appendBytes(req, u.host)
   if body.len > 0:
-    var hct: string; discard hct.copyFrom("\r\nContent-Type: ")
-    appendBytes(req, hct)
+    appendBytes(req, "\r\nContent-Type: ")
     appendBytes(req, contentType)
-    var hcl: string; discard hcl.copyFrom("\r\nContent-Length: ")
-    appendBytes(req, hcl)
+    appendBytes(req, "\r\nContent-Length: ")
     discard req.addNum(body.len)
-  var hEnd: string; discard hEnd.copyFrom("\r\nConnection: close\r\n\r\n")
-  appendBytes(req, hEnd)
+  appendBytes(req, "\r\nConnection: close\r\n\r\n")
   if body.len > 0:
     appendBytes(req, body)
   let sent = cnet.sendAll(conn, req)
@@ -167,14 +157,10 @@ proc sendHttp(method: string, url: string, contentType: string, body: string): H
   return parseResponse(raw)
 
 proc get(url: string): HttpResponse? =
-  var m: string; discard m.copyFrom("GET")
-  var empty: string
-  empty.clear()
-  return sendHttp(m, url, empty, empty)
+  return sendHttp("GET", url, "", "")
 
 proc post(url: string, contentType: string, body: string): HttpResponse? =
-  var m: string; discard m.copyFrom("POST")
-  return sendHttp(m, url, contentType, body)
+  return sendHttp("POST", url, contentType, body)
 
 proc download(url: string, destPath: cstring): bool =
   let resp = get(url)

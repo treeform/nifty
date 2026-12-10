@@ -2,10 +2,8 @@
 import core/request
 
 thread main() =
-  var u1s: string; discard u1s.copyFrom("http://127.0.0.1:8080/api/v1?x=1")
-  var u2s: string; discard u2s.copyFrom("https://example.com")
-  let u1 = request.parseUrl(u1s)
-  let u2 = request.parseUrl(u2s)
+  let u1 = request.parseUrl("http://127.0.0.1:8080/api/v1?x=1")
+  let u2 = request.parseUrl("https://example.com")
 
   var ok1 = false
   if u1.ok:
@@ -14,9 +12,7 @@ thread main() =
   if u2.ok:
     ok2 = u2.scheme == "https" and u2.host == "example.com" and u2.port == 443 and u2.path == "/"
 
-  var rawResp: string
-  discard rawResp.copyFrom("HTTP/1.1 201 Created\r\nContent-Length: 7\r\n\r\ncreated")
-  let resp = request.parseResponse(rawResp)
+  let resp = request.parseResponse("HTTP/1.1 201 Created\r\nContent-Length: 7\r\n\r\ncreated")
   var okResp = false
   if resp.ok:
     okResp = resp.status == 201 and resp.body == "created"

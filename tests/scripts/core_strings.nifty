@@ -1,36 +1,16 @@
 import core/strings
 
 thread main() =
-  var raw: string
-  discard raw.copyFrom("  Hello, Nifty! \t\n")
-  let trimmed = strings.strip(raw)
+  let trimmed = strings.strip("  Hello, Nifty! \t\n")
   let low = strings.toLowerAscii(trimmed)
   let up = strings.toUpperAscii(trimmed)
-
-  var pref: string
-  discard pref.copyFrom("Hello")
-  var suff: string
-  discard suff.copyFrom("Nifty!")
-  let sw = strings.startsWith(trimmed, pref)
-  let ew = strings.endsWith(trimmed, suff)
-
-  var needle: string
-  discard needle.copyFrom("Nifty")
-  var repl: string
-  discard repl.copyFrom("Core")
-  let pos = strings.findSubstr(trimmed, needle, 0)
-  let has = strings.containsSubstr(trimmed, needle)
-  let rep = strings.replace(trimmed, needle, repl)
-
-  var unit: string
-  discard unit.copyFrom("ab")
-  let rpt = strings.repeat(unit, 3)
-
-  var csv: string
-  discard csv.copyFrom("red,green,blue")
-  let parts = strings.split(csv, 44)
-  var dash: string
-  discard dash.copyFrom("-")
-  let joined = strings.join(parts, dash)
+  let sw = strings.startsWith(trimmed, "Hello")
+  let ew = strings.endsWith(trimmed, "Nifty!")
+  let pos = strings.findSubstr(trimmed, "Nifty", 0)
+  let has = strings.containsSubstr(trimmed, "Nifty")
+  let rep = strings.replace(trimmed, "Nifty", "Core")
+  let rpt = strings.repeat("ab", 3)
+  let parts = strings.split("red,green,blue", 44)
+  let joined = strings.join(parts, "-")
 
   echo trimmed, "|", low, "|", up, "|", sw, "|", ew, "|", pos, "|", has, "|", rep, "|", rpt, "|", parts.len, "|", joined
