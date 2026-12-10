@@ -1,0 +1,46 @@
+# Advent-style Day 191: Dual-Lock Concurrent Odd/Even Accumulators
+# Two producer threads split numbers 1..40 into odd and even buckets guarded
+# by two independent `Lock`s, then report totals after channel barriers.
+
+var oddLock: Lock
+var evenLock: Lock
+var oddSum: 0 .. 10000
+var evenSum: 0 .. 10000
+var doneCh: channel[4, 0 .. 1]
+
+proc processRange(lo: 1 .. 40, hi: 1 .. 40) =
+  var x: 1 .. 40 = lo
+  while x <= hi max 40:
+    if (x bitand 1) == 1:
+      with oddLock:
+        if oddSum <= 10000 - x:
+          oddSum = oddSum + x
+    else:
+      with evenLock:
+        if evenSum <= 10000 - x:
+          evenSum = evenSum + x
+    if x < 40:
+      x = x + 1
+    else:
+      break
+  doneCh.send(1)
+
+thread workerLow() =
+  processRange(1, 20)
+
+thread workerHigh() =
+  processRange(21, 40)
+
+thread main() =
+  discard doneCh.recv()
+  discard doneCh.recv()
+
+  var o: 0 .. 10000 = 0
+  var e: 0 .. 10000 = 0
+  with oddLock:
+    o = oddSum
+  with evenLock:
+    e = evenSum
+
+  # sum(1..40) = 820: odd = 400, even = 420
+  echo "odd=", o, " even=", e, " total=", o + e

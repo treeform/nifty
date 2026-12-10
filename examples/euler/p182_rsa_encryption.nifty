@@ -1,0 +1,49 @@
+# Project Euler #182: RSA Encryption
+# For p = 1009, q = 3643, phi = (p - 1)*(q - 1) = 3671136, find the sum of all
+# e (1 < e < phi, gcd(e, phi) == 1) minimizing the number of unconcealed messages:
+#   (1 + gcd(e - 1, p - 1)) * (1 + gcd(e - 1, q - 1)) == 9.
+# Uses exact CRT over the prime-power factors of phi = 2^5 * 3^2 * 7 * 607.
+# Expected answer: 399788195976.
+
+const PHI = 3671136
+const MAX_SUM = 9000000000000
+
+thread main() =
+  # phi = 32 * 9 * 7 * 607 = 3671136.
+  # Valid e mod 32: gcd(e, 32) == 1 and gcd(e - 1, 16) == 2 => e == 3 (mod 4) (8 residues in 0..31).
+  # Valid e mod 9:  e % 3 != 0 and (e - 1) % 3 != 0 => e == 2 (mod 3) (3 residues in 0..8).
+  # Valid e mod 7:  e % 7 != 0 and (e - 1) % 7 != 0 => e in {2, 3, 4, 5, 6} (5 residues).
+  # Valid e mod 607: e % 607 != 0 and (e - 1) % 607 != 0 => e in {2..606} (605 residues).
+  # By symmetry, if e is valid then wait: e and (phi + 1 - e)? Check:
+  # For any prime power q^k | phi:
+  #   If e == r (mod q), valid iff r != 0 and r != 1 (mod q) (for odd q), or r == 3 (mod 4) (for q=2).
+  # Notice: e -> (phi + 1 - e) maps r -> (1 - r) mod q!
+  #   Wait: for odd q, (1 - r) != 0 iff r != 1, and (1 - r) != 1 iff r != 0!
+  #   For mod 4: if e == 3 (mod 4), then phi + 1 - e == 0 + 1 - 3 == 2 (mod 4) (NOT valid).
+  # Instead, compute exact mean of valid residues mod each prime power via CRT!
+  # Even simpler: count valid residues per prime-power and their sum:
+  #   For independent residues mod (m1, m2, m3, m4) = (32, 9, 7, 607),
+  #   let w_i = (PHI / m_i) * inv(PHI / m_i, m_i) mod PHI.
+  #   Or simply iterate all valid (r32, r9, r7) = 8 * 3 * 5 = 120 triples,
+  #   find the unique base x in 0..2015 (since 32*9*7 = 2016), then sum over all
+  #   607 steps x + 2016*t (t = 0..606) excluding the 2 forbidden residues mod 607!
+  # 120 * 607 = 72,840 tiny steps -> exact and ultra-fast!
+
+  # phi = 32 * 27 * 7 * 607 = 6048 * 607 = 3671136.
+  var valid6048: seq[0 .. 6047]
+  for r in 0 ..< 6048:
+    if r % 4 == 3 and r % 3 == 2 and r % 7 != 0 and r % 7 != 1:
+      discard valid6048.push(r)
+
+  var total: 0 .. MAX_SUM = 0
+  for i in 0 ..< valid6048.len:
+    let base = valid6048[i]
+    for t in 0 ..< 607:
+      let e = base + 6048 * t
+      if e > 1 and e < PHI:
+        let m607 = e % 607
+        if m607 != 0 and m607 != 1:
+          if total <= MAX_SUM - e:
+            total = total + e
+
+  echo "Euler #182 = ", total

@@ -1,0 +1,41 @@
+# Advent-style Day 186: Overloaded Dispatch Over Distinct Tagged Unions
+# Defines two separate tagged unions (`NetEvent` and `DiskEvent`) and overloads
+# `latencyMs` across both union types plus individual variants.
+
+object TcpPing =
+  rtt: 1 .. 500
+
+object HttpReq =
+  rtt: 1 .. 500
+  retries: 0 .. 5
+
+type NetEvent = TcpPing or HttpReq
+
+object DiskRead =
+  blocks: 1 .. 100
+
+object DiskSync =
+  ms: 1 .. 200
+
+type DiskEvent = DiskRead or DiskSync
+
+func latencyMs(ev: NetEvent): 0 .. 5000 =
+  if type(ev) == TcpPing:
+    return ev.rtt
+  else:
+    return ev.rtt * (ev.retries + 1)
+
+func latencyMs(ev: DiskEvent): 0 .. 5000 =
+  if type(ev) == DiskRead:
+    return ev.blocks * 2
+  else:
+    return ev.ms
+
+thread main() =
+  let n1: NetEvent = TcpPing(12)
+  let n2: NetEvent = HttpReq(40, 2)
+  let d1: DiskEvent = DiskRead(35)
+  let d2: DiskEvent = DiskSync(95)
+
+  let total = latencyMs(n1) + latencyMs(n2) + latencyMs(d1) + latencyMs(d2)
+  echo "net=", latencyMs(n1) + latencyMs(n2), " disk=", latencyMs(d1) + latencyMs(d2), " total=", total

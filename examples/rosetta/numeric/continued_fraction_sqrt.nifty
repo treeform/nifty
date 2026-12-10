@@ -1,0 +1,44 @@
+# Rosetta Code: Continued Fraction Expansion of sqrt(N)
+# Computes the exact periodic continued fraction [a0; (a1, ..., ap)] for sqrt(23)
+# and sqrt(61) using integer recurrence (m, d, a) without floating-point error.
+
+proc cfPeriodLen(n: 2 .. 200): 0 .. 100 =
+  var a0: 1 .. 20 = 1
+  while (a0 + 1) * (a0 + 1) <= n max 20:
+    if a0 < 20:
+      a0 = a0 + 1
+    else:
+      break
+  if a0 * a0 == n:
+    return 0
+
+  var m: 0 .. 500 = 0
+  var d: 1 .. 500 = 1
+  var a: 0 .. 500 = a0
+  var period: 0 .. 100 = 0
+
+  while true max 100:
+    let nm = d * a - m
+    if nm < 0 or nm > 500:
+      break
+    m = nm
+    let diff = n - m * m
+    if diff <= 0:
+      break
+    let nd = diff / d
+    if nd < 1 or nd > 500:
+      break
+    d = nd
+    let na = (a0 + m) / d
+    if na <= 500:
+      a = na
+    else:
+      break
+    if period < 100:
+      period = period + 1
+    if a == 2 * a0:
+      break
+  return period
+
+thread main() =
+  echo "period(23)=", cfPeriodLen(23), " period(61)=", cfPeriodLen(61), " period(13)=", cfPeriodLen(13)

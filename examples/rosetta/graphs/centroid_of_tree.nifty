@@ -1,0 +1,61 @@
+# Rosetta Code: Tree Centroid Finder
+# Finds the centroid of an 8-node tree (vertex whose removal leaves all
+# connected components of size <= N/2) using iterative post-order subtree sizing.
+
+const N = 8
+
+thread main() =
+  var adj: array[N, set[0 .. 7]]
+  # Edges: 0-1, 1-2, 2-3, 3-4, 3-5, 2-6, 6-7 (centroid is vertex 2 or 3)
+  let uE: array[7, 0 .. 7] = [0, 1, 2, 3, 3, 2, 6]
+  let vE: array[7, 0 .. 7] = [1, 2, 3, 4, 5, 6, 7]
+  for e in 0 ..< 7:
+    adj[uE[e]].incl(vE[e])
+    adj[vE[e]].incl(uE[e])
+
+  # BFS from 0 to get parent + topological order
+  var parent: array[N, -1 .. 7]
+  for i in 0 ..< N:
+    parent[i] = -1
+  var order: array[N, 0 .. 7]
+  var vis: set[0 .. 7]
+  vis.incl(0)
+  order[0] = 0
+  var qh: 0 .. N = 0
+  var qt: 0 .. N = 1
+  while qh < qt max N:
+    let u = order[qh]
+    qh = qh + 1
+    for nb in adj[u]:
+      if not vis.contains(nb):
+        vis.incl(nb)
+        parent[nb] = u
+        if qt < N:
+          order[qt] = nb
+          qt = qt + 1
+
+  # Bottom-up subtree sizes
+  var sub: array[N, 1 .. N]
+  for i in 0 ..< N:
+    sub[i] = 1
+  var idx: 0 .. N = qt
+  while idx > 0 max N:
+    idx = idx - 1
+    let u = order[idx]
+    let p = parent[u]
+    if p >= 0 and sub[p] <= N - sub[u]:
+      sub[p] = sub[p] + sub[u]
+
+  # Find centroid: max(max child sub[c], N - sub[u]) <= N / 2
+  var centroid: -1 .. 7 = -1
+  for u in 0 ..< N:
+    var maxPart: 0 .. N = N - sub[u]
+    for nb in adj[u]:
+      if nb != parent[u] and sub[nb] > maxPart:
+        maxPart = sub[nb]
+    if maxPart <= N / 2:
+      centroid = u
+      break
+
+  if centroid >= 0:
+    echo "centroid=", centroid, " sub(centroid)=", sub[centroid]

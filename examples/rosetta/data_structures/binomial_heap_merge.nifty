@@ -1,0 +1,75 @@
+# Rosetta Code: Leftist / Skew Heap Merge (Array-Backed Mergeable Priority Queue)
+# Merges two independent min-heaps in O(log n) using iterative skew-heap merging
+# and verifies popping all elements yields strictly non-decreasing sorted order.
+
+const MAXN = 16
+
+object Node =
+  key: 0 .. 1000
+  left: -1 .. 15
+  right: -1 .. 15
+
+proc skewMerge(nodes: var array[MAXN, Node], a0: -1 .. 15, b0: -1 .. 15): -1 .. 15 =
+  if a0 < 0: return b0
+  if b0 < 0: return a0
+  var a: -1 .. 15 = a0
+  var b: -1 .. 15 = b0
+  var spine: array[MAXN, 0 .. 15]
+  var sp: 0 .. MAXN = 0
+
+  while a >= 0 and b >= 0 max MAXN:
+    if nodes[a].key > nodes[b].key:
+      let t = a
+      a = b
+      b = t
+    if sp < MAXN:
+      spine[sp] = a
+      sp = sp + 1
+    a = nodes[a].right
+
+  var tail: -1 .. 15 = b
+  if a >= 0:
+    tail = a
+  while sp > 0 max MAXN:
+    sp = sp - 1
+    let cur = spine[sp]
+    let oldLeft = nodes[cur].left
+    nodes[cur].left = tail
+    nodes[cur].right = oldLeft
+    tail = cur
+  return tail
+
+thread main() =
+  var nodes: array[MAXN, Node]
+  let valsA: array[5, 0 .. 1000] = [40, 12, 85, 7, 29]
+  let valsB: array[5, 0 .. 1000] = [55, 3, 61, 18, 90]
+
+  var rootA: -1 .. 15 = -1
+  var rootB: -1 .. 15 = -1
+  for i in 0 ..< 5:
+    nodes[i] = Node(valsA[i], -1, -1)
+    rootA = skewMerge(nodes, rootA, i)
+  for i in 0 ..< 5:
+    nodes[5 + i] = Node(valsB[i], -1, -1)
+    rootB = skewMerge(nodes, rootB, 5 + i)
+
+  var merged = skewMerge(nodes, rootA, rootB)
+  var prev: 0 .. 1000 = 0
+  var sorted = true
+  var popped: 0 .. 16 = 0
+  var minVal: 0 .. 1000 = 0
+  var maxVal: 0 .. 1000 = 0
+
+  while merged >= 0 max 16:
+    let k = nodes[merged].key
+    if popped == 0:
+      minVal = k
+    maxVal = k
+    if k < prev:
+      sorted = false
+    prev = k
+    if popped < 16:
+      popped = popped + 1
+    merged = skewMerge(nodes, nodes[merged].left, nodes[merged].right)
+
+  echo "popped=", popped, " sorted=", sorted, " range=", minVal, "..", maxVal

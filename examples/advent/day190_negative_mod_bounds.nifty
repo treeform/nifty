@@ -1,0 +1,25 @@
+# Advent-style Day 190: Euclidean Signed Modulo Ring Dial Simulation
+# Simulates a circular dial of 100 positions (0..99) with positive and negative
+# signed rotations, verifying Euclidean wrap-around `((x % M) + M) % M`.
+
+const DIAL = 100
+
+proc wrapDial(pos: -10000 .. 10000): 0 .. 99 =
+  let r = pos % DIAL
+  if r < 0:
+    return r + DIAL
+  return r
+
+thread main() =
+  let moves: array[10, -500 .. 500] = [-15, 42, -137, 250, -99, -1, 305, -412, 88, -21]
+  var pos: 0 .. 99 = 0
+  var zeroCross: 0 .. 100 = 0
+
+  for mv in moves:
+    let raw = pos + mv
+    if raw < 0 or raw >= DIAL:
+      if zeroCross < 100:
+        zeroCross = zeroCross + 1
+    pos = wrapDial(raw)
+
+  echo "finalPos=", pos, " wraps=", zeroCross

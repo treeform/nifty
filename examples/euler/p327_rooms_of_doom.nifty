@@ -1,0 +1,35 @@
+# Project Euler #327: Rooms of Doom
+# Find sum_{C=3..40} M(C, 30), where M(C, R) is the minimum number of cards
+# needed to traverse R security rooms with carry capacity C.
+# Recurrence:
+#   M(C, 0) = 1
+#   If M(C, r-1) < C: M(C, r) = M(C, r-1) + 1
+#   Else: need K = ceil((M(C, r-1) - C + 1) / (C - 2)) extra round trips,
+#         each costing 2 cards (net gain C - 2), so M(C, r) = M(C, r-1) + 2*K + 1.
+# Expected answer: 34315549139516.
+
+const MAX_CARDS = 1000000000000000
+
+proc minCards(cap: 3 .. 40, rooms: 0 .. 30): 1 .. MAX_CARDS =
+  var m: 1 .. MAX_CARDS = 1
+  let gain = cap - 2
+  for _ in 0 ..< rooms:
+    if m < cap:
+      if m < MAX_CARDS:
+        m = m + 1
+    else:
+      let excess = m - cap + 1
+      let trips = (excess + gain - 1) / gain
+      let add = 2 * trips + 1
+      if m <= MAX_CARDS - add:
+        m = m + add
+  return m
+
+thread main() =
+  var total: 0 .. MAX_CARDS = 0
+  for c in 3 .. 40:
+    let mc = minCards(c, 30)
+    if total <= MAX_CARDS - mc:
+      total = total + mc
+
+  echo "Euler #327 = ", total

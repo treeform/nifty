@@ -1,0 +1,63 @@
+# Rosetta Code: Semantic Version (`major.minor.patch`) Parser & Comparator
+# Parses `M.m.p` strings into `SemVer?` and compares version pairs.
+
+object SemVer =
+  major: 0 .. 1000
+  minor: 0 .. 1000
+  patch: 0 .. 1000
+
+proc parseSemVer(s: string[16]): SemVer? =
+  var parts: array[3, 0 .. 1000]
+  var partIdx: 0 .. 3 = 0
+  var acc: 0 .. 1000 = 0
+  var hasDig = false
+
+  for i in 0 ..< s.len:
+    let c = s[i]
+    if c == '.':
+      if not hasDig or partIdx >= 2:
+        return none
+      parts[partIdx] = acc
+      partIdx = partIdx + 1
+      acc = 0
+      hasDig = false
+    elif c >= '0' and c <= '9':
+      let d = c - '0'
+      if acc > 99:
+        return none
+      acc = acc * 10 + d
+      hasDig = true
+    else:
+      return none
+
+  if not hasDig or partIdx != 2:
+    return none
+  parts[2] = acc
+  return SemVer(parts[0], parts[1], parts[2])
+
+proc cmpSemVer(a: SemVer, b: SemVer): -1 .. 1 =
+  if a.major != b.major:
+    if a.major < b.major: return -1
+    return 1
+  if a.minor != b.minor:
+    if a.minor < b.minor: return -1
+    return 1
+  if a.patch != b.patch:
+    if a.patch < b.patch: return -1
+    return 1
+  return 0
+
+thread main() =
+  let v1 = parseSemVer("1.10.2")
+  let v2 = parseSemVer("1.2.99")
+  let v3 = parseSemVer("2.0.0")
+  let bad = parseSemVer("1.2")
+
+  var c12: -1 .. 1 = 0
+  var c13: -1 .. 1 = 0
+  if v1.ok and v2.ok:
+    c12 = cmpSemVer(v1, v2)
+  if v1.ok and v3.ok:
+    c13 = cmpSemVer(v1, v3)
+
+  echo "cmp(1.10.2,1.2.99)=", c12, " cmp(1.10.2,2.0.0)=", c13, " badOk=", bad.ok

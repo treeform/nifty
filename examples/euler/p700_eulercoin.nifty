@@ -1,0 +1,27 @@
+# Project Euler #700: Eulercoin
+# Find the sum of all Eulercoins for a = 1504170715041707, m = 4503599627370517.
+# Uses the Euclidean interval recurrence: maintain the smallest positive residue `lo`
+# and largest residue `hi` (mod m); each new Eulercoin decreases `lo` or increases `hi`.
+# Runs in ~160 iterations!
+# Expected answer: 1517926517777556.
+
+const A = 1504170715041707
+const M = 4503599627370517
+const MAX_SUM = 9000000000000000000
+
+thread main() =
+  var lo: 0 .. M = A
+  var hi: 0 .. M = A
+  var total: 0 .. MAX_SUM = A
+
+  while lo > 0 max 500:
+    let nextVal = lo + hi
+    if nextVal < M:
+      hi = nextVal
+    else:
+      let rem = nextVal - M
+      lo = rem
+      if total <= MAX_SUM - lo:
+        total = total + lo
+
+  echo "Euler #700 = ", total

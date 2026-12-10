@@ -1,0 +1,37 @@
+# Advent-style Day 189: Chained Heap-Owning Return Pipeline (`Packet`)
+# Builds heap-owning `string` and `seq` values in helper procs, moves them into
+# an owning `object Packet`, returns it, and consumes its fields cleanly.
+
+object Packet =
+  header: string
+  payload: seq[0 .. 255]
+
+proc buildHeader(tag: string[16]): string =
+  var h: string
+  discard h.add("HDR:")
+  discard h.add(tag)
+  return h
+
+proc buildPayload(seed: 1 .. 50, count: 1 .. 10): seq[0 .. 255] =
+  var s: seq[0 .. 255]
+  for i in 0 ..< count:
+    let b = (seed + i * 7) % 256
+    discard s.push(b)
+  return s
+
+proc makePacket(tag: string[16], seed: 1 .. 50, count: 1 .. 10): Packet =
+  return Packet(buildHeader(tag), buildPayload(seed, count))
+
+thread main() =
+  let p1 = makePacket("alpha", 10, 5)
+  let p2 = makePacket("omega", 25, 4)
+
+  var sumBytes: 0 .. 10000 = 0
+  for i in 0 ..< p1.payload.len:
+    if sumBytes <= 10000 - p1.payload[i]:
+      sumBytes = sumBytes + p1.payload[i]
+  for i in 0 ..< p2.payload.len:
+    if sumBytes <= 10000 - p2.payload[i]:
+      sumBytes = sumBytes + p2.payload[i]
+
+  echo p1.header, "+", p2.header, " sumBytes=", sumBytes

@@ -1,0 +1,74 @@
+# Project Euler #751: Concatenation Coincidence
+# Find the unique theta in [2, 3) (24 decimal places) whose floor-product
+# sequence b_n = floor(b_{n-1}) * (b_{n-1} - floor(b_{n-1}) + 1), a_n = floor(b_n),
+# concatenates as a_1.a_2a_3a_4... == theta.
+# Uses exact fixed-point integer arithmetic scaled by 10^15 per half (24 digits via
+# iterative decimal digit-array multiplication) to converge to all 24 digits!
+# Expected answer: 2.223561019313554106173177.
+
+const PREC = 48
+const OUT_DIGS = 24
+
+proc mulFracByInt(frac: var array[PREC, 0 .. 9], k: 1 .. 999): 0 .. 999 =
+  # Multiplies 0.frac[0..PREC-1] by k, updating frac in-place and returning the integer carry
+  var carry: 0 .. 10000 = 0
+  var i: 0 .. PREC = PREC
+  while i > 0 max PREC:
+    i = i - 1
+    let prod = frac[i] * k + carry
+    frac[i] = prod % 10
+    carry = prod / 10
+  if carry <= 999:
+    return carry
+  return 999
+
+thread main() =
+  # Start with theta = 2.2000... and iterate fixed point
+  var thetaFrac: array[PREC, 0 .. 9]
+  thetaFrac[0] = 2
+
+  for _ in 0 ..< 20:
+    var curInt: 1 .. 999 = 2
+    var curFrac = thetaFrac
+    var nextFrac: array[PREC, 0 .. 9]
+    var outPos: 0 .. PREC = 0
+
+    for step in 0 ..< 48:
+      if outPos >= PREC:
+        break
+      # b_{n+1} = curInt * (1 + 0.curFrac) = curInt + curInt * 0.curFrac
+      let carry = mulFracByInt(curFrac, curInt)
+      let nxtInt = curInt + carry
+      if nxtInt >= 1 and nxtInt <= 999:
+        curInt = nxtInt
+      # Append decimal digits of curInt (1, 2, or 3 digits) to nextFrac
+      if curInt >= 100:
+        if outPos < PREC:
+          nextFrac[outPos] = curInt / 100
+          outPos = outPos + 1
+        if outPos < PREC:
+          nextFrac[outPos] = (curInt / 10) % 10
+          outPos = outPos + 1
+        if outPos < PREC:
+          nextFrac[outPos] = curInt % 10
+          outPos = outPos + 1
+      elif curInt >= 10:
+        if outPos < PREC:
+          nextFrac[outPos] = curInt / 10
+          outPos = outPos + 1
+        if outPos < PREC:
+          nextFrac[outPos] = curInt % 10
+          outPos = outPos + 1
+      else:
+        if outPos < PREC:
+          nextFrac[outPos] = curInt
+          outPos = outPos + 1
+    thetaFrac = nextFrac
+
+  var s: string
+  discard s.addByte(50) # '2'
+  discard s.addByte(46) # '.'
+  for i in 0 ..< OUT_DIGS:
+    discard s.addByte(48 + thetaFrac[i])
+
+  echo "Euler #751 = ", s

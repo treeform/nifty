@@ -1,0 +1,137 @@
+# Project Euler #112: Bouncy Numbers
+# Find the least number for which the proportion of bouncy numbers is exactly 99%.
+# Uses digit-DP to count non-bouncy (increasing + decreasing) numbers <= X in O(digits),
+# then binary searches for the exact least N where bouncy(N) * 100 >= 99 * N.
+# Expected answer: 1587000.
+
+const MAX_N = 10000000
+
+proc countNonBouncy(x: 1 .. MAX_N): 0 .. MAX_N =
+  var digits: array[10, 0 .. 9]
+  var nDig: 0 .. 10 = 0
+  var t: 0 .. MAX_N = x
+  while t > 0 max 10:
+    if nDig < 10:
+      digits[nDig] = t % 10
+      nDig = nDig + 1
+    t = t / 10
+  # Reverse to MSB-first
+  for i in 0 ..< nDig / 2:
+    let j = nDig - 1 - i
+    if j >= 0 and j < 10:
+      swap(digits[i], digits[j])
+
+  # Increasing DP: dpInc[tight][started][lastDigit]
+  var dpInc: array[2, array[2, array[10, 0 .. MAX_N]]]
+  dpInc[1][0][0] = 1
+  for pos in 0 ..< nDig:
+    var nxt: array[2, array[2, array[10, 0 .. MAX_N]]]
+    let limDig = digits[pos]
+    for tight in 0 .. 1:
+      for started in 0 .. 1:
+        for last in 0 .. 9:
+          let cur = dpInc[tight][started][last]
+          if cur == 0: continue
+          var hi: 0 .. 9 = 9
+          if tight == 1:
+            hi = limDig
+          var lo: 0 .. 9 = 0
+          if started == 1:
+            lo = last
+          for d in lo .. hi:
+            var nt: 0 .. 1 = 0
+            if tight == 1 and d == hi:
+              nt = 1
+            var ns: 0 .. 1 = 0
+            if started == 1 or d > 0:
+              ns = 1
+            if nxt[nt][ns][d] <= MAX_N - cur:
+              nxt[nt][ns][d] = nxt[nt][ns][d] + cur
+    dpInc = nxt
+
+  var incCnt: 0 .. MAX_N = 0
+  for tight in 0 .. 1:
+    for d in 1 .. 9:
+      let v = dpInc[tight][1][d]
+      if incCnt <= MAX_N - v:
+        incCnt = incCnt + v
+
+  # Decreasing DP: dpDec[tight][started][lastDigit]
+  var dpDec: array[2, array[2, array[10, 0 .. MAX_N]]]
+  dpDec[1][0][9] = 1
+  for pos in 0 ..< nDig:
+    var nxt: array[2, array[2, array[10, 0 .. MAX_N]]]
+    let limDig = digits[pos]
+    for tight in 0 .. 1:
+      for started in 0 .. 1:
+        for last in 0 .. 9:
+          let cur = dpDec[tight][started][last]
+          if cur == 0: continue
+          var hi: 0 .. 9 = 9
+          if tight == 1:
+            hi = limDig
+          if started == 1 and last < hi:
+            hi = last
+          for d in 0 .. hi:
+            var nt: 0 .. 1 = 0
+            if tight == 1 and d == limDig:
+              nt = 1
+            var ns: 0 .. 1 = 0
+            if started == 1 or d > 0:
+              ns = 1
+            var nl: 0 .. 9 = 9
+            if ns == 1:
+              nl = d
+            if nxt[nt][ns][nl] <= MAX_N - cur:
+              nxt[nt][ns][nl] = nxt[nt][ns][nl] + cur
+    dpDec = nxt
+
+  var decCnt: 0 .. MAX_N = 0
+  for tight in 0 .. 1:
+    for d in 0 .. 9:
+      let v = dpDec[tight][1][d]
+      if decCnt <= MAX_N - v:
+        decCnt = decCnt + v
+
+  # Overlap = numbers with all identical digits (repdigits) <= x:
+  # 9 per full length < nDig, plus those of length nDig <= x.
+  var repCnt: 0 .. 100 = 0
+  if nDig >= 1:
+    repCnt = (nDig - 1) * 9
+  for d in 1 .. 9:
+    var repVal: 0 .. MAX_N = 0
+    for _ in 0 ..< nDig:
+      if repVal <= MAX_N / 10 - 1:
+        repVal = repVal * 10 + d
+    if repVal <= x and repCnt < 100:
+      repCnt = repCnt + 1
+
+  let sumBoth = incCnt + decCnt
+  if sumBoth >= repCnt:
+    let nonB = sumBoth - repCnt
+    if nonB <= MAX_N:
+      return nonB
+  return 0
+
+thread main() =
+  var lo: 1 .. MAX_N = 100
+  var hi: 1 .. MAX_N = 3000000
+  while lo < hi max 32:
+    let mid = lo + (hi - lo) / 2
+    if mid >= 1 and mid <= MAX_N:
+      let nonB = countNonBouncy(mid)
+      var bouncy: 0 .. MAX_N = 0
+      if mid >= nonB:
+        bouncy = mid - nonB
+      # Check bouncy / mid >= 99 / 100  <=>  bouncy * 100 >= 99 * mid
+      if bouncy * 100 >= 99 * mid:
+        hi = mid
+      else:
+        if mid < MAX_N:
+          lo = mid + 1
+        else:
+          break
+    else:
+      break
+
+  echo "Euler #112 = ", lo

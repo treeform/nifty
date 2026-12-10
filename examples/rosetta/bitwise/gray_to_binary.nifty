@@ -1,0 +1,32 @@
+# Rosetta Code: Gray Code to Binary Round-Trip & Adjacency Check
+# Converts 0..63 to Gray code, verifies adjacent Gray codes differ in exactly 1 bit,
+# and decodes back to binary via prefix XOR shifts.
+
+proc binToGray(n: 0 .. 63): 0 .. 63 =
+  return (n bitxor (n shr 1)) bitand 63
+
+proc grayToBin(g: 0 .. 63): 0 .. 63 =
+  var x: 0 .. 63 = g
+  x = x bitxor (x shr 4)
+  x = x bitxor (x shr 2)
+  x = x bitxor (x shr 1)
+  return x bitand 63
+
+proc isPow2(x: 0 .. 63): bool =
+  return x > 0 and (x bitand (x - 1)) == 0
+
+thread main() =
+  var allRoundtrip = true
+  var allAdj = true
+  var prevG: 0 .. 63 = binToGray(0)
+  for n in 0 .. 63:
+    let g = binToGray(n)
+    if grayToBin(g) != n:
+      allRoundtrip = false
+    if n > 0:
+      let diff = (g bitxor prevG) bitand 63
+      if not isPow2(diff):
+        allAdj = false
+    prevG = g
+
+  echo "roundtrip=", allRoundtrip, " singleBitAdj=", allAdj, " gray(42)=", binToGray(42)

@@ -1,0 +1,38 @@
+# Advent-style Day 187: Dense `map[0 .. 7, Op]` Storing Tagged-Union Values
+# Stores 3-variant `Op` tagged unions inside a dense range-keyed map and
+# executes them in ascending key order.
+
+object AddOp =
+  v: 1 .. 100
+
+object SubOp =
+  v: 1 .. 100
+
+object MulOp =
+  k: 2 .. 5
+
+type Op = AddOp or SubOp or MulOp
+
+thread main() =
+  var prog: map[0 .. 7, Op]
+  prog[0] = AddOp(15)
+  prog[2] = MulOp(3)
+  prog[4] = SubOp(7)
+  prog[6] = MulOp(2)
+  prog[7] = AddOp(4)
+
+  var acc: -10000 .. 10000 = 5
+  for pc, op in prog:
+    if type(op) == AddOp:
+      if acc <= 10000 - op.v:
+        acc = acc + op.v
+    elif type(op) == SubOp:
+      let nxt = acc - op.v
+      if nxt >= -10000:
+        acc = nxt
+    else:
+      if acc >= -2000 and acc <= 2000:
+        acc = acc * op.k
+
+  # ((5 + 15) * 3 - 7) * 2 + 4 = (60 - 7) * 2 + 4 = 110
+  echo "steps=", prog.len, " acc=", acc

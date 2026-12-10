@@ -1,0 +1,41 @@
+# Advent-style Day 192: Generic `$N`/`$T` Square Matrix Diagonal Stats
+# Instantiates generic 2D square matrix procedures (`diagMax`, `diagMin`, `diagTrace`)
+# over bounded integers, `float32`, and `float64` matrices.
+
+proc diagMax(m: array[$N, array[$N, $T]]): $T =
+  var best: $T = m[0][0]
+  for i in 1 ..< $N:
+    if m[i][i] > best:
+      best = m[i][i]
+  return best
+
+proc diagMin(m: array[$N, array[$N, $T]]): $T =
+  var best: $T = m[0][0]
+  for i in 1 ..< $N:
+    if m[i][i] < best:
+      best = m[i][i]
+  return best
+
+proc floatTrace(m: array[$N, array[$N, $T]]): $T =
+  var acc: $T = m[0][0]
+  for i in 1 ..< $N:
+    acc = acc + m[i][i]
+  return acc
+
+thread main() =
+  let mi: array[3, array[3, -100 .. 100]] = [
+    [12, 1, 2],
+    [3, -5, 4],
+    [5, 6, 27]
+  ]
+  let mf32: array[2, array[2, float32]] = [
+    [1.25, 0.5],
+    [0.5, 3.75]
+  ]
+  let mf64: array[3, array[3, float64]] = [
+    [2.5, 0.0, 0.0],
+    [0.0, -1.25, 0.0],
+    [0.0, 0.0, 4.75]
+  ]
+
+  echo "int=(", diagMin(mi), "..", diagMax(mi), ") f32Trace*100=", (floatTrace(mf32) * 100.0).toInt, " f64Trace*100=", (floatTrace(mf64) * 100.0).toInt

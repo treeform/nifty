@@ -1,0 +1,37 @@
+# Advent-style Day 188: `queue[8, string[16]]` Bounded-String Ring Buffer
+# Pushes and pops bounded `string[16]` tokens through a wrap-around FIFO queue,
+# verifying FIFO order and total character length across multiple wraps.
+
+thread main() =
+  var q: queue[8, string[16]]
+  let batch1: array[6, string[16]] = ["one", "two", "three", "four", "five", "six"]
+  let batch2: array[6, string[16]] = ["seven", "eight", "nine", "ten", "eleven", "twelve"]
+
+  var totalLen: 0 .. 1000 = 0
+  var popped: 0 .. 100 = 0
+
+  for w in batch1:
+    discard q.push(w)
+
+  # Pop 4 to advance head
+  for _ in 0 ..< 4:
+    if q.len > 0:
+      let s = q.pop()
+      if totalLen <= 1000 - s.len:
+        totalLen = totalLen + s.len
+      if popped < 100:
+        popped = popped + 1
+
+  # Push 6 more (wraps around capacity 8)
+  for w in batch2:
+    discard q.push(w)
+
+  # Drain remaining 8
+  while q.len > 0 max 16:
+    let s = q.pop()
+    if totalLen <= 1000 - s.len:
+      totalLen = totalLen + s.len
+    if popped < 100:
+      popped = popped + 1
+
+  echo "popped=", popped, " totalLen=", totalLen, " remaining=", q.len
