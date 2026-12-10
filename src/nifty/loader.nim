@@ -45,7 +45,7 @@ type
 
 const keywords = ["const", "var", "let", "type", "opaque", "object",
   "extern", "func", "proc", "thread", "return", "break", "continue", "echo",
-  "discard", "if", "elif", "else", "while", "max", "for", "in", "notin",
+  "discard", "if", "elif", "else", "when", "while", "max", "for", "in", "notin",
   "downto", "countdown", "loop", "block", "with", "and", "or", "not", "is",
   "bitand", "bitor", "bitxor", "shl", "shr", "swap", "true", "false", "none",
   "boundedBy"]
@@ -138,6 +138,158 @@ proc importPath(ld: Loader, parent: SourceModule, name: string, bare: bool,
     return $combine(parseUri(parent.path), parseUri(source.replace('\\', '/')))
   err(line, "cannot find import '" & name & "' (" & local & " does not exist)")
 
+proc buildDefines(portableIo: bool): HashSet[string] =
+  if portableIo:
+    result.incl "wasm"
+    result.incl "wasm64"
+  else:
+    when defined(macosx):
+      result.incl "macosx"
+      result.incl "macos"
+      result.incl "posix"
+    elif defined(linux):
+      result.incl "linux"
+      result.incl "posix"
+    elif defined(windows):
+      result.incl "windows"
+
+proc evalWhenExpr(tokens: seq[Token], pos: var int,
+    defines: HashSet[string]): bool
+
+proc evalWhenAtom(tokens: seq[Token], pos: var int,
+    defines: HashSet[string]): bool =
+  if pos >= tokens.len:
+    err(1, "expected compile-time condition in 'when'")
+  let t = tokens[pos]
+  if t.kind == IdentToken and t.text == "defined":
+    inc pos
+    if pos >= tokens.len or tokens[pos].text != "(":
+      err(t.line, "expected '(' after 'defined'")
+    inc pos
+    if pos >= tokens.len or tokens[pos].kind != IdentToken:
+      err(t.line, "expected symbol name inside defined(...)")
+    let sym = tokens[pos].text
+    inc pos
+    if pos >= tokens.len or tokens[pos].text != ")":
+      err(t.line, "expected ')' after defined(" & sym)
+    inc pos
+    return sym in defines
+  elif t.kind == IdentToken and t.text == "true":
+    inc pos
+    return true
+  elif t.kind == IdentToken and t.text == "false":
+    inc pos
+    return false
+  elif t.kind == OpToken and t.text == "(":
+    inc pos
+    result = evalWhenExpr(tokens, pos, defines)
+    if pos >= tokens.len or tokens[pos].text != ")":
+      err(t.line, "expected ')' in 'when' condition")
+    inc pos
+  else:
+    err(t.line, "unsupported 'when' condition token: '" & t.text & "'")
+
+proc evalWhenNot(tokens: seq[Token], pos: var int,
+    defines: HashSet[string]): bool =
+  if pos < tokens.len and tokens[pos].kind == IdentToken and tokens[pos].text == "not":
+    inc pos
+    return not evalWhenNot(tokens, pos, defines)
+  evalWhenAtom(tokens, pos, defines)
+
+proc evalWhenAnd(tokens: seq[Token], pos: var int,
+    defines: HashSet[string]): bool =
+  result = evalWhenNot(tokens, pos, defines)
+  while pos < tokens.len and tokens[pos].kind == IdentToken and tokens[pos].text == "and":
+    inc pos
+    let rhs = evalWhenNot(tokens, pos, defines)
+    result = result and rhs
+
+proc evalWhenExpr(tokens: seq[Token], pos: var int,
+    defines: HashSet[string]): bool =
+  result = evalWhenAnd(tokens, pos, defines)
+  while pos < tokens.len and tokens[pos].kind == IdentToken and tokens[pos].text == "or":
+    inc pos
+    let rhs = evalWhenAnd(tokens, pos, defines)
+    result = result or rhs
+
+proc collectWhenBody(tokens: seq[Token], pos: var int, line: int): seq[Token] =
+  if pos < tokens.len and tokens[pos].kind == NewlineToken:
+    inc pos
+    if pos >= tokens.len or tokens[pos].kind != IndentToken:
+      err(line, "expected indented block after 'when:'")
+    inc pos
+    var depth = 1
+    while pos < tokens.len and depth > 0:
+      if tokens[pos].kind == IndentToken:
+        inc depth
+        result.add tokens[pos]
+      elif tokens[pos].kind == DedentToken:
+        dec depth
+        if depth > 0:
+          result.add tokens[pos]
+      else:
+        result.add tokens[pos]
+      inc pos
+  else:
+    while pos < tokens.len and tokens[pos].kind notin {NewlineToken, EofToken}:
+      result.add tokens[pos]
+      inc pos
+    if pos < tokens.len and tokens[pos].kind == NewlineToken:
+      result.add tokens[pos]
+      inc pos
+
+proc expandWhen(tokens: seq[Token], defines: HashSet[string]): seq[Token] =
+  var i = 0
+  var atStmtStart = true
+  while i < tokens.len:
+    let tok = tokens[i]
+    if atStmtStart and tok.kind == IdentToken and tok.text == "when":
+      var taken = false
+      var chosen: seq[Token]
+      var first = true
+      while i < tokens.len:
+        let kw = tokens[i]
+        if first and kw.kind == IdentToken and kw.text == "when":
+          first = false
+          inc i
+          let cond = evalWhenExpr(tokens, i, defines)
+          if i >= tokens.len or tokens[i].text != ":":
+            err(kw.line, "expected ':' after 'when' condition")
+          inc i
+          let body = collectWhenBody(tokens, i, kw.line)
+          if cond and not taken:
+            taken = true
+            chosen = body
+        elif not first and kw.kind == IdentToken and kw.text == "elif":
+          inc i
+          let cond = evalWhenExpr(tokens, i, defines)
+          if i >= tokens.len or tokens[i].text != ":":
+            err(kw.line, "expected ':' after 'elif' condition")
+          inc i
+          let body = collectWhenBody(tokens, i, kw.line)
+          if cond and not taken:
+            taken = true
+            chosen = body
+        elif not first and kw.kind == IdentToken and kw.text == "else":
+          inc i
+          if i >= tokens.len or tokens[i].text != ":":
+            err(kw.line, "expected ':' after 'else'")
+          inc i
+          let body = collectWhenBody(tokens, i, kw.line)
+          if not taken:
+            taken = true
+            chosen = body
+          break
+        else:
+          break
+      if taken:
+        result.add expandWhen(chosen, defines)
+      atStmtStart = true
+    else:
+      result.add tok
+      atStmtStart = tok.kind in {NewlineToken, IndentToken, DedentToken}
+      inc i
+
 proc load(ld: Loader, source, path: string, main: bool,
     line: int): SourceModule =
   let key = if ld.resolver != nil: path else: identity(path)
@@ -158,8 +310,9 @@ proc load(ld: Loader, source, path: string, main: bool,
     elif ld.resolver != nil: ld.supplied[path]
     elif result.remote: ld.cache.readRemote(path, line)
     else: readFile(path)
-  let tokens = tokenize(text, result.index * fileLineBase +
+  let rawTokens = tokenize(text, result.index * fileLineBase +
     (if main: ld.mainLineOffset else: 0))
+  let tokens = expandWhen(rawTokens, buildDefines(ld.portableIo))
   var index = 0
   while index < tokens.len and tokens[index].kind == IdentToken and tokens[index].text == "import":
     let start = index

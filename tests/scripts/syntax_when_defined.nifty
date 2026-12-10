@@ -1,0 +1,32 @@
+when defined(wasm):
+  const PlatformKind = 4
+elif defined(macosx):
+  const PlatformKind = 1
+elif defined(linux):
+  const PlatformKind = 2
+elif defined(windows):
+  const PlatformKind = 3
+else:
+  const PlatformKind = 0
+
+when defined(macosx) or defined(linux):
+  const IsPosix = 1
+else:
+  const IsPosix = 0
+
+func detectInsideProc(): 0 .. 10 =
+  when defined(wasm):
+    return 4
+  elif not defined(windows):
+    return 1
+  else:
+    return 3
+
+thread main() =
+  let ok = PlatformKind >= 1 and PlatformKind <= 4
+  let matchProc = (PlatformKind == 4 and detectInsideProc() == 4) or
+    (PlatformKind != 4 and detectInsideProc() != 4)
+  let posixOk = (PlatformKind == 4 and IsPosix == 0) or
+    ((PlatformKind == 1 or PlatformKind == 2) and IsPosix == 1) or
+    (PlatformKind == 3 and IsPosix == 0)
+  echo ok, " ", matchProc, " ", posixOk

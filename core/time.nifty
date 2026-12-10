@@ -1,7 +1,12 @@
 # Core monotonic clock, wall clock, and sleep utilities via POSIX libc FFI.
 
 const ClockRealtime = 0
-const ClockMonotonic = 6  # macOS CLOCK_MONOTONIC
+when defined(macosx):
+  const ClockMonotonic = 6
+elif defined(linux):
+  const ClockMonotonic = 1
+else:
+  const ClockMonotonic = 0
 
 object TimeSpec =
   tvSec: int64

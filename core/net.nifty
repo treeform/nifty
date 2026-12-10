@@ -1,8 +1,12 @@
 # Core TCP networking utilities over POSIX/Darwin libc sockets.
 
 const NetChunk = 4096
-const SolSocket = 65535   # Darwin SOL_SOCKET
-const SoReuseAddr = 4     # Darwin SO_REUSEADDR
+when defined(macosx):
+  const SolSocket = 65535
+  const SoReuseAddr = 4
+else:
+  const SolSocket = 1
+  const SoReuseAddr = 2
 
 object Socket =
   fd: int32
@@ -69,8 +73,12 @@ func parseIpV4(s: string): IpV4? =
 
 func makeSockAddr(ip: IpV4, port: 0 .. 65535): array[16, uint8] =
   var sa: array[16, uint8]
-  sa[0] = 16
-  sa[1] = 2              # AF_INET (Darwin sockaddr_in)
+  when defined(macosx):
+    sa[0] = 16
+    sa[1] = 2              # AF_INET (Darwin sockaddr_in)
+  else:
+    sa[0] = 2              # AF_INET (Linux/POSIX sockaddr_in)
+    sa[1] = 0
   sa[2] = port / 256
   sa[3] = port % 256
   sa[4] = ip.a
