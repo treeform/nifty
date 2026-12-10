@@ -1,0 +1,51 @@
+# Rosetta Code: Soundex
+# https://rosettacode.org/wiki/Soundex
+#
+# Computes 4-character American Soundex codes returning owned `string?`.
+
+func soundexCode(b: 0 .. 255): 0 .. 6 =
+  var u: 0 .. 255 = b
+  if u >= 97 and u <= 122:
+    u = u - 32
+  if u == 66 or u == 70 or u == 80 or u == 86: return 1  # B F P V
+  if u == 67 or u == 71 or u == 74 or u == 75 or
+      u == 81 or u == 83 or u == 88 or u == 90: return 2 # C G J K Q S X Z
+  if u == 68 or u == 84: return 3                        # D T
+  if u == 76: return 4                                   # L
+  if u == 77 or u == 78: return 5                        # M N
+  if u == 82: return 6                                   # R
+  return 0
+
+proc soundex(word: string[32]): string? =
+  if word.len == 0:
+    return none
+  var outStr: string
+  var first: 0 .. 255 = word[0]
+  if first >= 97 and first <= 122:
+    first = first - 32
+  if not outStr.addByte(first):
+    return none
+  var prev: 0 .. 6 = soundexCode(first)
+  for i in 1 ..< word.len:
+    let code = soundexCode(word[i])
+    if code != 0 and code != prev and outStr.len < 4:
+      if not outStr.addByte(48 + code):
+        return none
+    prev = code
+  while outStr.len < 4 max 4:
+    if not outStr.addByte(48):  # '0'
+      return none
+  return outStr
+
+proc show(w: string[32]) =
+  let s = soundex(w)
+  if s.ok:
+    echo w, " -> ", s
+
+thread main() =
+  show("Robert")
+  show("Rupert")
+  show("Rubin")
+  show("Ashcraft")
+  show("Tymczak")
+  show("Pfister")

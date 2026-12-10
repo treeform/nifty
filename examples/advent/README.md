@@ -1,6 +1,6 @@
 # Advent-of-Code-Style Examples in Nifty
 
-10 puzzle-style programs exercising parsing, 2D grid simulation, BFS, tagged unions, sparse string maps, bitwise hashing, and multi-threaded search.
+16 puzzle-style programs exercising parsing, 2D grid simulation, BFS, tagged unions, sparse/dense maps, locks, bitwise packet decoding, dynamic owned containers, and multi-threaded search.
 
 ## Running
 

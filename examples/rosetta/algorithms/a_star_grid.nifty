@@ -1,0 +1,66 @@
+# Rosetta Code: A* search algorithm
+# https://rosettacode.org/wiki/A*_search_algorithm
+#
+# A* shortest path on an 8x8 obstacle grid using Manhattan heuristic.
+
+const Size = 8
+const Inf = 1000
+
+func absDiff(a, b: 0 ..< Size): 0 ..< Size =
+  if a >= b: return a - b
+  return b - a
+
+func heuristic(r, c, er, ec: 0 ..< Size): 0 .. 16 =
+  return absDiff(r, er) + absDiff(c, ec)
+
+thread main() =
+  var wall: array[Size, array[Size, bool]]
+  for r in 1 .. 6:
+    wall[r][3] = true
+  wall[6][3] = false
+  for r in 0 .. 5:
+    wall[r][5] = true
+  wall[1][5] = false
+
+  var gScore: array[Size, array[Size, 0 .. Inf]]
+  var closed: array[Size, array[Size, bool]]
+  for r in 0 ..< Size:
+    for c in 0 ..< Size:
+      gScore[r][c] = Inf
+
+  let er: 0 ..< Size = 7
+  let ec: 0 ..< Size = 7
+  gScore[0][0] = 0
+
+  for step in 0 ..< 64:
+    var bestF: 0 .. 2000 = 2000
+    var br: 0 ..< Size = 0
+    var bc: 0 ..< Size = 0
+    var found = false
+    for r in 0 ..< Size:
+      for c in 0 ..< Size:
+        if not closed[r][c] and gScore[r][c] < Inf:
+          let f = gScore[r][c] + heuristic(r, c, er, ec)
+          if f < bestF:
+            bestF = f
+            br = r
+            bc = c
+            found = true
+    if not found:
+      break
+    closed[br][bc] = true
+    if br == er and bc == ec:
+      break
+    let curG = gScore[br][bc]
+    if curG < Inf - 1:
+      let ng = curG + 1
+      if br > 0 and not wall[br - 1][bc] and ng < gScore[br - 1][bc]:
+        gScore[br - 1][bc] = ng
+      if br + 1 < Size and not wall[br + 1][bc] and ng < gScore[br + 1][bc]:
+        gScore[br + 1][bc] = ng
+      if bc > 0 and not wall[br][bc - 1] and ng < gScore[br][bc - 1]:
+        gScore[br][bc - 1] = ng
+      if bc + 1 < Size and not wall[br][bc + 1] and ng < gScore[br][bc + 1]:
+        gScore[br][bc + 1] = ng
+
+  echo "A* shortest path (0,0)->(7,7) = ", gScore[er][ec]

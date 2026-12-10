@@ -1,0 +1,49 @@
+# Advent-style Day 16: Word Ladder BFS (Dynamic Owned `seq[string]`)
+# Finds shortest 1-letter transformation path from "hit" to "cog" using
+# dynamic `seq[string]` and borrow-checked string indexing.
+
+func oneDiff(a, b: string): bool =
+  if a.len != b.len:
+    return false
+  var diffs: 0 .. 64 = 0
+  for i in 0 ..< a.len:
+    if i < b.len and a[i] != b[i]:
+      if diffs < 64:
+        diffs = diffs + 1
+  return diffs == 1
+
+proc addWord(dict: var seq[string], lit: string[8]): bool =
+  var s: string
+  if not s.add(lit):
+    return false
+  return dict.add(s)
+
+thread main() =
+  var dict: seq[string]
+  discard addWord(dict, "hit")
+  discard addWord(dict, "hot")
+  discard addWord(dict, "dot")
+  discard addWord(dict, "dog")
+  discard addWord(dict, "lot")
+  discard addWord(dict, "log")
+  discard addWord(dict, "cog")
+
+  var dist: array[16, -1 .. 32]
+  for i in 0 ..< 16:
+    dist[i] = -1
+
+  var q: queue[16, 0 ..< 16]
+  dist[0] = 1
+  discard q.push(0)
+
+  while q.len > 0 max 16:
+    let u = q.pop()
+    if u < dict.len:
+      let du = dist[u]
+      for v in 0 ..< dict.len:
+        if v < 16 and dist[v] == -1 and du >= 0 and du < 32:
+          if oneDiff(dict[u], dict[v]):
+            dist[v] = du + 1
+            discard q.push(v)
+
+  echo "word ladder length (hit -> cog) = ", dist[6]

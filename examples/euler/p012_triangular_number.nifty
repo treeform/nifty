@@ -1,0 +1,39 @@
+# Project Euler #12: Highly divisible triangular number (> 500 divisors)
+# https://projecteuler.net/problem=12
+# Answer: 76576500
+
+func countDivisors(n: 1 .. 100000000): 1 .. 10000 =
+  var x: 1 .. 100000000 = n
+  var total: 1 .. 10000 = 1
+  var d: 2 .. 10000 = 2
+  while d <= 10000 and d * d <= x max 10000:
+    var exp: 0 .. 64 = 0
+    while x % d == 0 max 64:
+      let q = x / d
+      if q >= 1:
+        x = q
+      else:
+        break
+      if exp < 64:
+        exp = exp + 1
+    if exp > 0:
+      let mult = exp + 1
+      let prod = total * mult
+      if prod <= 10000:
+        total = prod
+    if d < 10000:
+      d = d + 1
+    else:
+      break
+  if x > 1 and total <= 5000:
+    total = total * 2
+  return total
+
+thread main() =
+  var tri: 0 .. 100000000 = 0
+  for n in 1 .. 15000:
+    if tri <= 100000000 - n:
+      tri = tri + n
+    if tri >= 1 and countDivisors(tri) > 500:
+      echo "Euler #12 = ", tri
+      break

@@ -1,0 +1,15 @@
+# Project Euler #6: Sum square difference (1..100)
+# https://projecteuler.net/problem=6
+# Answer: 25164150
+
+thread main() =
+  var sum: 0 .. 10000 = 0
+  var sumSq: 0 .. 1000000 = 0
+  for n in 1 .. 100:
+    if sum <= 10000 - n:
+      sum = sum + n
+    let sq = n * n
+    if sumSq <= 1000000 - sq:
+      sumSq = sumSq + sq
+  let sqSum = sum * sum
+  echo "Euler #6 = ", sqSum - sumSq

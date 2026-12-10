@@ -1,0 +1,28 @@
+# Project Euler #20: Factorial digit sum (100!)
+# https://projecteuler.net/problem=20
+# Answer: 648
+
+const MaxDigits = 200
+
+thread main() =
+  var digits: array[MaxDigits, 0 .. 9]
+  digits[0] = 1
+  var size: 1 .. MaxDigits = 1
+
+  for mult in 2 .. 100:
+    var carry: 0 .. 1000 = 0
+    for i in 0 ..< size:
+      let prod = digits[i] * mult + carry
+      digits[i] = prod % 10
+      carry = prod / 10
+    while carry > 0 max 4:
+      if size < MaxDigits:
+        digits[size] = carry % 10
+        size = size + 1
+      carry = carry / 10
+
+  var total: 0 .. 2000 = 0
+  for i in 0 ..< size:
+    if total <= 2000 - digits[i]:
+      total = total + digits[i]
+  echo "Euler #20 = ", total

@@ -1,0 +1,33 @@
+# Rosetta Code: Runge-Kutta method (RK4)
+# https://rosettacode.org/wiki/Runge-Kutta_method
+#
+# Solves dy/dt = t * sqrt(y), y(0) = 1 on t in [0, 10] with step dt = 0.1.
+# Exact solution: y(t) = (t^2 + 4)^2 / 16 (so y(10) = 676).
+
+func fsqrt(x: float64): float64 =
+  if x <= 0.0:
+    return 0.0
+  var g: float64 = x
+  for i in 0 ..< 25:
+    g = 0.5 * (g + x / g)
+  return g
+
+func deriv(t, y: float64): float64 =
+  return t * fsqrt(y)
+
+thread main() =
+  var t: float64 = 0.0
+  var y: float64 = 1.0
+  let dt: float64 = 0.1
+  for step in 0 .. 100:
+    if step % 20 == 0:
+      let exact = ((t * t + 4.0) * (t * t + 4.0)) / 16.0
+      let scaled = (y * 1000.0 + 0.5).toInt
+      let exactScaled = (exact * 1000.0 + 0.5).toInt
+      echo "t=", step / 10, " y*1000=", scaled, " exact*1000=", exactScaled
+    let k1 = dt * deriv(t, y)
+    let k2 = dt * deriv(t + 0.5 * dt, y + 0.5 * k1)
+    let k3 = dt * deriv(t + 0.5 * dt, y + 0.5 * k2)
+    let k4 = dt * deriv(t + dt, y + k3)
+    y = y + (k1 + 2.0 * k2 + 2.0 * k3 + k4) / 6.0
+    t = t + dt

@@ -1,0 +1,31 @@
+# Project Euler #25: 100-digit Fibonacci number index
+# https://projecteuler.net/problem=25
+# Finds the 1-based index of the first Fibonacci term with 100 digits (476).
+
+const TargetDigits = 100
+
+thread main() =
+  var a: array[TargetDigits, 0 .. 9]
+  var b: array[TargetDigits, 0 .. 9]
+  var c: array[TargetDigits, 0 .. 9]
+  a[0] = 1
+  b[0] = 1
+  var size: 1 .. TargetDigits = 1
+  var idx: 1 .. 1000 = 2
+
+  while size < TargetDigits max 600:
+    var carry: 0 .. 1 = 0
+    for i in 0 ..< size:
+      let s = a[i] + b[i] + carry
+      c[i] = s % 10
+      carry = s / 10
+    if carry == 1 and size < TargetDigits:
+      c[size] = 1
+      size = size + 1
+    for i in 0 ..< size:
+      a[i] = b[i]
+      b[i] = c[i]
+    if idx < 1000:
+      idx = idx + 1
+
+  echo "Euler #25 (100 digits) = ", idx

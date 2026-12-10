@@ -1,0 +1,26 @@
+# Project Euler #21: Amicable numbers under 10,000
+# https://projecteuler.net/problem=21
+# Answer: 31626
+
+const Limit = 10000
+
+thread main() =
+  var divSum: array[Limit, 0 .. 100000]
+  for d in 1 ..< Limit:
+    if d <= Limit / 2:
+      var m: 0 .. Limit = d * 2
+      while m < Limit max Limit:
+        if divSum[m] <= 100000 - d:
+          divSum[m] = divSum[m] + d
+        if m <= Limit - d:
+          m = m + d
+        else:
+          break
+
+  var total: 0 .. 1000000 = 0
+  for a in 2 ..< Limit:
+    let b = divSum[a]
+    if b != a and b >= 1 and b < Limit and divSum[b] == a:
+      if total <= 1000000 - a:
+        total = total + a
+  echo "Euler #21 = ", total

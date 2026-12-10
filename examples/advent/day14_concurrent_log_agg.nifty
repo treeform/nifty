@@ -1,0 +1,35 @@
+# Advent-style Day 14: Concurrent Log Aggregator (Lock + Dense Map)
+# Two worker threads aggregate event codes into a lock-protected dense map.
+
+var statsLock: Lock
+var counts: map[0 .. 7, 0 .. 10000]
+var doneCh: channel[4, 0 .. 1]
+
+thread workerA() =
+  for i in 0 ..< 200:
+    let bucket = (i * 3) bitand 7
+    with statsLock:
+      let cur = counts.get(bucket, 0)
+      if cur < 10000:
+        counts.put(bucket, cur + 1)
+  doneCh.send(1)
+
+thread workerB() =
+  for i in 0 ..< 200:
+    let bucket = (i * 5 + 1) bitand 7
+    with statsLock:
+      let cur = counts.get(bucket, 0)
+      if cur < 10000:
+        counts.put(bucket, cur + 1)
+  doneCh.send(1)
+
+thread main() =
+  discard doneCh.recv()
+  discard doneCh.recv()
+  var total: 0 .. 10000 = 0
+  with statsLock:
+    for k in 0 .. 7:
+      let v = counts.get(k, 0)
+      if total <= 10000 - v:
+        total = total + v
+  echo "total events aggregated = ", total

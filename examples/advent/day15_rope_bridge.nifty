@@ -1,0 +1,58 @@
+# Advent-style Day 15: Rope Bridge (10-Knot Rope Physics)
+# Simulates a 10-knot rope following head moves and counts unique tail cells.
+
+object Knot =
+  x: 0 .. 63
+  y: 0 .. 63
+
+func stepToward(cur, target: 0 .. 63): 0 .. 63 =
+  if cur < target and cur < 63:
+    return cur + 1
+  if cur > target and cur > 0:
+    return cur - 1
+  return cur
+
+func dist1(a, b: 0 .. 63): 0 .. 63 =
+  if a >= b:
+    return a - b
+  return b - a
+
+proc moveRope(rope: var array[10, Knot], dir: 0 .. 3, steps: 1 .. 15,
+    visited: var set[0 .. 4095]) =
+  for s in 0 ..< steps:
+    if dir == 0 and rope[0].x < 63: rope[0].x = rope[0].x + 1      # R
+    elif dir == 1 and rope[0].x > 0: rope[0].x = rope[0].x - 1     # L
+    elif dir == 2 and rope[0].y < 63: rope[0].y = rope[0].y + 1    # U
+    elif dir == 3 and rope[0].y > 0: rope[0].y = rope[0].y - 1     # D
+
+    for k in 1 ..< 10:
+      let hx = rope[k - 1].x
+      let hy = rope[k - 1].y
+      let tx = rope[k].x
+      let ty = rope[k].y
+      if dist1(hx, tx) > 1 or dist1(hy, ty) > 1:
+        rope[k].x = stepToward(tx, hx)
+        rope[k].y = stepToward(ty, hy)
+    visited.incl(rope[9].y * 64 + rope[9].x)
+
+thread main() =
+  var rope: array[10, Knot]
+  for k in 0 ..< 10:
+    rope[k] = Knot(32, 32)
+  var visited: set[0 .. 4095]
+  visited.incl(32 * 64 + 32)
+
+  # Classic AoC 2022 Day 9 Part 2 sample moves
+  moveRope(rope, 0, 5, visited)  # R 5
+  moveRope(rope, 2, 8, visited)  # U 8
+  moveRope(rope, 1, 8, visited)  # L 8
+  moveRope(rope, 3, 3, visited)  # D 3
+  moveRope(rope, 0, 15, visited) # R 15
+  moveRope(rope, 0, 2, visited)  # R 2
+  moveRope(rope, 3, 10, visited) # D 10
+  moveRope(rope, 1, 15, visited) # L 15
+  moveRope(rope, 1, 10, visited) # L 10
+  moveRope(rope, 2, 15, visited) # U 15
+  moveRope(rope, 2, 5, visited)  # U 5
+
+  echo "tail visited cells = ", visited.len

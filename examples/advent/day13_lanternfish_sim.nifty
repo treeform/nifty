@@ -1,0 +1,27 @@
+# Advent-style Day 13: Lanternfish Exponential Population (256 days)
+# Classic O(days) histogram simulation: [3, 4, 3, 1, 2] -> 5934 (80d), 26984457539 (256d).
+
+const MaxPop = 1000000000000
+
+thread main() =
+  var fish: array[9, 0 .. MaxPop]
+  fish[3] = 2
+  fish[4] = 1
+  fish[1] = 1
+  fish[2] = 1
+
+  for day in 1 .. 256:
+    let spawning = fish[0]
+    for age in 0 ..< 8:
+      fish[age] = fish[age + 1]
+    fish[8] = spawning
+    let cur6 = fish[6]
+    if cur6 <= MaxPop - spawning:
+      fish[6] = cur6 + spawning
+    if day == 80 or day == 256:
+      var total: 0 .. MaxPop = 0
+      for age in 0 ..< 9:
+        let v = fish[age]
+        if total <= MaxPop - v:
+          total = total + v
+      echo "day ", day, " = ", total

@@ -1,0 +1,86 @@
+# Advent-style Day 11: Monkey in the Middle
+# Simulates 4 monkeys passing worry levels between bounded queues over 20 rounds.
+
+object Monkey =
+  items: queue[32, 0 .. 1000000]
+  opKind: 0 .. 2      # 0=add const, 1=mul const, 2=square
+  opArg: 0 .. 100
+  divBy: 1 .. 50
+  ifTrue: 0 .. 3
+  ifFalse: 0 .. 3
+  inspected: 0 .. 10000
+
+thread main() =
+  var monkeys: array[4, Monkey]
+  # Monkey 0: [79, 98], old * 19, div 23 -> 2 / 3
+  discard monkeys[0].items.push(79)
+  discard monkeys[0].items.push(98)
+  monkeys[0].opKind = 1
+  monkeys[0].opArg = 19
+  monkeys[0].divBy = 23
+  monkeys[0].ifTrue = 2
+  monkeys[0].ifFalse = 3
+
+  # Monkey 1: [54, 65, 75, 74], old + 6, div 19 -> 2 / 0
+  discard monkeys[1].items.push(54)
+  discard monkeys[1].items.push(65)
+  discard monkeys[1].items.push(75)
+  discard monkeys[1].items.push(74)
+  monkeys[1].opKind = 0
+  monkeys[1].opArg = 6
+  monkeys[1].divBy = 19
+  monkeys[1].ifTrue = 2
+  monkeys[1].ifFalse = 0
+
+  # Monkey 2: [79, 60, 97], old * old, div 13 -> 1 / 3
+  discard monkeys[2].items.push(79)
+  discard monkeys[2].items.push(60)
+  discard monkeys[2].items.push(97)
+  monkeys[2].opKind = 2
+  monkeys[2].opArg = 0
+  monkeys[2].divBy = 13
+  monkeys[2].ifTrue = 1
+  monkeys[2].ifFalse = 3
+
+  # Monkey 3: [74], old + 3, div 17 -> 0 / 1
+  discard monkeys[3].items.push(74)
+  monkeys[3].opKind = 0
+  monkeys[3].opArg = 3
+  monkeys[3].divBy = 17
+  monkeys[3].ifTrue = 0
+  monkeys[3].ifFalse = 1
+
+  for round in 0 ..< 20:
+    for m in 0 ..< 4:
+      while monkeys[m].items.len > 0 max 32:
+        let item = monkeys[m].items.pop()
+        if monkeys[m].inspected < 10000:
+          monkeys[m].inspected = monkeys[m].inspected + 1
+        var worry: 0 .. 1000000 = item
+        if monkeys[m].opKind == 0:
+          let arg = monkeys[m].opArg
+          if worry <= 1000000 - arg:
+            worry = worry + arg
+        elif monkeys[m].opKind == 1:
+          let arg = monkeys[m].opArg
+          if worry <= 10000:
+            worry = worry * arg
+        else:
+          if worry <= 1000:
+            worry = worry * worry
+        worry = worry / 3
+        var target: 0 .. 3 = monkeys[m].ifFalse
+        if worry % monkeys[m].divBy == 0:
+          target = monkeys[m].ifTrue
+        discard monkeys[target].items.push(worry)
+
+  var top1: 0 .. 10000 = 0
+  var top2: 0 .. 10000 = 0
+  for m in 0 ..< 4:
+    let cnt = monkeys[m].inspected
+    if cnt > top1:
+      top2 = top1
+      top1 = cnt
+    elif cnt > top2:
+      top2 = cnt
+  echo "monkey business = ", top1 * top2

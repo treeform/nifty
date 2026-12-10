@@ -1,0 +1,46 @@
+# Advent-style Day 12: Hex Bitstream Packet Decoder
+# Decodes a hex-encoded literal packet (3-bit version, 3-bit type, 5-bit varint groups)
+# using range-checked bitwise operators (`shl`, `shr`, `bitand`, `bitor`).
+
+func hexNibble(b: 0 .. 255): 0 .. 15 =
+  if b >= 48 and b <= 57:
+    return b - 48
+  if b >= 65 and b <= 70:
+    return 10 + (b - 65)
+  if b >= 97 and b <= 102:
+    return 10 + (b - 97)
+  return 0
+
+proc decodeLiteralPacket(hex: string[32]) =
+  var bits: seq[128, 0 .. 1]
+  for b in hex:
+    let nib = hexNibble(b)
+    for shift in 0 ..< 4:
+      let bit = (nib shr (3 - shift)) bitand 1
+      discard bits.push(bit)
+
+  var pos: 0 .. 128 = 0
+  if pos + 5 < bits.len:
+    let version = (bits[pos] shl 2) bitor (bits[pos + 1] shl 1) bitor bits[pos + 2]
+    let typeId = (bits[pos + 3] shl 2) bitor (bits[pos + 4] shl 1) bitor bits[pos + 5]
+    pos = pos + 6
+    var value: 0 .. 1073741823 = 0
+    while pos + 4 < bits.len max 20:
+      let more = bits[pos]
+      let grp = (bits[pos + 1] shl 3) bitor (bits[pos + 2] shl 2) bitor
+        (bits[pos + 3] shl 1) bitor bits[pos + 4]
+      if value <= 67108863:
+        value = (value shl 4) bitor grp
+      if pos <= 123:
+        pos = pos + 5
+      else:
+        break
+      if more == 0:
+        break
+    echo hex, " -> ver=", version, " type=", typeId, " val=", value
+
+thread main() =
+  # Classic AoC 2021 Day 16 example: D2FE28 -> ver=6, type=4, val=2021
+  decodeLiteralPacket("D2FE28")
+  # Version 1, type 4, value 10 (001 100 01010 -> 0x3140)
+  decodeLiteralPacket("3140")
