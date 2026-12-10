@@ -43,3 +43,11 @@ Friction points observed while porting Project Euler (`examples/euler/`) and Adv
     - Mutating methods are disallowed on the RHS of short-circuit `or`/`and` (`this position may not run exactly once`), requiring separate `if not a.add(...): return none` blocks for each insertion.
 
 12. ~~**No `swap(a, b)` builtin for in-place element swaps**~~ *(FIXED: `swap(a, b)` builtin implemented across all backends)*
+
+13. **No countdown / reverse `for` loop (`countdown(hi, lo)`)**
+    - Observed in: `examples/euler/p013_large_sum.nifty`, `examples/euler/p018_maximum_path_sum.nifty`, `examples/rosetta/algorithms/fisher_yates_shuffle.nifty`, `examples/rosetta/numeric/horner_polynomial.nifty`
+    - Reverse iteration requires a manual `var i = N - 1; while true max N: ...; if i == 0: break; i = i - 1` loop.
+
+14. **No `seq.delete(idx)` for ordered removal**
+    - Observed in: `examples/euler/p024_lexicographic_permutations.nifty`
+    - Removing an element at index `pick` while preserving order requires a manual shift loop plus `pop()`.

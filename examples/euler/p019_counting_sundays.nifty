@@ -1,0 +1,23 @@
+# Project Euler #19: Counting Sundays (1st of month, 1901..2000)
+# https://projecteuler.net/problem=19
+# Answer: 171
+
+func isLeap(y: 1900 .. 2000): bool =
+  return (y % 4 == 0 and y % 100 != 0) or (y % 400 == 0)
+
+thread main() =
+  let monthDays: array[12, 28 .. 31] = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+  # 1 Jan 1900 was Monday (1); Sunday = 0
+  var dow: 0 .. 6 = 1
+  var sundays: 0 .. 2000 = 0
+
+  for year in 1900 .. 2000:
+    for m in 0 ..< 12:
+      if year >= 1901 and dow == 0 and sundays < 2000:
+        sundays = sundays + 1
+      var days: 28 .. 31 = monthDays[m]
+      if m == 1 and isLeap(year):
+        days = 29
+      dow = (dow + days) % 7
+
+  echo "Euler #19 = ", sundays

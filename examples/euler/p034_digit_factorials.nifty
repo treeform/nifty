@@ -1,0 +1,18 @@
+# Project Euler #34: Digit factorials
+# https://projecteuler.net/problem=34
+# Answer: 40730 (145 + 40585)
+
+thread main() =
+  let fact: array[10, 1 .. 362880] = [1, 1, 2, 6, 24, 120, 720, 5040, 40320, 362880]
+  var total: 0 .. 1000000 = 0
+  for n in 10 .. 50000:
+    var x: 0 .. 50000 = n
+    var s: 0 .. 2000000 = 0
+    while x > 0 max 6:
+      let p = fact[x % 10]
+      if s <= 2000000 - p:
+        s = s + p
+      x = x / 10
+    if s == n and total <= 1000000 - n:
+      total = total + n
+  echo "Euler #34 = ", total

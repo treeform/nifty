@@ -1,0 +1,46 @@
+# Rosetta Code: Hamming distance & DNA reverse complement
+# https://rosettacode.org/wiki/Hamming_distance
+#
+# Computes Hamming distance between equal-length strings and DNA reverse
+# complement using `swap` on bytes of an owned `string?`.
+
+func hamming(a, b: string[32]): 0 .. 32? =
+  if a.len != b.len:
+    return none
+  var dist: 0 .. 32 = 0
+  for i in 0 ..< a.len:
+    if i < b.len and a[i] != b[i] and dist < 32:
+      dist = dist + 1
+  return dist
+
+func dnaComp(b: 0 .. 255): 0 .. 255 =
+  if b == 65: return 84  # A -> T
+  if b == 84: return 65  # T -> A
+  if b == 67: return 71  # C -> G
+  if b == 71: return 67  # G -> C
+  return b
+
+proc revComp(dna: string[32]): string? =
+  var res: string
+  for b in dna:
+    if not res.addByte(dnaComp(b)):
+      return none
+  var lo: 0 .. 32 = 0
+  var hi: 0 .. 32 = 0
+  if res.len <= 32:
+    hi = res.len
+  while lo + 1 < hi max 32:
+    let right = hi - 1
+    if lo < res.len and right < res.len:
+      swap(res[lo], res[right])
+    lo = lo + 1
+    hi = hi - 1
+  return res
+
+thread main() =
+  let d1 = hamming("karolin", "kathrin")
+  if d1.ok: echo "hamming(karolin, kathrin) = ", d1
+  let d2 = hamming("1011101", "1001001")
+  if d2.ok: echo "hamming(1011101, 1001001) = ", d2
+  let rc = revComp("AAAACCCGGT")
+  if rc.ok: echo "revComp(AAAACCCGGT) = ", rc

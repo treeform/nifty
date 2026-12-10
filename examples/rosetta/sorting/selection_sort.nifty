@@ -1,0 +1,19 @@
+# Rosetta Code: Sorting algorithms/Selection sort
+# https://rosettacode.org/wiki/Sorting_algorithms/Selection_sort
+#
+# In-place selection sort using array literals and `swap(a[i], a[minIdx])`.
+
+const N = 8
+
+thread main() =
+  var a: array[N, -100 .. 100] = [64, 25, -12, 22, 11, 0, 90, 7]
+  for i in 0 ..< N - 1:
+    var minIdx: 0 ..< N = i
+    for j in i + 1 ..< N:
+      if a[j] < a[minIdx]:
+        minIdx = j
+    if minIdx != i:
+      swap(a[i], a[minIdx])
+
+  for x in a:
+    echo x

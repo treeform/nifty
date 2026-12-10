@@ -1,0 +1,16 @@
+# Rosetta Code: Horner's rule for polynomial evaluation
+# https://rosettacode.org/wiki/Horner%27s_rule_for_polynomial_evaluation
+#
+# Evaluates P(x) = -19 + 7x - 4x^2 + 6x^3 at x = 3 -> 128.
+
+thread main() =
+  let coeffs: array[4, float64] = [-19.0, 7.0, -4.0, 6.0]
+  let x: float64 = 3.0
+  var acc: float64 = 0.0
+  var i: 0 .. 3 = 3
+  while true max 4:
+    acc = acc * x + coeffs[i]
+    if i == 0:
+      break
+    i = i - 1
+  echo "P(3) = ", acc.toInt

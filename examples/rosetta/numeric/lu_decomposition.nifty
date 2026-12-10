@@ -1,0 +1,40 @@
+# Rosetta Code: LU decomposition (3x3 Doolittle)
+# https://rosettacode.org/wiki/LU_decomposition
+#
+# Factors A = L * U for a 3x3 matrix and verifies L * U == A.
+
+const N = 3
+
+thread main() =
+  let a: array[N, array[N, float64]] = [
+    [1.0, 3.0, 5.0],
+    [2.0, 4.0, 7.0],
+    [1.0, 1.0, 0.0],
+  ]
+  var l: array[N, array[N, float64]]
+  var u: array[N, array[N, float64]]
+
+  for i in 0 ..< N:
+    l[i][i] = 1.0
+    for j in i ..< N:
+      var s: float64 = 0.0
+      for k in 0 ..< i:
+        s = s + l[i][k] * u[k][j]
+      u[i][j] = a[i][j] - s
+    for j in i + 1 ..< N:
+      var s: float64 = 0.0
+      for k in 0 ..< i:
+        s = s + l[j][k] * u[k][i]
+      if u[i][i] != 0.0:
+        l[j][i] = (a[j][i] - s) / u[i][i]
+
+  # Reconstruct L * U and verify against A
+  for i in 0 ..< N:
+    var r0: float64 = 0.0
+    var r1: float64 = 0.0
+    var r2: float64 = 0.0
+    for k in 0 ..< N:
+      r0 = r0 + l[i][k] * u[k][0]
+      r1 = r1 + l[i][k] * u[k][1]
+      r2 = r2 + l[i][k] * u[k][2]
+    echo (r0 + 0.0001).toInt, " ", (r1 + 0.0001).toInt, " ", (r2 + 0.0001).toInt

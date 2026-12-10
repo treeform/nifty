@@ -1,0 +1,34 @@
+# Project Euler #17: Number letter counts (1..1000)
+# https://projecteuler.net/problem=17
+# Answer: 21124
+
+func letters(n: 1 .. 1000): 0 .. 50 =
+  # "", one, two, three, four, five, six, seven, eight, nine,
+  # ten, eleven, twelve, thirteen, fourteen, fifteen, sixteen, seventeen, eighteen, nineteen
+  let ones: array[20, 0 .. 10] = [0, 3, 3, 5, 4, 4, 3, 5, 5, 4, 3, 6, 6, 8, 8, 7, 7, 9, 8, 8]
+  # "", "", twenty, thirty, forty, fifty, sixty, seventy, eighty, ninety
+  let tens: array[10, 0 .. 10] = [0, 0, 6, 6, 5, 5, 5, 7, 6, 6]
+
+  if n == 1000:
+    return 11  # "onethousand"
+  var total: 0 .. 50 = 0
+  var rem: 0 .. 999 = n
+  if rem >= 100:
+    let h = rem / 100
+    total = total + ones[h] + 7  # "...hundred"
+    rem = rem % 100
+    if rem > 0:
+      total = total + 3          # "and"
+  if rem >= 20:
+    total = total + tens[rem / 10] + ones[rem % 10]
+  else:
+    total = total + ones[rem]
+  return total
+
+thread main() =
+  var total: 0 .. 100000 = 0
+  for n in 1 .. 1000:
+    let c = letters(n)
+    if total <= 100000 - c:
+      total = total + c
+  echo "Euler #17 = ", total

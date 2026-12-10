@@ -1,0 +1,18 @@
+# Advent-style Day 28: Float32 Signal Cross-Correlation & Peak Detector
+# Finds the lag with maximum dot-product correlation between signal and template.
+
+thread main() =
+  let signal: array[12, float32] = [0.0, 0.2, 0.1, 0.5, 1.0, 0.5, 0.1, -0.2, 0.0, 0.3, 0.2, 0.0]
+  let tmpl: array[3, float32] = [0.5, 1.0, 0.5]
+
+  var bestLag: 0 .. 9 = 0
+  var bestScore: float32 = float32(-1000.0)
+  for lag in 0 .. 9:
+    var score: float32 = float32(0.0)
+    for k in 0 ..< 3:
+      score = score + signal[lag + k] * tmpl[k]
+    if score > bestScore:
+      bestScore = score
+      bestLag = lag
+
+  echo "peak lag=", bestLag, " score*100=", (float64(bestScore) * 100.0 + 0.5).toInt

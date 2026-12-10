@@ -1,0 +1,19 @@
+# Project Euler #30: Digit fifth powers
+# https://projecteuler.net/problem=30
+# Answer: 443839
+
+thread main() =
+  let pow5: array[10, 0 .. 60000] = [0, 1, 32, 243, 1024, 3125, 7776, 16807, 32768, 59049]
+  var total: 0 .. 1000000 = 0
+  for n in 2 .. 354294:
+    var x: 0 .. 354294 = n
+    var s: 0 .. 400000 = 0
+    while x > 0 max 6:
+      let d = x % 10
+      let p = pow5[d]
+      if s <= 400000 - p:
+        s = s + p
+      x = x / 10
+    if s == n and total <= 1000000 - n:
+      total = total + n
+  echo "Euler #30 = ", total

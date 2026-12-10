@@ -1,0 +1,40 @@
+# Advent-style Day 26: Two-Lock Bank Transfers (Ordered Lock Acquisition)
+# Two worker threads transfer funds between two lock-protected accounts in
+# strict declaration order (lockA before lockB), conserving the total balance.
+
+var lockA: Lock
+var lockB: Lock
+var acctA: 0 .. 100000
+var acctB: 0 .. 100000
+var doneCh: channel[4, 0 .. 1]
+
+thread transferAB() =
+  for i in 0 ..< 100:
+    with lockA:
+      with lockB:
+        if acctA >= 10 and acctB <= 99990:
+          acctA = acctA - 10
+          acctB = acctB + 10
+  doneCh.send(1)
+
+thread transferBA() =
+  for i in 0 ..< 100:
+    with lockA:
+      with lockB:
+        if acctB >= 7 and acctA <= 99993:
+          acctB = acctB - 7
+          acctA = acctA + 7
+  doneCh.send(1)
+
+thread main() =
+  with lockA:
+    with lockB:
+      acctA = 5000
+      acctB = 5000
+  discard doneCh.recv()
+  discard doneCh.recv()
+  var total: 0 .. 200000 = 0
+  with lockA:
+    with lockB:
+      total = acctA + acctB
+  echo "conserved total = ", total

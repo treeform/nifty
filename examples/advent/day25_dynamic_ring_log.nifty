@@ -1,0 +1,37 @@
+# Advent-style Day 25: Dynamic Log Compactor (`reserve`, `pop`, `swap`)
+# Exercises dynamic `seq[string]` capacity reservation, ownership swap, and pop.
+
+proc pushLog(logs: var seq[string], msg: string[16]): bool =
+  var s: string
+  if not s.add(msg):
+    return false
+  return logs.add(s)
+
+thread main() =
+  var logs: seq[string]
+  if logs.reserve(8):
+    discard pushLog(logs, "boot")
+    discard pushLog(logs, "init")
+    discard pushLog(logs, "ready")
+    discard pushLog(logs, "tick")
+    discard pushLog(logs, "done")
+
+    # Reverse in place using swap(a, b)
+    var lo: 0 .. 16 = 0
+    var hi: 0 .. 16 = 0
+    if logs.len <= 16:
+      hi = logs.len
+    while lo + 1 < hi max 16:
+      let right = hi - 1
+      if lo < logs.len and right < logs.len:
+        swap(logs[lo], logs[right])
+      lo = lo + 1
+      hi = hi - 1
+
+    # Pop the last entry (which was originally "boot")
+    if logs.len > 0:
+      let popped = logs.pop()
+      echo "popped: ", popped
+    echo "remaining: ", logs.len
+    for i in 0 ..< logs.len:
+      echo "  [", i, "] ", logs[i]

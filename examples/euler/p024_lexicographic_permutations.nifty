@@ -1,0 +1,27 @@
+# Project Euler #24: Lexicographic permutations (1,000,000th of 0..9)
+# https://projecteuler.net/problem=24
+# Answer: 2783915460
+
+thread main() =
+  let fact: array[10, 1 .. 400000] = [1, 1, 2, 6, 24, 120, 720, 5040, 40320, 362880]
+  var avail: seq[10, 0 .. 9]
+  for d in 0 .. 9:
+    discard avail.push(d)
+
+  var rem: 0 .. 1000000 = 999999
+  var outStr: string[10]
+  for step in 0 ..< 10:
+    let f = fact[9 - step]
+    let pick = rem / f
+    rem = rem % f
+    if pick < avail.len:
+      if outStr.len < 10:
+        outStr.addByte(48 + avail[pick])
+      # Remove avail[pick] preserving order
+      for j in pick ..< avail.len - 1:
+        if j + 1 < avail.len:
+          avail[j] = avail[j + 1]
+      if avail.len > 0:
+        discard avail.pop()
+
+  echo "Euler #24 = ", outStr

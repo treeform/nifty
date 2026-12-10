@@ -1,0 +1,23 @@
+# Advent-style Day 23: Hardware-Width Packet Framing & Checksum
+# Exercises `uint8`, `uint16`, `uint32`, and `int32` sized integer types.
+
+object FrameHeader =
+  magic: uint16
+  flags: uint8
+  length: uint8
+  seqNo: uint32
+
+func computeChecksum(payload: array[8, uint8]): uint16 =
+  var sum: 0 .. 65535 = 0
+  for i in 0 ..< 8:
+    let b: 0 .. 255 = payload[i]
+    let term = (b shl ((i bitand 1) * 8))
+    sum = (sum + term) bitand 65535
+  return sum
+
+thread main() =
+  let hdr = FrameHeader(4660, 7, 8, 100000)
+  let body: array[8, uint8] = [18, 52, 86, 120, 154, 188, 222, 240]
+  let cksum = computeChecksum(body)
+  let delta: int32 = -42
+  echo "magic=", hdr.magic, " seq=", hdr.seqNo, " cksum=", cksum, " delta=", delta

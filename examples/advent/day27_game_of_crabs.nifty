@@ -1,0 +1,38 @@
+# Advent-style Day 27: Crab Cups (Circular Linked List in Flat Array)
+# AoC 2020 Day 23 Part 1: 100 moves on "389125467" -> "67384529".
+
+thread main() =
+  let init: array[9, 1 .. 9] = [3, 8, 9, 1, 2, 5, 4, 6, 7]
+  var nextCup: array[10, 1 .. 9]
+  for i in 0 ..< 8:
+    nextCup[init[i]] = init[i + 1]
+  nextCup[init[8]] = init[0]
+
+  var cur: 1 .. 9 = init[0]
+  for move in 0 ..< 100:
+    let p1 = nextCup[cur]
+    let p2 = nextCup[p1]
+    let p3 = nextCup[p2]
+    nextCup[cur] = nextCup[p3]
+
+    var dest: 1 .. 9 = 9
+    if cur > 1:
+      dest = cur - 1
+    while dest == p1 or dest == p2 or dest == p3 max 4:
+      if dest > 1:
+        dest = dest - 1
+      else:
+        dest = 9
+
+    let afterDest = nextCup[dest]
+    nextCup[dest] = p1
+    nextCup[p3] = afterDest
+    cur = nextCup[cur]
+
+  var outStr: string[8]
+  var c: 1 .. 9 = nextCup[1]
+  for i in 0 ..< 8:
+    if outStr.len < 8:
+      outStr.addByte(48 + c)
+    c = nextCup[c]
+  echo "crab cups after 100 moves = ", outStr

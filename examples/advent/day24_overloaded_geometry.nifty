@@ -1,0 +1,36 @@
+# Advent-style Day 24: Overloaded Geometry Dispatch with Tagged Unions
+# Exercises function overloading (`area`) and union dispatch (`type Shape = ...`).
+
+object Circle =
+  r: float64
+
+object Rect =
+  w: float64
+  h: float64
+
+object Triangle =
+  base: float64
+  height: float64
+
+type Shape = Circle or Rect or Triangle
+
+func area(s: Circle): float64 =
+  return 3.141592653589793 * s.r * s.r
+
+func area(s: Rect): float64 =
+  return s.w * s.h
+
+func area(s: Triangle): float64 =
+  return 0.5 * s.base * s.height
+
+thread main() =
+  var shapes: seq[8, Shape]
+  discard shapes.push(Circle(3.0))
+  discard shapes.push(Rect(4.0, 5.0))
+  discard shapes.push(Triangle(6.0, 8.0))
+
+  var total: float64 = 0.0
+  for i in 0 ..< shapes.len:
+    let sh = shapes[i]
+    total = total + area(sh)
+  echo "total area*100 = ", (total * 100.0 + 0.5).toInt

@@ -1,0 +1,36 @@
+# Rosetta Code: Cycle detection (Brent's algorithm)
+# https://rosettacode.org/wiki/Cycle_detection
+#
+# Finds cycle length (lambda) and start index (mu) for f(x) = (x*x + 1) mod 255.
+
+func step(x: 0 .. 254): 0 .. 254 =
+  return (x * x + 1) % 255
+
+thread main() =
+  var power: 1 .. 1024 = 1
+  var lam: 0 .. 1024 = 1
+  var tortoise: 0 .. 254 = 3
+  var hare: 0 .. 254 = step(3)
+
+  while tortoise != hare max 512:
+    if power == lam:
+      tortoise = hare
+      if power <= 512:
+        power = power * 2
+      lam = 0
+    hare = step(hare)
+    if lam < 1024:
+      lam = lam + 1
+
+  var mu: 0 .. 512 = 0
+  tortoise = 3
+  hare = 3
+  for i in 0 ..< lam:
+    hare = step(hare)
+  while tortoise != hare max 512:
+    tortoise = step(tortoise)
+    hare = step(hare)
+    if mu < 512:
+      mu = mu + 1
+
+  echo "cycle start mu=", mu, " length lambda=", lam
