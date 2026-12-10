@@ -1,0 +1,4 @@
+thread main() =
+  let x: 0 .. 100 = 10
+  let s: 0 .. 62 = 60
+  echo x shl s

@@ -1,0 +1,1 @@
+bitwise_negative.nifty:4: 'bitxor' requires non-negative operands, got -1 and 3; guard >= 0 first

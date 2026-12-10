@@ -258,6 +258,11 @@ proc genExpr(g: var Gen, e: Expr): string =
     # / and % are proven safe by the checker; no runtime check needed.
     of "and": "(" & a & " && " & b & ")"
     of "or": "(" & a & " || " & b & ")"
+    of "bitand": "((int64_t)((uint64_t)(" & a & ") & (uint64_t)(" & b & ")))"
+    of "bitor": "((int64_t)((uint64_t)(" & a & ") | (uint64_t)(" & b & ")))"
+    of "bitxor": "((int64_t)((uint64_t)(" & a & ") ^ (uint64_t)(" & b & ")))"
+    of "shl": "((int64_t)((uint64_t)(" & a & ") << (uint64_t)(" & b & ")))"
+    of "shr": "((int64_t)((uint64_t)(" & a & ") >> (uint64_t)(" & b & ")))"
     else:
       if isFloat or e.kids[0].typ.kind == OpaqueType:
         "(" & a & " " & e.sval & " " & b & ")"
@@ -635,7 +640,17 @@ proc genOrdered(g: var Gen, e: Expr): string =
     else:
       let a = g.genOrdered(e.kids[0])
       let b = g.genOrdered(e.kids[1])
-      if e.kids[0].typ != nil and e.kids[0].typ.kind in {FloatType, OpaqueType}:
+      if e.sval == "bitand":
+        "((int64_t)((uint64_t)(" & a & ") & (uint64_t)(" & b & ")))"
+      elif e.sval == "bitor":
+        "((int64_t)((uint64_t)(" & a & ") | (uint64_t)(" & b & ")))"
+      elif e.sval == "bitxor":
+        "((int64_t)((uint64_t)(" & a & ") ^ (uint64_t)(" & b & ")))"
+      elif e.sval == "shl":
+        "((int64_t)((uint64_t)(" & a & ") << (uint64_t)(" & b & ")))"
+      elif e.sval == "shr":
+        "((int64_t)((uint64_t)(" & a & ") >> (uint64_t)(" & b & ")))"
+      elif e.kids[0].typ != nil and e.kids[0].typ.kind in {FloatType, OpaqueType}:
         "(" & a & " " & e.sval & " " & b & ")"
       else:
         "((int64_t)" & a & " " & e.sval & " (int64_t)" & b & ")"

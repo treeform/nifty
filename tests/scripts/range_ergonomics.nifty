@@ -1,0 +1,34 @@
+object Pos =
+  x: 0 ..< 8
+  y: 0 ..< 8
+
+thread main() =
+  # 1. Index offset narrowing: i + 1 < s.len and i + 3 < s.len
+  let s: string[16] = "abcdef"
+  let i: 0 .. 16 = 0
+  if i + 3 < s.len:
+    echo s[i], " ", s[i + 1], " ", s[i + 2], " ", s[i + 3]
+
+  # 2. Classic overflow guard: a <= MAX - b
+  var a: 0 .. 255 = 200
+  let b: 0 .. 255 = 50
+  if a <= 255 - b:
+    a = a + b
+  echo a
+
+  # 3. Stack peek: ops[ops.len - 1]
+  var ops: seq[8, 0 .. 100]
+  discard ops.push(10)
+  discard ops.push(42)
+  if ops.len > 0:
+    echo ops[ops.len - 1]
+
+  # 4. Object field narrowing + multiline if & echo
+  var arr: array[8, 0 .. 10]
+  arr[2] = 7
+  arr[4] = 9
+  let p = Pos(3, 1)
+  if p.x > 0 and
+      p.x + 1 < 8:
+    echo arr[p.x - 1], " ",
+      arr[p.x + 1]

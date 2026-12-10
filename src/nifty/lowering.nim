@@ -880,6 +880,11 @@ proc expression(g: var Lower, e: Expr): ValueId =
         of "*": MultiplyOp
         of "/": DivideOp
         of "%": RemainderOp
+        of "bitand": AndOp
+        of "bitor": OrOp
+        of "bitxor": XorOp
+        of "shl": ShiftLeftOp
+        of "shr": ShiftRightOp
         else:
           raise newException(NiftyError,
             "Internal compiler error: unsupported native operator " & e.sval)

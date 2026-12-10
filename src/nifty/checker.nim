@@ -461,6 +461,31 @@ proc declFactByName(c: Ctx, name: string): Fact =
       if container.kind in {SetType, DenseMapType}:
         return Fact(lo: 0, hi: container.setSize)
     return fullFact()
+  if '.' in name and '@' notin name and '[' notin name:
+    let parts = name.split('.')
+    let root = parts[0]
+    var cur: Typ
+    for i in countdown(c.scopes.len - 1, 0):
+      if root in c.scopes[i]:
+        cur = c.scopes[i][root].typ
+        break
+    if cur == nil and root in c.globals:
+      cur = c.globals[root]
+    for i in 1 ..< parts.len:
+      if cur == nil:
+        return fullFact()
+      if cur.opt:
+        cur = deOpt(cur)
+      if cur.kind != ObjectType:
+        return fullFact()
+      var fieldType: Typ
+      for field in cur.fields:
+        if field.name == parts[i]:
+          fieldType = field.typ
+      cur = fieldType
+    if cur != nil:
+      return typeFact(cur)
+    return fullFact()
   for i in countdown(c.scopes.len - 1, 0):
     if name in c.scopes[i]:
       return typeFact(c.scopes[i][name].typ)
@@ -513,6 +538,25 @@ proc tryConstEval(c: Ctx, e: Expr): tuple[known: bool, val: int64] =
           (false, 0'i64)
         else:
           (true, a.val mod b.val)
+      of "bitand":
+        if a.val < 0 or b.val < 0: (false, 0'i64)
+        else: (true, a.val and b.val)
+      of "bitor":
+        if a.val < 0 or b.val < 0: (false, 0'i64)
+        else: (true, a.val or b.val)
+      of "bitxor":
+        if a.val < 0 or b.val < 0: (false, 0'i64)
+        else: (true, a.val xor b.val)
+      of "shl":
+        if a.val < 0 or b.val < 0 or b.val > 62 or a.val > (IntHigh shr b.val):
+          (false, 0'i64)
+        else:
+          (true, a.val shl b.val)
+      of "shr":
+        if a.val < 0 or b.val < 0 or b.val > 63:
+          (false, 0'i64)
+        else:
+          (true, a.val shr b.val)
       else: (false, 0'i64)
   else:
     (false, 0'i64)
@@ -542,11 +586,14 @@ proc factEligibleIdent(c: Ctx, e: Expr): bool =
     false
 
 proc factName(c: Ctx, e: Expr): string =
-  ## The name an int flow fact can attach to (idents and stable indexed elements).
+  ## The name an int flow fact can attach to (idents, fields, and indexed elements).
   if e.typ != nil and e.typ.kind == IntType:
     if e.kind == IdentExpr and c.factEligibleIdent(e):
       return e.sval
     if e.kind == IndexExpr:
+      return c.stablePathName(e)
+    if e.kind == FieldExpr and not e.isOptOk and
+        e.kids[0].typ != nil and e.kids[0].typ.kind == ObjectType:
       return c.stablePathName(e)
   ""
 
@@ -607,6 +654,25 @@ proc stablePathName(c: Ctx, e: Expr): string =
   else:
     ""
 
+proc indexOffsetExpr(c: Ctx, index: Expr): tuple[name: string, offset: int64, ok: bool] =
+  ## Matches `ident`, `ident + const`, `const + ident`, or `ident - const`.
+  if index.kind == IdentExpr and c.factEligibleIdent(index):
+    return (index.sval, 0'i64, true)
+  if index.kind == BinExpr and index.sval in ["+", "-"]:
+    if index.kids[0].kind == IdentExpr and c.factEligibleIdent(index.kids[0]):
+      let rc = c.tryConstEval(index.kids[1])
+      if rc.known:
+        if index.sval == "+":
+          return (index.kids[0].sval, rc.val, true)
+        elif rc.val != IntLow:
+          return (index.kids[0].sval, -rc.val, true)
+    elif index.sval == "+" and index.kids[1].kind == IdentExpr and
+        c.factEligibleIdent(index.kids[1]):
+      let lc = c.tryConstEval(index.kids[0])
+      if lc.known:
+        return (index.kids[1].sval, lc.val, true)
+  ("", 0'i64, false)
+
 proc indexFactKey(c: Ctx, base, index: Expr): string =
   ## Index predicates retain the owner path and the index dependency.
   let path = c.stablePathName(base)
@@ -615,9 +681,50 @@ proc indexFactKey(c: Ctx, base, index: Expr): string =
   let constant = c.tryConstEval(index)
   if constant.known:
     return path & "@index=" & $constant.val
-  if index.kind == IdentExpr and c.factEligibleIdent(index):
-    return path & "@index@" & index.sval
+  let lin = c.indexOffsetExpr(index)
+  if lin.ok:
+    if lin.offset == 0:
+      return path & "@index@" & lin.name
+    elif lin.offset > 0:
+      return path & "@index@" & lin.name & "@+" & $lin.offset
+    else:
+      return path & "@index@" & lin.name & "@-" & $(-lin.offset)
   ""
+
+proc hasIndexFact(c: Ctx, base, index: Expr): bool =
+  ## True when `index < base.len` is proven by flow facts or structure.
+  let path = c.stablePathName(base)
+  if path == "":
+    return false
+  let key = c.indexFactKey(base, index)
+  if key != "" and key in c.facts:
+    return true
+  # `base.len - k` for constant k >= 1 is always strictly below `base.len`.
+  if index.kind == BinExpr and index.sval == "-" and
+      index.kids[0].kind == FieldExpr and index.kids[0].sval == "len" and
+      c.stablePathName(index.kids[0].kids[0]) == path:
+    let k = c.tryConstEval(index.kids[1])
+    if k.known and k.val >= 1:
+      return true
+  # If `id + m < base.len` is proven, then `id + offset < base.len` for offset <= m.
+  let lin = c.indexOffsetExpr(index)
+  if lin.ok:
+    let prefix = path & "@index@" & lin.name
+    if lin.offset <= 0 and prefix in c.facts:
+      return true
+    let plusPrefix = prefix & "@+"
+    for k in c.facts.keys:
+      if k.startsWith(plusPrefix):
+        try:
+          let m = parseBiggestInt(k[plusPrefix.len .. ^1])
+          if lin.offset <= m:
+            return true
+        except ValueError:
+          discard
+  false
+
+proc sumFactKey(a, b: string): string =
+  if a <= b: a & "@sum@" & b else: b & "@sum@" & a
 
 proc mapFactKey(c: Ctx, m: Expr, k: Expr): string =
   ## The containment-predicate key "m@k" for a stable map/key pair, or ""
@@ -650,7 +757,8 @@ proc delFacts(c: var Ctx, name: string) =
   for k in c.facts.keys:
     if k.startsWith(name & "@") or k.startsWith(name & ".") or
         k.endsWith("@" & name) or ("@" & name & "]") in k or
-        ("@diff@" & name) in k:
+        ("@" & name & "@") in k or ("@diff@" & name) in k or
+        ("@sum@" & name) in k:
       stale.add k
   for k in stale:
     c.facts.del k
@@ -673,6 +781,24 @@ proc negateCmp(op: string): string =
   of ">=": "<"
   else: op
 
+proc linearFactExpr(c: Ctx, e: Expr): tuple[name: string, offset: int64, ok: bool] =
+  let n = c.factOrLenName(e)
+  if n != "":
+    return (n, 0'i64, true)
+  if e.kind == BinExpr and e.sval in ["+", "-"]:
+    let ln = c.factOrLenName(e.kids[0])
+    let rc = c.tryConstEval(e.kids[1])
+    if ln != "" and rc.known:
+      if e.sval == "+":
+        return (ln, rc.val, true)
+      elif rc.val != IntLow:
+        return (ln, -rc.val, true)
+    let lc = c.tryConstEval(e.kids[0])
+    let rn = c.factOrLenName(e.kids[1])
+    if e.sval == "+" and rn != "" and lc.known:
+      return (rn, lc.val, true)
+  ("", 0'i64, false)
+
 proc cmpFact(c: Ctx, e: Expr): tuple[name: string, op: string, k: int64] =
   ## Normalize a comparison to (localName op constant); name is "" otherwise.
   result = ("", "", 0'i64)
@@ -680,12 +806,16 @@ proc cmpFact(c: Ctx, e: Expr): tuple[name: string, op: string, k: int64] =
     return
   let lc = c.tryConstEval(e.kids[0])
   let rc = c.tryConstEval(e.kids[1])
-  let ln = c.factOrLenName(e.kids[0])
-  let rn = c.factOrLenName(e.kids[1])
-  if ln != "" and rc.known:
-    result = (ln, e.sval, rc.val)
-  elif rn != "" and lc.known:
-    result = (rn, flipCmp(e.sval), lc.val)
+  let ll = c.linearFactExpr(e.kids[0])
+  let rl = c.linearFactExpr(e.kids[1])
+  if ll.ok and rc.known:
+    let adj = satSub(rc.val, ll.offset)
+    if not adj.ov:
+      result = (ll.name, e.sval, adj.v)
+  elif rl.ok and lc.known:
+    let adj = satSub(lc.val, rl.offset)
+    if not adj.ov:
+      result = (rl.name, flipCmp(e.sval), adj.v)
 
 proc applyCmpFact(c: var Ctx, name, op: string, k: int64) =
   var f = c.curFact(name)
@@ -849,6 +979,36 @@ proc addCondFacts(c: var Ctx, e: Expr, negated = false) =
       c.refineDiff(rn & "@diff@" & ln, nz = true)
     else:
       discard
+  # Record relational sum bounds: `a <= K - b` or `a + b <= K` proves `a + b <= K`.
+  proc extractConstMinusVar(c: Ctx, ex: Expr): tuple[ok: bool, k: int64, name: string] =
+    if ex.kind == BinExpr and ex.sval == "-":
+      let kc = c.tryConstEval(ex.kids[0])
+      let vn = c.factOrLenName(ex.kids[1])
+      if kc.known and vn != "":
+        return (true, kc.val, vn)
+    (false, 0'i64, "")
+  proc extractVarPlusVar(c: Ctx, ex: Expr): tuple[ok: bool, a, b: string] =
+    if ex.kind == BinExpr and ex.sval == "+":
+      let an = c.factOrLenName(ex.kids[0])
+      let bn = c.factOrLenName(ex.kids[1])
+      if an != "" and bn != "":
+        return (true, an, bn)
+    (false, "", "")
+  if relation in ["<", "<=", ">", ">=", "==", "!="]:
+    let rm = extractConstMinusVar(c, right)
+    let lm = extractConstMinusVar(c, left)
+    let lp = extractVarPlusVar(c, left)
+    let rp = extractVarPlusVar(c, right)
+    let lc = c.tryConstEval(left)
+    let rc = c.tryConstEval(right)
+    if ln != "" and rm.ok:
+      c.applyCmpFact(sumFactKey(ln, rm.name), relation, rm.k)
+    elif rn != "" and lm.ok:
+      c.applyCmpFact(sumFactKey(lm.name, rn), flipCmp(relation), lm.k)
+    elif lp.ok and rc.known:
+      c.applyCmpFact(sumFactKey(lp.a, lp.b), relation, rc.val)
+    elif rp.ok and lc.known:
+      c.applyCmpFact(sumFactKey(rp.a, rp.b), flipCmp(relation), lc.val)
   let f = c.cmpFact(e)
   if f.name == "":
     return
@@ -1738,8 +1898,8 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
           # IEEE never traps: x / 0.0 is inf, overflow is inf, 0.0 / 0.0
           # is NaN - all values, no exits. Floats carry no proofs.
           e.typ = fa
-        of "%":
-          err(e.line, "'%' is not defined for floats")
+        of "%", "bitand", "bitor", "bitxor", "shl", "shr":
+          err(e.line, "'" & e.sval & "' is not defined for floats")
         of "<", "<=", ">", ">=", "==", "!=":
           e.typ = Typ(kind: BoolType) # NaN compares false; == is IEEE ==
         else:
@@ -1753,7 +1913,20 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
         let bf = exprFact(e.kids[1])
         case e.sval
         of "+":
-          let r = addF(af, bf)
+          var r = addF(af, bf)
+          let
+            ln = c.factOrLenName(e.kids[0])
+            rn = c.factOrLenName(e.kids[1])
+          if ln != "" and rn != "":
+            let sk = sumFactKey(ln, rn)
+            if sk in c.facts:
+              let sf = c.facts[sk]
+              if sf.lo > r.f.lo: r.f.lo = sf.lo
+              if sf.hi < r.f.hi: r.f.hi = sf.hi
+              if sf.notZero or r.f.lo > 0 or r.f.hi < 0:
+                r.f.notZero = true
+              if r.ov and af.lo >= 0 and bf.lo >= 0 and sf.hi <= IntHigh:
+                r.ov = false
           if r.ov:
             err(e.line, "cannot prove '+' does not overflow: " & rangeStr(af) &
               " + " & rangeStr(bf) & "; narrow the ranges or guard first")
@@ -1799,6 +1972,54 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
             e.setFact divF(af, bf)
           else:
             e.setFact modF(af, bf)
+        e.typ = intType()
+      of "bitand", "bitor", "bitxor", "shl", "shr":
+        if a.kind != IntType or b.kind != IntType:
+          err(e.line, "'" & e.sval & "' needs int operands, got " & $a & " and " & $b)
+        let af = exprFact(e.kids[0])
+        let bf = exprFact(e.kids[1])
+        if af.lo < 0 or bf.lo < 0:
+          err(e.line, "'" & e.sval & "' requires non-negative operands, got " &
+            rangeStr(af) & " and " & rangeStr(bf) & "; guard >= 0 first")
+        proc bitMask(v: int64): int64 =
+          var m = uint64(v)
+          m = m or (m shr 1)
+          m = m or (m shr 2)
+          m = m or (m shr 4)
+          m = m or (m shr 8)
+          m = m or (m shr 16)
+          m = m or (m shr 32)
+          int64(min(m, uint64(IntHigh)))
+        case e.sval
+        of "bitand":
+          e.setFact Fact(lo: 0, hi: min(af.hi, bf.hi))
+        of "bitor":
+          let lo = max(af.lo, bf.lo)
+          let hi = bitMask(max(af.hi, bf.hi))
+          e.setFact Fact(lo: lo, hi: hi, notZero: lo > 0)
+        of "bitxor":
+          let hi = bitMask(max(af.hi, bf.hi))
+          e.setFact Fact(lo: 0, hi: hi)
+        of "shr":
+          if bf.hi > 63:
+            err(e.line, "cannot prove 'shr' shift amount (" & rangeStr(bf) &
+              ") fits 0 .. 63; narrow or guard first")
+          let lo = af.lo shr bf.hi
+          let hi = af.hi shr bf.lo
+          e.setFact Fact(lo: lo, hi: hi, notZero: lo > 0)
+        else: # "shl"
+          if bf.hi > 62 and af.hi > 0:
+            err(e.line, "cannot prove 'shl' does not overflow: " & rangeStr(af) &
+              " shl " & rangeStr(bf) & "; narrow the ranges or guard first")
+          if bf.hi > 63:
+            err(e.line, "cannot prove 'shl' shift amount (" & rangeStr(bf) &
+              ") fits 0 .. 62; narrow or guard first")
+          if af.hi > 0 and af.hi > (IntHigh shr bf.hi):
+            err(e.line, "cannot prove 'shl' does not overflow: " & rangeStr(af) &
+              " shl " & rangeStr(bf) & "; narrow the ranges or guard first")
+          let lo = if af.lo == 0: 0'i64 else: af.lo shl bf.lo
+          let hi = if af.hi == 0: 0'i64 else: af.hi shl bf.hi
+          e.setFact Fact(lo: lo, hi: hi, notZero: lo > 0)
         e.typ = intType()
       of "<", "<=", ">", ">=":
         if a.kind != IntType or b.kind != IntType:
@@ -1854,9 +2075,8 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
       let path = c.stablePathName(e.kids[0])
       if path != "":
         lf = c.facts.getOrDefault(path & ".len", lf)
-      let relation = c.indexFactKey(e.kids[0], e.kids[1])
       if f.lo < 0 or (f.hi > lf.lo - 1 and
-          (relation == "" or relation notin c.facts)):
+          not c.hasIndexFact(e.kids[0], e.kids[1])):
         err(e.line, "cannot prove index is below the length (index is " &
           rangeStr(f) & ", length is at least " & $lf.lo &
           "); test .len first")
@@ -1939,7 +2159,16 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
         if pn != "" and (pn & "@ok") in c.facts:
           e.typ = deOpt(e.typ)
           e.unwrapOpt = true
-      e.setFact typeFact(e.typ)
+      var tf = typeFact(e.typ)
+      if e.typ.kind == IntType:
+        let pn = c.stablePathName(e)
+        if pn != "" and pn in c.facts:
+          let cf = c.facts[pn]
+          tf.lo = max(tf.lo, cf.lo)
+          tf.hi = min(tf.hi, cf.hi)
+          if cf.notZero or tf.lo > 0 or tf.hi < 0:
+            tf.notZero = true
+      e.setFact tf
     elif base.kind == FloatType:
       if e.sval != "toInt":
         err(e.line, $base & " has no property '" & e.sval & "' (only .toInt)")
@@ -3070,6 +3299,9 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
           c.facts.del key
       elif path != "":
         c.delFacts path
+        if s.lhs.kind == FieldExpr and lt != nil and not lt.opt and
+            lt.kind == IntType:
+          c.facts[path] = exprFact(s.rhs)
       else:
         let keepOptOk = root.unwrapOpt and root.kind == IdentExpr and
           (root.sval & "@ok") in c.facts

@@ -60,6 +60,21 @@ proc foldLiteral(value: Expr) =
       of "/", "%":
         if b == 0 or (a == low(int64) and b == -1): return
         integer = if value.sval == "/": a div b else: a mod b
+      of "bitand":
+        if a < 0 or b < 0: return
+        integer = a and b
+      of "bitor":
+        if a < 0 or b < 0: return
+        integer = a or b
+      of "bitxor":
+        if a < 0 or b < 0: return
+        integer = a xor b
+      of "shl":
+        if a < 0 or b < 0 or b > 62 or (a > 0 and a > (high(int64) shr b)): return
+        integer = a shl b
+      of "shr":
+        if a < 0 or b < 0 or b > 63: return
+        integer = a shr b
       of "==": boolean = a == b
       of "!=": boolean = a != b
       of "<": boolean = a < b

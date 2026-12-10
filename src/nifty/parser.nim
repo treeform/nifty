@@ -405,7 +405,8 @@ proc parseUnary(p: var Parser): Expr =
 
 proc parseMul(p: var Parser): Expr =
   result = p.parseUnary()
-  while p.peek.kind == OpToken and p.peek.text in ["*", "/", "%"]:
+  while (p.peek.kind == OpToken and p.peek.text in ["*", "/", "%"]) or
+      (p.peek.kind == IdentToken and p.peek.text in ["shl", "shr"]):
     let op = p.next.text
     result = Expr(kind: BinExpr, line: result.line, sval: op,
       kids: @[result, p.parseUnary()])
@@ -417,12 +418,33 @@ proc parseAdd(p: var Parser): Expr =
     result = Expr(kind: BinExpr, line: result.line, sval: op,
       kids: @[result, p.parseMul()])
 
-proc parseCmp(p: var Parser): Expr =
+proc parseBitAnd(p: var Parser): Expr =
   result = p.parseAdd()
+  while p.atIdent("bitand"):
+    discard p.next
+    result = Expr(kind: BinExpr, line: result.line, sval: "bitand",
+      kids: @[result, p.parseAdd()])
+
+proc parseBitXor(p: var Parser): Expr =
+  result = p.parseBitAnd()
+  while p.atIdent("bitxor"):
+    discard p.next
+    result = Expr(kind: BinExpr, line: result.line, sval: "bitxor",
+      kids: @[result, p.parseBitAnd()])
+
+proc parseBitOr(p: var Parser): Expr =
+  result = p.parseBitXor()
+  while p.atIdent("bitor"):
+    discard p.next
+    result = Expr(kind: BinExpr, line: result.line, sval: "bitor",
+      kids: @[result, p.parseBitXor()])
+
+proc parseCmp(p: var Parser): Expr =
+  result = p.parseBitOr()
   if p.peek.kind == OpToken and p.peek.text in ["==", "!=", "<", "<=", ">", ">="]:
     let op = p.next.text
     result = Expr(kind: BinExpr, line: result.line, sval: op,
-      kids: @[result, p.parseAdd()])
+      kids: @[result, p.parseBitOr()])
 
 proc parseNot(p: var Parser): Expr =
   if p.atIdent("not"):
@@ -663,6 +685,23 @@ proc evalConst(p: Parser, e: Expr): int64 =
       if a == low(int64) and b == -1:
         err(e.line, "constant expression overflows int64")
       a div b
+    of "bitand":
+      if a < 0 or b < 0: err(e.line, "'bitand' requires non-negative operands")
+      a and b
+    of "bitor":
+      if a < 0 or b < 0: err(e.line, "'bitor' requires non-negative operands")
+      a or b
+    of "bitxor":
+      if a < 0 or b < 0: err(e.line, "'bitxor' requires non-negative operands")
+      a xor b
+    of "shl":
+      if a < 0 or b < 0 or b > 62 or (a > (high(int64) shr b)):
+        err(e.line, "constant 'shl' overflows int64")
+      a shl b
+    of "shr":
+      if a < 0 or b < 0 or b > 63:
+        err(e.line, "constant 'shr' shift out of range (0 .. 63)")
+      a shr b
     of "%":
       if b == 0: err(e.line, "modulo by zero in const")
       if a == low(int64) and b == -1:

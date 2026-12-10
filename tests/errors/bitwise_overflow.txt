@@ -1,0 +1,1 @@
+bitwise_overflow.nifty:4: cannot prove 'shl' does not overflow: 10 shl 60; narrow the ranges or guard first

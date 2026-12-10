@@ -19,12 +19,16 @@ type
 
 const multiOps = ["..<", "..", "==", "!=", "<=", ">="]
 const singleOps = {'+', '-', '*', '/', '%', '(', ')', '[', ']', ':', ',', '=', '<', '>', '.', '?', '$'}
+const contOps = [",", "+", "-", "*", "/", "%", "==", "!=", "<=", ">=", "<", ">"]
+const contIdents = ["and", "or", "shl", "shr", "bitand", "bitor", "bitxor"]
 
 proc tokenize*(src: string, baseLine = 0): seq[Token] =
   ## Turn source text into tokens, including indent/dedent tokens.
   ## baseLine is the file-id encoding offset (see common.fileLineBase).
   var indents = @[0]
   var lineNo = baseLine
+  var parenDepth = 0
+  var continuing = false
   for rawLine in src.splitLines:
     inc lineNo
     let
@@ -32,22 +36,24 @@ proc tokenize*(src: string, baseLine = 0): seq[Token] =
       content = line.strip
     if content.len == 0 or content[0] == '#':
       continue
-    # Indentation.
+    # Indentation (skipped on continuation lines).
     var ind = 0
     while ind < line.len and line[ind] == ' ':
       inc ind
     if line[ind] == '\t':
       err(lineNo, "tabs are not allowed; indent with spaces")
-    if ind > indents[^1]:
-      indents.add ind
-      result.add Token(kind: IndentToken, line: lineNo)
-    else:
-      while ind < indents[^1]:
-        discard indents.pop
-        result.add Token(kind: DedentToken, line: lineNo)
-      if ind != indents[^1]:
-        err(lineNo, "inconsistent indentation")
+    if not continuing:
+      if ind > indents[^1]:
+        indents.add ind
+        result.add Token(kind: IndentToken, line: lineNo)
+      else:
+        while ind < indents[^1]:
+          discard indents.pop
+          result.add Token(kind: DedentToken, line: lineNo)
+        if ind != indents[^1]:
+          err(lineNo, "inconsistent indentation")
     # Tokens on the line.
+    let lineStartLen = result.len
     var p = ind
     while p < line.len:
       let c = line[p]
@@ -143,9 +149,19 @@ proc tokenize*(src: string, baseLine = 0): seq[Token] =
             op = $c
           else:
             err(lineNo, "unexpected character: '" & $c & "'")
+        if op in ["(", "["]:
+          inc parenDepth
+        elif op in [")", "]"] and parenDepth > 0:
+          dec parenDepth
         result.add Token(kind: OpToken, text: op, line: lineNo)
         p += op.len
-    result.add Token(kind: NewlineToken, line: lineNo)
+    let lastTok = if result.len > lineStartLen: result[^1] else: Token(kind: NewlineToken)
+    let endsWithCont =
+      (lastTok.kind == OpToken and lastTok.text in contOps) or
+      (lastTok.kind == IdentToken and lastTok.text in contIdents)
+    continuing = parenDepth > 0 or endsWithCont
+    if not continuing:
+      result.add Token(kind: NewlineToken, line: lineNo)
   while indents.len > 1:
     discard indents.pop
     result.add Token(kind: DedentToken, line: lineNo)

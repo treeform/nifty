@@ -1,0 +1,15 @@
+const Mask = (1 shl 8) - 1
+const Comb = (3 shl 4) bitor (15 bitand 6)
+
+func mix(a, b: 0 .. 255): 0 .. 255 =
+  return (a bitxor b) bitand Mask
+
+thread main() =
+  echo Mask
+  echo Comb
+  echo mix(170, 85)
+  echo (12 shl 2) + 3
+  echo (255 shr 4) bitand 15
+  let v: 0 .. 255 = 7
+  echo v bitand 1 == 1
+  echo v bitand 8 == 0

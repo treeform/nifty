@@ -1,0 +1,4 @@
+thread main() =
+  let x: -10 .. 10 = -1
+  let y: 0 .. 10 = 3
+  echo x bitxor y

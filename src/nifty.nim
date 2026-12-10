@@ -196,6 +196,8 @@ options:
       let cCode = compileToC(source, modName, srcPath.parentDir, optimization)
       let cPath = if emission == "--emit-c" and outPath.len > 0:
           outPath
+        elif outPath.len > 0:
+          outPath.changeFileExt("") & ".c"
         else: base & ".c"
       writeFile(cPath, cCode)
       if emission == "--emit-c":
