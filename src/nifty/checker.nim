@@ -663,23 +663,71 @@ proc stablePathName(c: Ctx, e: Expr): string =
     ""
 
 proc indexOffsetExpr(c: Ctx, index: Expr): tuple[name: string, offset: int64, ok: bool] =
-  ## Matches `ident`, `ident + const`, `const + ident`, or `ident - const`.
-  if index.kind == IdentExpr and c.factEligibleIdent(index):
-    return (index.sval, 0'i64, true)
+  ## Matches `path`, `path + const`, `const + path`, or `path - const`
+  ## where `path` is a fact-eligible local variable or struct field path (`f.pos`).
+  let direct = c.stablePathName(index)
+  if direct != "":
+    return (direct, 0'i64, true)
   if index.kind == BinExpr and index.sval in ["+", "-"]:
-    if index.kids[0].kind == IdentExpr and c.factEligibleIdent(index.kids[0]):
+    let lp = c.stablePathName(index.kids[0])
+    if lp != "":
       let rc = c.tryConstEval(index.kids[1])
       if rc.known:
         if index.sval == "+":
-          return (index.kids[0].sval, rc.val, true)
+          return (lp, rc.val, true)
         elif rc.val != IntLow:
-          return (index.kids[0].sval, -rc.val, true)
-    elif index.sval == "+" and index.kids[1].kind == IdentExpr and
-        c.factEligibleIdent(index.kids[1]):
-      let lc = c.tryConstEval(index.kids[0])
-      if lc.known:
-        return (index.kids[1].sval, lc.val, true)
+          return (lp, -rc.val, true)
+    elif index.sval == "+":
+      let rp = c.stablePathName(index.kids[1])
+      if rp != "":
+        let lc = c.tryConstEval(index.kids[0])
+        if lc.known:
+          return (rp, lc.val, true)
   ("", 0'i64, false)
+
+proc resolveLenTarget(c: Ctx, e: Expr): tuple[path: string, offset: int64, ok: bool] =
+  ## Matches `s.len`, a cached `let n = s.len`, or `(<lenTarget>) -/+ const`.
+  if e == nil:
+    return ("", 0'i64, false)
+  if e.kind == FieldExpr and e.sval == "len" and e.kids[0].typ != nil and
+      e.kids[0].typ.kind in {SeqType, StringType}:
+    let p = c.stablePathName(e.kids[0])
+    if p != "":
+      return (p, 0'i64, true)
+  if e.kind == IdentExpr and c.factEligibleIdent(e):
+    let prefix = "@lenAlias@" & e.sval & "@"
+    for k in c.facts.keys:
+      if k.startsWith(prefix):
+        return (k[prefix.len .. ^1], 0'i64, true)
+  if e.kind == BinExpr and e.sval in ["+", "-"]:
+    let lt = c.resolveLenTarget(e.kids[0])
+    if lt.ok:
+      let rc = c.tryConstEval(e.kids[1])
+      if rc.known:
+        if e.sval == "+":
+          let s = satAdd(lt.offset, rc.val)
+          if not s.ov:
+            return (lt.path, s.v, true)
+        else:
+          let s = satSub(lt.offset, rc.val)
+          if not s.ov:
+            return (lt.path, s.v, true)
+  ("", 0'i64, false)
+
+proc recordIndexFact(c: var Ctx, path: string, index: Expr, extraShift: int64 = 0) =
+  let lin = c.indexOffsetExpr(index)
+  if lin.ok:
+    let off = satAdd(lin.offset, extraShift)
+    if not off.ov:
+      let key =
+        if off.v == 0: path & "@index@" & lin.name
+        elif off.v > 0: path & "@index@" & lin.name & "@+" & $off.v
+        else: path & "@index@" & lin.name & "@-" & $(-off.v)
+      c.facts[key] = Fact(lo: 1, hi: 1)
+  elif extraShift == 0:
+    let constant = c.tryConstEval(index)
+    if constant.known:
+      c.facts[path & "@index=" & $constant.val] = Fact(lo: 1, hi: 1)
 
 proc clearIndexFacts(c: var Ctx, base: Expr) =
   let path = c.stablePathName(base)
@@ -778,8 +826,25 @@ proc delFacts(c: var Ctx, name: string) =
   for k in c.facts.keys:
     if k.startsWith(name & "@") or k.startsWith(name & ".") or
         k.endsWith("@" & name) or ("@" & name & "]") in k or
-        ("@" & name & "@") in k or ("@diff@" & name) in k or
-        ("@sum@" & name) in k:
+        ("@" & name & "@") in k or ("@" & name & ".") in k or
+        ("@diff@" & name) in k or ("@sum@" & name) in k:
+      stale.add k
+  for k in stale:
+    c.facts.del k
+
+proc delElementFacts(c: var Ctx, name: string) =
+  ## Forget element/field facts for a container whose elements (not length) changed.
+  ## Preserves `name.len`, `name.cap`, `name@index*`, and `@lenAlias@*@name`.
+  c.facts.del name
+  var stale: seq[string]
+  for k in c.facts.keys:
+    if k == name & ".len" or k == name & ".cap" or
+        k.startsWith(name & "@index") or k.startsWith("@lenAlias@"):
+      continue
+    if k.startsWith(name & "@") or k.startsWith(name & ".") or
+        k.endsWith("@" & name) or ("@" & name & "]") in k or
+        ("@" & name & "@") in k or ("@" & name & ".") in k or
+        ("@diff@" & name) in k or ("@sum@" & name) in k:
       stale.add k
   for k in stale:
     c.facts.del k
@@ -959,12 +1024,22 @@ proc addCondFacts(c: var Ctx, e: Expr, negated = false) =
   if relation == ">":
     swap(left, right)
     relation = "<"
-  if relation == "<" and right.kind == FieldExpr and
-      right.sval == "len" and right.kids[0].typ != nil and
-      right.kids[0].typ.kind in {SeqType, StringType}:
-    let key = c.indexFactKey(right.kids[0], left)
-    if key != "":
-      c.facts[key] = Fact(lo: 1, hi: 1)
+  elif relation == ">=":
+    swap(left, right)
+    relation = "<="
+  if relation in ["<", "<="]:
+    let lt = c.resolveLenTarget(right)
+    if lt.ok and lt.offset <= 0:
+      if relation == "<":
+        let maxShift = min(-lt.offset, 4'i64)
+        for sh in 0'i64 .. maxShift:
+          c.recordIndexFact(lt.path, left, sh)
+      elif lt.offset == 0:
+        c.recordIndexFact(lt.path, left, -1)
+      else:
+        let maxShift = min(-lt.offset - 1, 4'i64)
+        for sh in 0'i64 .. maxShift:
+          c.recordIndexFact(lt.path, left, sh)
   # Record relational difference bounds between two fact-eligible values
   # (e.g., `c >= w` proves `c - w >= 0`).
   let
@@ -2683,6 +2758,7 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
             (keepIdxPrefix != "" and fk.startsWith(keepIdxPrefix)):
           continue
         if fk.endsWith("@" & mutationRoot.sval) or
+            ("@" & mutationRoot.sval & ".") in fk or
             fk.startsWith(mutationRoot.sval & "@index") or
             fk.startsWith(mutationRoot.sval & ".["):
           staleKeys.add fk
@@ -3742,6 +3818,10 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
           c.facts[s.name] = initFact
     elif t.kind == IntType:
       c.facts[s.name] = initFact
+      if s.kind == LetStmt and s.init != nil:
+        let lt = c.resolveLenTarget(s.init)
+        if lt.ok and lt.offset == 0:
+          c.facts["@lenAlias@" & s.name & "@" & lt.path] = Fact(lo: 1, hi: 1)
     elif t.kind in {SeqType, StringType, SetType, QueueType, DenseMapType, SparseMapType}:
       if s.init == nil:
         c.facts[s.name & ".len"] = Fact(lo: 0, hi: 0) # zero-init = empty
@@ -3993,8 +4073,13 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
     let entry = c.facts
     var assigned: HashSet[string]
     c.collectAssigned(s.body, assigned)
+    var lenAssigned: HashSet[string]
+    c.collectLenAssigned(s.body, lenAssigned)
     for n in assigned:
-      c.delFacts n
+      if n in lenAssigned:
+        c.delFacts n
+      else:
+        c.delElementFacts n
     inc c.mutBan # the condition re-runs every iteration
     if c.expectVal(s.cond).kind != BoolType:
       err(s.cond.line, "condition must be a bool")
@@ -4069,6 +4154,8 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
     let loopFact = Fact(lo: lof.lo, hi: iHi)
     var assigned: HashSet[string]
     c.collectAssigned(s.body, assigned)
+    var lenAssigned: HashSet[string]
+    c.collectLenAssigned(s.body, lenAssigned)
     # Simple accumulators keep a widened fact instead of losing everything.
     let widenedIn =
       if finiteTrips:
@@ -4082,7 +4169,10 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
       else:
         initTable[string, Fact]()
     for n in assigned:
-      c.delFacts n
+      if n in lenAssigned:
+        c.delFacts n
+      else:
+        c.delElementFacts n
     var dropped = c.facts
     for n, f in widenedOut:
       dropped[n] = f
@@ -4091,21 +4181,26 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
     c.scopes.add initTable[string, Sym]()
     c.scopes[^1][s.name] = Sym(kind: LocalSym, typ: intType(), mutable: false)
     c.facts[s.name] = loopFact
-    if not s.inclusive and s.hi.kind == FieldExpr and s.hi.sval == "len" and
-        s.hi.kids[0].typ != nil and
-        s.hi.kids[0].typ.kind in {SeqType, StringType}:
-      let root = s.hi.kids[0].rootIdent
-      var lenMutated = root.kind != IdentExpr or root.sval in assigned
-      if lenMutated and root.kind == IdentExpr and not hasIndexStep(s.hi.kids[0]):
-        var lenAssigned: HashSet[string]
-        c.collectLenAssigned(s.body, lenAssigned)
-        lenMutated = root.sval in lenAssigned
-      if not lenMutated:
-        let index = Expr(kind: IdentExpr, sval: s.name, typ: intType(),
-          symKind: LocalSym)
-        let key = c.indexFactKey(s.hi.kids[0], index)
-        if key != "":
-          c.facts[key] = Fact(lo: 1, hi: 1)
+    if not s.descending:
+      let lt = c.resolveLenTarget(s.hi)
+      if lt.ok and lt.offset <= 0:
+        let dotPos = lt.path.find('.')
+        let rootName = if dotPos >= 0: lt.path[0 ..< dotPos] else: lt.path
+        let lenMutated = rootName in lenAssigned
+        if not lenMutated:
+          let index = Expr(kind: IdentExpr, sval: s.name, typ: intType(),
+            symKind: LocalSym)
+          if s.inclusive:
+            if lt.offset == 0:
+              c.recordIndexFact(lt.path, index, -1)
+            else:
+              let maxShift = min(-lt.offset - 1, 4'i64)
+              for sh in 0'i64 .. maxShift:
+                c.recordIndexFact(lt.path, index, sh)
+          else:
+            let maxShift = min(-lt.offset, 4'i64)
+            for sh in 0'i64 .. maxShift:
+              c.recordIndexFact(lt.path, index, sh)
     let savedMoved = c.movedOwners
     c.loopWiths.add c.withDepth
     for st in s.body:

@@ -16,21 +16,20 @@ thread main() =
 
   # Insertion sort by lo
   for i in 1 ..< spans.len:
-    if i < spans.len:
-      let key = spans[i]
-      var j: 0 .. 16 = i
-      while j > 0 max 16:
-        if j < spans.len:
-          let prev = spans[j - 1]
-          if prev.lo > key.lo:
-            spans[j] = prev
-            j = j - 1
-          else:
-            break
+    let key = spans[i]
+    var j: 0 .. 16 = i
+    while j > 0 max 16:
+      if j < spans.len:
+        let prev = spans[j - 1]
+        if prev.lo > key.lo:
+          spans[j] = prev
+          j = j - 1
         else:
           break
-      if j < spans.len:
-        spans[j] = key
+      else:
+        break
+    if j < spans.len:
+      spans[j] = key
 
   var merged: seq[16, Span]
   for i in 0 ..< spans.len:

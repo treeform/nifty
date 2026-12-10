@@ -8,9 +8,7 @@ Friction points observed while porting Project Euler (`examples/euler/`) and Adv
 
 2. ~~**`while i < s.len:` does not tighten `i.hi` to `s.len.hi - 1`**~~ *(FIXED: two-variable endpoint bound propagation in `addCondFacts`)*
 
-3. **Element assignment `seq[j] = v` invalidates `seq.len` and `i < seq.len` inside `for i in 1 ..< seq.len:`**
-   - Observed in: `examples/advent/day02_interval_merge.nifty`
-   - In-place sorting (`spans[j] = prev` inside `for i in 1 ..< spans.len:`) marks `spans` as modified in `collectAssigned`, clearing `spans.len` and `spans@index@i` even though element replacement cannot change `.len`, forcing redundant `if i < spans.len:` / `if j < spans.len:` guards.
+3. ~~**Element assignment `seq[j] = v` invalidates `seq.len` and `i < seq.len` inside `for i in 1 ..< seq.len:`**~~ *(FIXED: loops use `collectLenAssigned` + `delElementFacts` to preserve `.len` and `@index` facts across element-only writes)*
 
 4. **Short-circuit `or` does not narrow the RHS when LHS is `i == s.len`**
    - Observed in: `examples/advent/day06_word_frequency.nifty`, `examples/advent/day10_hex_grid_distance.nifty`
@@ -44,9 +42,7 @@ Friction points observed while porting Project Euler (`examples/euler/`) and Adv
 
 14. ~~**No `seq.delete(idx)` for ordered removal**~~ *(FIXED: `seq.delete(idx)` implemented for both fixed `seq[N, T]` and dynamic `seq[T]` — including owner drops — across all backends)*
 
-15. **Binding `let m = s.len` loses the `i < s.len` index predicate in `for i in 0 ..< m:`**
-    - Observed in: `examples/rosetta/strings/rabin_karp.nifty`
-    - Caching `let m = pat.len` and looping `for i in 0 ..< m:` fails to prove `pat[i]` is in-bounds (`index is 0 .. 63, length is at least 0`), requiring `for i in 0 ..< pat.len:` directly.
+15. ~~**Binding `let m = s.len` loses the `i < s.len` index predicate in `for i in 0 ..< m:`**~~ *(FIXED: `@lenAlias@m@s` tracks cached `.len` bindings across `for`, `while`, and `if` bounds)*
 
 16. **Successful `h.push(val)` / `h.add(val)` does not narrow `h.len >= 1` on the true branch**
     - Observed in: `examples/advent/day39_generic_min_heap.nifty`
@@ -56,9 +52,7 @@ Friction points observed while porting Project Euler (`examples/euler/`) and Adv
     - Observed in: `examples/advent/day38_lz77_compress.nifty`
     - Even inside `if idx >= 0 and idx < outStr.len:`, calling `outStr.addByte(outStr[idx])` fails because the mutating method invalidates `outStr` index facts before checking its argument, requiring `let ch = outStr[idx]; outStr.addByte(ch)`.
 
-18. **`for j in 1 .. s.len:` does not record `j - 1 < s.len` for `s[j - 1]`**
-    - Observed in: `examples/advent/day43_regexp_nfa.nifty`
-    - 1-based DP loops (`for i in 1 .. text.len: ... text[i - 1]`) fail to prove `i - 1 < text.len`, requiring rewriting as `for i in 0 ..< text.len: ... dp[i + 1]`.
+18. ~~**`for j in 1 .. s.len:` does not record `j - 1 < s.len` for `s[j - 1]`**~~ *(FIXED: inclusive `.. s.len` loops and `<= s.len` guards now record `s@index@j@-1`)*
 
 19. ~~**No generic `object` definitions (`object RingBuf[$N, $T] =`)**~~ *(FIXED: generic objects with size/type parameters `object Name[$N, $T] =`, concrete instantiations, constructors `Pair[A, B](...)`, and generic proc pattern matching implemented in `parser.nim` and `checker.nim`)*
 
@@ -74,9 +68,7 @@ Friction points observed while porting Project Euler (`examples/euler/`) and Adv
 
 24. ~~**No scientific notation for float literals (`1e-12`, `1.5e6`)**~~ *(FIXED: lexer now accepts `[eE][+-]?digits` on integer-mantissa float literals like `1e-12` and `1e6`)*
 
-25. **`for i in 0 ..< s.len - 1:` does not prove `i < s.len`**
-    - Observed in: `examples/rosetta/strings/boyer_moore_horspool.nifty`
-    - While `for i in 0 ..< s.len:` proves `s[i]` is in-bounds, subtracting 1 from the upper bound (`0 ..< pat.len - 1`) loses the `pat@index@i` predicate, requiring a redundant `if i < pat.len:` guard inside the loop.
+25. ~~**`for i in 0 ..< s.len - 1:` does not prove `i < s.len`**~~ *(FIXED: `resolveLenTarget` handles `s.len - k`, recording both `i < s.len` and `i + 1 .. i + k < s.len`)*
 
 26. **Squaring a signed variable (`x * x`) does not prove `>= 0`**
     - Observed in: `examples/advent/day86_overloaded_math_dispatch.nifty`
@@ -94,15 +86,11 @@ Friction points observed while porting Project Euler (`examples/euler/`) and Adv
     - Observed in: `examples/advent/day120_ufcs_vec_pipeline.nifty`
     - Calling `a.add(b)` on an immutable `let a = Vec3(...)` where `func add(a: Vec3, b: Vec3): Vec3` is defined fails with `cannot mutate immutable 'a'` because `add` is in `builtinMethods` and UFCS dispatch checks `e.sval notin builtinMethods` by name alone before inspecting the receiver type.
 
-30. **`if f.pos < s.len:` on a struct field does not prove `s[f.pos]` is in-bounds**
-    - Observed in: `examples/advent/day139_aho_trie_wildcard.nifty`
-    - Guarding `if f.pos < pat.len:` and indexing `pat[f.pos]` fails (`cannot prove index is below the length`), requiring binding the field to a local `let pos = f.pos; if pos < pat.len: ... pat[pos]`.
+30. ~~**`if f.pos < s.len:` on a struct field does not prove `s[f.pos]` is in-bounds**~~ *(FIXED: `indexOffsetExpr` accepts stable field paths like `f.pos` and invalidates them when `f` or `f.pos` is written)*
 
 31. ~~**Inline optional range type syntax `(lo .. hi)?` fails to parse**~~ *(FIXED: `parseTypeCore` handles parenthesized range types `(lo .. hi)` while preserving `(expr) .. hi`)*
 
-32. **Caching `.len` in a `let` (`let n = s.len; for i in 0 ..< n:`) loses the `i < s.len` bounds proof**
-    - Observed in: `examples/euler/p060_prime_pair_sets.nifty`, `examples/euler/p068_magic_5gon_ring.nifty`
-    - Binding `let n = s.len` and looping `0 ..< n` or `while i < n:` does not carry the `s@index@i` relation, requiring `s.len` directly in the loop bound or a redundant `if i < s.len:` check.
+32. ~~**Caching `.len` in a `let` (`let n = s.len; for i in 0 ..< n:`) loses the `i < s.len` bounds proof**~~ *(FIXED: `@lenAlias@n@s` tracks cached `.len` bindings across `for`, `while`, and `if`)*
 
 33. **Two's-complement `x bitand (-x)` lowbit idiom is rejected by `bitand`'s non-negative operand check**
     - Observed in: `examples/rosetta/data_structures/fenwick_tree.nifty`

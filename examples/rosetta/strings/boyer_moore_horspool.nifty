@@ -11,12 +11,11 @@ func bmhSearch(text: string[MaxTxt], pat: string[MaxPat]): 0 ..< MaxTxt? =
   for c in 0 ..< 128:
     skip[c] = pat.len
   for i in 0 ..< pat.len - 1:
-    if i < pat.len:
-      let ch = pat[i]
-      if ch >= 0 and ch < 128:
-        let s = pat.len - 1 - i
-        if s >= 1 and s <= MaxPat:
-          skip[ch] = s
+    let ch = pat[i]
+    if ch >= 0 and ch < 128:
+      let s = pat.len - 1 - i
+      if s >= 1 and s <= MaxPat:
+        skip[ch] = s
 
   var pos: 0 .. MaxTxt = 0
   let lastLimit = text.len - pat.len

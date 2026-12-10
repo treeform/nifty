@@ -6,17 +6,17 @@ const MaxN = 32
 func globMatch(text, pat: string[MaxN]): bool =
   var dp: array[MaxN + 1, array[MaxN + 1, bool]]
   dp[0][0] = true
-  for j in 0 ..< pat.len:
-    if pat[j] == 42:  # '*'
-      dp[0][j + 1] = dp[0][j]
+  for j in 1 .. pat.len:
+    if pat[j - 1] == 42:  # '*'
+      dp[0][j] = dp[0][j - 1]
 
-  for i in 0 ..< text.len:
-    for j in 0 ..< pat.len:
-      let p = pat[j]
+  for i in 1 .. text.len:
+    for j in 1 .. pat.len:
+      let p = pat[j - 1]
       if p == 42:  # '*'
-        dp[i + 1][j + 1] = dp[i + 1][j] or dp[i][j + 1]
-      elif p == 63 or p == text[i]:  # '?' or exact match
-        dp[i + 1][j + 1] = dp[i][j]
+        dp[i][j] = dp[i][j - 1] or dp[i - 1][j]
+      elif p == 63 or p == text[i - 1]:  # '?' or exact match
+        dp[i][j] = dp[i - 1][j - 1]
   return dp[text.len][pat.len]
 
 thread main() =

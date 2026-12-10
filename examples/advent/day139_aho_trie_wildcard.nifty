@@ -40,18 +40,17 @@ func countMatches(pool: array[MaxNodes, TNode], pat: string[16]): 0 .. 32 =
       if pool[f.node].isEnd and hits < 32:
         hits = hits + 1
       continue
-    let pos = f.pos
-    if pos < pat.len:
-      let ch = pat[pos]
+    if f.pos < pat.len:
+      let ch = pat[f.pos]
       if ch == 46:  # '.' wildcard
         for c in 0 ..< 26:
           let nxt = pool[f.node].ch[c]
-          if nxt != 0 and pos < 16:
-            discard stack.push(Frame(nxt, pos + 1))
+          if nxt != 0 and f.pos < 16:
+            discard stack.push(Frame(nxt, f.pos + 1))
       elif ch >= 97 and ch <= 122:
         let nxt = pool[f.node].ch[ch - 97]
-        if nxt != 0 and pos < 16:
-          discard stack.push(Frame(nxt, pos + 1))
+        if nxt != 0 and f.pos < 16:
+          discard stack.push(Frame(nxt, f.pos + 1))
   return hits
 
 thread main() =

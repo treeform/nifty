@@ -18,17 +18,17 @@ func rabinKarp(text, pat: string[64]): 0 .. 64? =
 
   var patHash: 0 ..< Mod = 0
   var winHash: 0 ..< Mod = 0
-  for i in 0 ..< pat.len:
+  for i in 0 ..< m:
     patHash = (patHash * Base + pat[i]) % Mod
-    if i < text.len:
+    if i < n:
       winHash = (winHash * Base + text[i]) % Mod
 
   for i in 0 .. n - m:
     if winHash == patHash:
       var matched = true
-      for j in 0 ..< pat.len:
+      for j in 0 ..< m:
         let idx = i + j
-        if idx >= text.len or text[idx] != pat[j]:
+        if idx >= n or text[idx] != pat[j]:
           matched = false
           break
       if matched:
@@ -36,7 +36,7 @@ func rabinKarp(text, pat: string[64]): 0 .. 64? =
     if i < n - m:
       let leadIdx = i
       let trailIdx = i + m
-      if leadIdx < text.len and trailIdx < text.len:
+      if leadIdx < n and trailIdx < n:
         let drop = (text[leadIdx] * highPow) % Mod
         let shifted = (winHash + Mod - drop) % Mod
         winHash = (shifted * Base + text[trailIdx]) % Mod
