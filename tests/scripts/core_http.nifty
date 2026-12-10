@@ -1,0 +1,27 @@
+# platforms: macosx
+import core/http
+import core/strings
+
+thread main() =
+  var raw: string
+  discard raw.copyFrom("POST /api/items?page=2&limit=10 HTTP/1.1\r\nHost: localhost\r\nContent-Length: 5\r\n\r\nhello")
+  let req = http.parseRequest(raw)
+  var mOk = false
+  var pOk = false
+  var qOk = false
+  var bOk = false
+  if req.ok:
+    mOk = req.method == "POST"
+    pOk = req.path == "/api/items"
+    qOk = req.query == "page=2&limit=10"
+    bOk = req.body == "hello"
+
+  var ct: string; discard ct.copyFrom("text/plain")
+  var body: string; discard body.copyFrom("world")
+  let resp = http.formatResponse(200, ct, body)
+  var hdr: string; discard hdr.copyFrom("HTTP/1.1 200 OK\r\n")
+  var cl: string; discard cl.copyFrom("Content-Length: 5\r\n")
+  var tail: string; discard tail.copyFrom("\r\n\r\nworld")
+  let rOk = strings.startsWith(resp, hdr) and strings.containsSubstr(resp, cl) and strings.endsWith(resp, tail)
+
+  echo mOk, " ", pOk, " ", qOk, " ", bOk, " ", rOk

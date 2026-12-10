@@ -1,0 +1,126 @@
+# Core HTTP/1.1 request parser, response builder, and server helpers.
+
+import core/net as cnet
+import core/strings as cstr
+
+object HttpRequest =
+  method: string
+  path: string
+  query: string
+  body: string
+
+proc statusText(code: 100 .. 599): string =
+  var outStr: string
+  if code == 200: discard outStr.copyFrom("OK")
+  elif code == 201: discard outStr.copyFrom("Created")
+  elif code == 204: discard outStr.copyFrom("No Content")
+  elif code == 301: discard outStr.copyFrom("Moved Permanently")
+  elif code == 302: discard outStr.copyFrom("Found")
+  elif code == 400: discard outStr.copyFrom("Bad Request")
+  elif code == 401: discard outStr.copyFrom("Unauthorized")
+  elif code == 403: discard outStr.copyFrom("Forbidden")
+  elif code == 404: discard outStr.copyFrom("Not Found")
+  elif code == 405: discard outStr.copyFrom("Method Not Allowed")
+  elif code == 500: discard outStr.copyFrom("Internal Server Error")
+  else: discard outStr.copyFrom("Status")
+  return outStr
+
+proc appendStr(dst: var string, src: string) =
+  for i in 0 ..< src.len:
+    discard dst.addByte(src[i])
+
+proc parseRequest(raw: string): HttpRequest? =
+  if raw.len == 0 or raw.len > 1000000:
+    return none
+  var crlf: string
+  discard crlf.copyFrom("\r\n")
+  let lineEnd = cstr.findSubstr(raw, crlf, 0)
+  if lineEnd <= 0:
+    return none
+  var sp1: -1 .. 1000000 = -1
+  var sp2: -1 .. 1000000 = -1
+  var i: 0 .. 1000000 = 0
+  while i < lineEnd max 1000000:
+    if i < raw.len and raw[i] == 32:
+      if sp1 < 0:
+        sp1 = i
+      elif sp2 < 0:
+        sp2 = i
+        break
+    if i < 1000000: i = i + 1
+    else: break
+  if sp1 <= 0 or sp2 <= sp1 + 1:
+    return none
+
+  var req: HttpRequest
+  var k: 0 .. 1000000 = 0
+  while k < sp1 max 1000000:
+    if k < raw.len:
+      discard req.method.addByte(raw[k])
+    if k < 1000000: k = k + 1
+    else: break
+
+  var qPos: -1 .. 1000000 = -1
+  k = sp1 + 1
+  while k < sp2 max 1000000:
+    if k < raw.len and raw[k] == 63:
+      qPos = k
+      break
+    if k < 1000000: k = k + 1
+    else: break
+
+  let pathStop: 0 .. 1000000 = if qPos >= 0: qPos else: sp2
+  k = sp1 + 1
+  while k < pathStop max 1000000:
+    if k < raw.len:
+      discard req.path.addByte(raw[k])
+    if k < 1000000: k = k + 1
+    else: break
+
+  if qPos >= 0 and qPos < 1000000:
+    k = qPos + 1
+    while k < sp2 max 1000000:
+      if k < raw.len:
+        discard req.query.addByte(raw[k])
+      if k < 1000000: k = k + 1
+      else: break
+
+  var sep: string
+  discard sep.copyFrom("\r\n\r\n")
+  let hdrEnd = cstr.findSubstr(raw, sep, 0)
+  if hdrEnd >= 0 and hdrEnd <= 999996:
+    k = hdrEnd + 4
+    while k < raw.len max 1000000:
+      discard req.body.addByte(raw[k])
+      if k < 1000000: k = k + 1
+      else: break
+  return req
+
+proc formatResponse(status: 100 .. 599, contentType: string, body: string): string =
+  var outStr: string
+  discard outStr.copyFrom("HTTP/1.1 ")
+  discard outStr.addNum(status)
+  discard outStr.addByte(32)
+  let reason = statusText(status)
+  appendStr(outStr, reason)
+  var h1: string; discard h1.copyFrom("\r\nContent-Type: ")
+  appendStr(outStr, h1)
+  appendStr(outStr, contentType)
+  var h2: string; discard h2.copyFrom("\r\nContent-Length: ")
+  appendStr(outStr, h2)
+  discard outStr.addNum(body.len)
+  var h3: string; discard h3.copyFrom("\r\nConnection: close\r\n\r\n")
+  appendStr(outStr, h3)
+  appendStr(outStr, body)
+  return outStr
+
+proc readRequest(conn: cnet.Socket): HttpRequest? =
+  var chunk: string
+  let got = cnet.recvChunk(conn, chunk)
+  if not got.ok or got == 0:
+    return none
+  return parseRequest(chunk)
+
+proc respond(conn: cnet.Socket, status: 100 .. 599, contentType: string, body: string): bool =
+  let resp = formatResponse(status, contentType, body)
+  return cnet.sendAll(conn, resp)
