@@ -1,0 +1,45 @@
+# Rosetta Code: Binary search lower_bound & upper_bound
+# Finds the half-open range [lo ..< hi) of a target value in a sorted array
+# with duplicates, reporting exact occurrence count.
+
+const N = 12
+
+func lowerBound(a: array[N, 0 .. 100], target: 0 .. 100): 0 .. N =
+  var lo: 0 .. N = 0
+  var hi: 0 .. N = N
+  while lo < hi max N:
+    let mid = (lo + hi) / 2
+    if mid < N:
+      if a[mid] < target:
+        lo = mid + 1
+      else:
+        hi = mid
+    else:
+      break
+  return lo
+
+func upperBound(a: array[N, 0 .. 100], target: 0 .. 100): 0 .. N =
+  var lo: 0 .. N = 0
+  var hi: 0 .. N = N
+  while lo < hi max N:
+    let mid = (lo + hi) / 2
+    if mid < N:
+      if a[mid] <= target:
+        lo = mid + 1
+      else:
+        hi = mid
+    else:
+      break
+  return lo
+
+thread main() =
+  let a: array[N, 0 .. 100] = [1, 2, 4, 4, 4, 4, 7, 9, 9, 12, 15, 15]
+  let l4 = lowerBound(a, 4)
+  let u4 = upperBound(a, 4)
+  let l9 = lowerBound(a, 9)
+  let u9 = upperBound(a, 9)
+  let l6 = lowerBound(a, 6)
+  let u6 = upperBound(a, 6)
+  echo "4: [", l4, "..", u4, ") count=", u4 - l4
+  echo "9: [", l9, "..", u9, ") count=", u9 - l9
+  echo "6: [", l6, "..", u6, ") count=", u6 - l6

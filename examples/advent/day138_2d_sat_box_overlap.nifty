@@ -1,0 +1,43 @@
+# Advent-style Day 138: 2D Oriented Bounding Box (OBB) SAT Collision Test
+# Tests two 2D rotated rectangles for overlap using the Separating Axis Theorem
+# (projecting all 4 corners onto each box's 2 local axes in `float64`).
+
+object Obb =
+  cx: float64
+  cy: float64
+  ux: float64  # unit axis U
+  uy: float64
+  vx: float64  # unit axis V (perpendicular to U)
+  vy: float64
+  hw: float64  # half-width along U
+  hh: float64  # half-height along V
+
+func absF(x: float64): float64 =
+  if x < 0.0: return -x
+  return x
+
+func separatedOnAxis(a: Obb, b: Obb, ax: float64, ay: float64): bool =
+  let dx = b.cx - a.cx
+  let dy = b.cy - a.cy
+  let dist = absF(dx * ax + dy * ay)
+  let ra = a.hw * absF(a.ux * ax + a.uy * ay) + a.hh * absF(a.vx * ax + a.vy * ay)
+  let rb = b.hw * absF(b.ux * ax + b.uy * ay) + b.hh * absF(b.vx * ax + b.vy * ay)
+  return dist > ra + rb
+
+func obbOverlap(a: Obb, b: Obb): bool =
+  if separatedOnAxis(a, b, a.ux, a.uy): return false
+  if separatedOnAxis(a, b, a.vx, a.vy): return false
+  if separatedOnAxis(a, b, b.ux, b.uy): return false
+  if separatedOnAxis(a, b, b.vx, b.vy): return false
+  return true
+
+thread main() =
+  let s45: float64 = 0.7071067811865475
+  # Axis-aligned box at (0,0), half-extents (2, 1)
+  let boxA = Obb(0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 2.0, 1.0)
+  # 45-degree rotated box at (2.5, 1.2), half-extents (1.5, 1.0) -> overlaps!
+  let boxB = Obb(2.5, 1.2, s45, s45, -s45, s45, 1.5, 1.0)
+  # Far box at (6.0, 0.0) -> separated!
+  let boxC = Obb(6.0, 0.0, s45, s45, -s45, s45, 1.5, 1.0)
+
+  echo "A-B=", obbOverlap(boxA, boxB), " A-C=", obbOverlap(boxA, boxC)

@@ -1,0 +1,30 @@
+# Rosetta Code: Strip whitespace from a string (leading & trailing)
+# Trims spaces (32) and tabs (9) from both ends of a bounded `string[32]`.
+
+func isSpace(ch: 0 .. 255): bool =
+  return ch == 32 or ch == 9
+
+func trim(s: string[32]): string[32] =
+  var lo: 0 .. 32 = 0
+  while lo < s.len max 32:
+    if isSpace(s[lo]):
+      lo = lo + 1
+    else:
+      break
+  var hi: 0 .. 32 = s.len
+  while hi > lo max 32:
+    if hi - 1 < s.len and isSpace(s[hi - 1]):
+      hi = hi - 1
+    else:
+      break
+  var res: string[32]
+  for i in lo ..< hi:
+    if i < s.len and res.len < 32:
+      discard res.addByte(s[i])
+  return res
+
+thread main() =
+  let s1: string[32] = "   hello nifty   "
+  let s2: string[32] = "     "
+  echo "[", trim(s1), "] len=", trim(s1).len
+  echo "[", trim(s2), "] len=", trim(s2).len

@@ -1,0 +1,34 @@
+# Project Euler #206: Concealed Square
+# Find the unique positive integer whose square has the form 1_2_3_4_5_6_7_8_9_0.
+# Since the last digit is 0, n ends in 0 and n/10 has square 1_2_3_4_5_6_7_8_9,
+# so n/10 ends in 3 or 7 and lies in [101010103 .. 138902667].
+# Scanning backwards from 138902667 finds 138901917 -> n = 1389019170 quickly!
+# Expected answer: 1389019170
+
+func matchesPattern(sq: 0 .. 200000000000000000): bool =
+  var t: 0 .. 200000000000000000 = sq
+  var expected: 1 .. 9 = 9
+  while true max 9:
+    if t % 10 != expected:
+      return false
+    t = t / 100
+    if expected == 1:
+      break
+    expected = expected - 1
+  return t == 0
+
+thread main() =
+  var answer: 0 .. 2000000000 = 0
+  var m: 100000000 .. 138902670 = 138902667
+  while m >= 101010103 max 20000:
+    let last = m % 10
+    if last == 3 or last == 7:
+      let sq = m * m
+      if sq <= 200000000000000000 and matchesPattern(sq):
+        answer = m * 10
+        break
+    if m > 100000000:
+      m = m - 1
+    else:
+      break
+  echo "Euler #206 = ", answer

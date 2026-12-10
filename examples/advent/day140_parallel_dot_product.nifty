@@ -1,0 +1,25 @@
+# Advent-style Day 140: 2-Thread Parallel `float64` Vector Dot Product
+# Worker A computes the dot product on indices [0..99], Worker B on [100..199],
+# and both send their `float64` partial sums over `channel[4, float64]` to `main`.
+
+var dotCh: channel[4, float64]
+
+func partialDot(lo: 0 .. 200, hi: 0 .. 200): float64 =
+  var acc: float64 = 0.0
+  for i in lo ..< hi:
+    let a = float64(i + 1) * 0.5
+    let b = float64(200 - i) * 0.25
+    acc = acc + a * b
+  return acc
+
+thread workerA() =
+  dotCh.send(partialDot(0, 100))
+
+thread workerB() =
+  dotCh.send(partialDot(100, 200))
+
+thread main() =
+  let p1 = dotCh.recv()
+  let p2 = dotCh.recv()
+  let total = p1 + p2
+  echo "dot*10 = ", (total * 10.0 + 0.5).toInt

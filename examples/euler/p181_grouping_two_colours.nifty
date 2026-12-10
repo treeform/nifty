@@ -1,0 +1,28 @@
+# Project Euler #181: Investigating in How Many Ways Objects of Two Different
+# Colours Can Be Grouped
+# In how many ways can 60 black objects (B) and 40 white objects (W) be grouped?
+# 2D unbounded knapsack DP over (b in 0..60, w in 0..40) -> 61 * 41 = 2501 states.
+# Expected answer: 83735848679360680
+
+const MaxB = 60
+const MaxW = 40
+const Stride = MaxW + 1
+const MaxVal = 100000000000000000
+
+thread main() =
+  var dp: array[(MaxB + 1) * Stride, 0 .. MaxVal]
+  dp[0] = 1
+
+  for gb in 0 .. MaxB:
+    for gw in 0 .. MaxW:
+      if gb == 0 and gw == 0:
+        continue
+      for b in gb .. MaxB:
+        for w in gw .. MaxW:
+          if b >= gb and w >= gw:
+            let prev = dp[(b - gb) * Stride + (w - gw)]
+            let idx = b * Stride + w
+            if dp[idx] <= MaxVal - prev:
+              dp[idx] = dp[idx] + prev
+
+  echo "Euler #181 = ", dp[MaxB * Stride + MaxW]

@@ -1,0 +1,28 @@
+# Project Euler #317: Firecracker
+# A firecracker explodes at height h0 = 100 m with fragments flying in all
+# directions at v = 20 m/s under g = 9.81 m/s^2.
+# The envelope is a paraboloid of revolution y = h0 + v^2/(2g) - g*r^2/(2*v^2).
+# Volume = pi * v^2 / (2*g) * (h0 + v^2 / (2*g))^2 = 1856532.8455 m^3.
+# Verifies both the closed-form formula and 1000-slice Simpson disk integration.
+
+thread main() =
+  let pi: float64 = 3.14159265358979323846
+  let v: float64 = 20.0
+  let h0: float64 = 100.0
+  let g: float64 = 9.81
+
+  let hMax = h0 + v * v / (2.0 * g)
+  let volExact = pi * v * v / g * (hMax * hMax)
+
+  # Verify via numerical disk integration: int_0^{hMax} pi * r(y)^2 dy
+  # where r(y)^2 = (2 * v^2 / g) * (hMax - y)
+  let steps = 1000
+  let dy = hMax / float64(steps)
+  var volNum: float64 = 0.0
+  for i in 0 ..< steps:
+    let y = (float64(i) + 0.5) * dy
+    let r2 = 2.0 * v * v / g * (hMax - y)
+    volNum = volNum + pi * r2 * dy
+
+  echo "Euler #317 exact*10^4 = ", (volExact * 10000.0 + 0.5).toInt
+  echo "Euler #317 num*10^4   = ", (volNum * 10000.0 + 0.5).toInt

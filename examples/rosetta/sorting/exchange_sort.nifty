@@ -1,0 +1,16 @@
+# Rosetta Code: Sorting algorithms/Exchange sort
+# Compares each position `i` with every later position `j > i` and swaps if out of order.
+
+const N = 10
+
+proc exchangeSort(a: var array[N, -100 .. 100]) =
+  for i in 0 ..< N - 1:
+    for j in i + 1 ..< N:
+      if a[j] < a[i]:
+        swap(a[i], a[j])
+
+thread main() =
+  var data: array[N, -100 .. 100] = [42, -7, 13, 0, 99, -20, 13, 5, 1, -1]
+  exchangeSort(data)
+  for i in 0 ..< N:
+    echo data[i]

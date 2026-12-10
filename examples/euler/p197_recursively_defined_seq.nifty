@@ -1,0 +1,36 @@
+# Project Euler #197: Investigating the Behaviour of a Recursively Defined Sequence
+# u_0 = -1, u_{n+1} = floor(2^(30.403243784 - u_n^2)) * 10^(-9).
+# Find u_{10^12} + u_{10^12 + 1} (converges to a 2-cycle within ~600 steps).
+# Computes 2^x = 2^floor(x) * exp(frac(x) * ln(2)) in `float64`.
+# Expected answer: 1.710637717
+
+func taylorExp(x: float64): float64 =
+  var term: float64 = 1.0
+  var acc: float64 = 1.0
+  for k in 1 .. 18:
+    term = term * x / float64(k)
+    acc = acc + term
+  return acc
+
+func pow2Float(x: float64): float64 =
+  let ln2: float64 = 0.6931471805599453
+  let ip = x.toInt
+  let frac = x - float64(ip)
+  var p: float64 = 1.0
+  if ip >= 0 and ip <= 40:
+    for i in 0 ..< ip:
+      p = p * 2.0
+  return p * taylorExp(frac * ln2)
+
+func stepU(u: float64): float64 =
+  let p = pow2Float(30.403243784 - u * u)
+  let fl = p.toInt
+  return float64(fl) / 1000000000.0
+
+thread main() =
+  var u: float64 = -1.0
+  for i in 0 ..< 600:
+    u = stepU(u)
+  let uNext = stepU(u)
+  let sum9 = ((u + uNext) * 1000000000.0 + 0.5).toInt
+  echo "Euler #197 * 10^9 = ", sum9

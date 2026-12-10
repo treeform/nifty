@@ -111,3 +111,7 @@ Friction points observed while porting Project Euler (`examples/euler/`) and Adv
 29. **UFCS is shadowed by `builtinMethods` names (e.g. `add`) even on user-defined `object` types**
     - Observed in: `examples/advent/day120_ufcs_vec_pipeline.nifty`
     - Calling `a.add(b)` on an immutable `let a = Vec3(...)` where `func add(a: Vec3, b: Vec3): Vec3` is defined fails with `cannot mutate immutable 'a'` because `add` is in `builtinMethods` and UFCS dispatch checks `e.sval notin builtinMethods` by name alone before inspecting the receiver type.
+
+30. **`if f.pos < s.len:` on a struct field does not prove `s[f.pos]` is in-bounds**
+    - Observed in: `examples/advent/day139_aho_trie_wildcard.nifty`
+    - Guarding `if f.pos < pat.len:` and indexing `pat[f.pos]` fails (`cannot prove index is below the length`), requiring binding the field to a local `let pos = f.pos; if pos < pat.len: ... pat[pos]`.

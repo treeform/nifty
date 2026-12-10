@@ -1,0 +1,52 @@
+# Advent-style Day 141: 4x4 Binary Image Quadtree Compression (Leaf Counter)
+# Iteratively subdivides a 4x4 binary image into uniform quadtree regions
+# using an explicit stack, counting uniform leaves vs internal split nodes.
+
+const Size = 4
+
+object Region =
+  x: 0 .. Size - 1
+  y: 0 .. Size - 1
+  s: 1 .. Size
+
+thread main() =
+  # Top-left 2x2 is all 1s (1 leaf), top-right 2x2 is all 0s (1 leaf),
+  # bottom-left 2x2 is mixed (4 leaves), bottom-right 2x2 is all 1s (1 leaf)
+  # -> 7 leaves total, 2 internal splits (root + bottom-left)!
+  let img: array[Size * Size, 0 .. 1] = [
+    1, 1, 0, 0,
+    1, 1, 0, 0,
+    1, 0, 1, 1,
+    0, 1, 1, 1
+  ]
+
+  var stack: seq[32, Region]
+  discard stack.push(Region(0, 0, Size))
+  var leaves: 0 .. 32 = 0
+  var splits: 0 .. 32 = 0
+
+  while stack.len > 0 max 32:
+    let r = stack.pop()
+    let first = img[r.y * Size + r.x]
+    var uniform = true
+    for dy in 0 ..< r.s:
+      for dx in 0 ..< r.s:
+        let gx = r.x + dx
+        let gy = r.y + dy
+        if gx < Size and gy < Size and img[gy * Size + gx] != first:
+          uniform = false
+          break
+      if not uniform:
+        break
+    if uniform or r.s == 1:
+      if leaves < 32: leaves = leaves + 1
+    else:
+      if splits < 32: splits = splits + 1
+      let h = r.s / 2
+      if h >= 1 and r.x + h < Size and r.y + h < Size:
+        discard stack.push(Region(r.x, r.y, h))
+        discard stack.push(Region(r.x + h, r.y, h))
+        discard stack.push(Region(r.x, r.y + h, h))
+        discard stack.push(Region(r.x + h, r.y + h, h))
+
+  echo "leaves=", leaves, " splits=", splits

@@ -1,0 +1,45 @@
+# Advent-style Day 142: Bit-by-Bit Huffman Tree Stream Decoder
+# Decodes a packed bit stream through a static Huffman tree back into "NIFTY!".
+
+const Nodes = 11
+
+object HNode =
+  left: -1 .. Nodes - 1
+  right: -1 .. Nodes - 1
+  ch: 0 .. 255
+
+thread main() =
+  # Huffman tree for {'N': 00, 'I': 01, 'F': 100, 'T': 101, 'Y': 110, '!': 111}
+  # Internal nodes: 0(1,2), 1(3,4), 2(5,6), 5(7,8), 6(9,10)
+  # Leaves: 3='N'(78), 4='I'(73), 7='F'(70), 8='T'(84), 9='Y'(89), 10='!'(33)
+  let tree: array[Nodes, HNode] = [
+    HNode(1, 2, 0),
+    HNode(3, 4, 0),
+    HNode(5, 6, 0),
+    HNode(-1, -1, 78),
+    HNode(-1, -1, 73),
+    HNode(7, 8, 0),
+    HNode(9, 10, 0),
+    HNode(-1, -1, 70),
+    HNode(-1, -1, 84),
+    HNode(-1, -1, 89),
+    HNode(-1, -1, 33)
+  ]
+
+  # Encoded "NIFTY!": 00 01 100 101 110 111 (16 bits)
+  let bits: array[16, 0 .. 1] = [0, 0, 0, 1, 1, 0, 0, 1, 0, 1, 1, 1, 0, 1, 1, 1]
+  var decoded: string[16]
+  var cur: 0 .. Nodes - 1 = 0
+
+  for i in 0 ..< 16:
+    var nxt: -1 .. Nodes - 1 = tree[cur].right
+    if bits[i] == 0:
+      nxt = tree[cur].left
+    if nxt >= 0:
+      cur = nxt
+      if tree[cur].left == -1 and tree[cur].right == -1:
+        if decoded.len < 16:
+          discard decoded.addByte(tree[cur].ch)
+        cur = 0
+
+  echo "decoded = ", decoded

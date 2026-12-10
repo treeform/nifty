@@ -1,0 +1,45 @@
+# Rosetta Code: Bellman-Ford shortest path with predecessor reconstruction
+# Finds the shortest path from node 0 to node 4 in a graph with negative edge
+# weights (no negative cycles) and reconstructs the vertex path.
+
+const N = 5
+const E = 8
+const Inf = 10000
+
+object WEdge =
+  u: 0 .. N - 1
+  v: 0 .. N - 1
+  w: -50 .. 50
+
+thread main() =
+  let edges = [
+    WEdge(0, 1, 6), WEdge(0, 2, 7),
+    WEdge(1, 2, 8), WEdge(1, 3, 5), WEdge(1, 4, -4),
+    WEdge(2, 3, -3), WEdge(2, 4, 9),
+    WEdge(3, 1, -2)
+  ]
+
+  var dist: array[N, -10000 .. 10000]
+  var pred: array[N, -1 .. N - 1]
+  for i in 0 ..< N:
+    dist[i] = Inf
+    pred[i] = -1
+  dist[0] = 0
+
+  for pass in 0 ..< N - 1:
+    for i in 0 ..< E:
+      let e = edges[i]
+      if dist[e.u] < Inf:
+        let nd = dist[e.u] + e.w
+        if nd >= -10000 and nd <= 10000 and nd < dist[e.v]:
+          dist[e.v] = nd
+          pred[e.v] = e.u
+
+  # Reconstruct path 0 -> 4 in reverse
+  var path: seq[N, 0 .. N - 1]
+  var cur: -1 .. N - 1 = 4
+  while cur != -1 max N:
+    discard path.push(cur)
+    cur = pred[cur]
+
+  echo "dist(0->4)=", dist[4], " hops=", path.len - 1

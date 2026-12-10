@@ -1,0 +1,67 @@
+# Advent-style Day 139: Trie with Single-Character `.` Wildcard Matching
+# Uses an explicit `(nodeIdx, pos)` stack (no recursion) to match patterns
+# like "b.t" and "..g" against a static-pool lowercase ASCII trie.
+
+const MaxNodes = 48
+
+object TNode =
+  ch: array[26, 0 .. MaxNodes - 1]
+  isEnd: bool
+
+object Frame =
+  node: 0 .. MaxNodes - 1
+  pos: 0 .. 16
+
+proc insert(pool: var array[MaxNodes, TNode], cnt: var 1 .. MaxNodes, w: string[16]) =
+  var cur: 0 .. MaxNodes - 1 = 0
+  for i in 0 ..< w.len:
+    let c = w[i]
+    if c >= 97 and c <= 122:
+      let idx = c - 97
+      var nxt = pool[cur].ch[idx]
+      if nxt == 0:
+        if cnt < MaxNodes:
+          nxt = cnt
+          pool[cur].ch[idx] = nxt
+          cnt = cnt + 1
+        else:
+          return
+      cur = nxt
+  pool[cur].isEnd = true
+
+func countMatches(pool: array[MaxNodes, TNode], pat: string[16]): 0 .. 32 =
+  var stack: seq[64, Frame]
+  discard stack.push(Frame(0, 0))
+  var hits: 0 .. 32 = 0
+
+  while stack.len > 0 max 256:
+    let f = stack.pop()
+    if f.pos == pat.len:
+      if pool[f.node].isEnd and hits < 32:
+        hits = hits + 1
+      continue
+    let pos = f.pos
+    if pos < pat.len:
+      let ch = pat[pos]
+      if ch == 46:  # '.' wildcard
+        for c in 0 ..< 26:
+          let nxt = pool[f.node].ch[c]
+          if nxt != 0 and pos < 16:
+            discard stack.push(Frame(nxt, pos + 1))
+      elif ch >= 97 and ch <= 122:
+        let nxt = pool[f.node].ch[ch - 97]
+        if nxt != 0 and pos < 16:
+          discard stack.push(Frame(nxt, pos + 1))
+  return hits
+
+thread main() =
+  var pool: array[MaxNodes, TNode]
+  var cnt: 1 .. MaxNodes = 1
+  insert(pool, cnt, "bat")
+  insert(pool, cnt, "bet")
+  insert(pool, cnt, "bit")
+  insert(pool, cnt, "cat")
+  insert(pool, cnt, "dog")
+  insert(pool, cnt, "dug")
+
+  echo "b.t=", countMatches(pool, "b.t"), " ..t=", countMatches(pool, "..t"), " d.g=", countMatches(pool, "d.g"), " z..=", countMatches(pool, "z..")

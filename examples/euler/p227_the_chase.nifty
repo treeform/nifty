@@ -1,0 +1,69 @@
+# Project Euler #227: The Chase
+# 100 players sit in a circle; two opposite players hold dice (1->left, 6->right).
+# By symmetry, the state is the distance d in 0..50 between the two dice.
+# Solves the 50x50 linear system E[d] = 1 + sum P(d->d') E[d'] via Gaussian
+# elimination in `float64` (expected answer: 3780.618622).
+
+const N = 50
+
+thread main() =
+  # Augmented matrix [A | b] of size N x (N + 1) for states d = 1 .. 50
+  var mat: array[N * (N + 1), float64]
+  let p0: float64 = 18.0 / 36.0
+  let p1: float64 = 8.0 / 36.0
+  let p2: float64 = 1.0 / 36.0
+
+  for d in 1 .. N:
+    let row = d - 1
+    mat[row * (N + 1) + row] = 1.0
+    mat[row * (N + 1) + N] = 1.0
+
+    # Transitions for delta in {-2, -1, 0, +1, +2} with probabilities p2, p1, p0, p1, p2
+    let deltas: array[5, -2 .. 2] = [-2, -1, 0, 1, 2]
+    let probs: array[5, float64] = [p2, p1, p0, p1, p2]
+    for k in 0 ..< 5:
+      var nd = d + deltas[k]
+      if nd < 0:
+        nd = -nd
+      if nd > N:
+        nd = 2 * N - nd
+      if nd >= 1 and nd <= N:
+        let col = nd - 1
+        mat[row * (N + 1) + col] = mat[row * (N + 1) + col] - probs[k]
+
+  # Gaussian elimination with partial pivoting
+  for col in 0 ..< N:
+    var piv: 0 .. N - 1 = col
+    var bestAbs: float64 = mat[col * (N + 1) + col]
+    if bestAbs < 0.0: bestAbs = -bestAbs
+    for r in col + 1 ..< N:
+      var v = mat[r * (N + 1) + col]
+      if v < 0.0: v = -v
+      if v > bestAbs:
+        bestAbs = v
+        piv = r
+    if piv != col:
+      for c in col .. N:
+        swap(mat[col * (N + 1) + c], mat[piv * (N + 1) + c])
+    let diag = mat[col * (N + 1) + col]
+    if diag != 0.0:
+      for r in col + 1 ..< N:
+        let factor = mat[r * (N + 1) + col] / diag
+        for c in col .. N:
+          mat[r * (N + 1) + c] = mat[r * (N + 1) + c] - factor * mat[col * (N + 1) + c]
+
+  # Back-substitution
+  var sol: array[N, float64]
+  var r: 0 .. N - 1 = N - 1
+  while true max N:
+    var rhs = mat[r * (N + 1) + N]
+    for c in r + 1 ..< N:
+      rhs = rhs - mat[r * (N + 1) + c] * sol[c]
+    let diag = mat[r * (N + 1) + r]
+    if diag != 0.0:
+      sol[r] = rhs / diag
+    if r == 0:
+      break
+    r = r - 1
+
+  echo "Euler #227 * 10^6 = ", (sol[N - 1] * 1000000.0 + 0.5).toInt

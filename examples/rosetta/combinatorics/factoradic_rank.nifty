@@ -1,0 +1,48 @@
+# Rosetta Code: Factoradic / Lehmer Permutation Rank & Unrank Round-Trip
+# Ranks all 5! = 120 permutations of [0, 1, 2, 3, 4] and verifies exact
+# unranking back to the original permutation.
+
+const N = 5
+const Total = 120
+
+func rankPerm(p: array[N, 0 .. N - 1]): 0 .. Total - 1 =
+  let facts = [24, 6, 2, 1, 1]
+  var r: 0 .. Total - 1 = 0
+  for i in 0 ..< N:
+    var smaller: 0 .. N - 1 = 0
+    for j in i + 1 ..< N:
+      if p[j] < p[i] and smaller < N - 1:
+        smaller = smaller + 1
+    let add = smaller * facts[i]
+    if r <= Total - 1 - add:
+      r = r + add
+  return r
+
+func unrankPerm(r: 0 .. Total - 1): array[N, 0 .. N - 1] =
+  let facts = [24, 6, 2, 1, 1]
+  var used: array[N, bool]
+  var rem: 0 .. Total - 1 = r
+  var res: array[N, 0 .. N - 1]
+  for i in 0 ..< N:
+    let f = facts[i]
+    let q = rem / f
+    rem = rem % f
+    var seen: 0 .. N = 0
+    for d in 0 ..< N:
+      if not used[d]:
+        if seen == q:
+          res[i] = d
+          used[d] = true
+          break
+        if seen < N:
+          seen = seen + 1
+  return res
+
+thread main() =
+  var ok: 0 .. Total = 0
+  for r in 0 ..< Total:
+    let p = unrankPerm(r)
+    if rankPerm(p) == r and ok < Total:
+      ok = ok + 1
+  let p42 = unrankPerm(42)
+  echo "verified=", ok, "/", Total, " perm[42]=", p42[0], p42[1], p42[2], p42[3], p42[4]

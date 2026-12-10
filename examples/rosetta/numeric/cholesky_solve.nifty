@@ -1,0 +1,63 @@
+# Rosetta Code: Cholesky linear solver (L * L^T * x = b) in `float64`
+# Factors a 3x3 symmetric positive-definite matrix A = L * L^T and solves
+# A * x = b via forward/backward substitution (exact solution x = [1, 2, 3]).
+
+const N = 3
+
+func mySqrt(x: float64): float64 =
+  if x <= 0.0:
+    return 0.0
+  var g: float64 = x
+  for i in 0 ..< 20:
+    if g != 0.0:
+      g = 0.5 * (g + x / g)
+  return g
+
+thread main() =
+  # A = [[4, 12, -16], [12, 37, -43], [-16, -43, 98]]
+  # b = A * [1, 2, 3] = [-20, -43, 192]
+  let a: array[N * N, float64] = [
+    4.0, 12.0, -16.0,
+    12.0, 37.0, -43.0,
+    -16.0, -43.0, 98.0
+  ]
+  let b: array[N, float64] = [-20.0, -43.0, 192.0]
+
+  var l: array[N * N, float64]
+  for i in 0 ..< N:
+    for j in 0 .. i:
+      var sum: float64 = 0.0
+      for k in 0 ..< j:
+        sum = sum + l[i * N + k] * l[j * N + k]
+      if i == j:
+        l[i * N + j] = mySqrt(a[i * N + i] - sum)
+      else:
+        let diag = l[j * N + j]
+        if diag != 0.0:
+          l[i * N + j] = (a[i * N + j] - sum) / diag
+
+  # Forward substitution: L * y = b
+  var y: array[N, float64]
+  for i in 0 ..< N:
+    var sum: float64 = b[i]
+    for k in 0 ..< i:
+      sum = sum - l[i * N + k] * y[k]
+    let diag = l[i * N + i]
+    if diag != 0.0:
+      y[i] = sum / diag
+
+  # Backward substitution: L^T * x = y
+  var x: array[N, float64]
+  var i: 0 .. N - 1 = N - 1
+  while true max N:
+    var sum: float64 = y[i]
+    for k in i + 1 ..< N:
+      sum = sum - l[k * N + i] * x[k]
+    let diag = l[i * N + i]
+    if diag != 0.0:
+      x[i] = sum / diag
+    if i == 0:
+      break
+    i = i - 1
+
+  echo "x = [", (x[0] + 0.5).toInt, ", ", (x[1] + 0.5).toInt, ", ", (x[2] + 0.5).toInt, "]"
