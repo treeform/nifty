@@ -1,0 +1,43 @@
+func stepToward(cur, target: 0 .. 10): 0 .. 10 =
+  if cur < target:
+    return cur + 1
+  if cur > target:
+    return cur - 1
+  return cur
+
+thread main() =
+  # 1. Two-var < and > narrowing
+  echo stepToward(3, 8), " ", stepToward(8, 3), " ", stepToward(5, 5)
+
+  # 2. while i < s.len narrows i.hi <= cap - 1
+  let s: string[8] = "hello"
+  var i: 0 .. 8 = 0
+  var count: 0 .. 8 = 0
+  while i < s.len max 8:
+    if s[i] == 108:  # 'l'
+      count = count + 1
+    i = i + 1
+  echo i, " ", count
+
+  # 3. while head < tail narrows head.hi <= N - 1 and tail.lo >= 1
+  let a: array[4, 0 .. 10] = [3, 7, 2, 9]
+  var head: 0 .. 4 = 0
+  var tail: 0 .. 4 = 4
+  var total: 0 .. 100 = 0
+  while head < tail max 4:
+    if total <= 80:
+      total = total + a[head] + a[tail - 1]
+    head = head + 1
+    tail = tail - 1
+  echo total
+
+  # 4. while mid <= hi narrows mid.hi <= N - 1 and hi.lo >= 0
+  var mid: 0 .. 4 = 0
+  var hi: -1 ..< 4 = 3
+  var sum2: 0 .. 100 = 0
+  while mid <= hi max 4:
+    if sum2 <= 80:
+      sum2 = sum2 + a[mid] + a[hi]
+    mid = mid + 1
+    hi = hi - 1
+  echo sum2

@@ -979,6 +979,53 @@ proc addCondFacts(c: var Ctx, e: Expr, negated = false) =
       c.refineDiff(rn & "@diff@" & ln, nz = true)
     else:
       discard
+  # Propagate endpoint bounds for two-variable and linear comparisons
+  # (e.g., `cur < target` narrows `cur.hi <= target.hi - 1` and `target.lo >= cur.lo + 1`).
+  if relation in ["<", "<=", ">", ">=", "=="]:
+    let
+      ll = c.linearFactExpr(left)
+      rl = c.linearFactExpr(right)
+      lf = if ln != "": c.curFact(ln) else: exprFact(left)
+      rf = if rn != "": c.curFact(rn) else: exprFact(right)
+    if ll.ok and not c.tryConstEval(right).known:
+      case relation
+      of "<", "<=":
+        let adj = satSub(rf.hi, ll.offset)
+        if not adj.ov:
+          c.applyCmpFact(ll.name, relation, adj.v)
+      of ">", ">=":
+        let adj = satSub(rf.lo, ll.offset)
+        if not adj.ov:
+          c.applyCmpFact(ll.name, relation, adj.v)
+      of "==":
+        let adjLo = satSub(rf.lo, ll.offset)
+        let adjHi = satSub(rf.hi, ll.offset)
+        if not adjLo.ov:
+          c.applyCmpFact(ll.name, ">=", adjLo.v)
+        if not adjHi.ov:
+          c.applyCmpFact(ll.name, "<=", adjHi.v)
+      else:
+        discard
+    if rl.ok and not c.tryConstEval(left).known:
+      let rev = flipCmp(relation)
+      case rev
+      of "<", "<=":
+        let adj = satSub(lf.hi, rl.offset)
+        if not adj.ov:
+          c.applyCmpFact(rl.name, rev, adj.v)
+      of ">", ">=":
+        let adj = satSub(lf.lo, rl.offset)
+        if not adj.ov:
+          c.applyCmpFact(rl.name, rev, adj.v)
+      of "==":
+        let adjLo = satSub(lf.lo, rl.offset)
+        let adjHi = satSub(lf.hi, rl.offset)
+        if not adjLo.ov:
+          c.applyCmpFact(rl.name, ">=", adjLo.v)
+        if not adjHi.ov:
+          c.applyCmpFact(rl.name, "<=", adjHi.v)
+      else:
+        discard
   # Record relational sum bounds: `a <= K - b` or `a + b <= K` proves `a + b <= K`.
   proc extractConstMinusVar(c: Ctx, ex: Expr): tuple[ok: bool, k: int64, name: string] =
     if ex.kind == BinExpr and ex.sval == "-":
