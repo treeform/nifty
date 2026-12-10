@@ -1,0 +1,13 @@
+# platforms: macosx
+import core/time
+
+thread main() =
+  let sec = time.wallClockUnixSec()
+  let ms = time.wallClockUnixMs()
+  let t0 = time.monotonicNs()
+  time.sleepMs(10)
+  let t1 = time.monotonicNs()
+  let secOk = sec > 1700000000
+  let msOk = ms > 1700000000000
+  let monoOk = t1 >= t0 and (t1 - t0) >= 5000000
+  echo secOk, " ", msOk, " ", monoOk

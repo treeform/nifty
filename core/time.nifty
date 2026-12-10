@@ -1,0 +1,50 @@
+# Core monotonic clock, wall clock, and sleep utilities via POSIX libc FFI.
+
+const ClockRealtime = 0
+const ClockMonotonic = 6  # macOS CLOCK_MONOTONIC
+
+object TimeSpec =
+  tvSec: int64
+  tvNsec: int64
+
+extern "libc":
+  proc cClockGettime "clock_gettime"(clkId: int32, ts: var TimeSpec): int32
+  proc cUsleep "usleep"(usec: uint32): int32
+
+proc wallClockUnixSec(): 0 .. 9000000000000 =
+  var ts: TimeSpec
+  if cClockGettime(ClockRealtime, ts) != 0:
+    return 0
+  if ts.tvSec >= 0 and ts.tvSec <= 9000000000000:
+    return ts.tvSec
+  return 0
+
+proc wallClockUnixMs(): 0 .. 9000000000999 =
+  var ts: TimeSpec
+  if cClockGettime(ClockRealtime, ts) != 0:
+    return 0
+  if ts.tvSec >= 0 and ts.tvSec <= 9000000000 and ts.tvNsec >= 0 and ts.tvNsec < 1000000000:
+    return ts.tvSec * 1000 + ts.tvNsec / 1000000
+  return 0
+
+proc monotonicNs(): 0 .. 9000000000999999999 =
+  var ts: TimeSpec
+  if cClockGettime(ClockMonotonic, ts) != 0:
+    return 0
+  if ts.tvSec >= 0 and ts.tvSec <= 9000000000 and ts.tvNsec >= 0 and ts.tvNsec < 1000000000:
+    return ts.tvSec * 1000000000 + ts.tvNsec
+  return 0
+
+proc monotonicMs(): 0 .. 9000000000999 =
+  let ns = monotonicNs()
+  return ns / 1000000
+
+proc sleepMs(ms: 0 .. 60000) =
+  var rem: 0 .. 60000 = ms
+  while rem > 0 max 600:
+    if rem >= 100:
+      discard cUsleep(100000)
+      rem = rem - 100
+    else:
+      discard cUsleep(rem * 1000)
+      rem = 0
