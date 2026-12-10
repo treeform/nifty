@@ -1,0 +1,54 @@
+# Project Euler #862: Larger Digit Permutation
+# Find S(12), the sum of T(n) over all 12-digit numbers n, where T(n) is the
+# number of strictly larger 12-digit numbers obtainable by permuting digits of n.
+# Enumerates all 293,930 multisets of 12 decimal digits via explicit DFS stack.
+# Expected answer: 6111397420935766740.
+
+const F12 = 479001600
+const MAX_ANS = 9000000000000000000
+
+object DfsFrame =
+  d: 0 .. 9
+  rem: 0 .. 12
+  denom: 1 .. F12
+  c0: 0 .. 12
+
+thread main() =
+  var fact: array[13, 1 .. F12]
+  fact[0] = 1
+  for i in 1 .. 12:
+    let prev = fact[i - 1]
+    if prev <= F12 / 12:
+      fact[i] = prev * i
+
+  var stk: seq[DfsFrame]
+  discard stk.push(DfsFrame(0, 12, 1, 0))
+  var total: 0 .. MAX_ANS = 0
+
+  while stk.len > 0 max 600000:
+    let f = stk.pop()
+    if f.d == 9:
+      let fc = fact[f.rem]
+      if f.denom <= F12 / fc:
+        let dn = f.denom * fc
+        if dn >= 1 and dn <= F12:
+          let allPerms = F12 / dn
+          let leadZero = (allPerms * f.c0) / 12
+          if allPerms >= leadZero:
+            let k = allPerms - leadZero
+            if k >= 2:
+              let pairs = (k * (k - 1)) / 2
+              if total <= MAX_ANS - pairs:
+                total = total + pairs
+      continue
+    for c in 0 .. 12:
+      if c > f.rem: break
+      let fc = fact[c]
+      if f.denom <= F12 / fc:
+        let nd = f.denom * fc
+        if nd >= 1 and nd <= F12:
+          var nc0: 0 .. 12 = f.c0
+          if f.d == 0: nc0 = c
+          discard stk.push(DfsFrame(f.d + 1, f.rem - c, nd, nc0))
+
+  echo "Euler #862 = ", total

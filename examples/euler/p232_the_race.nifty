@@ -1,0 +1,35 @@
+# Project Euler #232: The Race
+# Two players race to 100 points: P1 flips a fair coin (1 pt on H), P2 chooses
+# T >= 1 and flips T fair coins (2^(T-1) pts if all H). Find P2's optimal win
+# probability rounded to 8 decimal places (scaled by 10^8).
+# Expected answer: 83648556 (0.83648556).
+
+thread main() =
+  var dp: array[101, array[101, float64]]
+  for ri in 0 .. 99:
+    let i = 99 - ri
+    for rj in 0 .. 99:
+      let j = 99 - rj
+      var dpNextI = 0.0
+      if i + 1 < 100:
+        dpNextI = dp[i + 1][j]
+      var best = 0.0
+      for T in 1 .. 8:
+        let powT = 1 shl T
+        let pts = 1 shl (T - 1)
+        let p = 1.0 / float64(powT)
+        let nj = j + pts
+        var afterHit = 1.0
+        if nj < 100:
+          var nextHitI = 0.0
+          if i + 1 < 100:
+            nextHitI = dp[i + 1][nj]
+          afterHit = 0.5 * nextHitI + 0.5 * dp[i][nj]
+        let val = (p * afterHit + 0.5 * (1.0 - p) * dpNextI) / (0.5 + 0.5 * p)
+        if val > best:
+          best = val
+      dp[i][j] = best
+
+  let ans = 0.5 * dp[1][0] + 0.5 * dp[0][0]
+  let scaled = (ans * 100000000.0 + 0.5).toInt()
+  echo "Euler #232 = ", scaled

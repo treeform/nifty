@@ -1,0 +1,33 @@
+# Advent Day 261: Owned `seq[string]` Push/Pop LIFO Stress Test
+# Pushes freshly constructed owned `string` values into a `seq[string]`,
+# pops them back in LIFO order, checks lengths and equality, and clears.
+
+proc makeWord(k: 1 .. 5): string =
+  var s: string
+  if k == 1: discard s.copyFrom("alpha")
+  elif k == 2: discard s.copyFrom("beta")
+  elif k == 3: discard s.copyFrom("gamma")
+  elif k == 4: discard s.copyFrom("delta")
+  else: discard s.copyFrom("epsilon")
+  return s
+
+thread main() =
+  var stk: seq[string]
+  for i in 1 .. 5:
+    discard stk.push(makeWord(i))
+
+  var poppedLen: 0 .. 100 = 0
+  var firstEq = false
+  var lastEq = false
+  var step: 0 .. 5 = 0
+  while stk.len > 0 max 5:
+    let w = stk.pop()
+    step = step + 1
+    if poppedLen <= 100 - w.len:
+      poppedLen = poppedLen + w.len
+    if step == 1 and w == "epsilon":
+      firstEq = true
+    if step == 5 and w == "alpha":
+      lastEq = true
+
+  echo "steps=", step, " bytes=", poppedLen, " firstEq=", firstEq, " lastEq=", lastEq, " rem=", stk.len

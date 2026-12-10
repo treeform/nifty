@@ -1,0 +1,25 @@
+# Advent Day 260: Generic `maxElem` and `minElem` Over `array[$N, $T]`
+# Instantiates generic min/max reductions over bounded integer arrays,
+# `float32` arrays, and `float64` arrays.
+
+func maxElem(xs: array[$N, $T]): $T =
+  var best = xs[0]
+  for i in 1 ..< $N:
+    if xs[i] > best:
+      best = xs[i]
+  return best
+
+func minElem(xs: array[$N, $T]): $T =
+  var best = xs[0]
+  for i in 1 ..< $N:
+    if xs[i] < best:
+      best = xs[i]
+  return best
+
+thread main() =
+  let ints: array[5, -50 .. 50] = [-12, 40, 7, -33, 25]
+  let f32: array[4, float32] = [1.5, -2.25, 8.75, 0.0]
+  let f64: array[3, float64] = [3.14, 2.71, 1.41]
+  echo "int=", minElem(ints), "..", maxElem(ints),
+       " f32=", (minElem(f32) * 100.0).toInt(), "..", (maxElem(f32) * 100.0).toInt(),
+       " f64=", (minElem(f64) * 100.0).toInt(), "..", (maxElem(f64) * 100.0).toInt()

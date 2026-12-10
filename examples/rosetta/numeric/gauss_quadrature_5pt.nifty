@@ -1,0 +1,40 @@
+# Rosetta: 5-Point Gauss-Legendre Numerical Quadrature
+# Integrates f(x) = x^9 + 3*x^4 + 1 on [0, 2] (exact = 1024/10 + 96/5 + 2 = 123.6)
+# and g(x) = 1 / (1 + x^2) on [0, 1] (exact = pi/4 = 0.78539816...).
+# 5-point Gauss-Legendre is exact for all polynomials of degree <= 9.
+
+proc gauss5(a: float64, b: float64, mode: 0 .. 1): float64 =
+  let nodes: array[5, float64] = [
+    -0.9061798459386640,
+    -0.5384693101056831,
+     0.0,
+     0.5384693101056831,
+     0.9061798459386640
+  ]
+  let weights: array[5, float64] = [
+    0.2369268850561891,
+    0.4786286704993665,
+    0.5688888888888889,
+    0.4786286704993665,
+    0.2369268850561891
+  ]
+  let half = 0.5 * (b - a)
+  let mid = 0.5 * (a + b)
+  var sum = 0.0
+  for i in 0 .. 4:
+    let x = mid + half * nodes[i]
+    var fx = 0.0
+    if mode == 0:
+      let x2 = x * x
+      let x4 = x2 * x2
+      let x9 = x4 * x4 * x
+      fx = x9 + 3.0 * x4 + 1.0
+    else:
+      fx = 1.0 / (1.0 + x * x)
+    sum = sum + weights[i] * fx
+  return half * sum
+
+thread main() =
+  let p = gauss5(0.0, 2.0, 0)
+  let q = gauss5(0.0, 1.0, 1)
+  echo "poly*100=", (p * 100.0 + 0.5).toInt(), " pi4*1e6=", (q * 1000000.0 + 0.5).toInt()

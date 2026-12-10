@@ -1,0 +1,48 @@
+# Rosetta: Grouping Anagrams by 26-Letter Frequency Signature
+# Computes a canonical 26-letter frequency signature for each word and counts
+# distinct anagram classes and largest class size.
+
+type Sig = array[26, 0 .. 16]
+
+proc wordSig(w: string[16]): Sig =
+  var s: Sig
+  for i in 0 ..< w.len:
+    let ch = w[i]
+    if ch >= 'a' and ch <= 'z':
+      let idx = ch - 'a'
+      if idx >= 0 and idx < 26 and s[idx] < 16:
+        s[idx] = s[idx] + 1
+  return s
+
+proc sameSig(a: Sig, b: Sig): bool =
+  for i in 0 .. 25:
+    if a[i] != b[i]:
+      return false
+  return true
+
+thread main() =
+  let words: array[8, string[16]] = [
+    "eat", "tea", "tan", "ate", "nat", "bat", "tab", "listen"
+  ]
+  var sigs: array[8, Sig]
+  for i in 0 .. 7:
+    sigs[i] = wordSig(words[i])
+
+  var visited: array[8, bool]
+  var groups: 0 .. 8 = 0
+  var maxGroup: 0 .. 8 = 0
+
+  for i in 0 .. 7:
+    if visited[i]:
+      continue
+    visited[i] = true
+    var sz: 1 .. 8 = 1
+    for j in 0 .. 7:
+      if j > i and not visited[j] and sameSig(sigs[i], sigs[j]):
+        visited[j] = true
+        if sz < 8: sz = sz + 1
+    if groups < 8: groups = groups + 1
+    if sz > maxGroup: maxGroup = sz
+
+  # Groups: {eat,tea,ate}(3), {tan,nat}(2), {bat,tab}(2), {listen}(1) -> groups=4, max=3
+  echo "groups=", groups, " maxGroup=", maxGroup

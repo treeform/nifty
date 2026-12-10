@@ -1,0 +1,62 @@
+# Project Euler #318: 2011 Nines
+# For 1 <= p < q with p + q <= 2011 and sqrt(q) - sqrt(p) < 1, find sum C(p, q)
+# where C(p, q) is the smallest n such that (sqrt(p)+sqrt(q))^(2n) has at least
+# 2011 leading nines after the decimal point: C(p, q) = ceil(-2011 / (2 * log10(sqrt(q)-sqrt(p)))).
+# Expected answer: 709313889.
+
+proc sqrt64(x: float64): float64 =
+  if x <= 0.0: return 0.0
+  var g = x
+  if g < 1.0: g = 1.0
+  for i in 0 .. 40:
+    g = 0.5 * (g + x / g)
+  return g
+
+proc ln64(x0: float64): float64 =
+  # Range-reduce x into [0.75, 1.5] by powers of 2, then atanh series
+  let ln2 = 0.6931471805599453
+  var x = x0
+  var exp2 = 0.0
+  while x < 0.75 max 100:
+    x = x * 2.0
+    exp2 = exp2 - 1.0
+  while x > 1.5 max 100:
+    x = x * 0.5
+    exp2 = exp2 + 1.0
+  let y = (x - 1.0) / (x + 1.0)
+  let y2 = y * y
+  var term = y
+  var sum = y
+  for k in 1 .. 15:
+    term = term * y2
+    sum = sum + term / float64(2 * k + 1)
+  return 2.0 * sum + exp2 * ln2
+
+thread main() =
+  let ln10 = 2.302585092994046
+  var sqrts: array[2012, float64]
+  for i in 1 .. 2011:
+    sqrts[i] = sqrt64(float64(i))
+
+  var total: 0 .. 10000000000 = 0
+  for p in 1 .. 1005:
+    let sp = sqrts[p]
+    for q in 2 .. 2011:
+      if q <= p: continue
+      if p + q > 2011: break
+      let diff = sqrts[q] - sp
+      if diff >= 1.0:
+        break
+      let log10d = ln64(diff) / ln10
+      let exact = -2011.0 / (2.0 * log10d)
+      let fl = exact.toInt()
+      var n: 0 .. 10000000 = 0
+      if fl >= 0 and fl < 10000000:
+        if float64(fl) < exact:
+          n = fl + 1
+        else:
+          n = fl
+      if total <= 10000000000 - n:
+        total = total + n
+
+  echo "Euler #318 = ", total

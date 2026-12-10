@@ -1,0 +1,38 @@
+# Rosetta: Fixed 64-Bit Bloom Filter
+# Implements a 64-bit Bloom filter backed by `set[0 .. 63]` with 3 independent
+# multiplicative hash functions, verifying zero false negatives and measuring
+# false positives on unseen keys.
+
+proc h1(x: 0 .. 10000): 0 .. 63 =
+  return ((x * 2654435761) shr 10) bitand 63
+
+proc h2(x: 0 .. 10000): 0 .. 63 =
+  return ((x * 2246822519 + 17) shr 12) bitand 63
+
+proc h3(x: 0 .. 10000): 0 .. 63 =
+  return ((x * 3266489917 + 53) shr 14) bitand 63
+
+proc bloomAdd(bf: var set[0 .. 63], x: 0 .. 10000) =
+  bf.incl(h1(x))
+  bf.incl(h2(x))
+  bf.incl(h3(x))
+
+proc bloomHas(bf: set[0 .. 63], x: 0 .. 10000): bool =
+  return bf.contains(h1(x)) and bf.contains(h2(x)) and bf.contains(h3(x))
+
+thread main() =
+  var bf: set[0 .. 63]
+  for i in 1 .. 10:
+    bloomAdd(bf, i * 37)
+
+  var falseNeg: 0 .. 20 = 0
+  for i in 1 .. 10:
+    if not bloomHas(bf, i * 37):
+      if falseNeg < 20: falseNeg = falseNeg + 1
+
+  var falsePos: 0 .. 100 = 0
+  for x in 1000 .. 1099:
+    if bloomHas(bf, x):
+      if falsePos < 100: falsePos = falsePos + 1
+
+  echo "bits=", bf.len, " fn=", falseNeg, " fp=", falsePos

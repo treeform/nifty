@@ -1,0 +1,47 @@
+# Project Euler #885: Sorted Digits
+# Let f(d) be the integer formed by sorting the non-zero digits of d in ascending
+# order. Find S(18) = sum_{0 < d < 10^18} f(d) mod 1123455689 using O(9 * 18^2)
+# digit-multiset DP with binomial position weighting.
+# Expected answer: 827850196.
+
+const MOD = 1123455689
+
+thread main() =
+  var binom: array[19, array[19, 0 .. MOD - 1]]
+  for n in 0 .. 18:
+    binom[n][0] = 1
+    for k in 1 .. 18:
+      if k > n: break
+      binom[n][k] = (binom[n - 1][k - 1] + binom[n - 1][k]) % MOD
+
+  var p10: array[19, 0 .. MOD - 1]
+  var ones: array[19, 0 .. MOD - 1]
+  p10[0] = 1
+  for i in 1 .. 18:
+    p10[i] = (p10[i - 1] * 10) % MOD
+    ones[i] = (ones[i - 1] * 10 + 1) % MOD
+
+  var cnt: array[19, 0 .. MOD - 1]
+  var sum: array[19, 0 .. MOD - 1]
+  for c0 in 0 .. 18:
+    cnt[c0] = 1
+
+  for d in 1 .. 9:
+    var nCnt: array[19, 0 .. MOD - 1]
+    var nSum: array[19, 0 .. MOD - 1]
+    for k in 0 .. 18:
+      if cnt[k] == 0 and sum[k] == 0: continue
+      for c in 0 .. 18:
+        if k + c > 18: break
+        let nk = k + c
+        let ways = binom[nk][c]
+        let addCnt = (cnt[k] * ways) % MOD
+        nCnt[nk] = (nCnt[nk] + addCnt) % MOD
+        let shifted = (((sum[k] * p10[c]) % MOD) * ways) % MOD
+        let dOnes = (d * ones[c]) % MOD
+        let added = (((cnt[k] * dOnes) % MOD) * ways) % MOD
+        nSum[nk] = (nSum[nk] + shifted + added) % MOD
+    cnt = nCnt
+    sum = nSum
+
+  echo "Euler #885 = ", sum[18]

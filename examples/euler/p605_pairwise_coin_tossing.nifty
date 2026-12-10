@@ -1,0 +1,32 @@
+# Project Euler #605: Pairwise Coin-Tossing Game
+# In an n-player pairwise coin-tossing game, the probability that player k wins
+# is ((k - 1)*(2^n - 1) + n) * 2^(n - k) / (2^n - 1)^2.
+# For prime n = 10^8 + 7 and k = 10^4 + 7, the fraction is already reduced;
+# compute (numerator * denominator) mod 10^8.
+# Expected answer: 59992576.
+
+const MOD = 100000000
+const N_VAL = 100000007
+const K_VAL = 10007
+
+proc powMod(a0: 1 .. MOD, e0: 1 .. N_VAL, m: 2 .. MOD): 0 .. MOD =
+  var a: 0 .. MOD = a0 % m
+  var e: 0 .. N_VAL = e0
+  var res: 0 .. MOD = 1
+  while e > 0 max 32:
+    if (e bitand 1) == 1:
+      res = (res * a) % m
+    a = (a * a) % m
+    e = e shr 1
+  return res
+
+thread main() =
+  let p2n = powMod(2, N_VAL, MOD)
+  let p2nk = powMod(2, N_VAL - K_VAL, MOD)
+  let base = (p2n + MOD - 1) % MOD
+  let t1 = ((K_VAL - 1) * base) % MOD
+  let t2 = (t1 + (N_VAL % MOD)) % MOD
+  let num = (t2 * p2nk) % MOD
+  let den = (base * base) % MOD
+  let ans = (num * den) % MOD
+  echo "Euler #605 = ", ans

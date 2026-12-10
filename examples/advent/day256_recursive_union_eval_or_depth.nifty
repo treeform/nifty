@@ -1,0 +1,52 @@
+# Advent Day 256: 4-Variant Tagged Union Expression Tree Pool Evaluator
+# Evaluates an arithmetic expression DAG stored in a fixed node pool of
+# `Lit | Neg | Add | Mul` union nodes using bottom-up topological order.
+
+object Lit =
+  val: -100 .. 100
+
+object Neg =
+  child: 0 .. 15
+
+object Add =
+  lhs: 0 .. 15
+  rhs: 0 .. 15
+
+object Mul =
+  lhs: 0 .. 15
+  rhs: 0 .. 15
+
+type Expr = Lit or Neg or Add or Mul
+
+thread main() =
+  # Expression: -( (3 + 5) * (2 + -6) ) = -(8 * -4) = 32
+  var pool: array[8, Expr]
+  pool[0] = Lit(3)
+  pool[1] = Lit(5)
+  pool[2] = Add(0, 1)    # 8
+  pool[3] = Lit(2)
+  pool[4] = Lit(6)
+  pool[5] = Neg(4)       # -6
+  pool[6] = Add(3, 5)    # -4
+  pool[7] = Mul(2, 6)    # -32
+
+  var vals: array[8, -10000 .. 10000]
+  for i in 0 .. 7:
+    let node = pool[i]
+    if type(node) == Lit:
+      vals[i] = node.val
+    elif type(node) == Neg:
+      if node.child < 8:
+        vals[i] = -vals[node.child]
+    elif type(node) == Add:
+      if node.lhs < 8 and node.rhs < 8:
+        let s = vals[node.lhs] + vals[node.rhs]
+        if s >= -10000 and s <= 10000: vals[i] = s
+    else:
+      if node.lhs < 8 and node.rhs < 8:
+        let a = vals[node.lhs]
+        let b = vals[node.rhs]
+        if a >= -100 and a <= 100 and b >= -100 and b <= 100:
+          vals[i] = a * b
+
+  echo "v2=", vals[2], " v6=", vals[6], " v7=", vals[7], " neg=", -vals[7]

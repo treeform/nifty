@@ -1,0 +1,19 @@
+# Advent Day 259: String `.startsWith`, `.endsWith`, `.contains`, and `.find`
+# Exercises built-in substring inspection methods on both bounded `string[32]`
+# and owned `string` values.
+
+thread main() =
+  let s: string[32] = "nifty-compiler-2026"
+  let sw = s.startsWith("nifty")
+  let ew = s.endsWith("2026")
+  let hasComp = s.contains("compiler")
+  let hasRust = s.contains("rust")
+  let posComp = s.find("compiler")
+  let posMiss = s.find("xyz")
+
+  var owned: string
+  discard owned.copyFrom("hello-world-nifty")
+  let oHas = owned.contains("world")
+  let oPos = owned.find("nifty")
+
+  echo "sw=", sw, " ew=", ew, " has=", hasComp, ",", hasRust, " pos=", posComp.or(0), ",", posMiss.ok, " owned=", oHas, ",", oPos.or(0)

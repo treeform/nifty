@@ -1,0 +1,31 @@
+# Rosetta: Farey Sequence Generator (Mediant Next-Term Algorithm)
+# Generates the complete Farey sequence F_n of reduced fractions in [0, 1]
+# with denominator <= n using the O(1)-per-term mediant recurrence.
+
+proc fareyCount(n: 1 .. 20): 1 .. 500 =
+  var a: 0 .. 20 = 0
+  var b: 1 .. 20 = 1
+  var c: 0 .. 20 = 1
+  var d: 1 .. 20 = n
+  var cnt: 1 .. 500 = 2
+  while c < n max 500:
+    let k = (n + b) / d
+    let na = c
+    let nb = d
+    let nc = k * c - a
+    let nd = k * d - b
+    a = na
+    b = nb
+    if nc >= 0 and nc <= 20 and nd >= 1 and nd <= 20:
+      c = nc
+      d = nd
+      if cnt < 500: cnt = cnt + 1
+      if c == 1 and d == 1:
+        break
+    else:
+      break
+  return cnt
+
+thread main() =
+  # |F_5| = 11, |F_10| = 33, |F_15| = 73, |F_20| = 129
+  echo "F5=", fareyCount(5), " F10=", fareyCount(10), " F15=", fareyCount(15), " F20=", fareyCount(20)

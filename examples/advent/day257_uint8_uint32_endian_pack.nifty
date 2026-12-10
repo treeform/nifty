@@ -1,0 +1,28 @@
+# Advent Day 257: Endianness Byte Packing & Unpacking (`uint8` / `uint32`)
+# Packs a 32-bit value into 4 big-endian and little-endian bytes, unpacks
+# them back, and verifies byte-swap round-trip across all 4 backends.
+
+const U32 = 4294967295
+
+proc packBE(x: 0 .. U32): array[4, 0 .. 255] =
+  var b: array[4, 0 .. 255]
+  b[0] = (x shr 24) bitand 255
+  b[1] = (x shr 16) bitand 255
+  b[2] = (x shr 8) bitand 255
+  b[3] = x bitand 255
+  return b
+
+proc unpackBE(b: array[4, 0 .. 255]): 0 .. U32 =
+  return (b[0] shl 24) bitor (b[1] shl 16) bitor (b[2] shl 8) bitor b[3]
+
+proc unpackLE(b: array[4, 0 .. 255]): 0 .. U32 =
+  return (b[3] shl 24) bitor (b[2] shl 16) bitor (b[1] shl 8) bitor b[0]
+
+thread main() =
+  let orig: 0 .. U32 = 305419896 # 0x12345678
+  let be = packBE(orig)
+  let rt = unpackBE(be)
+  let swapped = unpackLE(be)     # 0x78563412 = 2018915346
+  let be2 = packBE(swapped)
+  let rt2 = unpackLE(be2)
+  echo "b0=", be[0], " b3=", be[3], " rt=", (rt == orig), " swapped=", swapped, " rt2=", (rt2 == orig)

@@ -1,0 +1,39 @@
+# Rosetta: Josephus Problem
+# Computes the 0-indexed survivor of N prisoners eliminating every K-th person
+# via both the O(N) recurrence J(n, k) = (J(n-1, k) + k) % n and direct
+# circular-array simulation to verify agreement.
+
+proc josephusRec(n: 1 .. 100, k: 1 .. 20): 0 .. 99 =
+  var res: 0 .. 99 = 0
+  for m in 2 .. 100:
+    if m > n: break
+    res = (res + k) % m
+  return res
+
+proc josephusSim(n: 1 .. 50, k: 1 .. 20): 0 .. 49 =
+  var alive: array[50, bool]
+  for i in 0 ..< n:
+    alive[i] = true
+  var rem: 0 .. 50 = n
+  var pos: 0 .. 49 = 0
+  while rem > 1 max 50:
+    var steps: 0 .. 20 = 0
+    while steps < k max 1000:
+      if alive[pos]:
+        steps = steps + 1
+        if steps == k:
+          alive[pos] = false
+          if rem > 0: rem = rem - 1
+          break
+      pos = (pos + 1) % n
+  for i in 0 ..< n:
+    if alive[i]:
+      return i
+  return 0
+
+thread main() =
+  let r41 = josephusRec(41, 3)
+  let s41 = josephusSim(41, 3)
+  let r50 = josephusRec(50, 7)
+  let s50 = josephusSim(50, 7)
+  echo "J(41,3)=", r41, " eq=", (r41 == s41), " J(50,7)=", r50, " eq=", (r50 == s50)
