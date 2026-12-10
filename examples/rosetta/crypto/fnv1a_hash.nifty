@@ -3,9 +3,9 @@
 #
 # Standard 32-bit FNV-1a hash using range-checked bitwise ops.
 
-const FnvOffset = 2166136261  # 0x811C9DC5
-const FnvPrime = 16777619     # 0x01000193
-const Mask32 = 4294967295
+const FnvOffset = 0x811C9DC5
+const FnvPrime = 0x01000193
+const Mask32 = 0xFFFFFFFF
 
 func fnv1a32(data: string[64]): 0 .. Mask32 =
   var h: 0 .. Mask32 = FnvOffset

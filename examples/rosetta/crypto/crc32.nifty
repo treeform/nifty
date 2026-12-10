@@ -3,8 +3,8 @@
 #
 # Bit-serial IEEE 802.3 CRC-32 using range-checked bitwise operators.
 
-const Poly = 3988292384  # 0xEDB88320
-const Mask32 = 4294967295
+const Poly = 0xEDB88320
+const Mask32 = 0xFFFFFFFF
 
 func crc32(data: string[128]): 0 .. Mask32 =
   var crc: 0 .. Mask32 = Mask32

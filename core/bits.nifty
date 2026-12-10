@@ -1,6 +1,6 @@
 # Core bit-manipulation utilities.
 
-const U62Max = 4611686018427387903
+const U62Max = 0x3FFF_FFFF_FFFF_FFFF
 
 func popcount32(x0: uint32): 0 .. 32 =
   var x: uint32 = x0
@@ -24,7 +24,7 @@ func clz32(x0: uint32): 0 .. 32 =
   if x0 == 0:
     return 32
   var n: 0 .. 32 = 0
-  var mask: 0 .. 4294967295 = 2147483648
+  var mask: 0 .. 0xFFFFFFFF = 0x80000000
   while mask > 0 max 32:
     if (x0 bitand mask) != 0:
       return n
@@ -47,28 +47,28 @@ func ctz32(x0: uint32): 0 .. 32 =
 func rotl32(x: uint32, k: 0 .. 31): uint32 =
   if k == 0:
     return x
-  let hi = (x shl k) bitand 4294967295
+  let hi = (x shl k) bitand 0xFFFFFFFF
   let lo = x shr (32 - k)
-  return (hi bitor lo) bitand 4294967295
+  return (hi bitor lo) bitand 0xFFFFFFFF
 
 func rotr32(x: uint32, k: 0 .. 31): uint32 =
   if k == 0:
     return x
   let lo = x shr k
-  let hi = (x shl (32 - k)) bitand 4294967295
-  return (hi bitor lo) bitand 4294967295
+  let hi = (x shl (32 - k)) bitand 0xFFFFFFFF
+  return (hi bitor lo) bitand 0xFFFFFFFF
 
 func bswap16(x: uint16): uint16 =
-  let lo = x bitand 255
-  let hi = (x shr 8) bitand 255
-  return ((lo shl 8) bitor hi) bitand 65535
+  let lo = x bitand 0xFF
+  let hi = (x shr 8) bitand 0xFF
+  return ((lo shl 8) bitor hi) bitand 0xFFFF
 
 func bswap32(x: uint32): uint32 =
-  let b0 = x bitand 255
-  let b1 = (x shr 8) bitand 255
-  let b2 = (x shr 16) bitand 255
-  let b3 = (x shr 24) bitand 255
-  return ((b0 shl 24) bitor (b1 shl 16) bitor (b2 shl 8) bitor b3) bitand 4294967295
+  let b0 = x bitand 0xFF
+  let b1 = (x shr 8) bitand 0xFF
+  let b2 = (x shr 16) bitand 0xFF
+  let b3 = (x shr 24) bitand 0xFF
+  return ((b0 shl 24) bitor (b1 shl 16) bitor (b2 shl 8) bitor b3) bitand 0xFFFFFFFF
 
 func bitMask(n: 0 .. 62): 0 .. U62Max =
   if n == 0:

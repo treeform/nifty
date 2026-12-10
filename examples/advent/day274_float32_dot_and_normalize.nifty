@@ -17,8 +17,8 @@ proc sqrt32(x: float32): float32 =
 
 thread main() =
   # (1, 2, 2, 4) has norm^2 = 1 + 4 + 4 + 16 = 25, norm = 5.0
-  let v: Vec4f = [1.0, 2.0, 2.0, 4.0]
-  let w: Vec4f = [2.0, -1.0, 3.0, 1.0]
+  let v: Vec4f = [1.0f, 2.0f, 2.0f, 4.0f]
+  let w: Vec4f = [2.0f, -1.0f, 3.0f, 1.0f]
   let d = dot4(v, w)
   let norm = sqrt32(dot4(v, v))
   var u: Vec4f

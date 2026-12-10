@@ -1,6 +1,6 @@
 # Core deterministic PRNG (Xorshift32) and Fisher-Yates shuffle.
 
-const Mask32 = 4294967295
+const Mask32 = 0xFFFFFFFF
 
 object Rng =
   state: uint32

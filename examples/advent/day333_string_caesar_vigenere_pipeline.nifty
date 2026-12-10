@@ -33,9 +33,7 @@ proc reverseOwned(src: string): string =
   return res
 
 thread main() =
-  var plain: string
-  discard plain.copyFrom("ATTACK AT DAWN WITH NIFTY")
   let key: string[16] = "LEMON"
-  let enc = reverseOwned(vigenere(plain, key, true))
+  let enc = reverseOwned(vigenere("ATTACK AT DAWN WITH NIFTY", key, true))
   let dec = vigenere(reverseOwned(enc), key, false)
   echo "len=", enc.len, " roundtrip=", (dec == "ATTACK AT DAWN WITH NIFTY")

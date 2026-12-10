@@ -1,22 +1,22 @@
 # Core non-cryptographic hashes and checksums (FNV-1a, DJB2, CRC-32, Adler-32, fmix32).
 
-const Mask32 = 4294967295
-const Crc32Poly = 3988292384
+const Mask32 = 0xFFFFFFFF
+const Crc32Poly = 0xEDB88320
 
 func mulMod32(a0: 0 .. Mask32, b0: 0 .. Mask32): uint32 =
-  let aLo = a0 bitand 65535
+  let aLo = a0 bitand 0xFFFF
   let aHi = a0 shr 16
-  let bLo = b0 bitand 65535
+  let bLo = b0 bitand 0xFFFF
   let bHi = b0 shr 16
   let lo = aLo * bLo
-  let mid = ((aHi * bLo + aLo * bHi) bitand 65535) shl 16
+  let mid = ((aHi * bLo + aLo * bHi) bitand 0xFFFF) shl 16
   return (lo + mid) bitand Mask32
 
 func fnv1a32(s: string): uint32 =
-  var h: 0 .. Mask32 = 2166136261
+  var h: 0 .. Mask32 = 0x811C9DC5
   for i in 0 ..< s.len:
     h = h bitxor s[i]
-    h = mulMod32(h, 16777619)
+    h = mulMod32(h, 0x01000193)
   return h
 
 func djb2(s: string): uint32 =
@@ -48,8 +48,8 @@ func adler32(s: string): uint32 =
 func mixU32(x0: uint32): uint32 =
   var h: 0 .. Mask32 = x0
   h = h bitxor (h shr 16)
-  h = mulMod32(h, 2246822507)
+  h = mulMod32(h, 0x85EBCA6B)
   h = h bitxor (h shr 13)
-  h = mulMod32(h, 3266489909)
+  h = mulMod32(h, 0xC2B2AE35)
   h = h bitxor (h shr 16)
   return h

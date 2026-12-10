@@ -13,10 +13,8 @@ proc xorCrypt(msg: string, key: string[8]): string =
   return outStr
 
 thread main() =
-  var plain: string
-  discard plain.copyFrom("Burning 'em, if you ain't quick and nimble")
   let key: string[8] = "ICE"
-  let cipher = xorCrypt(plain, key)
+  let cipher = xorCrypt("Burning 'em, if you ain't quick and nimble", key)
   let back = xorCrypt(cipher, key)
   var cSum: 0 .. 20000 = 0
   for i in 0 ..< cipher.len:

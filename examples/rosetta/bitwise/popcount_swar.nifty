@@ -2,11 +2,11 @@
 # Computes 32-bit population count using SWAR (SIMD Within A Register) bit
 # masks and verifies it matches naive bit-by-bit counting on several test vectors.
 
-const M1 = 1431655765   # 0x55555555
-const M2 = 858993459    # 0x33333333
-const M4 = 252645135    # 0x0F0F0F0F
-const H01 = 16843009    # 0x01010101
-const MASK32 = 4294967295
+const M1 = 0x55555555
+const M2 = 0x33333333
+const M4 = 0x0F0F0F0F
+const H01 = 0x01010101
+const MASK32 = 0xFFFFFFFF
 
 proc popcountNaive(x: 0 .. MASK32): 0 .. 32 =
   var v: 0 .. MASK32 = x
@@ -36,16 +36,16 @@ proc ctz32(x: 0 .. MASK32): 0 .. 32 =
     return 32
   var v: 0 .. MASK32 = x
   var n: 0 .. 32 = 0
-  if (v bitand 65535) == 0:
+  if (v bitand 0xFFFF) == 0:
     n = n + 16
     v = v shr 16
-  if (v bitand 255) == 0:
+  if (v bitand 0xFF) == 0:
     n = n + 8
     v = v shr 8
-  if (v bitand 15) == 0:
+  if (v bitand 0xF) == 0:
     n = n + 4
     v = v shr 4
-  if (v bitand 3) == 0:
+  if (v bitand 0x3) == 0:
     n = n + 2
     v = v shr 2
   if (v bitand 1) == 0:
@@ -54,7 +54,7 @@ proc ctz32(x: 0 .. MASK32): 0 .. 32 =
   return n
 
 thread main() =
-  let tests: array[5, 0 .. MASK32] = [0, 1, 4042322160, 3735928559, 2147483648]
+  let tests: array[5, 0 .. MASK32] = [0, 1, 0xF0F0F0F0, 0xDEADBEEF, 0x80000000]
   var allMatch = true
   var sumPop: 0 .. 200 = 0
   var sumCtz: 0 .. 200 = 0
