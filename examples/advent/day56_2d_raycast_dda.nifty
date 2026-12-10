@@ -1,0 +1,48 @@
+# Advent-style Day 56: 2D DDA Grid Raycaster (`float64`)
+# Casts a ray from (2.5, 2.5) through an 8x8 tile map using Amanatides-Woo DDA.
+
+const N = 8
+
+thread main() =
+  let world: array[N, array[N, 0 .. 1]] = [
+    [1, 1, 1, 1, 1, 1, 1, 1],
+    [1, 0, 0, 0, 0, 0, 0, 1],
+    [1, 0, 0, 0, 0, 0, 0, 1],
+    [1, 0, 0, 0, 1, 0, 0, 1],
+    [1, 0, 0, 0, 1, 0, 0, 1],
+    [1, 0, 0, 0, 0, 0, 0, 1],
+    [1, 0, 0, 0, 0, 0, 0, 1],
+    [1, 1, 1, 1, 1, 1, 1, 1],
+  ]
+
+  let rx: float64 = 1.5
+  let ry: float64 = 2.2
+  let dx: float64 = 0.8
+  let dy: float64 = 0.6
+
+  var mapX: 0 ..< N = 1
+  var mapY: 0 ..< N = 2
+  let deltaX = 1.0 / dx
+  let deltaY = 1.0 / dy
+  var sideX = (float64(mapX + 1) - rx) * deltaX
+  var sideY = (float64(mapY + 1) - ry) * deltaY
+  var hitSide: 0 .. 1 = 0
+
+  for step in 0 ..< 20:
+    if sideX < sideY:
+      sideX = sideX + deltaX
+      if mapX + 1 < N: mapX = mapX + 1
+      hitSide = 0
+    else:
+      sideY = sideY + deltaY
+      if mapY + 1 < N: mapY = mapY + 1
+      hitSide = 1
+    if world[mapY][mapX] == 1:
+      break
+
+  var dist: float64 = 0.0
+  if hitSide == 0:
+    dist = sideX - deltaX
+  else:
+    dist = sideY - deltaY
+  echo "hit=(", mapX, ",", mapY, ") side=", hitSide, " dist*1000=", (dist * 1000.0 + 0.5).toInt

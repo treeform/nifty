@@ -1,0 +1,34 @@
+# Advent-style Day 52: Tagged Unions Over a Channel Between Threads
+# Sends `WorkReq | StopReq` union messages across a channel to a worker thread.
+
+object WorkReq =
+  x: 1 .. 100
+  y: 1 .. 100
+
+object StopReq =
+  code: 0 .. 1
+
+type Msg = WorkReq or StopReq
+
+var reqCh: channel[8, Msg]
+var resCh: channel[8, 0 .. 100000]
+
+thread worker() =
+  var acc: 0 .. 100000 = 0
+  for step in 0 ..< 16:
+    let m = reqCh.recv()
+    if type(m) == StopReq:
+      break
+    else:
+      let p = m.x * m.y
+      if acc <= 100000 - p:
+        acc = acc + p
+  resCh.send(acc)
+
+thread main() =
+  reqCh.send(WorkReq(3, 4))
+  reqCh.send(WorkReq(10, 20))
+  reqCh.send(WorkReq(7, 8))
+  reqCh.send(StopReq(0))
+  # 12 + 200 + 56 = 268
+  echo "union channel sum = ", resCh.recv()

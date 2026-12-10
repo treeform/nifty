@@ -1,0 +1,38 @@
+# Advent-style Day 54: Sparse String-Keyed Map of Structs
+# Aggregates min/max/sum/count telemetry per service name in `map[16, string[16], Stats]`.
+
+object Stats =
+  count: 0 .. 100
+  total: 0 .. 10000
+  minVal: 0 .. 1000
+  maxVal: 0 .. 1000
+
+proc record(m: var map[16, string[16], Stats], key: string[16], v: 0 .. 1000) =
+  if m.contains(key):
+    let cur = m[key]
+    var nMin = cur.minVal
+    if v < nMin: nMin = v
+    var nMax = cur.maxVal
+    if v > nMax: nMax = v
+    var nCnt = cur.count
+    if nCnt < 100: nCnt = nCnt + 1
+    var nTot = cur.total
+    if nTot <= 10000 - v: nTot = nTot + v
+    discard m.put(key, Stats(nCnt, nTot, nMin, nMax))
+  else:
+    discard m.put(key, Stats(1, v, v, v))
+
+thread main() =
+  var metrics: map[16, string[16], Stats]
+  record(metrics, "auth", 12)
+  record(metrics, "db", 45)
+  record(metrics, "auth", 8)
+  record(metrics, "auth", 20)
+  record(metrics, "db", 30)
+
+  if metrics.contains("auth"):
+    let a = metrics["auth"]
+    echo "auth: n=", a.count, " sum=", a.total, " min=", a.minVal, " max=", a.maxVal
+  if metrics.contains("db"):
+    let d = metrics["db"]
+    echo "db:   n=", d.count, " sum=", d.total, " min=", d.minVal, " max=", d.maxVal

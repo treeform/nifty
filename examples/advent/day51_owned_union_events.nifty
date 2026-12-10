@@ -1,0 +1,42 @@
+# Advent-style Day 51: Owned Tagged-Union Event Stream (`seq[Event]` with owned `string`)
+# Exercises borrow-checked moves and drops of dynamic `seq` holding unions with owned strings.
+
+object LogEvent =
+  level: 0 .. 3
+  msg: string
+
+object MetricEvent =
+  code: 0 .. 100
+  val: -1000 .. 1000
+
+type Event = LogEvent or MetricEvent
+
+proc makeLog(lvl: 0 .. 3, text: string[24]): Event? =
+  var s: string
+  if not s.add(text):
+    return none
+  return LogEvent(lvl, s)
+
+thread main() =
+  var stream: seq[Event]
+  let e1 = makeLog(1, "boot ok")
+  if e1.ok:
+    discard stream.add(e1)
+  discard stream.add(MetricEvent(10, 42))
+  let e2 = makeLog(2, "cache warm")
+  if e2.ok:
+    discard stream.add(e2)
+  discard stream.add(MetricEvent(20, -7))
+
+  var metricSum: -10000 .. 10000 = 0
+  var logCount: 0 .. 16 = 0
+  for i in 0 ..< stream.len:
+    if type(stream[i]) == LogEvent:
+      echo "LOG[", stream[i].level, "]: ", stream[i].msg
+      if logCount < 16:
+        logCount = logCount + 1
+    else:
+      let v = stream[i].val
+      if metricSum >= -9000 and metricSum <= 9000:
+        metricSum = metricSum + v
+  echo "logs=", logCount, " metricSum=", metricSum

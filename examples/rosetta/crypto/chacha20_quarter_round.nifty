@@ -1,0 +1,30 @@
+# Rosetta Code: ChaCha20 quarter round (RFC 8439 Section 2.1.1 test vector)
+# Exercises 32-bit bitwise rotation (`shl`, `shr`, `bitor`, `bitxor`, `bitand`).
+
+const Mask32 = 4294967295
+
+func rotl32(v: 0 .. Mask32, n: 1 .. 31): 0 .. Mask32 =
+  let hi = (v shl n) bitand Mask32
+  let lo = v shr (32 - n)
+  return (hi bitor lo) bitand Mask32
+
+proc quarterRound(st: var array[4, 0 .. Mask32]) =
+  st[0] = (st[0] + st[1]) bitand Mask32
+  st[3] = rotl32(st[3] bitxor st[0], 16)
+  st[2] = (st[2] + st[3]) bitand Mask32
+  st[1] = rotl32(st[1] bitxor st[2], 12)
+  st[0] = (st[0] + st[1]) bitand Mask32
+  st[3] = rotl32(st[3] bitxor st[0], 8)
+  st[2] = (st[2] + st[3]) bitand Mask32
+  st[1] = rotl32(st[1] bitxor st[2], 7)
+
+thread main() =
+  # RFC 8439 Section 2.1.1 input: 0x11111111, 0x01020304, 0x9b8d6f43, 0x01234567
+  # Expected output:
+  #   a = 0xea2a92f4 = 3928658676
+  #   b = 0xcb1cf8ce = 3407673550
+  #   c = 0x4581472e = 1166100270
+  #   d = 0x5881c4bb = 1484899515
+  var st: array[4, 0 .. Mask32] = [286331153, 16909060, 2609737539, 19088743]
+  quarterRound(st)
+  echo "a=", st[0], " b=", st[1], " c=", st[2], " d=", st[3]

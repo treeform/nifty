@@ -1,0 +1,29 @@
+# Rosetta Code: Bisection root finder (Dottie number: cos(x) = x)
+# https://rosettacode.org/wiki/Find_the_last_Sunday_of_each_month
+#
+# Solves cos(x) - x = 0 on [0, 1] using a 10-term Taylor series for cos(x) -> 0.739085.
+
+func taylorCos(x: float64): float64 =
+  let x2 = x * x
+  var term: float64 = 1.0
+  var acc: float64 = 1.0
+  for k in 1 .. 10:
+    let denom = float64((2 * k - 1) * (2 * k))
+    term = -term * x2 / denom
+    acc = acc + term
+  return acc
+
+func f(x: float64): float64 =
+  return taylorCos(x) - x
+
+thread main() =
+  var lo: float64 = 0.0
+  var hi: float64 = 1.0
+  for step in 0 ..< 50:
+    let mid = 0.5 * (lo + hi)
+    if f(mid) > 0.0:
+      lo = mid
+    else:
+      hi = mid
+  let root = 0.5 * (lo + hi)
+  echo "Dottie number * 1000000 = ", (root * 1000000.0 + 0.5).toInt

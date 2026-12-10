@@ -1,0 +1,30 @@
+# Project Euler #56: Powerful digit sum (max digit sum of a^b for a, b < 100)
+# https://projecteuler.net/problem=56
+# Answer: 972 (99^95)
+
+const MaxD = 205
+
+thread main() =
+  var best: 0 .. 2000 = 0
+  for a in 90 .. 99:
+    var digits: array[MaxD, 0 .. 9]
+    digits[0] = 1
+    var size: 1 .. MaxD = 1
+    for b in 1 .. 99:
+      var carry: 0 .. 1000 = 0
+      for i in 0 ..< size:
+        let prod = digits[i] * a + carry
+        digits[i] = prod % 10
+        carry = prod / 10
+      while carry > 0 max 3:
+        if size < MaxD:
+          digits[size] = carry % 10
+          size = size + 1
+        carry = carry / 10
+      var s: 0 .. 2000 = 0
+      for i in 0 ..< size:
+        if s <= 2000 - digits[i]:
+          s = s + digits[i]
+      if s > best:
+        best = s
+  echo "Euler #56 = ", best

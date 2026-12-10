@@ -1,0 +1,24 @@
+# Project Euler #63: Powerful digit counts
+# https://projecteuler.net/problem=63
+# Counts n-digit positive integers that are also an n-th power (a^n has n digits): 49.
+
+const MaxD = 30
+
+thread main() =
+  var count: 0 .. 200 = 0
+  for a in 1 .. 9:
+    var digits: array[MaxD, 0 .. 9]
+    digits[0] = 1
+    var size: 1 .. MaxD = 1
+    for n in 1 .. 25:
+      var carry: 0 .. 9 = 0
+      for i in 0 ..< size:
+        let prod = digits[i] * a + carry
+        digits[i] = prod % 10
+        carry = prod / 10
+      if carry > 0 and size < MaxD:
+        digits[size] = carry
+        size = size + 1
+      if size == n and count < 200:
+        count = count + 1
+  echo "Euler #63 = ", count

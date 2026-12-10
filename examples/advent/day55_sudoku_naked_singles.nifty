@@ -1,0 +1,43 @@
+# Advent-style Day 55: Constraint-Propagation Sudoku (Naked Singles)
+# Solves an easy 4x4 mini-Sudoku purely via bitset (`set[1 .. 4]`) candidate elimination.
+
+const N = 4
+
+thread main() =
+  var grid: array[N, array[N, 0 .. 4]] = [
+    [1, 0, 0, 4],
+    [0, 0, 1, 0],
+    [0, 1, 0, 0],
+    [4, 0, 0, 2],
+  ]
+
+  for round in 0 ..< 16:
+    var changed = false
+    for r in 0 ..< N:
+      for c in 0 ..< N:
+        if grid[r][c] == 0:
+          var used: set[1 .. 4]
+          for k in 0 ..< N:
+            if grid[r][k] >= 1: used.incl(grid[r][k])
+            if grid[k][c] >= 1: used.incl(grid[k][c])
+          let br = (r / 2) * 2
+          let bc = (c / 2) * 2
+          for dr in 0 ..< 2:
+            for dc in 0 ..< 2:
+              let v = grid[br + dr][bc + dc]
+              if v >= 1: used.incl(v)
+          var lone: 0 .. 4 = 0
+          var opts: 0 .. 4 = 0
+          for d in 1 .. 4:
+            if not used.contains(d):
+              lone = d
+              if opts < 4:
+                opts = opts + 1
+          if opts == 1:
+            grid[r][c] = lone
+            changed = true
+    if not changed:
+      break
+
+  for r in 0 ..< N:
+    echo grid[r][0], " ", grid[r][1], " ", grid[r][2], " ", grid[r][3]

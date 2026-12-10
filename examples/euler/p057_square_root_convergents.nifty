@@ -1,0 +1,52 @@
+# Project Euler #57: Square root convergents (first 1000 expansions of sqrt(2))
+# https://projecteuler.net/problem=57
+# Recurrence: n' = n + 2*d, d' = n + d. Count where digits(n) > digits(d): 153.
+
+const MaxD = 400
+
+thread main() =
+  var num: array[MaxD, 0 .. 9]
+  var den: array[MaxD, 0 .. 9]
+  num[0] = 3
+  den[0] = 2
+  var nLen: 1 .. MaxD = 1
+  var dLen: 1 .. MaxD = 1
+  var count: 0 .. 1000 = 0
+
+  for step in 1 .. 1000:
+    if nLen > dLen and count < 1000:
+      count = count + 1
+    var nextDen: array[MaxD, 0 .. 9]
+    var nextNum: array[MaxD, 0 .. 9]
+    var maxL = nLen
+    if dLen > maxL:
+      maxL = dLen
+
+    # nextDen = num + den
+    var carry: 0 .. 9 = 0
+    for i in 0 ..< maxL:
+      let s = num[i] + den[i] + carry
+      nextDen[i] = s % 10
+      carry = s / 10
+    var newDLen: 1 .. MaxD = maxL
+    if carry > 0 and newDLen < MaxD:
+      nextDen[newDLen] = carry
+      newDLen = newDLen + 1
+
+    # nextNum = nextDen + den
+    carry = 0
+    for i in 0 ..< newDLen:
+      let s = nextDen[i] + den[i] + carry
+      nextNum[i] = s % 10
+      carry = s / 10
+    var newNLen: 1 .. MaxD = newDLen
+    if carry > 0 and newNLen < MaxD:
+      nextNum[newNLen] = carry
+      newNLen = newNLen + 1
+
+    num = nextNum
+    den = nextDen
+    nLen = newNLen
+    dLen = newDLen
+
+  echo "Euler #57 = ", count

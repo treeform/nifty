@@ -1,0 +1,58 @@
+# Rosetta Code: Disjoint-set union with union-by-rank & component sizes
+# Tracks connected component counts and sizes over 10 nodes.
+
+const N = 10
+
+object Dsu =
+  parent: array[N, 0 ..< N]
+  rank: array[N, 0 .. N]
+  compSize: array[N, 1 .. N]
+  components: 1 .. N
+
+proc initDsu(d: var Dsu) =
+  d.components = N
+  for i in 0 ..< N:
+    d.parent[i] = i
+    d.rank[i] = 0
+    d.compSize[i] = 1
+
+proc findRoot(d: var Dsu, x: 0 ..< N): 0 ..< N =
+  var cur: 0 ..< N = x
+  while d.parent[cur] != cur max N:
+    let p = d.parent[cur]
+    d.parent[cur] = d.parent[p]  # path halving
+    cur = p
+  return cur
+
+proc unite(d: var Dsu, a, b: 0 ..< N) =
+  let ra = findRoot(d, a)
+  let rb = findRoot(d, b)
+  if ra == rb:
+    return
+  var root = ra
+  var child = rb
+  if d.rank[ra] < d.rank[rb]:
+    root = rb
+    child = ra
+  d.parent[child] = root
+  if d.rank[root] == d.rank[child] and d.rank[root] < N:
+    d.rank[root] = d.rank[root] + 1
+  let merged = d.compSize[root] + d.compSize[child]
+  if merged <= N:
+    d.compSize[root] = merged
+  if d.components > 1:
+    d.components = d.components - 1
+
+thread main() =
+  var d: Dsu
+  initDsu(d)
+  unite(d, 0, 1)
+  unite(d, 1, 2)
+  unite(d, 3, 4)
+  unite(d, 5, 6)
+  unite(d, 6, 7)
+  unite(d, 0, 7)
+
+  let r0 = findRoot(d, 0)
+  let r3 = findRoot(d, 3)
+  echo "components=", d.components, " size(0)=", d.compSize[r0], " size(3)=", d.compSize[r3]

@@ -1,0 +1,30 @@
+# Rosetta Code: Gauss-Seidel iterative linear solver (4x4 system)
+# Solves a diagonally dominant 4x4 system with exact solution [1, 2, -1, 1].
+
+const N = 4
+
+thread main() =
+  let a: array[N, array[N, float64]] = [
+    [10.0, -1.0,  2.0,  0.0],
+    [-1.0, 11.0, -1.0,  3.0],
+    [ 2.0, -1.0, 10.0, -1.0],
+    [ 0.0,  3.0, -1.0,  8.0],
+  ]
+  let b: array[N, float64] = [6.0, 25.0, -11.0, 15.0]
+  var x: array[N, float64] = [0.0, 0.0, 0.0, 0.0]
+
+  for iter in 0 ..< 30:
+    for i in 0 ..< N:
+      var s = b[i]
+      for j in 0 ..< N:
+        if j != i:
+          s = s - a[i][j] * x[j]
+      x[i] = s / a[i][i]
+
+  for i in 0 ..< N:
+    var rounded = 0
+    if x[i] >= 0.0:
+      rounded = (x[i] + 0.5).toInt
+    else:
+      rounded = (x[i] - 0.5).toInt
+    echo "x[", i, "] = ", rounded

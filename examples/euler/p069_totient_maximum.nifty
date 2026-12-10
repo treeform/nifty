@@ -1,0 +1,25 @@
+# Project Euler #69: Totient maximum (n <= 1,000,000 maximizing n / phi(n))
+# https://projecteuler.net/problem=69
+# Maximized by the largest primorial <= 1,000,000: 2*3*5*7*11*13*17 = 510510.
+
+func isPrime(n: 2 .. 100): bool =
+  var d: 2 .. 100 = 2
+  while d * d <= n max 12:
+    if n % d == 0:
+      return false
+    if d < 100:
+      d = d + 1
+    else:
+      break
+  return true
+
+thread main() =
+  var prod: 1 .. 1000000 = 1
+  for p in 2 .. 50:
+    if isPrime(p):
+      let cand = prod * p
+      if cand <= 1000000:
+        prod = cand
+      else:
+        break
+  echo "Euler #69 = ", prod

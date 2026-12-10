@@ -1,0 +1,17 @@
+# Project Euler #76: Counting summations (integer partitions of 100 minus 1)
+# https://projecteuler.net/problem=76
+# Answer: 190569291
+
+const Target = 100
+
+thread main() =
+  var ways: array[Target + 1, 0 .. 1000000000]
+  ways[0] = 1
+  for part in 1 ..< Target:
+    for amt in part .. Target:
+      if amt >= part:
+        let prev = ways[amt - part]
+        let cur = ways[amt]
+        if cur <= 1000000000 - prev:
+          ways[amt] = cur + prev
+  echo "Euler #76 = ", ways[Target]

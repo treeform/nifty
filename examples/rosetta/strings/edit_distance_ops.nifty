@@ -1,0 +1,53 @@
+# Rosetta Code: Edit distance with operation breakdown (Wagner-Fischer)
+# Computes Levenshtein distance and backtracks insert/delete/substitute counts.
+
+const MaxN = 20
+
+proc editBreakdown(a, b: string[MaxN]) =
+  var dp: array[MaxN + 1, array[MaxN + 1, 0 .. 40]]
+  for i in 0 .. a.len:
+    dp[i][0] = i
+  for j in 0 .. b.len:
+    dp[0][j] = j
+
+  for i in 0 ..< a.len:
+    for j in 0 ..< b.len:
+      var cost: 0 .. 1 = 1
+      if a[i] == b[j]:
+        cost = 0
+      var best: 0 .. 42 = dp[i][j] + cost
+      if dp[i][j + 1] + 1 < best:
+        best = dp[i][j + 1] + 1
+      if dp[i + 1][j] + 1 < best:
+        best = dp[i + 1][j] + 1
+      if best <= 40:
+        dp[i + 1][j + 1] = best
+
+  var ins: 0 .. 40 = 0
+  var del: 0 .. 40 = 0
+  var sub: 0 .. 40 = 0
+  var i: 0 .. MaxN = a.len
+  var j: 0 .. MaxN = b.len
+  while i > 0 or j > 0 max 40:
+    if i > 0 and j > 0 and i - 1 < a.len and j - 1 < b.len and
+        a[i - 1] == b[j - 1] and dp[i][j] == dp[i - 1][j - 1]:
+      i = i - 1
+      j = j - 1
+    elif i > 0 and j > 0 and dp[i][j] == dp[i - 1][j - 1] + 1:
+      if sub < 40: sub = sub + 1
+      i = i - 1
+      j = j - 1
+    elif i > 0 and dp[i][j] == dp[i - 1][j] + 1:
+      if del < 40: del = del + 1
+      i = i - 1
+    elif j > 0:
+      if ins < 40: ins = ins + 1
+      j = j - 1
+    else:
+      break
+
+  echo a, " -> ", b, ": dist=", dp[a.len][b.len], " (ins=", ins, " del=", del, " sub=", sub, ")"
+
+thread main() =
+  editBreakdown("kitten", "sitting")
+  editBreakdown("intention", "execution")

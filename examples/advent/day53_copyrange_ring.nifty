@@ -1,0 +1,17 @@
+# Advent-style Day 53: Streaming Substring Extraction (`copyRange`)
+# Exercises `copyRange` on dynamic `string` buffers to extract framed fields.
+
+thread main() =
+  var frame: string
+  if frame.add("HDR:payload_data:END"):
+    if frame.len >= 20:
+      var hdr: string
+      if hdr.copyRange(frame, 0, 3):
+        var payload: string
+        if payload.copyRange(frame, 4, 16):
+          var tail: string
+          if tail.copyRange(frame, 17, 20):
+            echo "hdr = ", hdr
+            echo "payload = ", payload
+            echo "tail = ", tail
+            echo "len = ", payload.len
