@@ -1,0 +1,28 @@
+# Project Euler #53: Combinatoric selections
+# https://projecteuler.net/problem=53
+# Counts C(n, r) > 1,000,000 for 1 <= n <= 100 using saturated Pascal's triangle.
+# Answer: 4075
+
+const Cap = 1000001
+
+thread main() =
+  var row: array[101, 0 .. Cap]
+  var count: 0 .. 10000 = 0
+
+  for n in 0 .. 100:
+    row[n] = 1
+    if n >= 2:
+      var r: 1 .. 99 = n - 1
+      while true max 100:
+        let s = row[r] + row[r - 1]
+        if s >= Cap:
+          row[r] = Cap
+        else:
+          row[r] = s
+        if row[r] >= Cap and count < 10000:
+          count = count + 1
+        if r == 1:
+          break
+        r = r - 1
+
+  echo "Euler #53 = ", count

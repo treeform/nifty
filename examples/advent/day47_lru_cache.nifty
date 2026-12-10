@@ -1,0 +1,55 @@
+# Advent-style Day 47: Fixed-Capacity LRU Cache (Capacity = 3)
+# Tracks key/value/timestamp entries in a flat array with LRU eviction.
+
+const Cap = 3
+
+object Entry =
+  key: 0 .. 100
+  val: 0 .. 1000
+  stamp: 0 .. 1000
+  used: bool
+
+object LruCache =
+  slots: array[Cap, Entry]
+  clock: 0 .. 1000
+
+proc lruPut(c: var LruCache, k: 0 .. 100, v: 0 .. 1000) =
+  if c.clock < 1000:
+    c.clock = c.clock + 1
+  for i in 0 ..< Cap:
+    if c.slots[i].used and c.slots[i].key == k:
+      c.slots[i].val = v
+      c.slots[i].stamp = c.clock
+      return
+  var victim: 0 ..< Cap = 0
+  var oldest: 0 .. 1001 = 1001
+  for i in 0 ..< Cap:
+    if not c.slots[i].used:
+      victim = i
+      break
+    if c.slots[i].stamp < oldest:
+      oldest = c.slots[i].stamp
+      victim = i
+  c.slots[victim] = Entry(k, v, c.clock, true)
+
+proc lruGet(c: var LruCache, k: 0 .. 100): 0 .. 1000? =
+  for i in 0 ..< Cap:
+    if c.slots[i].used and c.slots[i].key == k:
+      if c.clock < 1000:
+        c.clock = c.clock + 1
+      c.slots[i].stamp = c.clock
+      return c.slots[i].val
+  return none
+
+thread main() =
+  var cache: LruCache
+  lruPut(cache, 1, 100)
+  lruPut(cache, 2, 200)
+  lruPut(cache, 3, 300)
+  let g1 = lruGet(cache, 1)  # refreshes key 1; key 2 is now LRU
+  lruPut(cache, 4, 400)      # evicts key 2
+  let g2 = lruGet(cache, 2)
+  let g4 = lruGet(cache, 4)
+  echo "get(1).ok=", g1.ok, " get(2).ok=", g2.ok, " get(4).ok=", g4.ok
+  if g1.ok and g4.ok:
+    echo "vals: 1->", g1, " 4->", g4

@@ -1,0 +1,64 @@
+# Project Euler #43: Sub-string divisibility
+# https://projecteuler.net/problem=43
+# Builds 0..9 pandigital numbers right-to-left from multiples of 17, 13, 11, 7, 5, 3, 2.
+# Answer: 16695334890
+
+const MaxCand = 256
+
+object Cand =
+  val: 0 .. 10000000000
+  used: set[0 .. 9]
+  top2: 0 .. 99
+
+thread main() =
+  var cur: seq[MaxCand, Cand]
+  # Start with 3-digit multiples of 17 with distinct digits
+  var m: 0 .. 1000 = 17
+  while m < 1000 max 64:
+    let d0 = m / 100
+    let d1 = (m / 10) % 10
+    let d2 = m % 10
+    if d0 != d1 and d0 != d2 and d1 != d2:
+      var u: set[0 .. 9]
+      u.incl(d0)
+      u.incl(d1)
+      u.incl(d2)
+      discard cur.push(Cand(m, u, d0 * 10 + d1))
+    if m <= 983:
+      m = m + 17
+    else:
+      break
+
+  let divs: array[6, 2 .. 13] = [13, 11, 7, 5, 3, 2]
+  var place: 1000 .. 10000000000 = 1000
+
+  for step in 0 ..< 6:
+    let dv = divs[step]
+    var nxt: seq[MaxCand, Cand]
+    for i in 0 ..< cur.len:
+      let c = cur[i]
+      for d in 0 .. 9:
+        if not c.used.contains(d):
+          let triple = d * 100 + c.top2
+          if triple % dv == 0:
+            var u2 = c.used
+            u2.incl(d)
+            if place <= 1000000000:
+              let addPart = d * place
+              if c.val <= 10000000000 - addPart:
+                discard nxt.push(Cand(c.val + addPart, u2, d * 10 + (c.top2 / 10)))
+    cur = nxt
+    if place <= 1000000000:
+      place = place * 10
+
+  # Prepend the final remaining digit (must be nonzero)
+  var total: 0 .. 100000000000 = 0
+  for i in 0 ..< cur.len:
+    let c = cur[i]
+    for d in 1 .. 9:
+      if not c.used.contains(d):
+        let full = d * 1000000000 + c.val
+        if total <= 100000000000 - full:
+          total = total + full
+
+  echo "Euler #43 = ", total

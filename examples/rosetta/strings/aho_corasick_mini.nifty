@@ -1,0 +1,70 @@
+# Rosetta Code: Multi-pattern string search (Aho-Corasick automaton)
+# Builds a trie with BFS failure links to count matches of {"he", "she", "his", "hers"}
+# in "ushers" -> 4 matches ("she", "he", "hers" + overlapping).
+
+const MaxNodes = 32
+
+thread main() =
+  var nextNode: array[MaxNodes, array[26, -1 ..< MaxNodes]]
+  var fail: array[MaxNodes, 0 ..< MaxNodes]
+  var outCount: array[MaxNodes, 0 .. 16]
+  for n in 0 ..< MaxNodes:
+    for c in 0 ..< 26:
+      nextNode[n][c] = -1
+
+  var nodeCount: 1 .. MaxNodes = 1
+  let patterns: array[4, string[8]] = ["he", "she", "his", "hers"]
+  for pat in patterns:
+    var cur: 0 ..< MaxNodes = 0
+    for b in pat:
+      if b >= 97 and b <= 122:
+        let ch = b - 97
+        let nxt = nextNode[cur][ch]
+        if nxt < 0:
+          if nodeCount < MaxNodes:
+            nextNode[cur][ch] = nodeCount
+            cur = nodeCount
+            nodeCount = nodeCount + 1
+        else:
+          cur = nxt
+    if outCount[cur] < 16:
+      outCount[cur] = outCount[cur] + 1
+
+  # Build failure links via BFS
+  var q: queue[MaxNodes, 0 ..< MaxNodes]
+  for c in 0 ..< 26:
+    let nxt = nextNode[0][c]
+    if nxt >= 0:
+      fail[nxt] = 0
+      discard q.push(nxt)
+    else:
+      nextNode[0][c] = 0
+
+  while q.len > 0 max MaxNodes:
+    let u = q.pop()
+    for c in 0 ..< 26:
+      let v = nextNode[u][c]
+      if v >= 0:
+        let f = nextNode[fail[u]][c]
+        if f >= 0:
+          fail[v] = f
+          if outCount[v] <= 16 - outCount[f]:
+            outCount[v] = outCount[v] + outCount[f]
+        discard q.push(v)
+      else:
+        nextNode[u][c] = nextNode[fail[u]][c]
+
+  # Run automaton over "ushers"
+  let text: string[16] = "ushers"
+  var state: 0 ..< MaxNodes = 0
+  var matches: 0 .. 100 = 0
+  for b in text:
+    if b >= 97 and b <= 122:
+      let nxt = nextNode[state][b - 97]
+      if nxt >= 0:
+        state = nxt
+        if matches <= 100 - outCount[state]:
+          matches = matches + outCount[state]
+
+  # "ushers" contains "she" (at 1..3), "he" (at 2..3), "hers" (at 2..5) -> 3 matches
+  echo "Aho-Corasick matches in 'ushers' = ", matches

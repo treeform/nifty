@@ -1,0 +1,22 @@
+# Rosetta Code: Reservoir sampling (Algorithm R)
+# https://rosettacode.org/wiki/Knuth%27s_algorithm_S
+#
+# Selects k = 5 uniform samples from a stream of 100 items in a single pass.
+
+const K = 5
+
+thread main() =
+  var res: array[K, 0 .. 100]
+  var seed: 0 .. 65535 = 31415
+
+  for i in 0 ..< 100:
+    if i < K:
+      res[i] = i
+    else:
+      seed = (seed * 25173 + 13849) bitand 65535
+      let j = seed % (i + 1)
+      if j < K:
+        res[j] = i
+
+  for x in res:
+    echo x

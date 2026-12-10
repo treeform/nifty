@@ -1,0 +1,50 @@
+# Project Euler #55: Lychrel numbers (< 10,000)
+# https://projecteuler.net/problem=55
+# Big-int reverse-and-add up to 50 iterations.
+# Answer: 249
+
+const MaxD = 40
+
+func isLychrel(start: 1 .. 9999): bool =
+  var digits: array[MaxD, 0 .. 9]
+  var size: 1 .. MaxD = 1
+  var x: 0 .. 9999 = start
+  var idx: 0 ..< MaxD = 0
+  while x > 0 max 5:
+    digits[idx] = x % 10
+    x = x / 10
+    if idx < MaxD - 1:
+      idx = idx + 1
+  if idx >= 1:
+    size = idx
+
+  for iter in 0 ..< 50:
+    var nextD: array[MaxD, 0 .. 9]
+    var carry: 0 .. 1 = 0
+    for i in 0 ..< size:
+      let revIdx = size - 1 - i
+      if revIdx >= 0 and revIdx < MaxD:
+        let s = digits[i] + digits[revIdx] + carry
+        nextD[i] = s % 10
+        carry = s / 10
+    if carry == 1 and size < MaxD:
+      nextD[size] = 1
+      size = size + 1
+    digits = nextD
+
+    var palin = true
+    for i in 0 ..< size / 2:
+      let j = size - 1 - i
+      if j >= 0 and j < MaxD and digits[i] != digits[j]:
+        palin = false
+        break
+    if palin:
+      return false
+  return true
+
+thread main() =
+  var count: 0 .. 10000 = 0
+  for n in 1 .. 9999:
+    if isLychrel(n) and count < 10000:
+      count = count + 1
+  echo "Euler #55 = ", count

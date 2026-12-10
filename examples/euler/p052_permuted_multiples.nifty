@@ -1,0 +1,26 @@
+# Project Euler #52: Permuted multiples
+# https://projecteuler.net/problem=52
+# Smallest x such that 2x, 3x, 4x, 5x, 6x have the same digits: 142857.
+
+func digitSig(n: 1 .. 10000000): 0 .. 10000000000 =
+  var counts: array[10, 0 .. 8]
+  var x: 0 .. 10000000 = n
+  while x > 0 max 8:
+    let d = x % 10
+    if counts[d] < 8:
+      counts[d] = counts[d] + 1
+    x = x / 10
+  var sig: 0 .. 10000000000 = 0
+  for d in 0 .. 9:
+    if sig <= 999999999:
+      sig = sig * 10 + counts[d]
+  return sig
+
+thread main() =
+  for x in 100000 .. 166666:
+    let s = digitSig(x)
+    if digitSig(x * 2) == s and digitSig(x * 3) == s and
+        digitSig(x * 4) == s and digitSig(x * 5) == s and
+        digitSig(x * 6) == s:
+      echo "Euler #52 = ", x
+      break

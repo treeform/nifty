@@ -1,0 +1,45 @@
+# Project Euler #50: Consecutive prime sum (< 1,000,000)
+# https://projecteuler.net/problem=50
+# Answer: 997651 (sum of 543 consecutive primes)
+
+func isPrime(n: 2 .. 1000000): bool =
+  if n == 2 or n == 3:
+    return true
+  if n % 2 == 0 or n % 3 == 0:
+    return false
+  var d: 5 .. 1010 = 5
+  while d * d <= n max 200:
+    if n % d == 0 or n % (d + 2) == 0:
+      return false
+    if d <= 1004:
+      d = d + 6
+    else:
+      break
+  return true
+
+thread main() =
+  var prefix: seq[600, 0 .. 1200000]
+  discard prefix.push(0)
+  var sum: 0 .. 1200000 = 0
+  for p in 2 .. 4200:
+    if isPrime(p):
+      if sum <= 1000000:
+        sum = sum + p
+        discard prefix.push(sum)
+      else:
+        break
+
+  var bestLen: 0 .. 600 = 0
+  var bestPrime: 0 .. 1000000 = 0
+  for i in 0 ..< prefix.len:
+    for j in i + 1 ..< prefix.len:
+      let span = j - i
+      if span > bestLen:
+        let diff = prefix[j] - prefix[i]
+        if diff >= 1000000:
+          break
+        if diff >= 2 and isPrime(diff):
+          bestLen = span
+          bestPrime = diff
+
+  echo "Euler #50 = ", bestPrime, " (terms=", bestLen, ")"

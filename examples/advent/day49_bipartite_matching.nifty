@@ -1,0 +1,58 @@
+# Advent-style Day 49: Maximum Bipartite Matching (BFS Augmenting Paths)
+# Matches 5 workers to 5 jobs using iterative augmenting paths.
+
+const N = 5
+
+thread main() =
+  let adj: array[N, array[N, bool]] = [
+    [true,  true,  false, false, false],
+    [false, true,  true,  false, false],
+    [false, false, true,  true,  false],
+    [false, false, false, true,  true],
+    [true,  false, false, false, false],
+  ]
+
+  var matchR: array[N, -1 ..< N]
+  for j in 0 ..< N:
+    matchR[j] = -1
+
+  var matched: 0 .. N = 0
+  for startU in 0 ..< N:
+    var parentJob: array[N, -1 ..< N]
+    var visitedJob: array[N, bool]
+    for j in 0 ..< N:
+      parentJob[j] = -1
+    var q: queue[N, 0 ..< N]
+    discard q.push(startU)
+    var foundJob: -1 ..< N = -1
+
+    while q.len > 0 and foundJob == -1 max N:
+      let u = q.pop()
+      for job in 0 ..< N:
+        if adj[u][job] and not visitedJob[job]:
+          visitedJob[job] = true
+          parentJob[job] = u
+          let prevU = matchR[job]
+          if prevU == -1:
+            foundJob = job
+            break
+          else:
+            discard q.push(prevU)
+
+    if foundJob >= 0:
+      var curJob: -1 ..< N = foundJob
+      while curJob >= 0 max N:
+        let u = parentJob[curJob]
+        if u < 0:
+          break
+        var prevMatchedJob: -1 ..< N = -1
+        for j in 0 ..< N:
+          if matchR[j] == u:
+            prevMatchedJob = j
+            break
+        matchR[curJob] = u
+        curJob = prevMatchedJob
+      if matched < N:
+        matched = matched + 1
+
+  echo "max bipartite matching = ", matched

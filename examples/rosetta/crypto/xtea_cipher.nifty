@@ -1,0 +1,52 @@
+# Rosetta Code: XTEA 64-bit block cipher (32 rounds)
+# https://rosettacode.org/wiki/TEA
+#
+# Encrypts and decrypts a 64-bit block (two 32-bit words) with a 128-bit key
+# using range-checked bitwise ops (`shl`, `shr`, `bitxor`, `bitand`).
+
+const Mask32 = 4294967295
+const Delta = 2654435769  # 0x9E3779B9
+
+object Block64 =
+  v0: 0 .. Mask32
+  v1: 0 .. Mask32
+
+func xteaEncrypt(blk: Block64, key: array[4, 0 .. Mask32]): Block64 =
+  var v0: 0 .. Mask32 = blk.v0
+  var v1: 0 .. Mask32 = blk.v1
+  var sum: 0 .. Mask32 = 0
+  for i in 0 ..< 32:
+    let f1 = (((v1 shl 4) bitand Mask32) bitxor (v1 shr 5)) + v1
+    let k1 = (sum + key[sum bitand 3]) bitand Mask32
+    v0 = (v0 + ((f1 bitand Mask32) bitxor k1)) bitand Mask32
+    sum = (sum + Delta) bitand Mask32
+    let f0 = (((v0 shl 4) bitand Mask32) bitxor (v0 shr 5)) + v0
+    let k0 = (sum + key[(sum shr 11) bitand 3]) bitand Mask32
+    v1 = (v1 + ((f0 bitand Mask32) bitxor k0)) bitand Mask32
+  return Block64(v0, v1)
+
+func xteaDecrypt(blk: Block64, key: array[4, 0 .. Mask32]): Block64 =
+  var v0: 0 .. Mask32 = blk.v0
+  var v1: 0 .. Mask32 = blk.v1
+  var sum: 0 .. Mask32 = (Delta * 32) bitand Mask32
+  for i in 0 ..< 32:
+    let f0 = (((v0 shl 4) bitand Mask32) bitxor (v0 shr 5)) + v0
+    let k0 = (sum + key[(sum shr 11) bitand 3]) bitand Mask32
+    let sub1 = (f0 bitand Mask32) bitxor k0
+    v1 = (v1 + (Mask32 + 1) - sub1) bitand Mask32
+    sum = (sum + (Mask32 + 1) - Delta) bitand Mask32
+    let f1 = (((v1 shl 4) bitand Mask32) bitxor (v1 shr 5)) + v1
+    let k1 = (sum + key[sum bitand 3]) bitand Mask32
+    let sub0 = (f1 bitand Mask32) bitxor k1
+    v0 = (v0 + (Mask32 + 1) - sub0) bitand Mask32
+  return Block64(v0, v1)
+
+thread main() =
+  let key: array[4, 0 .. Mask32] = [19088743, 2309737967, 4275878552, 1985229328]
+  let plain = Block64(305419896, 2596069104)
+  let enc = xteaEncrypt(plain, key)
+  let dec = xteaDecrypt(enc, key)
+  echo "plain: ", plain.v0, " ", plain.v1
+  echo "enc:   ", enc.v0, " ", enc.v1
+  echo "dec:   ", dec.v0, " ", dec.v1
+  echo "match: ", dec.v0 == plain.v0 and dec.v1 == plain.v1

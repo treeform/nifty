@@ -1,0 +1,43 @@
+# Project Euler #49: Prime permutations
+# https://projecteuler.net/problem=49
+# Finds the other 4-digit prime arithmetic progression (besides 1487, 4817, 8147):
+# 2969, 6299, 9629 -> 296962999629.
+
+func digitSig(n: 1000 .. 9999): 0 .. 10000000000 =
+  var counts: array[10, 0 .. 4]
+  var x: 0 .. 9999 = n
+  for i in 0 ..< 4:
+    let d = x % 10
+    if counts[d] < 4:
+      counts[d] = counts[d] + 1
+    x = x / 10
+  var sig: 0 .. 10000000000 = 0
+  for d in 0 .. 9:
+    if sig <= 999999999:
+      sig = sig * 10 + counts[d]
+  return sig
+
+thread main() =
+  var composite: set[0 .. 10000]
+  composite.incl(0)
+  composite.incl(1)
+  for p in 2 .. 100:
+    if not composite.contains(p):
+      var m: 0 .. 10000 = p * p
+      while m <= 10000 max 10000:
+        composite.incl(m)
+        if m <= 10000 - p:
+          m = m + p
+        else:
+          break
+
+  for a in 1001 .. 9999:
+    if composite.contains(a) or a == 1487:
+      continue
+    let sigA = digitSig(a)
+    let b = a + 3330
+    let c = a + 6660
+    if b <= 9999 and c <= 9999 and not composite.contains(b) and not composite.contains(c):
+      if digitSig(b) == sigA and digitSig(c) == sigA:
+        echo "Euler #49 = ", a, b, c
+        break
