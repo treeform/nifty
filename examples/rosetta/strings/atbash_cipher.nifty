@@ -1,0 +1,21 @@
+# Rosetta Code: Atbash cipher
+# Mirrors A<->Z and a<->z while leaving non-letters unchanged; verifies involution.
+
+func atbash(s: string[32]): string[32] =
+  var res: string[32]
+  for i in 0 ..< s.len:
+    let ch = s[i]
+    var outCh: 0 .. 255 = ch
+    if ch >= 65 and ch <= 90:
+      outCh = 90 - (ch - 65)
+    elif ch >= 97 and ch <= 122:
+      outCh = 122 - (ch - 97)
+    if res.len < 32:
+      discard res.addByte(outCh)
+  return res
+
+thread main() =
+  let plain: string[32] = "Hello, Nifty!"
+  let enc = atbash(plain)
+  let dec = atbash(enc)
+  echo "enc=", enc, " dec=", dec, " match=", dec == plain

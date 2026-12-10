@@ -1,0 +1,27 @@
+# Project Euler #207: Integer Partition Equations
+# Partitions occur at k = t*(t - 1) for integers t >= 2; a partition is
+# "perfect" when t is a power of 2. Find the smallest m for which the
+# proportion P(m) = perfect / total < 1 / 12345.
+# Expected answer: 44043947822
+
+thread main() =
+  var total: 0 .. 500000 = 0
+  var perfect: 0 .. 30 = 0
+  var nextPow2: 2 .. 1000000 = 2
+  var answer: 0 .. 100000000000 = 0
+
+  for t in 2 .. 500000:
+    if total < 500000:
+      total = total + 1
+    if t == nextPow2:
+      if perfect < 30:
+        perfect = perfect + 1
+      if nextPow2 <= 500000:
+        nextPow2 = nextPow2 * 2
+    if perfect * 12345 < total:
+      let m = t * (t - 1)
+      if m <= 100000000000:
+        answer = m
+      break
+
+  echo "Euler #207 = ", answer

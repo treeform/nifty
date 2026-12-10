@@ -1,0 +1,48 @@
+# Project Euler #183: Maximum Product of Parts
+# For 5 <= N <= 10,000, let k maximize (N / k)^k (so k = round(N / e)).
+# D(N) = -N if N / k is a terminating decimal, else +N. Find sum D(N).
+# Expected answer: 48861552
+
+func gcd(a: 1 .. 10000, b: 1 .. 10000): 1 .. 10000 =
+  var x: 0 .. 10000 = a
+  var y: 0 .. 10000 = b
+  while y > 0 max 32:
+    let r = x % y
+    x = y
+    y = r
+  if x >= 1:
+    return x
+  return 1
+
+func isTerminating(n: 1 .. 10000, k: 1 .. 10000): bool =
+  let g = gcd(n, k)
+  let d0 = k / g
+  var d: 1 .. 10000 = 1
+  if d0 >= 1:
+    d = d0
+  while d % 2 == 0 max 16:
+    let nd = d / 2
+    if nd >= 1:
+      d = nd
+  while d % 5 == 0 max 10:
+    let nd = d / 5
+    if nd >= 1:
+      d = nd
+  return d == 1
+
+thread main() =
+  let invE: float64 = 0.36787944117144233
+  var total: -100000000 .. 100000000 = 0
+
+  for n in 5 .. 10000:
+    let kf = (float64(n) * invE + 0.5).toInt
+    if kf >= 1 and kf <= 10000:
+      if isTerminating(n, kf):
+        let nxt = total - n
+        if nxt >= -100000000:
+          total = nxt
+      else:
+        if total <= 100000000 - n:
+          total = total + n
+
+  echo "Euler #183 = ", total

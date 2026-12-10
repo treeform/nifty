@@ -1,0 +1,51 @@
+# Project Euler #148: Exploring Pascal's Triangle
+# Find the number of entries not divisible by 7 in the first 10^9 rows of
+# Pascal's triangle (rows 0 .. 10^9 - 1).
+# By Lucas's theorem, for base-7 digits d_k ... d_0 of N = 10^9:
+#   count = sum_{i} (prod_{j > i} (d_j + 1)) * (d_i * (d_i + 1) / 2) * 28^i.
+# Expected answer: 2129970655314432
+
+const Rows = 1000000000
+
+thread main() =
+  var digs: array[12, 0 .. 6]
+  var numDigs: 0 .. 12 = 0
+  var t: 0 .. Rows = Rows
+  while t > 0 max 12:
+    if numDigs < 12:
+      digs[numDigs] = t % 7
+      numDigs = numDigs + 1
+    t = t / 7
+
+  var pow28: array[12, 1 .. 10000000000000000]
+  pow28[0] = 1
+  for i in 1 ..< 12:
+    let nxt = pow28[i - 1] * 28
+    if nxt <= 10000000000000000:
+      pow28[i] = nxt
+
+  var total: 0 .. 10000000000000000 = 0
+  if numDigs > 0:
+    var prefixProd: 1 .. 100000000 = 1
+    var i: 0 .. 11 = numDigs - 1
+    while true max 12:
+      let d = digs[i]
+      let tri = d * (d + 1) / 2
+      let mult = prefixProd * tri
+      let pw = pow28[i]
+      if mult <= 1000 and pw <= 1000000000000000:
+        let term = mult * pw
+        if total <= 10000000000000000 - term:
+          total = total + term
+      elif mult <= 10000000 and pw <= 100000000000:
+        let term = mult * pw
+        if total <= 10000000000000000 - term:
+          total = total + term
+      let np = prefixProd * (d + 1)
+      if np <= 100000000:
+        prefixProd = np
+      if i == 0:
+        break
+      i = i - 1
+
+  echo "Euler #148 = ", total

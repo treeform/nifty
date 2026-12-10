@@ -1,0 +1,43 @@
+# Advent-style Day 115: Canonical Huffman Code Assignment
+# Given symbol bit-lengths, sorts by (length, symbol) with `swap`, assigns
+# canonical binary codes, and checks the Kraft inequality sum == 1.
+
+const N = 6
+
+object Sym =
+  id: 0 .. 10
+  bits: 1 .. 6
+
+thread main() =
+  # Lengths: A=1, B=2, C=3, D=4, E=5, F=5 (Kraft sum: 1/2+1/4+1/8+1/16+1/32+1/32 = 1)
+  var syms: array[N, Sym] = [
+    Sym(2, 3), Sym(0, 1), Sym(4, 5), Sym(1, 2), Sym(5, 5), Sym(3, 4)
+  ]
+
+  for i in 0 ..< N:
+    for j in i + 1 ..< N:
+      if syms[j].bits < syms[i].bits or (syms[j].bits == syms[i].bits and syms[j].id < syms[i].id):
+        swap(syms[i], syms[j])
+
+  var code: 0 .. 255 = 0
+  var prevBits: 1 .. 6 = syms[0].bits
+  var kraftNum: 0 .. 64 = 0
+  var codeSum: 0 .. 1000 = 0
+
+  for i in 0 ..< N:
+    let b = syms[i].bits
+    if b > prevBits:
+      let diff = b - prevBits
+      if code <= 63:
+        code = (code shl diff) bitand 255
+      prevBits = b
+    echo "sym=", syms[i].id, " len=", b, " code=", code
+    if codeSum <= 1000 - code:
+      codeSum = codeSum + code
+    let w = 1 shl (6 - b)
+    if kraftNum <= 64 - w:
+      kraftNum = kraftNum + w
+    if code < 255:
+      code = code + 1
+
+  echo "kraft=", kraftNum, "/64 codeSum=", codeSum

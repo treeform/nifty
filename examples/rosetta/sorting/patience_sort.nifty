@@ -1,0 +1,34 @@
+# Rosetta Code: Sorting algorithms/Patience sort
+# Deals elements into sorted piles, then repeatedly pops the minimum pile top.
+
+const N = 10
+
+thread main() =
+  let input: array[N, -100 .. 100] = [4, 65, 2, -31, 0, 99, 83, 78, 1, 2]
+  var piles: array[N, seq[N, -100 .. 100]]
+  var numPiles: 0 .. N = 0
+
+  for x in input:
+    var placed = false
+    for p in 0 ..< numPiles:
+      if piles[p].len > 0 and x <= piles[p][piles[p].len - 1]:
+        discard piles[p].push(x)
+        placed = true
+        break
+    if not placed and numPiles < N:
+      discard piles[numPiles].push(x)
+      numPiles = numPiles + 1
+
+  # Repeatedly extract minimum top across piles
+  for step in 0 ..< N:
+    var bestP: 0 .. N = N
+    var bestVal: -100 .. 100 = 100
+    for p in 0 ..< numPiles:
+      if piles[p].len > 0:
+        let top = piles[p][piles[p].len - 1]
+        if bestP == N or top < bestVal:
+          bestVal = top
+          bestP = p
+    if bestP < N and piles[bestP].len > 0:
+      let v = piles[bestP].pop()
+      echo v

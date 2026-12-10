@@ -1,0 +1,28 @@
+# Advent-style Day 118: RPN-to-Infix Expression Pretty-Printer (`seq[string]`)
+# Converts RPN "a b + c d - *" into parenthesized infix "((a+b)*(c-d))"
+# using dynamic heap-owning `string`s stored in `seq[string]`.
+
+thread main() =
+  let rpn: string[16] = "ab+cd-*"
+  var stack: seq[string]
+
+  for i in 0 ..< rpn.len:
+    let ch = rpn[i]
+    if ch >= 97 and ch <= 122:
+      var leaf: string
+      if leaf.addByte(ch):
+        discard stack.push(leaf)
+    else:
+      if stack.len >= 2:
+        let rhs = stack.pop()
+        let lhs = stack.pop()
+        var comb: string
+        if comb.add("("):
+          if comb.add(lhs):
+            if comb.addByte(ch):
+              if comb.add(rhs):
+                if comb.add(")"):
+                  discard stack.push(comb)
+
+  if stack.len == 1:
+    echo "infix = ", stack[0]

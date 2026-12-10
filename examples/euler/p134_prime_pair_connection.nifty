@@ -1,0 +1,73 @@
+# Project Euler #134: Prime Pair Connection
+# For every pair of consecutive primes (p1, p2) with 5 <= p1 <= 1,000,000,
+# find the smallest S divisible by p2 whose last digits equal p1, and sum S.
+# Solve 10^d * k + p1 == 0 (mod p2) via extended Euclidean modular inverse.
+# Expected answer: 18613426663617118
+
+const Limit = 1000010
+
+func modInv(a: 1 .. Limit, m: 2 .. Limit): 0 .. Limit =
+  var t: -2000000 .. 2000000 = 0
+  var newT: -2000000 .. 2000000 = 1
+  var r: 0 .. Limit = m
+  var newR: 0 .. Limit = a % m
+  while newR != 0 max 32:
+    let q = r / newR
+    let nextT = t - q * newT
+    let nextR = r - q * newR
+    t = newT
+    if nextT >= -2000000 and nextT <= 2000000:
+      newT = nextT
+    else:
+      break
+    r = newR
+    if nextR >= 0 and nextR <= Limit:
+      newR = nextR
+    else:
+      break
+  var res = t % m
+  if res < 0:
+    res = res + m
+  if res >= 0 and res <= Limit:
+    return res
+  return 0
+
+thread main() =
+  var isComp: set[0 .. Limit]
+  isComp.incl(0)
+  isComp.incl(1)
+  for p in 2 .. 1000:
+    if not isComp.contains(p):
+      var m: 0 .. Limit = p * p
+      while m <= Limit max Limit:
+        isComp.incl(m)
+        if m <= Limit - p:
+          m = m + p
+        else:
+          break
+
+  var prevP: 0 .. Limit = 5
+  var pow10: 10 .. 1000000 = 10
+  var total: 0 .. 100000000000000000 = 0
+
+  for p in 7 .. Limit:
+    if not isComp.contains(p):
+      if prevP > 1000000:
+        break
+      while pow10 <= prevP max 8:
+        if pow10 <= 100000:
+          pow10 = pow10 * 10
+        else:
+          break
+      # Solve pow10 * k == (p - prevP) mod p
+      let rhs = (p - (prevP % p)) % p
+      let aMod = pow10 % p
+      if aMod >= 1:
+        let inv = modInv(aMod, p)
+        let k = (rhs * inv) % p
+        let s = k * pow10 + prevP
+        if s >= 0 and total <= 100000000000000000 - s:
+          total = total + s
+      prevP = p
+
+  echo "Euler #134 = ", total

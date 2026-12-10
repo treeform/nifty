@@ -1,0 +1,20 @@
+# Project Euler #190: Maximising a Weighted Product
+# For m = 2 .. 15, maximize P_m = prod_{k=1..m} x_k^k subject to sum x_k = m.
+# By Lagrange multipliers, x_k = 2*k / (m + 1). Find sum_{m=2..15} floor(P_m).
+# Exercises `float64` product accuracy across all 4 backends.
+# Expected answer: 371048281
+
+thread main() =
+  var total: 0 .. 1000000000 = 0
+  for m in 2 .. 15:
+    var prod: float64 = 1.0
+    let denom = float64(m + 1)
+    for k in 1 .. m:
+      let xk = 2.0 * float64(k) / denom
+      for p in 1 .. k:
+        prod = prod * xk
+    let fl = prod.toInt
+    if fl >= 0 and fl <= 1000000000 and total <= 1000000000 - fl:
+      total = total + fl
+
+  echo "Euler #190 = ", total

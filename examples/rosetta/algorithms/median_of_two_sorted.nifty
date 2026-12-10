@@ -1,0 +1,57 @@
+# Rosetta Code: Median of two sorted arrays in O(log(min(M, N)))
+# Finds the exact median (times 2 to stay integer) of two sorted arrays using
+# binary search on the partition index.
+
+const M = 5
+const N = 6
+
+func max2(a: -10000 .. 10000, b: -10000 .. 10000): -10000 .. 10000 =
+  if a > b: return a
+  return b
+
+func min2(a: -10000 .. 10000, b: -10000 .. 10000): -10000 .. 10000 =
+  if a < b: return a
+  return b
+
+func medianTimes2(a: array[M, -1000 .. 1000], b: array[N, -1000 .. 1000]): -2000 .. 2000 =
+  let half = (M + N + 1) / 2
+  var lo: 0 .. M = 0
+  var hi: 0 .. M = M
+
+  while lo <= hi max M + 2:
+    let i = (lo + hi) / 2
+    let j = half - i
+    var aLeft: -10000 .. 10000 = -10000
+    var aRight: -10000 .. 10000 = 10000
+    var bLeft: -10000 .. 10000 = -10000
+    var bRight: -10000 .. 10000 = 10000
+    if i > 0 and i <= M: aLeft = a[i - 1]
+    if i < M: aRight = a[i]
+    if j > 0 and j <= N: bLeft = b[j - 1]
+    if j < N: bRight = b[j]
+
+    if aLeft <= bRight and bLeft <= aRight:
+      let leftMax = max2(aLeft, bLeft)
+      if (M + N) % 2 == 1:
+        let res = leftMax * 2
+        if res >= -2000 and res <= 2000:
+          return res
+      else:
+        let rightMin = min2(aRight, bRight)
+        let res = leftMax + rightMin
+        if res >= -2000 and res <= 2000:
+          return res
+      return 0
+    elif aLeft > bRight:
+      if i > 0: hi = i - 1
+      else: break
+    else:
+      if i < M: lo = i + 1
+      else: break
+  return 0
+
+thread main() =
+  # Combined sorted (11 elems): [1, 2, 3, 5, 7, 8, 10, 12, 15, 20, 25] -> median = 8 (2*med = 16)
+  let a: array[M, -1000 .. 1000] = [1, 5, 8, 15, 25]
+  let b: array[N, -1000 .. 1000] = [2, 3, 7, 10, 12, 20]
+  echo "median*2 = ", medianTimes2(a, b)

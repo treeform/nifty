@@ -1,0 +1,41 @@
+# Rosetta Code: Transitive reduction of a DAG
+# Computes reachability of a 5-node DAG and removes any direct edge (u, v)
+# that is implied by a path u -> w ->* v of length >= 2.
+
+const N = 5
+
+thread main() =
+  # DAG with redundant edges 0->2, 0->3, 0->4, 1->4
+  var adj: array[N * N, 0 .. 1]
+  adj[0 * N + 1] = 1
+  adj[1 * N + 2] = 1
+  adj[2 * N + 3] = 1
+  adj[3 * N + 4] = 1
+  adj[0 * N + 2] = 1
+  adj[0 * N + 3] = 1
+  adj[0 * N + 4] = 1
+  adj[1 * N + 4] = 1
+
+  # Compute transitive closure
+  var reach = adj
+  for k in 0 ..< N:
+    for i in 0 ..< N:
+      for j in 0 ..< N:
+        if reach[i * N + k] == 1 and reach[k * N + j] == 1:
+          reach[i * N + j] = 1
+
+  var origEdges: 0 .. 25 = 0
+  var keptEdges: 0 .. 25 = 0
+  for u in 0 ..< N:
+    for v in 0 ..< N:
+      if adj[u * N + v] == 1:
+        if origEdges < 25: origEdges = origEdges + 1
+        var redundant = false
+        for w in 0 ..< N:
+          if w != u and w != v and adj[u * N + w] == 1 and reach[w * N + v] == 1:
+            redundant = true
+            break
+        if not redundant and keptEdges < 25:
+          keptEdges = keptEdges + 1
+
+  echo "origEdges=", origEdges, " reducedEdges=", keptEdges

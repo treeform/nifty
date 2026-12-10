@@ -1,0 +1,21 @@
+# Advent-style Day 114: 1D Scalar Kalman Filter (`float64`)
+# Smooths 8 noisy measurements of a constant true value (50.0) using
+# process variance Q = 0.01 and measurement variance R = 4.0.
+
+thread main() =
+  let meas: array[8, float64] = [48.2, 51.7, 49.1, 52.4, 49.8, 50.6, 48.9, 50.3]
+  let q: float64 = 0.01
+  let r: float64 = 4.0
+
+  var est: float64 = 45.0
+  var errCov: float64 = 10.0
+
+  for i in 0 ..< 8:
+    # Predict
+    let predCov = errCov + q
+    # Update
+    let gain = predCov / (predCov + r)
+    est = est + gain * (meas[i] - est)
+    errCov = (1.0 - gain) * predCov
+
+  echo "est*100=", (est * 100.0 + 0.5).toInt, " cov*1000=", (errCov * 1000.0 + 0.5).toInt

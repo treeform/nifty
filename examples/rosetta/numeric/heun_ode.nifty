@@ -1,0 +1,17 @@
+# Rosetta Code: Heun's method (RK2 improved Euler ODE solver)
+# Solves dy/dt = y, y(0) = 1 on [0, 1] with N = 100 steps -> e (~2.71828).
+
+const Steps = 100
+
+func f(y: float64): float64 =
+  return y
+
+thread main() =
+  let h: float64 = 1.0 / float64(Steps)
+  var y: float64 = 1.0
+  for i in 0 ..< Steps:
+    let k1 = f(y)
+    let yPred = y + h * k1
+    let k2 = f(yPred)
+    y = y + 0.5 * h * (k1 + k2)
+  echo "e*100000 = ", (y * 100000.0 + 0.5).toInt

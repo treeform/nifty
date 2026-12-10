@@ -1,0 +1,36 @@
+# Advent-style Day 116: 2-Thread Parallel Segmented Prime Counter
+# Worker A counts primes in [2 .. 50000]; Worker B counts primes in
+# [50001 .. 100000]; `main` sums both via `channel` -> exact pi(100000) = 9592.
+
+var resCh: channel[4, 0 .. 10000]
+
+func isPrime(n: 2 .. 100000): bool =
+  if n % 2 == 0:
+    return n == 2
+  var d: 3 .. 320 = 3
+  while d * d <= n max 165:
+    if n % d == 0:
+      return false
+    if d <= 318:
+      d = d + 2
+    else:
+      break
+  return true
+
+func countRange(lo: 2 .. 100000, hi: 2 .. 100000): 0 .. 10000 =
+  var cnt: 0 .. 10000 = 0
+  for n in lo .. hi:
+    if isPrime(n) and cnt < 10000:
+      cnt = cnt + 1
+  return cnt
+
+thread workerA() =
+  resCh.send(countRange(2, 50000))
+
+thread workerB() =
+  resCh.send(countRange(50001, 100000))
+
+thread main() =
+  let a = resCh.recv()
+  let b = resCh.recv()
+  echo "pi(100000) = ", a + b

@@ -1,0 +1,16 @@
+# Project Euler #137: Fibonacci Golden Nuggets
+# Find the 15th golden nugget of A_F(x) = sum F_k x^k.
+# The kth golden nugget equals F_{2k} * F_{2k+1}.
+# Expected answer: 1120149658760
+
+thread main() =
+  var a: 0 .. 2000000 = 0
+  var b: 1 .. 2000000 = 1
+  # Compute F_30 and F_31
+  for i in 1 .. 30:
+    let c = a + b
+    if c <= 2000000:
+      a = b
+      b = c
+  # a = F_30 = 832040, b = F_31 = 1346269
+  echo "Euler #137 = ", a * b

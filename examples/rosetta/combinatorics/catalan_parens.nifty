@@ -1,0 +1,25 @@
+# Rosetta Code: Balanced parentheses (Catalan / Dyck words)
+# Counts all valid balanced parenthesis strings of length 2*N = 8 (C_4 = 14)
+# by scanning all 2^8 bit patterns and verifying prefix balance.
+
+const Pairs = 4
+const Bits = Pairs * 2
+const Total = 256
+
+thread main() =
+  var validCount: 0 .. 256 = 0
+  for mask in 0 ..< Total:
+    var bal: -10 .. 10 = 0
+    var ok = true
+    for pos in 0 ..< Bits:
+      if ((mask shr pos) bitand 1) == 1:
+        if bal < 10: bal = bal + 1
+      else:
+        if bal > -10: bal = bal - 1
+      if bal < 0:
+        ok = false
+        break
+    if ok and bal == 0 and validCount < 256:
+      validCount = validCount + 1
+
+  echo "C_4 (Dyck words of len 8) = ", validCount
