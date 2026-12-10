@@ -1,0 +1,31 @@
+# Rosetta: Glob Wildcard Pattern Matching (`?` and `*`)
+# Matches a pattern containing `?` (any single byte) and `*` (zero or more
+# bytes) against a text string in O(N * M) time via 2D boolean DP.
+
+proc globMatch(text: string[32], pat: string[32]): bool =
+  var dp: array[33, array[33, bool]]
+  dp[0][0] = true
+  for j0 in 0 ..< pat.len:
+    if j0 < 32 and pat[j0] == '*':
+      dp[0][j0 + 1] = dp[0][j0]
+
+  for i0 in 0 ..< text.len:
+    if i0 >= 32: break
+    for j0 in 0 ..< pat.len:
+      if j0 >= 32: break
+      let pc = pat[j0]
+      if pc == '*':
+        dp[i0 + 1][j0 + 1] = dp[i0][j0 + 1] or dp[i0 + 1][j0]
+      elif pc == '?' or pc == text[i0]:
+        dp[i0 + 1][j0 + 1] = dp[i0][j0]
+
+  if text.len <= 32 and pat.len <= 32:
+    return dp[text.len][pat.len]
+  return false
+
+thread main() =
+  let m1 = globMatch("nifty-compiler-2026", "nifty*202?")
+  let m2 = globMatch("nifty-compiler-2026", "*comp*2025")
+  let m3 = globMatch("abracadabra", "a*c?d*a")
+  let m4 = globMatch("", "***")
+  echo "m1=", m1, " m2=", m2, " m3=", m3, " m4=", m4

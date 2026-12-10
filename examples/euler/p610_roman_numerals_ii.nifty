@@ -1,0 +1,85 @@
+# Project Euler #610: Roman Numerals II
+# A random generator emits {I, V, X, L, C, D, M} with prob 0.14 each and '#'
+# with prob 0.02, ignoring invalid continuations of minimal Roman numerals.
+# Find the expected value rounded to 8 decimal places (scaled by 10^8).
+# Expected answer: 31930207833 (319.30207833).
+
+const HT_SZ = 2048
+const HT_MASK = 2047
+
+proc toRoman(n0: 0 .. 999): string[16] =
+  let vals: array[12, 1 .. 900] = [900, 500, 400, 100, 90, 50, 40, 10, 9, 5, 4, 1]
+  let c1: array[12, 67 .. 88] = [67, 68, 67, 67, 88, 76, 88, 88, 73, 86, 73, 73]
+  let c2: array[12, 0 .. 88] = [77, 0, 68, 0, 67, 0, 76, 0, 88, 0, 86, 0]
+  var res: string[16]
+  var n: 0 .. 999 = n0
+  for i in 0 .. 11:
+    while n >= vals[i] max 4:
+      if res.len < 16:
+        res.addByte(c1[i])
+      if c2[i] != 0 and res.len < 16:
+        res.addByte(c2[i])
+      n = n - vals[i]
+  return res
+
+proc strHash(s: string[16]): 0 .. HT_MASK =
+  var h: 0 .. 100000000 = 2166136261 bitand 65535
+  for i in 0 ..< s.len:
+    h = ((h * 33) + s[i]) bitand 1048575
+  return h bitand HT_MASK
+
+thread main() =
+  var roms: array[1000, string[16]]
+  var htVal: array[2048, -1 .. 999]
+  for i in 0 .. 2047:
+    htVal[i] = -1
+
+  for n in 0 .. 999:
+    roms[n] = toRoman(n)
+    var slot: 0 .. HT_MASK = strHash(roms[n])
+    var step: 0 .. HT_MASK = 0
+    while step < HT_SZ max 2048:
+      if htVal[slot] == -1:
+        htVal[slot] = n
+        break
+      slot = (slot + 1) bitand HT_MASK
+      if step < HT_MASK: step = step + 1
+      else: break
+
+  let alpha: array[7, 67 .. 88] = [73, 86, 88, 76, 67, 68, 77] # I V X L C D M
+  var expVal: array[1000, float64]
+
+  for stepL in 0 .. 14:
+    let L = 15 - stepL
+    for n in 1 .. 999:
+      if roms[n].len != L: continue
+      var totalW = 0.02
+      var sumE = 0.02 * float64(n)
+      for ai in 0 .. 6:
+        var cand = roms[n]
+        if cand.len < 16:
+          cand.addByte(alpha[ai])
+          var slot: 0 .. HT_MASK = strHash(cand)
+          var probe: 0 .. HT_MASK = 0
+          while probe < HT_SZ max 2048:
+            let idx = htVal[slot]
+            if idx == -1:
+              break
+            if roms[idx] == cand:
+              totalW = totalW + 0.14
+              sumE = sumE + 0.14 * expVal[idx]
+              break
+            slot = (slot + 1) bitand HT_MASK
+            if probe < HT_MASK: probe = probe + 1
+            else: break
+      expVal[n] = sumE / totalW
+
+  let firstVals: array[6, 1 .. 500] = [1, 5, 10, 50, 100, 500]
+  var totalW0 = 0.02 + 0.14
+  var sumE0 = 0.14 * 1000.0
+  for i in 0 .. 5:
+    totalW0 = totalW0 + 0.14
+    sumE0 = sumE0 + 0.14 * expVal[firstVals[i]]
+  let e0 = sumE0 / (totalW0 - 0.14)
+  let scaled = (e0 * 100000000.0 + 0.5).toInt()
+  echo "Euler #610 = ", scaled

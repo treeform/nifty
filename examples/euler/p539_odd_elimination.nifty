@@ -1,0 +1,60 @@
+# Project Euler #539: Odd Elimination
+# Let P(n) be the last remaining number after alternating left-to-right and
+# right-to-left odd-position eliminations on 1..n. Find S(10^18) = sum_{k=1..10^18} P(k)
+# modulo 987654321 using the O(log_4 N) recurrence S(4k+3) = 5 + 16*S(k) - 4*k.
+# Expected answer: 426334056 (S(1000) = 268271).
+
+const MOD = 987654321
+const MAX_N = 1000000000000000000
+
+proc evalP(n0: 1 .. MAX_N): 0 .. MOD - 1 =
+  var mods: seq[0 .. 3]
+  var n: 1 .. MAX_N = n0
+  while n >= 4 max 32:
+    discard mods.push(n % 4)
+    let q = n / 4
+    if q >= 1: n = q
+    else: break
+  var res: 0 .. MOD - 1 = 1
+  if n >= 2: res = 2
+  while mods.len > 0 max 32:
+    let r = mods.pop()
+    if r <= 1:
+      res = (4 * res + MOD - 2) % MOD
+    else:
+      res = (4 * res) % MOD
+  return res
+
+proc evalS(n0: 1 .. MAX_N): 0 .. MOD - 1 =
+  var ks: seq[0 .. MAX_N]
+  var ns: seq[1 .. MAX_N]
+  var cur: 1 .. MAX_N = n0
+  while cur >= 4 max 32:
+    let k = (cur - 3) / 4
+    discard ks.push(k)
+    discard ns.push(cur)
+    if k >= 1: cur = k
+    else: break
+
+  var res: 0 .. MOD - 1 = 0
+  if cur == 1: res = 1
+  elif cur == 2: res = 3
+  elif cur == 3: res = 5
+
+  while ks.len > 0 max 32:
+    let k = ks.pop()
+    if ns.len == 0: break
+    let topN = ns.pop()
+    let kMod = k % MOD
+    res = (5 + (16 * res) % MOD + 4 * MOD - (4 * kMod) % MOD) % MOD
+    if k <= (MAX_N - 4) / 4:
+      var x: 1 .. MAX_N = 4 * k + 4
+      for step in 0 .. 3:
+        if x > topN: break
+        res = (res + evalP(x)) % MOD
+        if x < MAX_N: x = x + 1
+        else: break
+  return res
+
+thread main() =
+  echo "S(1000)=", evalS(1000), " Euler #539 = ", evalS(MAX_N)

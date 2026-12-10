@@ -1,0 +1,44 @@
+# Rosetta: Minimum Meeting Rooms (Interval Partitioning Sweep-Line)
+# Computes the minimum number of rooms needed to schedule overlapping half-open
+# intervals [start, end) by sorting start/end events (ends before starts on ties).
+
+object Ev =
+  time: 0 .. 100
+  delta: -1 .. 1
+
+proc lessEv(a: Ev, b: Ev): bool =
+  if a.time != b.time:
+    return a.time < b.time
+  return a.delta < b.delta
+
+thread main() =
+  # Intervals: [0,30), [5,10), [15,20), [10,25), [18,22) -> max overlap = 3 (at t=18..20)
+  var evs: array[10, Ev] = [
+    Ev(0, 1), Ev(30, -1),
+    Ev(5, 1), Ev(10, -1),
+    Ev(15, 1), Ev(20, -1),
+    Ev(10, 1), Ev(25, -1),
+    Ev(18, 1), Ev(22, -1)
+  ]
+
+  for i in 1 .. 9:
+    let key = evs[i]
+    var j: 0 .. 9 = i
+    while j > 0 max 10:
+      if lessEv(key, evs[j - 1]):
+        evs[j] = evs[j - 1]
+        j = j - 1
+      else:
+        break
+    evs[j] = key
+
+  var cur: 0 .. 10 = 0
+  var maxRooms: 0 .. 10 = 0
+  for i in 0 .. 9:
+    let nxt = cur + evs[i].delta
+    if nxt >= 0 and nxt <= 10:
+      cur = nxt
+    if cur > maxRooms:
+      maxRooms = cur
+
+  echo "minRooms=", maxRooms, " finalActive=", cur

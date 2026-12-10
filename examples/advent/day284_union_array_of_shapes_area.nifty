@@ -1,0 +1,41 @@
+# Advent Day 284: `array[5, Shape]` Tagged Union Area Aggregator
+# Stores 3-variant `Shape = Circle | Rect | Tri` with `float64` dimensions
+# inside a fixed array and computes total area and maximum single-shape area.
+
+object Circle =
+  r: float64
+
+object Rect =
+  w: float64
+  h: float64
+
+object Tri =
+  b: float64
+  h: float64
+
+type Shape = Circle or Rect or Tri
+
+proc shapeArea(s: Shape): float64 =
+  if type(s) == Circle:
+    return 3.141592653589793 * s.r * s.r
+  elif type(s) == Rect:
+    return s.w * s.h
+  else:
+    return 0.5 * s.b * s.h
+
+thread main() =
+  var shapes: array[5, Shape]
+  shapes[0] = Circle(2.0)      # ~12.5664
+  shapes[1] = Rect(3.0, 4.0)   # 12.0
+  shapes[2] = Tri(6.0, 5.0)    # 15.0
+  shapes[3] = Rect(2.5, 4.0)   # 10.0
+  shapes[4] = Circle(1.0)      # ~3.1416
+
+  var total = 0.0
+  var best = 0.0
+  for i in 0 .. 4:
+    let a = shapeArea(shapes[i])
+    total = total + a
+    if a > best: best = a
+
+  echo "total*100=", (total * 100.0 + 0.5).toInt(), " best*100=", (best * 100.0 + 0.5).toInt()

@@ -1,0 +1,24 @@
+# Rosetta: Delannoy Numbers D(m, n)
+# Computes the number of paths from (0, 0) to (m, n) using steps (1, 0),
+# (0, 1), and (1, 1) via D(m, n) = D(m-1, n) + D(m, n-1) + D(m-1, n-1).
+
+const MAX_D = 10000000
+
+thread main() =
+  var d: array[11, array[11, 0 .. MAX_D]]
+  for i in 0 .. 10:
+    d[i][0] = 1
+    d[0][i] = 1
+
+  for i in 1 .. 10:
+    for j in 1 .. 10:
+      let a = d[i - 1][j]
+      let b = d[i][j - 1]
+      let c = d[i - 1][j - 1]
+      if a <= MAX_D - b:
+        let ab = a + b
+        if ab <= MAX_D - c:
+          d[i][j] = ab + c
+
+  # Central Delannoy: D(3,3)=63, D(5,5)=1683, D(8,8)=265729, D(10,10)=8097453
+  echo "D33=", d[3][3], " D55=", d[5][5], " D88=", d[8][8], " D1010=", d[10][10]

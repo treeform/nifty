@@ -1,0 +1,19 @@
+# Advent Day 288: Checked Safe Division Returning Optional Range `Quot?`
+# Uses a named range type `type Quot = -1000 .. 1000` with optional return
+# `Quot?` to handle divide-by-zero cleanly via `.ok` and `.or(...)`.
+
+type Quot = -1000 .. 1000
+
+func safeDiv(a: -1000 .. 1000, b: -100 .. 100): Quot? =
+  if b == 0:
+    return none
+  let q = a / b
+  if q >= -1000 and q <= 1000:
+    return q
+  return none
+
+thread main() =
+  let r1 = safeDiv(420, 7)
+  let r2 = safeDiv(100, 0)
+  let r3 = safeDiv(-90, 9)
+  echo "r1=", r1.or(0), " r2ok=", r2.ok, " r2def=", r2.or(-999), " r3=", r3.or(0)

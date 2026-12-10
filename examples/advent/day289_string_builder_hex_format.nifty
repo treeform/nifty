@@ -1,0 +1,22 @@
+# Advent Day 289: Uppercase Hexadecimal Formatter Returning Owned `string`
+# Formats 32-bit unsigned integers into 10-byte `"0xXXXXXXXX"` owned strings
+# using nibble shifts and lookup bytes, verifying exact string equality.
+
+const U32 = 4294967295
+
+proc formatHex32(x: 0 .. U32): string =
+  let hexDigits: string[16] = "0123456789ABCDEF"
+  var res: string
+  discard res.addByte('0')
+  discard res.addByte('x')
+  for step in 0 .. 7:
+    let shift = (7 - step) * 4
+    let nib = (x shr shift) bitand 15
+    if nib < hexDigits.len:
+      discard res.addByte(hexDigits[nib])
+  return res
+
+thread main() =
+  let h1 = formatHex32(3735928559) # 0xDEADBEEF
+  let h2 = formatHex32(42)         # 0x0000002A
+  echo "eq1=", (h1 == "0xDEADBEEF"), " eq2=", (h2 == "0x0000002A"), " len=", h1.len

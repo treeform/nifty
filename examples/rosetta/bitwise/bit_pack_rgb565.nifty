@@ -1,0 +1,32 @@
+# Rosetta: RGB888 <-> RGB565 16-Bit Color Bit Packing
+# Packs 24-bit RGB channels (8 bits each) into a 16-bit RGB565 integer
+# (5 bits R, 6 bits G, 5 bits B) and unpacks them back with bit replication.
+
+object Rgb =
+  r: 0 .. 255
+  g: 0 .. 255
+  b: 0 .. 255
+
+proc pack565(c: Rgb): 0 .. 65535 =
+  let r5 = (c.r shr 3) bitand 31
+  let g6 = (c.g shr 2) bitand 63
+  let b5 = (c.b shr 3) bitand 31
+  return (r5 shl 11) bitor (g6 shl 5) bitor b5
+
+proc unpack565(p: 0 .. 65535): Rgb =
+  let r5 = (p shr 11) bitand 31
+  let g6 = (p shr 5) bitand 63
+  let b5 = p bitand 31
+  let r8 = (r5 shl 3) bitor (r5 shr 2)
+  let g8 = (g6 shl 2) bitor (g6 shr 4)
+  let b8 = (b5 shl 3) bitor (b5 shr 2)
+  return Rgb(r8, g8, b8)
+
+thread main() =
+  let white = pack565(Rgb(255, 255, 255)) # 65535
+  let red = pack565(Rgb(255, 0, 0))       # 63488 (0xF800)
+  let col = Rgb(200, 128, 64)
+  let p = pack565(col)
+  let u = unpack565(p)
+  let p2 = pack565(u)
+  echo "white=", white, " red=", red, " p=", p, " idemp=", (p == p2), " u=", u.r, ",", u.g, ",", u.b

@@ -1,0 +1,37 @@
+# Rosetta: Continued Fraction Convergents of e
+# Generates partial quotients [2; 1, 2, 1, 1, 4, 1, 1, 6, 1, 1, 8] of Euler's
+# number e and computes the exact rational convergents p_k / q_k.
+
+const MAX_V = 10000000
+
+thread main() =
+  let terms: array[12, 1 .. 20] = [2, 1, 2, 1, 1, 4, 1, 1, 6, 1, 1, 8]
+  var pPrev2: 0 .. MAX_V = 0
+  var pPrev1: 0 .. MAX_V = 1
+  var qPrev2: 0 .. MAX_V = 1
+  var qPrev1: 0 .. MAX_V = 0
+
+  var p7: 0 .. MAX_V = 0
+  var q7: 0 .. MAX_V = 0
+  var p9: 0 .. MAX_V = 0
+  var q9: 0 .. MAX_V = 0
+
+  for i in 0 .. 11:
+    let a = terms[i]
+    if pPrev1 <= MAX_V / 20 and qPrev1 <= MAX_V / 20:
+      let np = a * pPrev1 + pPrev2
+      let nq = a * qPrev1 + qPrev2
+      if np <= MAX_V and nq <= MAX_V:
+        pPrev2 = pPrev1
+        pPrev1 = np
+        qPrev2 = qPrev1
+        qPrev1 = nq
+        if i == 7:
+          p7 = np
+          q7 = nq
+        elif i == 9:
+          p9 = np
+          q9 = nq
+
+  # c7 = 193/71, c9 = 1457/536, c11 = 23225/8544
+  echo "c7=", p7, "/", q7, " c9=", p9, "/", q9, " c11=", pPrev1, "/", qPrev1

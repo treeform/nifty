@@ -1,0 +1,46 @@
+# Rosetta: Fenwick Tree for Range-Add and Point-Query (Difference BIT)
+# Supports O(log N) range additions [l..r] += delta and O(log N) point queries
+# on a 16-element array using a 1-indexed difference Fenwick tree.
+
+proc lowbit(x: 1 .. 16): 1 .. 16 =
+  let negX = (32 - x) bitand 31
+  let lb = x bitand negX
+  if lb >= 1 and lb <= 16:
+    return lb
+  return 1
+
+proc bitAdd(bit: var array[17, -10000 .. 10000], idx0: 1 .. 16, delta: -1000 .. 1000) =
+  var idx: 1 .. 32 = idx0
+  while idx <= 16 max 8:
+    if idx <= 16:
+      let nv = bit[idx] + delta
+      if nv >= -10000 and nv <= 10000:
+        bit[idx] = nv
+      idx = idx + lowbit(idx)
+    else:
+      break
+
+proc rangeAdd(bit: var array[17, -10000 .. 10000], l: 1 .. 16, r: 1 .. 16, delta: -1000 .. 1000) =
+  bitAdd(bit, l, delta)
+  if r < 16:
+    bitAdd(bit, r + 1, -delta)
+
+proc pointQuery(bit: array[17, -10000 .. 10000], idx0: 1 .. 16): -10000 .. 10000 =
+  var sum: -10000 .. 10000 = 0
+  var idx: 0 .. 16 = idx0
+  while idx > 0 max 8:
+    let ns = sum + bit[idx]
+    if ns >= -10000 and ns <= 10000:
+      sum = ns
+    let nextIdx = idx - lowbit(idx)
+    if nextIdx >= 0: idx = nextIdx
+    else: break
+  return sum
+
+thread main() =
+  var bit: array[17, -10000 .. 10000]
+  rangeAdd(bit, 2, 10, 5)   # [2..10] += 5
+  rangeAdd(bit, 5, 14, 10)  # [5..14] += 10
+  rangeAdd(bit, 3, 7, -3)   # [3..7] -= 3
+  # Expected: a[1]=0, a[4]=2, a[6]=12, a[10]=15, a[12]=10, a[15]=0
+  echo "a1=", pointQuery(bit, 1), " a4=", pointQuery(bit, 4), " a6=", pointQuery(bit, 6), " a10=", pointQuery(bit, 10), " a12=", pointQuery(bit, 12), " a15=", pointQuery(bit, 15)

@@ -1,0 +1,30 @@
+# Rosetta: Counting Distinct Paths in a Directed Acyclic Graph (DAG)
+# Computes the number of distinct directed paths from source 0 to sink 7
+# using topological-order dynamic programming.
+
+thread main() =
+  # Edges only go from smaller to larger vertex index (already topological)
+  var adj: array[8, array[8, 0 .. 1]]
+  adj[0][1] = 1
+  adj[0][2] = 1
+  adj[1][3] = 1
+  adj[1][4] = 1
+  adj[2][3] = 1
+  adj[2][5] = 1
+  adj[3][4] = 1
+  adj[3][6] = 1
+  adj[4][6] = 1
+  adj[4][7] = 1
+  adj[5][6] = 1
+  adj[6][7] = 1
+
+  var ways: array[8, 0 .. 1000]
+  ways[0] = 1
+  for u in 0 .. 7:
+    let w = ways[u]
+    for v in 0 .. 7:
+      if adj[u][v] == 1 and ways[v] <= 1000 - w:
+        ways[v] = ways[v] + w
+
+  # ways: [1, 1, 1, 2, 3, 1, 6, 9]
+  echo "paths(0->6)=", ways[6], " paths(0->7)=", ways[7]

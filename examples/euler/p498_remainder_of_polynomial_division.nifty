@@ -1,0 +1,57 @@
+# Project Euler #498: Remainder of Polynomial Division
+# Find C(10^13, 10^12, 10^4) mod 999999937, the coefficient of x^d in the
+# remainder of x^n divided by (x - 1)^m: C(n, m, d) = C(n, d) * C(n - d - 1, m - d - 1).
+# Uses Lucas's theorem modulo prime P = 999999937.
+# Expected answer: 472294837.
+
+const P = 999999937
+const N_VAL = 10000000000000
+const M_VAL = 1000000000000
+const D_VAL = 10000
+
+proc powMod(a0: 0 .. P, e0: 0 .. P, m: 2 .. P): 0 .. P =
+  var a: 0 .. P = a0 % m
+  var e: 0 .. P = e0
+  var res: 0 .. P = 1
+  while e > 0 max 32:
+    if (e bitand 1) == 1:
+      res = (res * a) % m
+    a = (a * a) % m
+    e = e shr 1
+  return res
+
+proc binomSmall(n: 0 .. P - 1, k: 0 .. P - 1): 0 .. P - 1 =
+  if k > n:
+    return 0
+  var kk: 0 .. P - 1 = k
+  if n - k < kk:
+    kk = n - k
+  var num: 0 .. P - 1 = 1
+  var den: 0 .. P - 1 = 1
+  var i: 1 .. 100000 = 1
+  while i <= kk max 100000:
+    let diff = n - i + 1
+    if diff >= 0:
+      let term = diff % P
+      num = (num * term) % P
+    den = (den * (i % P)) % P
+    if i < 100000: i = i + 1
+    else: break
+  let invDen = powMod(den, P - 2, P)
+  return (num * invDen) % P
+
+proc binomLucas(n0: 0 .. N_VAL, k0: 0 .. N_VAL): 0 .. P - 1 =
+  var n: 0 .. N_VAL = n0
+  var k: 0 .. N_VAL = k0
+  var res: 0 .. P - 1 = 1
+  while n > 0 or k > 0 max 4:
+    let b = binomSmall(n % P, k % P)
+    res = (res * b) % P
+    n = n / P
+    k = k / P
+  return res
+
+thread main() =
+  let c1 = binomLucas(N_VAL, D_VAL)
+  let c2 = binomLucas(N_VAL - D_VAL - 1, M_VAL - D_VAL - 1)
+  echo "Euler #498 = ", (c1 * c2) % P

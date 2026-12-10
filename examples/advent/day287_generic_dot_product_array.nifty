@@ -1,0 +1,18 @@
+# Advent Day 287: Generic `countGreater` Over `array[$N, $T]`
+# Instantiates a generic threshold counter over bounded integer arrays,
+# `float32` arrays, and `float64` arrays.
+
+func countGreater(xs: array[$N, $T], thresh: $T): 0 .. $N =
+  var cnt: 0 .. $N = 0
+  for i in 0 ..< $N:
+    if xs[i] > thresh:
+      if cnt < $N: cnt = cnt + 1
+  return cnt
+
+thread main() =
+  let ints: array[6, 0 .. 100] = [10, 45, 22, 80, 5, 60]
+  let tInt: 0 .. 100 = 30
+  let f32: array[4, float32] = [0.5, 2.5, 1.5, 3.5]
+  let t32: float32 = 2.0
+  let f64: array[5, float64] = [-1.0, 0.0, 2.2, 4.4, 1.1]
+  echo "i=", countGreater(ints, tInt), " f32=", countGreater(f32, t32), " f64=", countGreater(f64, 1.0)

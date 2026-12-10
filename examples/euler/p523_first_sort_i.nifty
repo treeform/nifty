@@ -1,0 +1,14 @@
+# Project Euler #523: First Sort I
+# Find the expected number of moves E(30) to sort a uniformly random permutation
+# of 1..30 by repeatedly moving the first out-of-order element to the front.
+# By linearity of expectation, E(n) = sum_{k=2..n} (2^(k-1) - 1) / k.
+# Expected answer: 3712545044 (37125450.44, scaled by 100).
+
+thread main() =
+  var s = 0.0
+  var p2 = 1.0
+  for k in 2 .. 30:
+    p2 = p2 * 2.0
+    s = s + (p2 - 1.0) / float64(k)
+  let scaled = (s * 100.0 + 0.5).toInt()
+  echo "Euler #523 = ", scaled

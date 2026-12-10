@@ -1,0 +1,52 @@
+# Project Euler #515: Dissonant Numbers
+# Find D(10^9, 10^5, 10^5) = sum_{p prime in [10^9, 10^9 + 10^5)} d(p, p - 1, 10^5).
+# Uses the identity d(p, p - 1, k) == (k - 1)^(-1) mod p and a segmented sieve
+# over [10^9, 10^9 + 10^5) (4,832 primes).
+# Expected answer: 2422639000800.
+
+const BASE = 1000000000
+const SPAN = 100000
+const MAX_P = 1000100000
+const MAX_ANS = 1000000000000000
+
+proc powMod(a0: 1 .. MAX_P, e0: 1 .. MAX_P, m: 2 .. MAX_P): 0 .. MAX_P =
+  var a: 0 .. MAX_P = a0 % m
+  var e: 0 .. MAX_P = e0
+  var res: 0 .. MAX_P = 1
+  while e > 0 max 32:
+    if (e bitand 1) == 1:
+      res = (res * a) % m
+    a = (a * a) % m
+    e = e shr 1
+  return res
+
+thread main() =
+  var smallComp: array[31624, bool]
+  var segComp: array[100000, bool]
+
+  for i in 2 .. 31623:
+    if not smallComp[i]:
+      if i <= 177:
+        var j: 4 .. 32000 = i * i
+        while j <= 31623 max 32000:
+          smallComp[j] = true
+          if j <= 32000 - i: j = j + i
+          else: break
+      let rem = BASE % i
+      var off: 0 .. 132000 = 0
+      if rem != 0 and i >= rem:
+        off = i - rem
+      while off < SPAN max 100000:
+        segComp[off] = true
+        if off <= 132000 - i: off = off + i
+        else: break
+
+  var total: 0 .. MAX_ANS = 0
+  for off in 0 ..< SPAN:
+    if not segComp[off]:
+      let p = BASE + off
+      let inv = powMod(99999, p - 2, p)
+      if total <= MAX_ANS - inv:
+        total = total + inv
+
+  echo "Euler #515 = ", total

@@ -1,0 +1,25 @@
+# Advent Day 286: Sparse String Map Drain and Reuse
+# Populates a sparse `map[8, string[16], 0 .. 1000]`, verifies `.contains`,
+# removes every key to drain to `len == 0`, then refills and sums new entries.
+
+thread main() =
+  var m: map[8, string[16], 0 .. 1000]
+  discard m.put("k1", 10)
+  discard m.put("k2", 20)
+  discard m.put("k3", 30)
+  let initLen = m.len
+  let has2 = m.contains("k2")
+
+  m.remove("k1")
+  m.remove("k2")
+  m.remove("k3")
+  let emptyLen = m.len
+
+  discard m.put("alpha", 111)
+  discard m.put("beta", 222)
+  var sum: 0 .. 1000 = 0
+  for k, v in m:
+    if sum <= 1000 - v:
+      sum = sum + v
+
+  echo "init=", initLen, " has2=", has2, " empty=", emptyLen, " refill=", m.len, " sum=", sum

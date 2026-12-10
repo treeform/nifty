@@ -1,0 +1,43 @@
+# Advent Day 285: Lock-Protected Bounded Queue Producer-Consumer Batch
+# Producer pushes 1..40 into a Lock-protected `queue[8, 1 .. 40]`; consumer
+# pops and sums all 40 values (expected sum = 820).
+
+const COUNT = 40
+
+var q: queue[8, 1 .. COUNT]
+var qLock: Lock
+var doneCh: channel[2, 0 .. 2000]
+
+thread producer() =
+  var i: 1 .. COUNT + 1 = 1
+  loop:
+    if i > COUNT:
+      break
+    var pushed = false
+    with qLock:
+      if i <= COUNT:
+        pushed = q.push(i)
+    if pushed:
+      i = i + 1
+
+thread consumer() =
+  var got: 0 .. COUNT = 0
+  var total: 0 .. 2000 = 0
+  loop:
+    if got >= COUNT:
+      break
+    var hasItem = false
+    var item: 1 .. COUNT = 1
+    with qLock:
+      if q.len > 0:
+        item = q.pop()
+        hasItem = true
+    if hasItem:
+      if total <= 2000 - item:
+        total = total + item
+      got = got + 1
+  doneCh.send(total)
+
+thread main() =
+  let sum = doneCh.recv()
+  echo "sum=", sum, " ok=", (sum == 820)
