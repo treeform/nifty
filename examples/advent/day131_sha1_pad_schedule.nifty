@@ -1,0 +1,66 @@
+# Advent-style Day 131: Full SHA-1 Digest of "abc" (FIPS 180-4 Test Vector)
+# Computes the 160-bit SHA-1 hash of "abc" using 32-bit rotations and bitwise ops.
+# Expected FIPS 180-4 output: a9993e36 4706816a ba3e2571 7850c26c 9cd0d89d
+#   h0 = 0xa9993e36 = 2845392438
+#   h4 = 0x9cd0d89d = 2630932637
+
+const Mask32 = 4294967295
+
+func rotl32(v: 0 .. Mask32, n: 1 .. 31): 0 .. Mask32 =
+  let hi = (v shl n) bitand Mask32
+  let lo = v shr (32 - n)
+  return (hi bitor lo) bitand Mask32
+
+thread main() =
+  # Padded single 512-bit block for "abc" (0x61, 0x62, 0x63, 0x80, ..., length=24 bits)
+  var w: array[80, 0 .. Mask32]
+  w[0] = 1633837952  # 0x61626380
+  w[15] = 24         # 3 * 8 = 24 bits
+
+  for i in 16 ..< 80:
+    let x = ((w[i - 3] bitxor w[i - 8]) bitxor w[i - 14]) bitxor w[i - 16]
+    w[i] = rotl32(x bitand Mask32, 1)
+
+  var h0: 0 .. Mask32 = 1732584193  # 0x67452301
+  var h1: 0 .. Mask32 = 4023233417  # 0xefcdab89
+  var h2: 0 .. Mask32 = 2562383102  # 0x98badcfe
+  var h3: 0 .. Mask32 = 271733878   # 0x10325476
+  var h4: 0 .. Mask32 = 3285377520  # 0xc3d2e1f0
+
+  var a: 0 .. Mask32 = h0
+  var b: 0 .. Mask32 = h1
+  var c: 0 .. Mask32 = h2
+  var d: 0 .. Mask32 = h3
+  var e: 0 .. Mask32 = h4
+
+  for i in 0 ..< 80:
+    var f: 0 .. Mask32 = 0
+    var k: 0 .. Mask32 = 0
+    if i < 20:
+      let notB = b bitxor Mask32
+      f = ((b bitand c) bitor (notB bitand d)) bitand Mask32
+      k = 1518500249  # 0x5a827999
+    elif i < 40:
+      f = ((b bitxor c) bitxor d) bitand Mask32
+      k = 1859775393  # 0x6ed9eba1
+    elif i < 60:
+      f = (((b bitand c) bitor (b bitand d)) bitor (c bitand d)) bitand Mask32
+      k = 2400959708  # 0x8f1bbcdc
+    else:
+      f = ((b bitxor c) bitxor d) bitand Mask32
+      k = 3395469782  # 0xca62c1d6
+
+    let tmp = (rotl32(a, 5) + f + e + k + w[i]) bitand Mask32
+    e = d
+    d = c
+    c = rotl32(b, 30)
+    b = a
+    a = tmp
+
+  h0 = (h0 + a) bitand Mask32
+  h1 = (h1 + b) bitand Mask32
+  h2 = (h2 + c) bitand Mask32
+  h3 = (h3 + d) bitand Mask32
+  h4 = (h4 + e) bitand Mask32
+
+  echo "sha1(abc) h0=", h0, " h1=", h1, " h4=", h4

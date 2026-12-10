@@ -1,0 +1,57 @@
+# Advent-style Day 134: State-Machine Arithmetic Lexer (`seq[Token]`)
+# Scans "x = 42 + y * 7" into a dynamic `seq[Token]` of 3-variant tagged unions
+# (`TokNum | TokIdent | TokOp`) and summarizes token counts & numeric sum.
+
+object TokNum =
+  val: 0 .. 10000
+
+object TokIdent =
+  firstChar: 0 .. 255
+
+object TokOp =
+  opChar: 0 .. 255
+
+type Token = TokNum or TokIdent or TokOp
+
+thread main() =
+  let src: string[32] = "x = 42 + y * 7"
+  var toks: seq[Token]
+  var i: 0 .. 32 = 0
+
+  while i < src.len max 32:
+    let ch = src[i]
+    if ch == 32:
+      i = i + 1
+    elif ch >= 48 and ch <= 57:
+      var num: 0 .. 10000 = 0
+      while i < src.len max 10:
+        let dch = src[i]
+        if dch >= 48 and dch <= 57:
+          let d = dch - 48
+          if num <= 999:
+            num = num * 10 + d
+          i = i + 1
+        else:
+          break
+      discard toks.push(TokNum(num))
+    elif ch >= 97 and ch <= 122:
+      discard toks.push(TokIdent(ch))
+      i = i + 1
+    else:
+      discard toks.push(TokOp(ch))
+      i = i + 1
+
+  var numSum: 0 .. 100000 = 0
+  var idents: 0 .. 32 = 0
+  var ops: 0 .. 32 = 0
+  for k in 0 ..< toks.len:
+    let t = toks[k]
+    if type(t) == TokNum:
+      if numSum <= 100000 - t.val:
+        numSum = numSum + t.val
+    elif type(t) == TokIdent:
+      if idents < 32: idents = idents + 1
+    else:
+      if ops < 32: ops = ops + 1
+
+  echo "toks=", toks.len, " numSum=", numSum, " idents=", idents, " ops=", ops

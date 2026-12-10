@@ -1,0 +1,27 @@
+# Advent-style Day 132: Compressed Sparse Row (CSR) SpMV
+# Computes y = A * x for a 4x4 sparse matrix stored in CSR format
+# (`rowPtr`, `colIdx`, `vals`).
+
+const Rows = 4
+const NNZ = 7
+
+thread main() =
+  let rowPtr: array[Rows + 1, 0 .. NNZ] = [0, 2, 4, 5, 7]
+  let colIdx: array[NNZ, 0 .. Rows - 1] = [0, 2, 1, 3, 2, 0, 3]
+  let vals: array[NNZ, -20 .. 20] = [3, -1, 4, 2, 5, -2, 6]
+  let x: array[Rows, -10 .. 10] = [2, 3, -1, 4]
+
+  var y: array[Rows, -10000 .. 10000]
+  for r in 0 ..< Rows:
+    let start = rowPtr[r]
+    let stop = rowPtr[r + 1]
+    var acc: -10000 .. 10000 = 0
+    for idx in start ..< stop:
+      if idx < NNZ:
+        let prod = vals[idx] * x[colIdx[idx]]
+        let nxt = acc + prod
+        if nxt >= -10000 and nxt <= 10000:
+          acc = nxt
+    y[r] = acc
+
+  echo "y = [", y[0], ", ", y[1], ", ", y[2], ", ", y[3], "]"

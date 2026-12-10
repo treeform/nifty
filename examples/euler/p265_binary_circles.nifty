@@ -1,0 +1,55 @@
+# Project Euler #265: Binary Circles
+# Find the sum of all unique 32-bit binary circles (5-bit de Bruijn sequences)
+# starting with five 0-bits, interpreted as 32-bit unsigned integers.
+# Uses iterative explicit-stack DFS over the 32-node 5-bit de Bruijn graph.
+# Expected answer: 209110240768
+
+thread main() =
+  # First 5 bits are 00000 (mask bit 0 visited), followed by 1 (so window 00001 visited).
+  # We place bits at positions 6..31 (26 bits); wraparound windows at end must be distinct.
+  var bits: array[32, 0 .. 1]
+  bits[5] = 1
+  var choice: array[32, 0 .. 2]
+  var used: array[32, bool]
+  used[0] = true
+  used[1] = true
+
+  var pos: 5 .. 32 = 6
+  choice[6] = 0
+  var total: 0 .. 1000000000000 = 0
+
+  while pos >= 6 max 1000000:
+    if pos == 32:
+      # Check the 4 wraparound 5-bit windows starting at 28, 29, 30, 31
+      let w28: 0 .. 31 = (bits[28] shl 4) bitor (bits[29] shl 3) bitor (bits[30] shl 2) bitor (bits[31] shl 1)
+      let w29: 0 .. 31 = (bits[29] shl 4) bitor (bits[30] shl 3) bitor (bits[31] shl 2)
+      let w30: 0 .. 31 = (bits[30] shl 4) bitor (bits[31] shl 3)
+      let w31: 0 .. 31 = bits[31] shl 4
+      if not used[w28] and not used[w29] and not used[w30] and not used[w31] and w28 != w29 and w28 != w30 and w28 != w31 and w29 != w30 and w29 != w31 and w30 != w31:
+        var val: 0 .. 4294967295 = 0
+        for i in 0 ..< 32:
+          val = ((val bitand 2147483647) shl 1) bitor bits[i]
+        if total <= 1000000000000 - val:
+          total = total + val
+      pos = 31
+      let prevW = (bits[27] shl 4) bitor (bits[28] shl 3) bitor (bits[29] shl 2) bitor (bits[30] shl 1) bitor bits[31]
+      used[prevW] = false
+      continue
+
+    if choice[pos] < 2:
+      let b = choice[pos]
+      choice[pos] = b + 1
+      let w = (bits[pos - 4] shl 4) bitor (bits[pos - 3] shl 3) bitor (bits[pos - 2] shl 2) bitor (bits[pos - 1] shl 1) bitor b
+      if not used[w]:
+        bits[pos] = b
+        used[w] = true
+        pos = pos + 1
+        if pos < 32:
+          choice[pos] = 0
+    else:
+      pos = pos - 1
+      if pos >= 6:
+        let prevW = (bits[pos - 4] shl 4) bitor (bits[pos - 3] shl 3) bitor (bits[pos - 2] shl 2) bitor (bits[pos - 1] shl 1) bitor bits[pos]
+        used[prevW] = false
+
+  echo "Euler #265 = ", total

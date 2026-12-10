@@ -1,0 +1,46 @@
+# Rosetta Code: Sorting algorithms/Tree sort (static-pool BST + iterative in-order)
+# Inserts 10 keys into a flat BST pool and extracts sorted order via explicit stack.
+
+const N = 10
+
+object TNode =
+  key: -100 .. 100
+  left: -1 .. N - 1
+  right: -1 .. N - 1
+
+thread main() =
+  let vals: array[N, -100 .. 100] = [18, -4, 7, 25, 0, -12, 7, 3, 19, -1]
+  var pool: array[N, TNode]
+  var cnt: 0 .. N = 0
+
+  for x in vals:
+    if cnt < N:
+      let idx = cnt
+      cnt = cnt + 1
+      pool[idx] = TNode(x, -1, -1)
+      if idx > 0:
+        var cur: 0 .. N - 1 = 0
+        while true max N:
+          if x < pool[cur].key:
+            let l = pool[cur].left
+            if l == -1:
+              pool[cur].left = idx
+              break
+            cur = l
+          else:
+            let r = pool[cur].right
+            if r == -1:
+              pool[cur].right = idx
+              break
+            cur = r
+
+  var stack: seq[N, 0 .. N - 1]
+  var cur: -1 .. N - 1 = 0
+  while (cur != -1 or stack.len > 0) max N * 3:
+    while cur != -1 max N:
+      discard stack.push(cur)
+      cur = pool[cur].left
+    if stack.len > 0:
+      let idx = stack.pop()
+      echo pool[idx].key
+      cur = pool[idx].right

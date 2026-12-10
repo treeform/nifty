@@ -1,0 +1,20 @@
+# Rosetta Code: CamelCase to snake_case conversion
+# Converts CamelCase identifiers into lowercase snake_case using a dynamic `string`.
+
+proc camelToSnake(src: string[32], dst: var string) =
+  for i in 0 ..< src.len:
+    let ch = src[i]
+    if ch >= 65 and ch <= 90:
+      if i > 0:
+        discard dst.addByte(95)  # '_'
+      discard dst.addByte(ch + 32)
+    else:
+      discard dst.addByte(ch)
+
+thread main() =
+  var out1: string
+  var out2: string
+  camelToSnake("parseHttpHeader", out1)
+  camelToSnake("NiftyLangCompiler", out2)
+  echo out1
+  echo out2

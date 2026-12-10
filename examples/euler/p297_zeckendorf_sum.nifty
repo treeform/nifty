@@ -1,0 +1,61 @@
+# Project Euler #297: Zeckendorf Representation
+# Find sum_{n=1 .. 10^17 - 1} z(n), where z(n) is the number of Fibonacci
+# terms in the Zeckendorf representation of n.
+# Recurrence: sumZ(F_k - 1) = sumZ(F_{k-1} - 1) + sumZ(F_{k-2} - 1) + F_{k-2}.
+# Expected answer: 2252639041804718029
+
+const Limit = 100000000000000000
+const MaxSum = 5000000000000000000
+
+thread main() =
+  var fib: array[90, 0 .. Limit * 2]
+  var sumBelow: array[90, 0 .. MaxSum]
+  fib[1] = 1
+  fib[2] = 2
+  sumBelow[1] = 0
+  sumBelow[2] = 1
+
+  var countF: 2 .. 89 = 2
+  for i in 3 ..< 90:
+    let nf = fib[i - 1] + fib[i - 2]
+    if nf > Limit * 2:
+      break
+    fib[i] = nf
+    let s1 = sumBelow[i - 1]
+    let s2 = sumBelow[i - 2]
+    let f2 = fib[i - 2]
+    if s1 <= MaxSum - s2:
+      let s12 = s1 + s2
+      if s12 <= MaxSum - f2:
+        sumBelow[i] = s12 + f2
+    countF = i
+
+  # Decompose rem = Limit - 1 greedily from largest Fibonacci <= rem
+  var rem: 0 .. Limit = Limit - 1
+  var total: 0 .. MaxSum = 0
+  var extraTerms: 0 .. 90 = 0
+
+  var idx: 0 .. 89 = countF
+  while rem > 0 max 90:
+    while idx > 1 and fib[idx] > rem max 90:
+      idx = idx - 1
+    let f = fib[idx]
+    if f <= rem:
+      # Numbers in [0 .. f - 1] contribute sumBelow[idx] + extraTerms * f
+      let sb = sumBelow[idx]
+      if total <= MaxSum - sb:
+        total = total + sb
+      if f <= 100000000000000000:
+        let addExtra = extraTerms * f
+        if total <= MaxSum - addExtra:
+          total = total + addExtra
+      rem = rem - f
+      if extraTerms < 90:
+        extraTerms = extraTerms + 1
+    else:
+      break
+  # Include the final number rem == 0 (which has extraTerms terms)
+  if total <= MaxSum - extraTerms:
+    total = total + extraTerms
+
+  echo "Euler #297 = ", total

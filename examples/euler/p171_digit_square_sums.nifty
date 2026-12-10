@@ -1,0 +1,65 @@
+# Project Euler #171: Finding Numbers for Which the Sum of the Squares of the
+# Digits Is a Square
+# Find the last 9 digits of the sum of all 0 < n < 10^20 whose sum of squares
+# of digits is a perfect square.
+# DP over 20 digits x max sum-of-squares (20 * 81 = 1620), tracking count & sum mod 10^9.
+# Expected answer: 142989277
+
+const MaxSq = 1620
+const Mod = 1000000000
+
+thread main() =
+  var cnt: array[MaxSq + 1, 0 .. Mod - 1]
+  var sum: array[MaxSq + 1, 0 .. Mod - 1]
+  cnt[0] = 1
+
+  var pow10: 0 .. Mod - 1 = 1
+  for pos in 0 ..< 20:
+    var nCnt: array[MaxSq + 1, 0 .. Mod - 1]
+    var nSum: array[MaxSq + 1, 0 .. Mod - 1]
+    for s in 0 .. MaxSq:
+      let c = cnt[s]
+      if c == 0:
+        continue
+      let sm = sum[s]
+      for d in 0 .. 9:
+        let ns = s + d * d
+        if ns <= MaxSq:
+          nCnt[ns] = (nCnt[ns] + c) % Mod
+          let digitContrib = ((d * pow10) % Mod * c) % Mod
+          nSum[ns] = (nSum[ns] + sm + digitContrib) % Mod
+    cnt = nCnt
+    sum = nSum
+    if pos < 8:
+      pow10 = (pow10 * 10) % Mod
+    else:
+      # For pos >= 9, 10^pos == 0 (mod 10^9); keep pow10 = 0 via separate handling
+      pow10 = 1
+    if pos >= 8:
+      # Above 10^8, d * 10^pos == 0 mod 10^9, handled below
+      break
+
+  # Continue positions 9 .. 19 where digitContrib == 0 (mod 10^9)
+  for pos in 9 ..< 20:
+    var nCnt: array[MaxSq + 1, 0 .. Mod - 1]
+    var nSum: array[MaxSq + 1, 0 .. Mod - 1]
+    for s in 0 .. MaxSq:
+      let c = cnt[s]
+      if c == 0:
+        continue
+      let sm = sum[s]
+      for d in 0 .. 9:
+        let ns = s + d * d
+        if ns <= MaxSq:
+          nCnt[ns] = (nCnt[ns] + c) % Mod
+          nSum[ns] = (nSum[ns] + sm) % Mod
+    cnt = nCnt
+    sum = nSum
+
+  var total: 0 .. Mod - 1 = 0
+  for r in 1 .. 40:
+    let sq = r * r
+    if sq <= MaxSq:
+      total = (total + sum[sq]) % Mod
+
+  echo "Euler #171 = ", total

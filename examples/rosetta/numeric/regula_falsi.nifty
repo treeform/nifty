@@ -1,0 +1,27 @@
+# Rosetta Code: Roots of a function (Regula Falsi / False Position)
+# Solves f(x) = x^3 - 2*x - 5 = 0 on [2, 3] in `float64` (exact ~2.094551).
+
+func f(x: float64): float64 =
+  return x * x * x - 2.0 * x - 5.0
+
+thread main() =
+  var a: float64 = 2.0
+  var b: float64 = 3.0
+  var c: float64 = a
+
+  for step in 0 ..< 40:
+    let fa = f(a)
+    let fb = f(b)
+    let denom = fb - fa
+    if denom == 0.0:
+      break
+    c = (a * fb - b * fa) / denom
+    let fc = f(c)
+    if fc > -0.0000000001 and fc < 0.0000000001:
+      break
+    if fa * fc < 0.0:
+      b = c
+    else:
+      a = c
+
+  echo "root*1000000 = ", (c * 1000000.0 + 0.5).toInt

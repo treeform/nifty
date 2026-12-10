@@ -1,0 +1,51 @@
+# Advent-style Day 133: 8-Directional Grid Shortest Path (Octile Costs 10 & 14)
+# Finds the shortest path from (0,0) to (4,4) on a 5x5 grid with walls,
+# allowing orthogonal (cost 10) and diagonal (cost 14) moves.
+
+const W = 5
+const H = 5
+const Cells = W * H
+const Inf = 10000
+
+thread main() =
+  let wall: array[Cells, 0 .. 1] = [
+    0, 0, 1, 0, 0,
+    0, 1, 1, 0, 0,
+    0, 0, 0, 1, 0,
+    1, 1, 0, 0, 0,
+    0, 0, 0, 1, 0
+  ]
+
+  let dx: array[8, -1 .. 1] = [1, -1, 0, 0, 1, 1, -1, -1]
+  let dy: array[8, -1 .. 1] = [0, 0, 1, -1, 1, -1, 1, -1]
+  let stepCost: array[8, 10 .. 14] = [10, 10, 10, 10, 14, 14, 14, 14]
+
+  var dist: array[Cells, 0 .. Inf]
+  var done: array[Cells, bool]
+  for i in 0 ..< Cells:
+    dist[i] = Inf
+  dist[0] = 0
+
+  for iter in 0 ..< Cells:
+    var u: 0 .. Cells = Cells
+    var best: 0 .. Inf = Inf
+    for i in 0 ..< Cells:
+      if not done[i] and dist[i] < best:
+        best = dist[i]
+        u = i
+    if u == Cells:
+      break
+    done[u] = true
+    let ux = u % W
+    let uy = u / W
+    for d in 0 ..< 8:
+      let nx = ux + dx[d]
+      let ny = uy + dy[d]
+      if nx >= 0 and nx < W and ny >= 0 and ny < H:
+        let v = ny * W + nx
+        if wall[v] == 0:
+          let nd = dist[u] + stepCost[d]
+          if nd < Inf and nd < dist[v]:
+            dist[v] = nd
+
+  echo "8-dir dist(0,0 -> 4,4) = ", dist[Cells - 1]

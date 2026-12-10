@@ -1,0 +1,32 @@
+# Rosetta Code: Ordered integer compositions of N = 6
+# Each of the 2^(N-1) = 32 bitmasks encodes a composition of N; verifies
+# every composition sums to N and counts total parts across all compositions.
+
+const N = 6
+const Masks = 32
+
+thread main() =
+  var verified: 0 .. Masks = 0
+  var totalParts: 0 .. 500 = 0
+
+  for mask in 0 ..< Masks:
+    var sumParts: 0 .. N = 0
+    var curPart: 1 .. N = 1
+    var parts: 0 .. N = 0
+    for cut in 0 ..< N - 1:
+      if ((mask shr cut) bitand 1) == 1:
+        if sumParts <= N - curPart:
+          sumParts = sumParts + curPart
+        if parts < N: parts = parts + 1
+        curPart = 1
+      else:
+        if curPart < N: curPart = curPart + 1
+    if sumParts <= N - curPart:
+      sumParts = sumParts + curPart
+    if parts < N: parts = parts + 1
+    if sumParts == N and verified < Masks:
+      verified = verified + 1
+    if totalParts <= 500 - parts:
+      totalParts = totalParts + parts
+
+  echo "compositions(", N, ")=", verified, " totalParts=", totalParts

@@ -1,0 +1,33 @@
+# Project Euler #222: Sphere Packing
+# What is the length of the shortest pipe of internal radius 50 mm that can
+# fully contain 21 balls of radii 30, 31, ..., 50 mm? (Answer in micrometers, rounded.)
+# Optimal arrangement alternates largest spheres at the ends and smallest in the
+# middle: [50, 48, 46, ..., 32, 30, 31, 33, ..., 47, 49].
+# Center-to-center axial distance between spheres r1, r2 is sqrt((r1+r2)^2 - (100-r1-r2)^2)
+# = sqrt(200*(r1 + r2) - 10000).
+# Expected answer: 1590933
+
+func mySqrt(x: float64): float64 =
+  if x <= 0.0:
+    return 0.0
+  var g: float64 = x
+  for i in 0 ..< 25:
+    if g != 0.0:
+      g = 0.5 * (g + x / g)
+  return g
+
+thread main() =
+  let order: array[21, 30 .. 50] = [
+    50, 48, 46, 44, 42, 40, 38, 36, 34, 32,
+    30,
+    31, 33, 35, 37, 39, 41, 43, 45, 47, 49
+  ]
+
+  var lengthMm: float64 = float64(order[0] + order[20])
+  for i in 0 ..< 20:
+    let s = float64(order[i] + order[i + 1])
+    let dz = mySqrt(200.0 * s - 10000.0)
+    lengthMm = lengthMm + dz
+
+  let um = (lengthMm * 1000.0 + 0.5).toInt
+  echo "Euler #222 = ", um

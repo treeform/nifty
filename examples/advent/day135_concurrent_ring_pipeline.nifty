@@ -1,0 +1,39 @@
+# Advent-style Day 135: 4-Stage Linear Thread Pipeline (`gen -> x2 -> +3 -> main`)
+# Streams 20 integers through 3 bounded channels across 4 concurrent threads.
+
+var ch1: channel[8, 0 .. 100]
+var ch2: channel[8, 0 .. 500]
+var ch3: channel[8, 0 .. 500]
+
+thread gen() =
+  for i in 1 .. 20:
+    ch1.send(i)
+  ch1.send(0)
+
+thread stageDouble() =
+  while true max 32:
+    let v = ch1.recv()
+    if v == 0:
+      ch2.send(0)
+      break
+    ch2.send(v * 2)
+
+thread stageAdd3() =
+  while true max 32:
+    let v = ch2.recv()
+    if v == 0:
+      ch3.send(0)
+      break
+    if v <= 497:
+      ch3.send(v + 3)
+
+thread main() =
+  # sum_{i=1..20} (2*i + 3) = 2*210 + 60 = 480
+  var total: 0 .. 10000 = 0
+  while true max 32:
+    let v = ch3.recv()
+    if v == 0:
+      break
+    if total <= 10000 - v:
+      total = total + v
+  echo "pipeline total = ", total
