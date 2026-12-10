@@ -1,0 +1,87 @@
+# Advent-style Day 152: Tagged-Union Expression Bytecode Evaluator
+# Uses a 4-variant `type Instr = PushInt or PushBool or AddBin or NotOp` union
+# and a tagged `type Val = VInt or VBool` runtime value stack.
+
+object PushInt =
+  n: -1000 .. 1000
+
+object PushBool =
+  b: bool
+
+object AddBin =
+  dummy: 0 .. 1
+
+object EqBin =
+  dummy: 0 .. 1
+
+type Instr = PushInt or PushBool or AddBin or EqBin
+
+object VInt =
+  n: -100000 .. 100000
+
+object VBool =
+  b: bool
+
+type Val = VInt or VBool
+
+proc evalProg(prog: seq[Instr]): Val =
+  var stack: seq[Val]
+  var pc: 0 .. 64 = 0
+  while pc < prog.len max 64:
+    let ins = prog[pc]
+    if type(ins) == PushInt:
+      discard stack.push(VInt(ins.n))
+    elif type(ins) == PushBool:
+      discard stack.push(VBool(ins.b))
+    elif type(ins) == AddBin:
+      if stack.len >= 2:
+        let r = stack.pop()
+        let l = stack.pop()
+        if type(l) == VInt and type(r) == VInt:
+          let s = l.n + r.n
+          if s >= -100000 and s <= 100000:
+            discard stack.push(VInt(s))
+    else:
+      if stack.len >= 2:
+        let r = stack.pop()
+        let l = stack.pop()
+        if type(l) == VInt and type(r) == VInt:
+          discard stack.push(VBool(l.n == r.n))
+        elif type(l) == VBool and type(r) == VBool:
+          discard stack.push(VBool(l.b == r.b))
+        else:
+          discard stack.push(VBool(false))
+    if pc < 64:
+      pc = pc + 1
+    else:
+      break
+  if stack.len > 0:
+    return stack.pop()
+  return VInt(0)
+
+thread main() =
+  # Compute (17 + 25) == 42 -> true
+  var p1: seq[Instr]
+  discard p1.push(PushInt(17))
+  discard p1.push(PushInt(25))
+  discard p1.push(AddBin(0))
+  discard p1.push(PushInt(42))
+  discard p1.push(EqBin(0))
+  let r1 = evalProg(p1)
+
+  # Compute (100 + -37) + 12 -> 75
+  var p2: seq[Instr]
+  discard p2.push(PushInt(100))
+  discard p2.push(PushInt(-37))
+  discard p2.push(AddBin(0))
+  discard p2.push(PushInt(12))
+  discard p2.push(AddBin(0))
+  let r2 = evalProg(p2)
+
+  var bOut = false
+  if type(r1) == VBool:
+    bOut = r1.b
+  var iOut: -100000 .. 100000 = 0
+  if type(r2) == VInt:
+    iOut = r2.n
+  echo "r1=", bOut, " r2=", iOut

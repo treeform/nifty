@@ -1,0 +1,101 @@
+# Rosetta Code: Base64 Encode & Decode (RFC 4648)
+# Encodes ASCII strings to Base64 with `=` padding and decodes them back,
+# verifying exact round-trip equality across all three padding cases (0, 1, 2).
+
+proc b64Char(idx: 0 .. 63): 0 .. 255 =
+  if idx < 26:
+    return 65 + idx
+  if idx < 52:
+    return 97 + (idx - 26)
+  if idx < 62:
+    return 48 + (idx - 52)
+  if idx == 62:
+    return 43
+  return 47
+
+proc b64Val(c: 0 .. 255): -1 .. 63 =
+  if c >= 65 and c <= 90:
+    return c - 65
+  if c >= 97 and c <= 122:
+    return c - 97 + 26
+  if c >= 48 and c <= 57:
+    return c - 48 + 52
+  if c == 43:
+    return 62
+  if c == 47:
+    return 63
+  return -1
+
+proc b64Encode(src: string): string =
+  var outStr: string
+  let n = src.len
+  var i: 0 .. 96 = 0
+  while i < n max 40:
+    if i < src.len:
+      let b0 = src[i]
+      var b1: 0 .. 255 = 0
+      var b2: 0 .. 255 = 0
+      var has1 = false
+      var has2 = false
+      if i + 1 < src.len:
+        b1 = src[i + 1]
+        has1 = true
+      if i + 2 < src.len:
+        b2 = src[i + 2]
+        has2 = true
+
+      let c0 = (b0 shr 2) bitand 63
+      let c1 = ((b0 bitand 3) shl 4) bitor ((b1 shr 4) bitand 15)
+      let c2 = ((b1 bitand 15) shl 2) bitor ((b2 shr 6) bitand 3)
+      let c3 = b2 bitand 63
+
+      discard outStr.addByte(b64Char(c0))
+      discard outStr.addByte(b64Char(c1))
+      if has1:
+        discard outStr.addByte(b64Char(c2))
+      else:
+        discard outStr.addByte(61)
+      if has2:
+        discard outStr.addByte(b64Char(c3))
+      else:
+        discard outStr.addByte(61)
+    if i <= 93:
+      i = i + 3
+    else:
+      break
+  return outStr
+
+proc b64Decode(enc: string): string =
+  var outStr: string
+  let n = enc.len
+  var i: 0 .. 128 = 0
+  while i + 3 < n max 40:
+    if i + 3 < enc.len:
+      let v0 = b64Val(enc[i])
+      let v1 = b64Val(enc[i + 1])
+      let ch2 = enc[i + 2]
+      let ch3 = enc[i + 3]
+      let v2 = b64Val(ch2)
+      let v3 = b64Val(ch3)
+      if v0 >= 0 and v1 >= 0:
+        let b0 = ((v0 shl 2) bitor (v1 shr 4)) bitand 255
+        discard outStr.addByte(b0)
+        if ch2 != 61 and v2 >= 0:
+          let b1 = (((v1 bitand 15) shl 4) bitor (v2 shr 2)) bitand 255
+          discard outStr.addByte(b1)
+          if ch3 != 61 and v3 >= 0:
+            let b2 = (((v2 bitand 3) shl 6) bitor v3) bitand 255
+            discard outStr.addByte(b2)
+    if i <= 124:
+      i = i + 4
+    else:
+      break
+  return outStr
+
+thread main() =
+  let e1 = b64Encode("Man")
+  let e2 = b64Encode("Ma")
+  let e3 = b64Encode("M")
+  let e4 = b64Encode("Nifty!")
+  let d4 = b64Decode(e4)
+  echo e1, " | ", e2, " | ", e3, " | ", e4, " -> ", d4

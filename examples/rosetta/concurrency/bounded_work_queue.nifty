@@ -1,0 +1,49 @@
+# Rosetta Code: Concurrent Bounded Work Queue (Fan-Out / Fan-In)
+# Distributes 12 computational tasks across 3 worker threads via a bounded
+# channel and aggregates their results deterministically.
+
+object Job =
+  n: 1 .. 30
+
+object Result =
+  n: 1 .. 30
+  val: 0 .. 1000000
+
+var workQ: channel[4, Job]
+var doneQ: channel[16, Result]
+
+proc fib(n: 1 .. 30): 0 .. 1000000 =
+  var a: 0 .. 1000000 = 0
+  var b: 0 .. 1000000 = 1
+  for _ in 0 ..< n:
+    let nxt = a + b
+    if nxt <= 1000000:
+      a = b
+      b = nxt
+  return a
+
+proc runWorker() =
+  for _ in 0 ..< 4:
+    let j = workQ.recv()
+    doneQ.send(Result(j.n, fib(j.n)))
+
+thread worker1() =
+  runWorker()
+
+thread worker2() =
+  runWorker()
+
+thread worker3() =
+  runWorker()
+
+thread main() =
+  for i in 1 .. 12:
+    workQ.send(Job(i * 2))
+
+  var total: 0 .. 10000000 = 0
+  for _ in 0 ..< 12:
+    let r = doneQ.recv()
+    if total <= 10000000 - r.val:
+      total = total + r.val
+
+  echo "sum(fib(2k), k=1..12) = ", total

@@ -115,3 +115,15 @@ Friction points observed while porting Project Euler (`examples/euler/`) and Adv
 30. **`if f.pos < s.len:` on a struct field does not prove `s[f.pos]` is in-bounds**
     - Observed in: `examples/advent/day139_aho_trie_wildcard.nifty`
     - Guarding `if f.pos < pat.len:` and indexing `pat[f.pos]` fails (`cannot prove index is below the length`), requiring binding the field to a local `let pos = f.pos; if pos < pat.len: ... pat[pos]`.
+
+31. **Inline optional range type syntax `(lo .. hi)?` fails to parse**
+    - Observed in: `examples/advent/day153_optional_chain_parser.nifty`
+    - Writing `proc parseUInt(...): (0 .. 1000000)?` fails to parse (`expected ')'`), requiring a named `type UInt = 0 .. 1000000` alias before writing `UInt?`.
+
+32. **Caching `.len` in a `let` (`let n = s.len; for i in 0 ..< n:`) loses the `i < s.len` bounds proof**
+    - Observed in: `examples/euler/p060_prime_pair_sets.nifty`, `examples/euler/p068_magic_5gon_ring.nifty`
+    - Binding `let n = s.len` and looping `0 ..< n` or `while i < n:` does not carry the `s@index@i` relation, requiring `s.len` directly in the loop bound or a redundant `if i < s.len:` check.
+
+33. **Two's-complement `x bitand (-x)` lowbit idiom is rejected by `bitand`'s non-negative operand check**
+    - Observed in: `examples/rosetta/data_structures/fenwick_tree.nifty`
+    - For `x: 1 .. N`, `x bitand (-x)` fails (`'bitand' requires non-negative operands, got 1 .. 16 and -16 .. -1`), requiring the non-negative equivalent `x bitand (x bitxor (x - 1))`.

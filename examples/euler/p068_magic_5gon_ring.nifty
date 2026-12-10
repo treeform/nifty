@@ -1,0 +1,93 @@
+# Project Euler #68: Magic 5-gon Ring
+# Find the maximum 16-digit string for a magic 5-gon ring using numbers 1..10.
+# Expected answer: 6531031914842725.
+
+proc appendNum(s: var string, x: 1 .. 10) =
+  if x == 10:
+    discard s.addByte(49)
+    discard s.addByte(48)
+  else:
+    discard s.addByte(48 + x)
+
+proc cmpStr(a: string, b: string): -1 .. 1 =
+  if a.len != b.len:
+    if a.len < b.len:
+      return -1
+    return 1
+  for i in 0 ..< a.len:
+    if i < b.len:
+      if a[i] < b[i]:
+        return -1
+      if a[i] > b[i]:
+        return 1
+  return 0
+
+thread main() =
+  var best: string
+  for _ in 0 ..< 16:
+    discard best.addByte(48)
+
+  # Try all permutations of inner ring (5 distinct values from 1..9, since 10 must be outer for 16 digits)
+  for i0 in 1 .. 9:
+    for i1 in 1 .. 9:
+      if i1 == i0:
+        continue
+      for i2 in 1 .. 9:
+        if i2 == i0 or i2 == i1:
+          continue
+        for i3 in 1 .. 9:
+          if i3 == i0 or i3 == i1 or i3 == i2:
+            continue
+          for i4 in 1 .. 9:
+            if i4 == i0 or i4 == i1 or i4 == i2 or i4 == i3:
+              continue
+            # Total sum of 5 lines = sum(1..10) + sum(inner) = 55 + sum(inner)
+            let innerSum = i0 + i1 + i2 + i3 + i4
+            let total = 55 + innerSum
+            if total % 5 != 0:
+              continue
+            let target = total / 5
+            let o0 = target - i0 - i1
+            let o1 = target - i1 - i2
+            let o2 = target - i2 - i3
+            let o3 = target - i3 - i4
+            let o4 = target - i4 - i0
+            if o0 < 1 or o0 > 10 or o1 < 1 or o1 > 10 or o2 < 1 or o2 > 10 or o3 < 1 or o3 > 10 or o4 < 1 or o4 > 10:
+              continue
+            # Ensure o0 is the smallest outer node to avoid rotational duplicates
+            if o0 >= o1 or o0 >= o2 or o0 >= o3 or o0 >= o4:
+              continue
+            var used: set[1 .. 10]
+            used.incl(i0)
+            used.incl(i1)
+            used.incl(i2)
+            used.incl(i3)
+            used.incl(i4)
+            used.incl(o0)
+            used.incl(o1)
+            used.incl(o2)
+            used.incl(o3)
+            used.incl(o4)
+            if used.len != 10:
+              continue
+
+            var cand: string
+            appendNum(cand, o0)
+            appendNum(cand, i0)
+            appendNum(cand, i1)
+            appendNum(cand, o1)
+            appendNum(cand, i1)
+            appendNum(cand, i2)
+            appendNum(cand, o2)
+            appendNum(cand, i2)
+            appendNum(cand, i3)
+            appendNum(cand, o3)
+            appendNum(cand, i3)
+            appendNum(cand, i4)
+            appendNum(cand, o4)
+            appendNum(cand, i4)
+            appendNum(cand, i0)
+            if cmpStr(cand, best) > 0:
+              discard best.copyFrom(cand)
+
+  echo "Euler #68 = ", best

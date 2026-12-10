@@ -1,0 +1,84 @@
+# Advent-style Day 155: Concurrent Prime-Range Counter with Lock + Channels
+# Splits [2..4000] across 4 worker threads; workers accumulate into a
+# lock-protected shared counter and report per-shard counts on a result channel.
+
+object Shard =
+  lo: 2 .. 4000
+  hi: 2 .. 4000
+
+object Report =
+  count: 0 .. 4000
+  sum: 0 .. 10000000
+
+var jobs: channel[8, Shard]
+var reports: channel[8, Report]
+var totalLock: Lock
+var sharedTotal: 0 .. 10000
+
+proc isPrime(n: 2 .. 4000): bool =
+  if n == 2 or n == 3:
+    return true
+  if n % 2 == 0 or n % 3 == 0:
+    return false
+  var d: 5 .. 70 = 5
+  while d * d <= n max 64:
+    if n % d == 0 or n % (d + 2) == 0:
+      return false
+    if d <= 64:
+      d = d + 6
+    else:
+      break
+  return true
+
+proc runWorker() =
+  let s = jobs.recv()
+  var cnt: 0 .. 4000 = 0
+  var sum: 0 .. 10000000 = 0
+  var x: 2 .. 4000 = s.lo
+  while x <= s.hi max 4000:
+    if isPrime(x):
+      if cnt < 4000:
+        cnt = cnt + 1
+      if sum <= 10000000 - x:
+        sum = sum + x
+    if x < 4000:
+      x = x + 1
+    else:
+      break
+  with totalLock:
+    if sharedTotal <= 10000 - cnt:
+      sharedTotal = sharedTotal + cnt
+  reports.send(Report(cnt, sum))
+
+thread worker1() =
+  runWorker()
+
+thread worker2() =
+  runWorker()
+
+thread worker3() =
+  runWorker()
+
+thread worker4() =
+  runWorker()
+
+thread main() =
+  jobs.send(Shard(2, 1000))
+  jobs.send(Shard(1001, 2000))
+  jobs.send(Shard(2001, 3000))
+  jobs.send(Shard(3001, 4000))
+
+  var totalCnt: 0 .. 10000 = 0
+  var totalSum: 0 .. 40000000 = 0
+  for _ in 0 ..< 4:
+    let r = reports.recv()
+    if totalCnt <= 10000 - r.count:
+      totalCnt = totalCnt + r.count
+    if totalSum <= 40000000 - r.sum:
+      totalSum = totalSum + r.sum
+
+  var lockedVal: 0 .. 10000 = 0
+  with totalLock:
+    lockedVal = sharedTotal
+
+  echo "primes<=4000: count=", totalCnt, " locked=", lockedVal, " sum=", totalSum

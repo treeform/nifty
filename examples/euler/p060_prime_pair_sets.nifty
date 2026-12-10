@@ -1,0 +1,144 @@
+# Project Euler #60: Prime Pair Sets
+# Find the lowest sum for a set of five primes for which any two primes
+# concatenate to produce another prime.
+# Expected answer: 26033 (set: 13, 5197, 5701, 6733, 8389).
+
+const LIMIT = 9000
+
+proc isPrime(n: 0 .. 100000000): bool =
+  if n < 2:
+    return false
+  if n == 2 or n == 3:
+    return true
+  if n % 2 == 0 or n % 3 == 0:
+    return false
+  var d: 5 .. 10005 = 5
+  while d * d <= n max 10000:
+    if n % d == 0 or n % (d + 2) == 0:
+      return false
+    if d <= 9999:
+      d = d + 6
+    else:
+      break
+  return true
+
+proc concatInts(a: 2 .. 9000, b: 2 .. 9000): 0 .. 100000000 =
+  var mul: 10 .. 10000 = 10
+  if b >= 1000:
+    mul = 10000
+  elif b >= 100:
+    mul = 1000
+  elif b >= 10:
+    mul = 100
+  return a * mul + b
+
+proc isPair(a: 2 .. 9000, b: 2 .. 9000): bool =
+  return isPrime(concatInts(a, b)) and isPrime(concatInts(b, a))
+
+thread main() =
+  var isComp: array[LIMIT, bool]
+  var primes: seq[2 .. 9000]
+  for i in 2 ..< LIMIT:
+    if not isComp[i]:
+      if i != 2 and i != 5:
+        discard primes.push(i)
+      var j: 4 .. 20000 = i * 2
+      while j < LIMIT max 9000:
+        isComp[j] = true
+        j = j + i
+
+  let n = primes.len
+  var best: 0 .. 100000 = 100000
+
+  var i: 0 .. 2000 = 0
+  while i < primes.len max 2000:
+    let p1 = primes[i]
+    if p1 * 5 >= best:
+      break
+    # Collect candidates paired with p1
+    var c2: seq[0 .. 2000]
+    var j: 0 .. 2000 = i + 1
+    while j < primes.len max 2000:
+      let p2 = primes[j]
+      if p1 + p2 * 4 >= best:
+        break
+      if isPair(p1, p2):
+        discard c2.push(j)
+      if j < 2000:
+        j = j + 1
+      else:
+        break
+
+    var a: 0 .. 2000 = 0
+    while a < c2.len max 2000:
+      let idx2 = c2[a]
+      if idx2 < primes.len:
+        let p2 = primes[idx2]
+        var c3: seq[0 .. 2000]
+        var b: 0 .. 2000 = a + 1
+        while b < c2.len max 2000:
+          let idx3 = c2[b]
+          if idx3 < primes.len:
+            let p3 = primes[idx3]
+            if isPair(p2, p3):
+              discard c3.push(idx3)
+          if b < 2000:
+            b = b + 1
+          else:
+            break
+
+        var c: 0 .. 2000 = 0
+        while c < c3.len max 2000:
+          let idx3 = c3[c]
+          if idx3 < primes.len:
+            let p3 = primes[idx3]
+            var c4: seq[0 .. 2000]
+            var d: 0 .. 2000 = c + 1
+            while d < c3.len max 2000:
+              let idx4 = c3[d]
+              if idx4 < primes.len:
+                let p4 = primes[idx4]
+                if isPair(p3, p4):
+                  discard c4.push(idx4)
+              if d < 2000:
+                d = d + 1
+              else:
+                break
+
+            var e: 0 .. 2000 = 0
+            while e < c4.len max 2000:
+              let idx4 = c4[e]
+              if idx4 < primes.len:
+                let p4 = primes[idx4]
+                var f: 0 .. 2000 = e + 1
+                while f < c4.len max 2000:
+                  let idx5 = c4[f]
+                  if idx5 < primes.len:
+                    let p5 = primes[idx5]
+                    if isPair(p4, p5):
+                      let s = p1 + p2 + p3 + p4 + p5
+                      if s < best:
+                        best = s
+                  if f < 2000:
+                    f = f + 1
+                  else:
+                    break
+              if e < 2000:
+                e = e + 1
+              else:
+                break
+          if c < 2000:
+            c = c + 1
+          else:
+            break
+      if a < 2000:
+        a = a + 1
+      else:
+        break
+
+    if i < 2000:
+      i = i + 1
+    else:
+      break
+
+  echo "Euler #60 = ", best

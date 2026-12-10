@@ -1,0 +1,32 @@
+# Advent-style Day 154: Generic `$N`/`$T` Array Extrema & Float Reduction
+# Instantiates generic array procedures on bounded integers, `float32`,
+# and `float64` arrays to compute extrema and sums.
+
+proc arrayMin(xs: array[$N, $T]): $T =
+  var best: $T = xs[0]
+  for i in 1 ..< $N:
+    if xs[i] < best:
+      best = xs[i]
+  return best
+
+proc arrayMax(xs: array[$N, $T]): $T =
+  var best: $T = xs[0]
+  for i in 1 ..< $N:
+    if xs[i] > best:
+      best = xs[i]
+  return best
+
+proc arrayFloatSum(xs: array[$N, $T]): $T =
+  var acc: $T = xs[0]
+  for i in 1 ..< $N:
+    acc = acc + xs[i]
+  return acc
+
+thread main() =
+  let ints: array[5, -1000 .. 1000] = [14, -7, 29, 3, 11]
+  let f64s: array[4, float64] = [1.5, 4.25, -0.75, 3.0]
+  let f32s: array[4, float32] = [2.25, -1.5, 5.75, 0.5]
+
+  echo "intMin=", arrayMin(ints), " intMax=", arrayMax(ints)
+  echo "f64Sum*100=", (arrayFloatSum(f64s) * 100.0).toInt, " f64Min*100=", (arrayMin(f64s) * 100.0).toInt, " f64Max*100=", (arrayMax(f64s) * 100.0).toInt
+  echo "f32Sum*100=", (arrayFloatSum(f32s) * 100.0).toInt, " f32Min*100=", (arrayMin(f32s) * 100.0).toInt, " f32Max*100=", (arrayMax(f32s) * 100.0).toInt

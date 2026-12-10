@@ -1,0 +1,59 @@
+# Rosetta Code: Fenwick Tree (Binary Indexed Tree)
+# Supports O(log n) point updates and prefix / range sum queries on a 1-indexed array.
+
+const N = 16
+
+proc lowbit(x: 1 .. N): 1 .. N =
+  let lb = x bitand (x bitxor (x - 1))
+  if lb >= 1 and lb <= N:
+    return lb
+  return 1
+
+proc bitAdd(tree: var array[N + 1, -10000 .. 10000], idx: 1 .. N, delta: -1000 .. 1000) =
+  var i: 1 .. N + 16 = idx
+  while i <= N max 16:
+    let cur = tree[i]
+    let nxt = cur + delta
+    if nxt >= -10000 and nxt <= 10000:
+      tree[i] = nxt
+    let step = lowbit(i)
+    if i <= N + 16 - step:
+      i = i + step
+    else:
+      break
+
+proc bitPrefix(tree: array[N + 1, -10000 .. 10000], idx: 0 .. N): -100000 .. 100000 =
+  var s: -100000 .. 100000 = 0
+  var i: 0 .. N = idx
+  while i > 0 max 16:
+    let nxt = s + tree[i]
+    if nxt >= -100000 and nxt <= 100000:
+      s = nxt
+    let step = lowbit(i)
+    if i >= step:
+      i = i - step
+    else:
+      break
+  return s
+
+proc bitRange(tree: array[N + 1, -10000 .. 10000], l: 1 .. N, r: 1 .. N): -100000 .. 100000 =
+  if l > r:
+    return 0
+  let hi = bitPrefix(tree, r)
+  let lo = bitPrefix(tree, l - 1)
+  let diff = hi - lo
+  if diff >= -100000 and diff <= 100000:
+    return diff
+  return 0
+
+thread main() =
+  var tree: array[N + 1, -10000 .. 10000]
+  let vals: array[8, -1000 .. 1000] = [3, 2, -1, 6, 5, 4, -3, 3]
+  for i in 0 ..< 8:
+    bitAdd(tree, i + 1, vals[i])
+
+  let q1 = bitPrefix(tree, 5)
+  let q2 = bitRange(tree, 3, 7)
+  bitAdd(tree, 4, 10)
+  let q3 = bitRange(tree, 3, 7)
+  echo "prefix(5)=", q1, " range(3..7)=", q2, " after+10@4=", q3

@@ -1,0 +1,63 @@
+# Advent-style Day 151: Single-Precision `float32` Vec3 Phong Lighting
+# Computes ambient + diffuse + Blinn-Phong specular shading in `float32`
+# across multiple surface points and normalizes vectors with Newton sqrt.
+
+object Vec3 =
+  x: float32
+  y: float32
+  z: float32
+
+proc dot3(a: Vec3, b: Vec3): float32 =
+  return a.x * b.x + a.y * b.y + a.z * b.z
+
+proc sub3(a: Vec3, b: Vec3): Vec3 =
+  return Vec3(a.x - b.x, a.y - b.y, a.z - b.z)
+
+proc add3(a: Vec3, b: Vec3): Vec3 =
+  return Vec3(a.x + b.x, a.y + b.y, a.z + b.z)
+
+proc sqrt32(v: float32): float32 =
+  if v <= 0.0:
+    return 0.0
+  var g: float32 = v
+  if g < 1.0:
+    g = 1.0
+  for _ in 0 ..< 16:
+    if g > 0.0:
+      g = (g + v / g) * 0.5
+  return g
+
+proc normalize3(v: Vec3): Vec3 =
+  let len = sqrt32(dot3(v, v))
+  if len <= 0.00001:
+    return Vec3(0.0, 0.0, 0.0)
+  let inv: float32 = 1.0 / len
+  return Vec3(v.x * inv, v.y * inv, v.z * inv)
+
+proc clamp01(x: float32): float32 =
+  if x < 0.0:
+    return 0.0
+  if x > 1.0:
+    return 1.0
+  return x
+
+proc shade(pos: Vec3, normal: Vec3, lightPos: Vec3, eyePos: Vec3): float32 =
+  let n = normalize3(normal)
+  let l = normalize3(sub3(lightPos, pos))
+  let v = normalize3(sub3(eyePos, pos))
+  let h = normalize3(add3(l, v))
+  let diff = clamp01(dot3(n, l))
+  let nh = clamp01(dot3(n, h))
+  # shininess = 8 -> nh^8
+  let nh2 = nh * nh
+  let nh4 = nh2 * nh2
+  let spec = nh4 * nh4
+  return clamp01(0.15 + 0.65 * diff + 0.4 * spec)
+
+thread main() =
+  let light = Vec3(2.0, 4.0, 3.0)
+  let eye = Vec3(0.0, 0.0, 5.0)
+  let s1 = shade(Vec3(0.0, 0.0, 0.0), Vec3(0.0, 0.0, 1.0), light, eye)
+  let s2 = shade(Vec3(1.0, 2.0, 0.0), Vec3(0.2, 0.4, 0.9), light, eye)
+  let s3 = shade(Vec3(-3.0, -3.0, 0.0), Vec3(0.0, 0.0, -1.0), light, eye)
+  echo "s1*1000=", (s1 * 1000.0).toInt, " s2*1000=", (s2 * 1000.0).toInt, " s3*1000=", (s3 * 1000.0).toInt

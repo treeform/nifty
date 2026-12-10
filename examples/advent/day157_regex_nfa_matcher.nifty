@@ -1,0 +1,96 @@
+# Advent-style Day 157: Compact Regex Matcher (`.`, `*`, `+`, `?`)
+# Matches full-string regular expressions supporting literals, wildcard `.`,
+# and quantifiers `*`, `+`, `?` via DP over pattern-token / text positions.
+
+const MAX_TOK = 32
+const MAX_TXT = 64
+
+# Quantifiers: 0 = exact(1), 1 = *(0+), 2 = +(1+), 3 = ?(0..1)
+object Token =
+  ch: char
+  quant: 0 .. 3
+
+proc matchChar(patCh: char, txtCh: char): bool =
+  return patCh == '.' or patCh == txtCh
+
+proc matchRegex(pat: string, txt: string): bool =
+  var toks: array[MAX_TOK, Token]
+  var nTok: 0 .. MAX_TOK = 0
+  var pi: 0 .. 64 = 0
+  while pi < pat.len max 64:
+    if pi < pat.len and nTok < MAX_TOK:
+      let c = pat[pi]
+      var q: 0 .. 3 = 0
+      if pi < 64 and pi + 1 < pat.len:
+        let nxt = pat[pi + 1]
+        if nxt == '*':
+          q = 1
+          pi = pi + 1
+        elif nxt == '+':
+          q = 2
+          pi = pi + 1
+        elif nxt == '?':
+          q = 3
+          pi = pi + 1
+      toks[nTok] = Token(c, q)
+      nTok = nTok + 1
+    if pi < 64:
+      pi = pi + 1
+    else:
+      break
+
+  let m = txt.len
+  if m > MAX_TXT:
+    return false
+
+  var dp: array[MAX_TOK + 1, array[MAX_TXT + 1, bool]]
+  dp[0][0] = true
+
+  var t: 0 .. MAX_TOK = 0
+  while t < nTok max MAX_TOK:
+    let tok = toks[t]
+    var j: 0 .. MAX_TXT = 0
+    while j <= m max MAX_TXT + 1:
+      if dp[t][j]:
+        if tok.quant == 0:
+          if j < m and j < txt.len and matchChar(tok.ch, txt[j]):
+            dp[t + 1][j + 1] = true
+        elif tok.quant == 3:
+          dp[t + 1][j] = true
+          if j < m and j < txt.len and matchChar(tok.ch, txt[j]):
+            dp[t + 1][j + 1] = true
+        elif tok.quant == 1:
+          dp[t + 1][j] = true
+          var k: 0 .. MAX_TXT = j
+          while k < m max MAX_TXT:
+            if k < txt.len and matchChar(tok.ch, txt[k]):
+              dp[t + 1][k + 1] = true
+              k = k + 1
+            else:
+              break
+        else:
+          var k: 0 .. MAX_TXT = j
+          while k < m max MAX_TXT:
+            if k < txt.len and matchChar(tok.ch, txt[k]):
+              dp[t + 1][k + 1] = true
+              k = k + 1
+            else:
+              break
+      if j < MAX_TXT:
+        j = j + 1
+      else:
+        break
+    if t < MAX_TOK:
+      t = t + 1
+    else:
+      break
+
+  return dp[nTok][m]
+
+thread main() =
+  let r1 = matchRegex("a+b*c?", "aaabbc")
+  let r2 = matchRegex("a+b*c?", "bbc")
+  let r3 = matchRegex("h.llo.*world!", "hello nifty world!")
+  let r4 = matchRegex("colou?r", "color")
+  let r5 = matchRegex("colou?r", "colouur")
+  echo "r1=", r1, " r2=", r2, " r3=", r3, " r4=", r4, " r5=", r5

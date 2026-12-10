@@ -1,0 +1,33 @@
+# Rosetta Code: Floyd's Cycle-Finding Algorithm (Tortoise and Hare)
+# Finds the cycle start index (mu) and cycle length (lambda) for a pseudo-random
+# functional graph f(x) = (x * x + 1) mod 255 starting from x0 = 2.
+
+const M = 255
+
+proc step(x: 0 .. 254): 0 .. 254 =
+  return (x * x + 1) % M
+
+thread main() =
+  var tortoise: 0 .. 254 = step(2)
+  var hare: 0 .. 254 = step(step(2))
+
+  while tortoise != hare max 300:
+    tortoise = step(tortoise)
+    hare = step(step(hare))
+
+  var mu: 0 .. 300 = 0
+  tortoise = 2
+  while tortoise != hare max 300:
+    tortoise = step(tortoise)
+    hare = step(hare)
+    if mu < 300:
+      mu = mu + 1
+
+  var lam: 1 .. 300 = 1
+  hare = step(tortoise)
+  while tortoise != hare max 300:
+    hare = step(hare)
+    if lam < 300:
+      lam = lam + 1
+
+  echo "mu=", mu, " lambda=", lam, " entry=", tortoise

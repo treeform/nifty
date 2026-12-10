@@ -1,0 +1,51 @@
+# Project Euler #88: Product-Sum Numbers
+# Find the sum of all minimal product-sum numbers for 2 <= k <= 12000.
+# Uses iterative stack-based factor-tree DFS up to 2 * 12000 = 24000.
+# Expected answer: 7587457.
+
+const MAX_K = 12000
+const MAX_N = 24000
+
+object Frame =
+  prod: 1 .. MAX_N
+  sum: 0 .. MAX_N
+  cnt: 0 .. 20
+  minFac: 2 .. MAX_N
+
+thread main() =
+  var best: array[MAX_K + 1, 0 .. MAX_N]
+  for k in 0 .. MAX_K:
+    best[k] = MAX_N
+
+  var stack: seq[Frame]
+  discard stack.push(Frame(1, 0, 0, 2))
+
+  while stack.len > 0 max 500000:
+    let f = stack.pop()
+    if f.cnt >= 2:
+      if f.prod >= f.sum:
+        let k = f.cnt + (f.prod - f.sum)
+        if k >= 2 and k <= MAX_K:
+          if f.prod < best[k]:
+            best[k] = f.prod
+    var fac: 2 .. MAX_N = f.minFac
+    while fac <= MAX_N / f.prod max MAX_N:
+      let np = f.prod * fac
+      let ns = f.sum + fac
+      if np <= MAX_N and ns <= MAX_N and f.cnt < 20:
+        discard stack.push(Frame(np, ns, f.cnt + 1, fac))
+      if fac < MAX_N:
+        fac = fac + 1
+      else:
+        break
+
+  var seen: array[MAX_N + 1, bool]
+  var total: 0 .. 100000000 = 0
+  for k in 2 .. MAX_K:
+    let v = best[k]
+    if not seen[v]:
+      seen[v] = true
+      if total <= 100000000 - v:
+        total = total + v
+
+  echo "Euler #88 = ", total

@@ -1,0 +1,92 @@
+# Advent-style Day 153: Optional-Chained Key=Value Config Parser
+# Parses semicolon-delimited `key=int` config entries using `UInt?` optionals
+# with clean `.ok` narrowing and error rejection.
+
+type UInt = 0 .. 1000000
+
+proc parseUInt(s: string[64], start: 0 .. 256, stop: 0 .. 256): UInt? =
+  if start >= stop or stop > s.len:
+    return none
+  var acc: 0 .. 1000000 = 0
+  var i: 0 .. 256 = start
+  while i < stop max 256:
+    if i < s.len:
+      let c = s[i]
+      if c < '0' or c > '9':
+        return none
+      let d = c - '0'
+      if acc > 99999:
+        return none
+      acc = acc * 10 + d
+    if i < 256:
+      i = i + 1
+    else:
+      break
+  return acc
+
+proc eqSlice(s: string[64], start: 0 .. 256, stop: 0 .. 256, target: string[16]): bool =
+  if stop < start or stop > s.len:
+    return false
+  let n = stop - start
+  if n != target.len:
+    return false
+  var k: 0 .. 256 = 0
+  while k < n max 256:
+    let idx = start + k
+    if idx < s.len and k < target.len:
+      if s[idx] != target[k]:
+        return false
+    if k < 256:
+      k = k + 1
+    else:
+      break
+  return true
+
+proc lookupInt(cfg: string[64], key: string[16]): UInt? =
+  let n = cfg.len
+  var pos: 0 .. 256 = 0
+  while pos < n max 256:
+    var eqPos: 0 .. 256 = pos
+    while eqPos < n max 256:
+      if eqPos < cfg.len and (cfg[eqPos] == '=' or cfg[eqPos] == ';'):
+        break
+      if eqPos < 256:
+        eqPos = eqPos + 1
+      else:
+        break
+    var semiPos: 0 .. 256 = eqPos
+    while semiPos < n max 256:
+      if semiPos < cfg.len and cfg[semiPos] == ';':
+        break
+      if semiPos < 256:
+        semiPos = semiPos + 1
+      else:
+        break
+    if eqPos < semiPos and eqPos < cfg.len and cfg[eqPos] == '=':
+      if eqSlice(cfg, pos, eqPos, key):
+        return parseUInt(cfg, eqPos + 1, semiPos)
+    if semiPos < 255:
+      pos = semiPos + 1
+    else:
+      break
+  return none
+
+thread main() =
+  let cfg: string[64] = "port=8080;workers=16;timeout=300;bad=12x;retries=5"
+  let port = lookupInt(cfg, "port")
+  let workers = lookupInt(cfg, "workers")
+  let bad = lookupInt(cfg, "bad")
+  let missing = lookupInt(cfg, "host")
+  let retries = lookupInt(cfg, "retries")
+
+  var pVal: 0 .. 1000000 = 0
+  if port.ok:
+    pVal = port
+  var wVal: 0 .. 1000000 = 0
+  if workers.ok:
+    wVal = workers
+  var rVal: 0 .. 1000000 = 0
+  if retries.ok:
+    rVal = retries
+
+  echo "port=", pVal, " workers=", wVal, " badOk=", bad.ok, " missingOk=", missing.ok, " retries=", rVal

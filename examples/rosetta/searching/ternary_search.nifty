@@ -1,0 +1,50 @@
+# Rosetta Code: Ternary Search
+# Finds the maximum of a unimodal continuous function f(x) = -(x - 3.25)^2 + 12.5
+# and the peak index of a unimodal integer array.
+
+proc f(x: float64): float64 =
+  let d = x - 3.25
+  return 12.5 - d * d
+
+proc ternaryMaxContinuous(lo0: float64, hi0: float64): float64 =
+  var lo = lo0
+  var hi = hi0
+  for _ in 0 ..< 80:
+    let m1 = lo + (hi - lo) / 3.0
+    let m2 = hi - (hi - lo) / 3.0
+    if f(m1) < f(m2):
+      lo = m1
+    else:
+      hi = m2
+  return (lo + hi) * 0.5
+
+proc ternaryPeakIndex(arr: array[12, 0 .. 1000]): 0 .. 11 =
+  var lo: 0 .. 11 = 0
+  var hi: 0 .. 11 = 11
+  while hi - lo > 2 max 16:
+    let third = (hi - lo) / 3
+    let m1 = lo + third
+    let m2 = hi - third
+    if m1 >= 0 and m1 <= 11 and m2 >= 0 and m2 <= 11:
+      if arr[m1] < arr[m2]:
+        lo = m1
+      else:
+        hi = m2
+    else:
+      break
+  var bestIdx: 0 .. 11 = lo
+  var i: 0 .. 11 = lo
+  while i <= hi max 12:
+    if arr[i] > arr[bestIdx]:
+      bestIdx = i
+    if i < 11:
+      i = i + 1
+    else:
+      break
+  return bestIdx
+
+thread main() =
+  let xMax = ternaryMaxContinuous(-10.0, 10.0)
+  let arr: array[12, 0 .. 1000] = [2, 5, 11, 19, 28, 41, 57, 63, 52, 39, 17, 4]
+  let idx = ternaryPeakIndex(arr)
+  echo "xMax*100=", (xMax * 100.0 + 0.5).toInt, " peakIdx=", idx, " peakVal=", arr[idx]

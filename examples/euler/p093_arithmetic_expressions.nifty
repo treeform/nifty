@@ -1,0 +1,90 @@
+# Project Euler #93: Arithmetic Expressions
+# Find the set of four distinct digits a < b < c < d for which the longest
+# set of consecutive positive integers 1..n can be obtained using +, -, *, /.
+# Expected answer: 1258.
+
+const MAX_VAL = 4000
+
+proc applyOp(a: float64, b: float64, op: 0 .. 3, ok: var bool): float64 =
+  if op == 0:
+    return a + b
+  if op == 1:
+    return a - b
+  if op == 2:
+    return a * b
+  if b > -0.0000001 and b < 0.0000001:
+    ok = false
+    return 0.0
+  return a / b
+
+proc markInt(val: float64, ok: bool, reach: var array[MAX_VAL + 1, bool]) =
+  if not ok:
+    return
+  if val < 0.5 or val > 4000.0:
+    return
+  let r = (val + 0.5).toInt
+  if r >= 1 and r <= MAX_VAL:
+    let diff = val - float64(r)
+    if diff > -0.000001 and diff < 0.000001:
+      reach[r] = true
+
+proc evalAllTrees(x0: float64, x1: float64, x2: float64, x3: float64, reach: var array[MAX_VAL + 1, bool]) =
+  for op1 in 0 .. 3:
+    for op2 in 0 .. 3:
+      for op3 in 0 .. 3:
+        # ((x0 op1 x1) op2 x2) op3 x3
+        var ok1 = true
+        let t1 = applyOp(applyOp(applyOp(x0, x1, op1, ok1), x2, op2, ok1), x3, op3, ok1)
+        markInt(t1, ok1, reach)
+
+        # (x0 op1 (x1 op2 x2)) op3 x3
+        var ok2 = true
+        let t2 = applyOp(applyOp(x0, applyOp(x1, x2, op2, ok2), op1, ok2), x3, op3, ok2)
+        markInt(t2, ok2, reach)
+
+        # (x0 op1 x1) op2 (x2 op3 x3)
+        var ok3 = true
+        let t3 = applyOp(applyOp(x0, x1, op1, ok3), applyOp(x2, x3, op3, ok3), op2, ok3)
+        markInt(t3, ok3, reach)
+
+        # x0 op1 ((x1 op2 x2) op3 x3)
+        var ok4 = true
+        let t4 = applyOp(x0, applyOp(applyOp(x1, x2, op2, ok4), x3, op3, ok4), op1, ok4)
+        markInt(t4, ok4, reach)
+
+        # x0 op1 (x1 op2 (x2 op3 x3))
+        var ok5 = true
+        let t5 = applyOp(x0, applyOp(x1, applyOp(x2, x3, op3, ok5), op2, ok5), op1, ok5)
+        markInt(t5, ok5, reach)
+
+thread main() =
+  var bestRun: 0 .. MAX_VAL = 0
+  var bestCode: 0 .. 9999 = 0
+
+  for a in 1 .. 6:
+    for b in a + 1 .. 7:
+      for c in b + 1 .. 8:
+        for d in c + 1 .. 9:
+          var reach: array[MAX_VAL + 1, bool]
+          let digits: array[4, float64] = [float64(a), float64(b), float64(c), float64(d)]
+          for i0 in 0 .. 3:
+            for i1 in 0 .. 3:
+              if i1 == i0:
+                continue
+              for i2 in 0 .. 3:
+                if i2 == i0 or i2 == i1:
+                  continue
+                let i3 = 6 - i0 - i1 - i2
+                if i3 >= 0 and i3 <= 3:
+                  evalAllTrees(digits[i0], digits[i1], digits[i2], digits[i3], reach)
+          var run: 0 .. MAX_VAL = 0
+          for k in 1 .. MAX_VAL:
+            if reach[k]:
+              run = k
+            else:
+              break
+          if run > bestRun:
+            bestRun = run
+            bestCode = a * 1000 + b * 100 + c * 10 + d
+
+  echo "Euler #93 = ", bestCode, " (run=1..", bestRun, ")"

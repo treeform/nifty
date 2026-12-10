@@ -1,0 +1,51 @@
+# Project Euler #79: Passcode Derivation
+# Given 50 successful 3-character login attempts, deduce the shortest possible
+# secret passcode of unknown length using topological sort.
+# Expected answer: 73162890.
+
+thread main() =
+  let logs: array[50, 0 .. 999] = [
+    319, 680, 180, 690, 129, 620, 762, 689, 762, 318,
+    368, 710, 720, 710, 629, 168, 160, 689, 716, 731,
+    736, 729, 316, 729, 729, 710, 769, 290, 719, 680,
+    318, 389, 162, 289, 162, 718, 729, 319, 790, 680,
+    890, 362, 319, 760, 316, 729, 380, 319, 728, 716
+  ]
+
+  var present: set[0 .. 9]
+  var after: array[10, set[0 .. 9]]
+  var before: array[10, set[0 .. 9]]
+
+  for entry in logs:
+    let a = entry / 100
+    let b = (entry / 10) % 10
+    let c = entry % 10
+    present.incl(a)
+    present.incl(b)
+    present.incl(c)
+    after[a].incl(b)
+    after[b].incl(c)
+    before[b].incl(a)
+    before[c].incl(b)
+
+  var rem = present
+  var ans: string
+  for _ in 0 ..< 10:
+    if rem.len == 0:
+      break
+    var picked: -1 .. 9 = -1
+    for d in 0 .. 9:
+      if rem.contains(d):
+        var ready = true
+        for p in 0 .. 9:
+          if rem.contains(p) and before[d].contains(p):
+            ready = false
+            break
+        if ready:
+          picked = d
+          break
+    if picked >= 0:
+      discard ans.addByte(48 + picked)
+      rem.excl(picked)
+
+  echo "Euler #79 = ", ans

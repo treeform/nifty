@@ -1,0 +1,43 @@
+# Advent-style Day 156: Greedy Graph Coloring Using `set[0 .. 15]`
+# Represents adjacency lists and forbidden neighbor colors with Nifty's built-in
+# bitset type `set[0 .. 15]`, then verifies no adjacent vertices share a color.
+
+const V = 10
+
+thread main() =
+  # Petersen graph (10 vertices, 15 edges, chromatic number = 3)
+  var adj: array[V, set[0 .. 9]]
+  let uEdge: array[15, 0 .. 9] = [0, 1, 2, 3, 4, 0, 1, 2, 3, 4, 5, 5, 6, 6, 7]
+  let vEdge: array[15, 0 .. 9] = [1, 2, 3, 4, 0, 5, 6, 7, 8, 9, 7, 8, 8, 9, 9]
+
+  for e in 0 ..< 15:
+    let u = uEdge[e]
+    let v = vEdge[e]
+    adj[u].incl(v)
+    adj[v].incl(u)
+
+  var color: array[V, 0 .. 15]
+  var colored: set[0 .. 9]
+  var maxColor: 0 .. 15 = 0
+
+  for u in 0 ..< V:
+    var used: set[0 .. 15]
+    for nb in adj[u]:
+      if colored.contains(nb):
+        used.incl(color[nb])
+    var chosen: 0 .. 15 = 0
+    for c in 0 .. 15:
+      if not used.contains(c):
+        chosen = c
+        break
+    color[u] = chosen
+    colored.incl(u)
+    if chosen > maxColor:
+      maxColor = chosen
+
+  var valid = true
+  for e in 0 ..< 15:
+    if color[uEdge[e]] == color[vEdge[e]]:
+      valid = false
+
+  echo "colorsUsed=", maxColor + 1, " valid=", valid

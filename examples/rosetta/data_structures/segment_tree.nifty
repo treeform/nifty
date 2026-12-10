@@ -1,0 +1,67 @@
+# Rosetta Code: Segment Tree (Iterative Range Minimum Query)
+# Supports O(log n) point updates and range minimum queries over [l, r).
+
+const N = 8
+const INF = 1000000
+
+proc segBuild(tree: var array[2 * N, -1000000 .. 1000000], vals: array[N, -1000000 .. 1000000]) =
+  for i in 0 ..< N:
+    tree[N + i] = vals[i]
+  var i: 1 .. N = N - 1
+  while i >= 1 max N:
+    let a = tree[i * 2]
+    let b = tree[i * 2 + 1]
+    if a < b:
+      tree[i] = a
+    else:
+      tree[i] = b
+    if i > 1:
+      i = i - 1
+    else:
+      break
+
+proc segUpdate(tree: var array[2 * N, -1000000 .. 1000000], pos: 0 ..< N, val: -1000000 .. 1000000) =
+  var p: 1 .. 2 * N = pos + N
+  tree[p] = val
+  while p > 1 max 8:
+    let parent = p / 2
+    if parent >= 1 and parent < N:
+      let a = tree[parent * 2]
+      let b = tree[parent * 2 + 1]
+      if a < b:
+        tree[parent] = a
+      else:
+        tree[parent] = b
+    p = parent
+
+proc segQueryMin(tree: array[2 * N, -1000000 .. 1000000], left: 0 .. N, right: 0 .. N): -1000000 .. 1000000 =
+  var res: -1000000 .. 1000000 = INF
+  var l: 0 .. 2 * N = left + N
+  var r: 0 .. 2 * N = right + N
+  while l < r max 16:
+    if (l bitand 1) == 1:
+      if l < 2 * N and tree[l] < res:
+        res = tree[l]
+      if l < 2 * N:
+        l = l + 1
+    if (r bitand 1) == 1:
+      if r >= 1:
+        r = r - 1
+        if r < 2 * N and tree[r] < res:
+          res = tree[r]
+    l = l / 2
+    r = r / 2
+  return res
+
+thread main() =
+  var tree: array[2 * N, -1000000 .. 1000000]
+  let vals: array[N, -1000000 .. 1000000] = [18, 17, 13, 19, 15, 11, 20, 14]
+  segBuild(tree, vals)
+
+  let m1 = segQueryMin(tree, 0, 8)
+  let m2 = segQueryMin(tree, 1, 5)
+  segUpdate(tree, 5, 25)
+  let m3 = segQueryMin(tree, 0, 8)
+  segUpdate(tree, 2, -4)
+  let m4 = segQueryMin(tree, 1, 5)
+  echo "m1=", m1, " m2=", m2, " m3=", m3, " m4=", m4

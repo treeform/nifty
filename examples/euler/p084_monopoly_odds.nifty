@@ -1,0 +1,111 @@
+# Project Euler #84: Monopoly Odds
+# Compute the stationary distribution of Monopoly squares with two 4-sided dice
+# via Markov chain power iteration and find the 6-digit modal string.
+# Expected answer: 101524.
+
+const N = 40
+
+proc nextRail(pos: 0 .. 39): 0 .. 39 =
+  if pos < 5 or pos >= 35:
+    return 5
+  if pos < 15:
+    return 15
+  if pos < 25:
+    return 25
+  return 35
+
+proc nextUtil(pos: 0 .. 39): 0 .. 39 =
+  if pos >= 12 and pos < 28:
+    return 28
+  return 12
+
+proc addLanding(row: var array[N, float64], pos: 0 .. 39, prob: float64) =
+  if pos == 30:
+    # Go To Jail
+    row[10] = row[10] + prob
+  elif pos == 2 or pos == 17 or pos == 33:
+    # Community Chest: 1/16 GO, 1/16 JAIL, 14/16 stay
+    row[0] = row[0] + prob / 16.0
+    row[10] = row[10] + prob / 16.0
+    row[pos] = row[pos] + prob * (14.0 / 16.0)
+  elif pos == 7 or pos == 22 or pos == 36:
+    # Chance: 10/16 move, 6/16 stay
+    let p16 = prob / 16.0
+    row[0] = row[0] + p16
+    row[10] = row[10] + p16
+    row[11] = row[11] + p16
+    row[24] = row[24] + p16
+    row[39] = row[39] + p16
+    row[5] = row[5] + p16
+    let nr = nextRail(pos)
+    row[nr] = row[nr] + p16 * 2.0
+    let nu = nextUtil(pos)
+    row[nu] = row[nu] + p16
+    let back3 = (pos + 37) % 40
+    if back3 == 33:
+      # CH3 -> back 3 lands on CC3
+      row[0] = row[0] + p16 / 16.0
+      row[10] = row[10] + p16 / 16.0
+      row[33] = row[33] + p16 * (14.0 / 16.0)
+    else:
+      row[back3] = row[back3] + p16
+    row[pos] = row[pos] + p16 * 6.0
+  else:
+    row[pos] = row[pos] + prob
+
+thread main() =
+  var trans: array[N, array[N, float64]]
+  let tripleDouble = 1.0 / 64.0
+  let normalScale = 1.0 - tripleDouble
+
+  for src in 0 ..< N:
+    # 3 consecutive doubles -> JAIL (square 10)
+    trans[src][10] = trans[src][10] + tripleDouble
+    for d1 in 1 .. 4:
+      for d2 in 1 .. 4:
+        let dst = (src + d1 + d2) % N
+        addLanding(trans[src], dst, normalScale / 16.0)
+
+  var dist: array[N, float64]
+  dist[0] = 1.0
+  for _ in 0 ..< 120:
+    var nxt: array[N, float64]
+    for src in 0 ..< N:
+      let p = dist[src]
+      if p > 0.0:
+        for dst in 0 ..< N:
+          nxt[dst] = nxt[dst] + p * trans[src][dst]
+    dist = nxt
+
+  var top1: 0 .. 39 = 0
+  var top2: 0 .. 39 = 1
+  var top3: 0 .. 39 = 2
+  var best1: float64 = -1.0
+  var best2: float64 = -1.0
+  var best3: float64 = -1.0
+
+  for i in 0 ..< N:
+    let v = dist[i]
+    if v > best1:
+      best3 = best2
+      top3 = top2
+      best2 = best1
+      top2 = top1
+      best1 = v
+      top1 = i
+    elif v > best2:
+      best3 = best2
+      top3 = top2
+      best2 = v
+      top2 = i
+    elif v > best3:
+      best3 = v
+      top3 = i
+
+  var code: string
+  let tops: array[3, 0 .. 39] = [top1, top2, top3]
+  for t in tops:
+    discard code.addByte(48 + t / 10)
+    discard code.addByte(48 + t % 10)
+
+  echo "Euler #84 = ", code

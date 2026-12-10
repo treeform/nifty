@@ -1,0 +1,71 @@
+# Rosetta Code: SWAR Parallel Popcount & Trailing Zeros
+# Computes 32-bit population count using SWAR (SIMD Within A Register) bit
+# masks and verifies it matches naive bit-by-bit counting on several test vectors.
+
+const M1 = 1431655765   # 0x55555555
+const M2 = 858993459    # 0x33333333
+const M4 = 252645135    # 0x0F0F0F0F
+const H01 = 16843009    # 0x01010101
+const MASK32 = 4294967295
+
+proc popcountNaive(x: 0 .. MASK32): 0 .. 32 =
+  var v: 0 .. MASK32 = x
+  var cnt: 0 .. 32 = 0
+  for _ in 0 ..< 32:
+    if (v bitand 1) == 1:
+      if cnt < 32:
+        cnt = cnt + 1
+    v = v shr 1
+  return cnt
+
+proc popcountSwar(x: 0 .. MASK32): 0 .. 32 =
+  var v: 0 .. MASK32 = x
+  let half = (v shr 1) bitand M1
+  if v >= half:
+    v = v - half
+  v = (v bitand M2) + ((v shr 2) bitand M2)
+  v = (v + (v shr 4)) bitand M4
+  let prod = (v * H01) bitand MASK32
+  let res = prod shr 24
+  if res >= 0 and res <= 32:
+    return res
+  return 0
+
+proc ctz32(x: 0 .. MASK32): 0 .. 32 =
+  if x == 0:
+    return 32
+  var v: 0 .. MASK32 = x
+  var n: 0 .. 32 = 0
+  if (v bitand 65535) == 0:
+    n = n + 16
+    v = v shr 16
+  if (v bitand 255) == 0:
+    n = n + 8
+    v = v shr 8
+  if (v bitand 15) == 0:
+    n = n + 4
+    v = v shr 4
+  if (v bitand 3) == 0:
+    n = n + 2
+    v = v shr 2
+  if (v bitand 1) == 0:
+    if n < 32:
+      n = n + 1
+  return n
+
+thread main() =
+  let tests: array[5, 0 .. MASK32] = [0, 1, 4042322160, 3735928559, 2147483648]
+  var allMatch = true
+  var sumPop: 0 .. 200 = 0
+  var sumCtz: 0 .. 200 = 0
+  for v in tests:
+    let p1 = popcountNaive(v)
+    let p2 = popcountSwar(v)
+    if p1 != p2:
+      allMatch = false
+    if sumPop <= 200 - p2:
+      sumPop = sumPop + p2
+    let z = ctz32(v)
+    if sumCtz <= 200 - z:
+      sumCtz = sumCtz + z
+  echo "allMatch=", allMatch, " sumPop=", sumPop, " sumCtz=", sumCtz
