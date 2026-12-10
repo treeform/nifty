@@ -17,9 +17,8 @@ thread main() =
         let b = cat[j]
         if a <= 100000 and b <= 100000:
           let prod = a * b
-          let next = sum + prod
-          if next <= 1000000:
-            sum = next
+          if prod <= 1000000 and sum <= 1000000 - prod:
+            sum = sum + prod
     cat[n] = sum
   for n in 0 .. MaxN:
     echo "C(", n, ") = ", cat[n]

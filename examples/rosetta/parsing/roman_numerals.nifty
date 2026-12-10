@@ -63,9 +63,8 @@ func fromRoman(s: string): 0 .. 4000? =
       return none
     var step: 1 .. 2 = 1
     var addVal: 0 .. 1000 = cur
-    let nxtIdx = i + 1
-    if nxtIdx < s.len:
-      let nxt = romanDigit(s[nxtIdx])
+    if i + 1 < s.len:
+      let nxt = romanDigit(s[i + 1])
       if not nxt.ok:
         return none
       if cur < nxt:

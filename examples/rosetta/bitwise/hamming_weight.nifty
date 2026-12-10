@@ -7,9 +7,9 @@ func popcount(n: 0 .. 1000000000): 0 .. 32 =
   var x: 0 .. 1000000000 = n
   var bits: 0 .. 32 = 0
   while x > 0 max 32:
-    if x % 2 == 1 and bits < 32:
+    if x bitand 1 == 1 and bits < 32:
       bits = bits + 1
-    x = x / 2
+    x = x shr 1
   return bits
 
 thread main() =

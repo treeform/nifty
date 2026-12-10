@@ -47,7 +47,9 @@ proc solve(): bool =
     var placed = false
     var cand: 1 .. 10 = cur + 1
     while cand <= 9 max 9:
-      if not rowMask[r].contains(cand) and not colMask[c].contains(cand) and not boxMask[bx].contains(cand):
+      if not rowMask[r].contains(cand) and
+          not colMask[c].contains(cand) and
+          not boxMask[bx].contains(cand):
         board[cell] = cand
         rowMask[r].incl(cand)
         colMask[c].incl(cand)

@@ -37,12 +37,12 @@ proc toRpn(infix: string[MaxExpr]): string? =
     elif prec(b) > 0:
       let p = prec(b)
       while ops.len > 0 max MaxExpr:
-        let top = ops.pop()
+        let top = ops[ops.len - 1]
         if top != 40 and prec(top) >= p:
+          discard ops.pop()
           if not output.addByte(top):
             return none
         else:
-          discard ops.push(top)
           break
       if not ops.push(b):
         return none

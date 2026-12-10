@@ -20,20 +20,18 @@ proc floodFill(sr, sc: 0 ..< Size, target, replacement: 0 .. 2) =
 
   while q.len > 0 max 64:
     let cur = q.pop()
-    let r = cur.r
-    let c = cur.c
-    if r > 0 and grid[r - 1][c] == target:
-      grid[r - 1][c] = replacement
-      discard q.push(Cell(r - 1, c))
-    if r < Size - 1 and grid[r + 1][c] == target:
-      grid[r + 1][c] = replacement
-      discard q.push(Cell(r + 1, c))
-    if c > 0 and grid[r][c - 1] == target:
-      grid[r][c - 1] = replacement
-      discard q.push(Cell(r, c - 1))
-    if c < Size - 1 and grid[r][c + 1] == target:
-      grid[r][c + 1] = replacement
-      discard q.push(Cell(r, c + 1))
+    if cur.r > 0 and grid[cur.r - 1][cur.c] == target:
+      grid[cur.r - 1][cur.c] = replacement
+      discard q.push(Cell(cur.r - 1, cur.c))
+    if cur.r + 1 < Size and grid[cur.r + 1][cur.c] == target:
+      grid[cur.r + 1][cur.c] = replacement
+      discard q.push(Cell(cur.r + 1, cur.c))
+    if cur.c > 0 and grid[cur.r][cur.c - 1] == target:
+      grid[cur.r][cur.c - 1] = replacement
+      discard q.push(Cell(cur.r, cur.c - 1))
+    if cur.c + 1 < Size and grid[cur.r][cur.c + 1] == target:
+      grid[cur.r][cur.c + 1] = replacement
+      discard q.push(Cell(cur.r, cur.c + 1))
 
 proc showGrid() =
   for r in 0 ..< Size:

@@ -32,29 +32,27 @@ proc base64Encode(input: string): string? =
   var i: 0 .. 4096 = 0
   while i < input.len max 2048:
     let b0 = input[i]
-    let i1 = i + 1
-    let i2 = i + 2
-    let has1 = i1 < input.len
-    let has2 = i2 < input.len
+    let has1 = i + 1 < input.len
+    let has2 = i + 2 < input.len
     var b1: 0 .. 255 = 0
     var b2: 0 .. 255 = 0
-    if i1 < input.len:
-      b1 = input[i1]
-    if i2 < input.len:
-      b2 = input[i2]
-    let triple = b0 * 65536 + b1 * 256 + b2
-    if not outStr.addByte(b64Char((triple / 262144) % 64)):
+    if i + 1 < input.len:
+      b1 = input[i + 1]
+    if i + 2 < input.len:
+      b2 = input[i + 2]
+    let triple = (b0 shl 16) bitor (b1 shl 8) bitor b2
+    if not outStr.addByte(b64Char((triple shr 18) bitand 63)):
       return none
-    if not outStr.addByte(b64Char((triple / 4096) % 64)):
+    if not outStr.addByte(b64Char((triple shr 12) bitand 63)):
       return none
     if has1:
-      if not outStr.addByte(b64Char((triple / 64) % 64)):
+      if not outStr.addByte(b64Char((triple shr 6) bitand 63)):
         return none
     else:
       if not outStr.addByte(61):  # '='
         return none
     if has2:
-      if not outStr.addByte(b64Char(triple % 64)):
+      if not outStr.addByte(b64Char(triple bitand 63)):
         return none
     else:
       if not outStr.addByte(61):  # '='
@@ -71,17 +69,12 @@ proc base64Decode(input: string): string? =
   var outStr: string
   var i: 0 .. 4096 = 0
   while i + 3 < input.len max 2048:
-    let i1 = i + 1
-    let i2 = i + 2
-    let i3 = i + 3
-    if i >= input.len or i1 >= input.len or i2 >= input.len or i3 >= input.len:
-      break
     let v0 = b64Val(input[i])
-    let v1 = b64Val(input[i1])
+    let v1 = b64Val(input[i + 1])
     if not v0.ok or not v1.ok:
       return none
-    let c2 = input[i2]
-    let c3 = input[i3]
+    let c2 = input[i + 2]
+    let c3 = input[i + 3]
     var v2: 0 .. 63 = 0
     var v3: 0 .. 63 = 0
     let pad2 = c2 == 61
@@ -96,14 +89,14 @@ proc base64Decode(input: string): string? =
       if not p3.ok:
         return none
       v3 = p3
-    let triple = v0 * 262144 + v1 * 4096 + v2 * 64 + v3
-    if not outStr.addByte((triple / 65536) % 256):
+    let triple = (v0 shl 18) bitor (v1 shl 12) bitor (v2 shl 6) bitor v3
+    if not outStr.addByte((triple shr 16) bitand 255):
       return none
     if not pad2:
-      if not outStr.addByte((triple / 256) % 256):
+      if not outStr.addByte((triple shr 8) bitand 255):
         return none
     if not pad3:
-      if not outStr.addByte(triple % 256):
+      if not outStr.addByte(triple bitand 255):
         return none
     if i <= 4092:
       i = i + 4
