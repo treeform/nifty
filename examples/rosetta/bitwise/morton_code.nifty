@@ -1,0 +1,61 @@
+# Rosetta Code: Morton code (Z-order 2D bit interleaving)
+# https://rosettacode.org/wiki/Z-order_curve
+#
+# Interleaves two 8-bit coordinates into a 16-bit Morton code and decodes back.
+
+object Point2D =
+  x: 0 .. 255
+  y: 0 .. 255
+
+func mortonEncode(x, y: 0 .. 255): 0 .. 65535 =
+  var vx: 0 .. 255 = x
+  var vy: 0 .. 255 = y
+  var code: 0 .. 65535 = 0
+  var bit: 1 .. 65536 = 1
+  for i in 0 ..< 8:
+    if vx % 2 == 1:
+      let next = code + bit
+      if next <= 65535:
+        code = next
+    if bit <= 32768:
+      bit = bit * 2
+    if vy % 2 == 1:
+      let next = code + bit
+      if next <= 65535:
+        code = next
+    if bit <= 32768:
+      bit = bit * 2
+    vx = vx / 2
+    vy = vy / 2
+  return code
+
+func mortonDecode(code: 0 .. 65535): Point2D =
+  var c: 0 .. 65535 = code
+  var x: 0 .. 255 = 0
+  var y: 0 .. 255 = 0
+  var bit: 1 .. 256 = 1
+  for i in 0 ..< 8:
+    if c % 2 == 1:
+      let nx = x + bit
+      if nx <= 255:
+        x = nx
+    c = c / 2
+    if c % 2 == 1:
+      let ny = y + bit
+      if ny <= 255:
+        y = ny
+    c = c / 2
+    if bit <= 128:
+      bit = bit * 2
+  return Point2D(x, y)
+
+proc show(x, y: 0 .. 255) =
+  let m = mortonEncode(x, y)
+  let p = mortonDecode(m)
+  echo "(", x, ",", y, ") -> ", m, " -> (", p.x, ",", p.y, ")"
+
+thread main() =
+  show(0, 0)
+  show(3, 5)
+  show(15, 10)
+  show(255, 128)

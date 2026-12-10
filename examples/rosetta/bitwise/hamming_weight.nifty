@@ -1,0 +1,20 @@
+# Rosetta Code: Population count (Hamming weight)
+# https://rosettacode.org/wiki/Population_count
+#
+# Counts set bits in nonnegative integers using halving progress.
+
+func popcount(n: 0 .. 1000000000): 0 .. 32 =
+  var x: 0 .. 1000000000 = n
+  var bits: 0 .. 32 = 0
+  while x > 0 max 32:
+    if x % 2 == 1 and bits < 32:
+      bits = bits + 1
+    x = x / 2
+  return bits
+
+thread main() =
+  echo "popcount(0) = ", popcount(0)
+  echo "popcount(7) = ", popcount(7)
+  echo "popcount(255) = ", popcount(255)
+  echo "popcount(1024) = ", popcount(1024)
+  echo "popcount(123456789) = ", popcount(123456789)

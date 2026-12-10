@@ -1,0 +1,55 @@
+# Rosetta Code: Longest common subsequence
+# https://rosettacode.org/wiki/Longest_common_subsequence
+#
+# 2D dynamic programming + backtracking returning an owned `string?`.
+
+const MaxLen = 24
+
+proc lcs(a, b: string[MaxLen]): string? =
+  var dp: array[MaxLen + 1, array[MaxLen + 1, 0 .. MaxLen]]
+  for i in 1 .. a.len:
+    if i <= MaxLen:
+      for j in 1 .. b.len:
+        if j <= MaxLen:
+          let ai = i - 1
+          let bj = j - 1
+          if ai < a.len and bj < b.len and a[ai] == b[bj]:
+            let prev = dp[i - 1][j - 1]
+            if prev < MaxLen:
+              dp[i][j] = prev + 1
+          else:
+            let up = dp[i - 1][j]
+            let left = dp[i][j - 1]
+            if up >= left:
+              dp[i][j] = up
+            else:
+              dp[i][j] = left
+
+  var rev: seq[MaxLen, 0 .. 255]
+  var i: 0 .. MaxLen = a.len
+  var j: 0 .. MaxLen = b.len
+  while i > 0 and j > 0 max MaxLen * 2:
+    let ai = i - 1
+    let bj = j - 1
+    if ai < a.len and bj < b.len and a[ai] == b[bj]:
+      discard rev.push(a[ai])
+      i = i - 1
+      j = j - 1
+    elif dp[i - 1][j] >= dp[i][j - 1]:
+      i = i - 1
+    else:
+      j = j - 1
+
+  var outStr: string
+  while rev.len > 0 max MaxLen:
+    if not outStr.addByte(rev.pop()):
+      return none
+  return outStr
+
+thread main() =
+  let r1 = lcs("1234", "1224533324")
+  if r1.ok:
+    echo "lcs(1234, 1224533324) = ", r1
+  let r2 = lcs("thisisatest", "testing123testing")
+  if r2.ok:
+    echo "lcs(thisisatest, testing123testing) = ", r2

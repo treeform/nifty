@@ -1,0 +1,90 @@
+# Rosetta Code: Sudoku
+# https://rosettacode.org/wiki/Sudoku
+#
+# Iterative 9x9 Sudoku solver using bitset row/col/box masks (no recursion).
+
+var board: array[81, 0 .. 9]
+var fixed: array[81, bool]
+var rowMask: array[9, set[1 .. 9]]
+var colMask: array[9, set[1 .. 9]]
+var boxMask: array[9, set[1 .. 9]]
+
+func boxOf(r, c: 0 ..< 9): 0 ..< 9 =
+  return (r / 3) * 3 + (c / 3)
+
+proc loadRow(r: 0 ..< 9, s: string[9]) =
+  for c in 0 ..< 9:
+    if c < s.len:
+      let b = s[c]
+      if b >= 49 and b <= 57:
+        let d: 1 .. 9 = b - 48
+        let idx = r * 9 + c
+        board[idx] = d
+        fixed[idx] = true
+        rowMask[r].incl(d)
+        colMask[c].incl(d)
+        boxMask[boxOf(r, c)].incl(d)
+
+proc solve(): bool =
+  var empties: seq[81, 0 ..< 81]
+  for i in 0 ..< 81:
+    if not fixed[i]:
+      discard empties.push(i)
+
+  var pos: 0 .. 81 = 0
+  while pos < empties.len max 200000:
+    let cell = empties[pos]
+    let r = cell / 9
+    let c = cell % 9
+    let bx = boxOf(r, c)
+    let cur = board[cell]
+    if cur >= 1:
+      rowMask[r].excl(cur)
+      colMask[c].excl(cur)
+      boxMask[bx].excl(cur)
+      board[cell] = 0
+
+    var placed = false
+    var cand: 1 .. 10 = cur + 1
+    while cand <= 9 max 9:
+      if not rowMask[r].contains(cand) and not colMask[c].contains(cand) and not boxMask[bx].contains(cand):
+        board[cell] = cand
+        rowMask[r].incl(cand)
+        colMask[c].incl(cand)
+        boxMask[bx].incl(cand)
+        placed = true
+        break
+      cand = cand + 1
+
+    if placed:
+      if pos < 81:
+        pos = pos + 1
+    else:
+      if pos == 0:
+        return false
+      pos = pos - 1
+  return true
+
+proc printBoard() =
+  for r in 0 ..< 9:
+    var line: string[9]
+    for c in 0 ..< 9:
+      if line.len < 9:
+        line.addByte(48 + board[r * 9 + c])
+    echo line
+
+thread main() =
+  loadRow(0, "530070000")
+  loadRow(1, "600195000")
+  loadRow(2, "098000060")
+  loadRow(3, "800060003")
+  loadRow(4, "400803001")
+  loadRow(5, "700020006")
+  loadRow(6, "060000280")
+  loadRow(7, "000419005")
+  loadRow(8, "000080079")
+
+  if solve():
+    printBoard()
+  else:
+    echo "no solution"

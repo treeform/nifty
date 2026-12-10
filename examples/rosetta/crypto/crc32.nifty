@@ -1,0 +1,41 @@
+# Rosetta Code: CRC-32
+# https://rosettacode.org/wiki/CRC-32
+#
+# Bit-serial IEEE 802.3 CRC-32 using exact integer arithmetic (0 .. 4294967295).
+
+const Poly = 3988292384  # 0xEDB88320
+const Mask32 = 4294967295
+
+func xor32(a, b: 0 .. Mask32): 0 .. Mask32 =
+  var x: 0 .. Mask32 = a
+  var y: 0 .. Mask32 = b
+  var res: 0 .. Mask32 = 0
+  var bit: 1 .. 4294967296 = 1
+  for i in 0 ..< 32:
+    let bx = x % 2
+    let by = y % 2
+    if bx != by:
+      let next = res + bit
+      if next <= Mask32:
+        res = next
+    x = x / 2
+    y = y / 2
+    if bit <= 2147483648:
+      bit = bit * 2
+  return res
+
+func crc32(data: string[128]): 0 .. Mask32 =
+  var crc: 0 .. Mask32 = Mask32
+  for b in data:
+    crc = xor32(crc, b)
+    for bit in 0 ..< 8:
+      let lsb = crc % 2
+      crc = crc / 2
+      if lsb == 1:
+        crc = xor32(crc, Poly)
+  return xor32(crc, Mask32)
+
+thread main() =
+  # Standard check value: CRC-32("123456789") = 0xCBF43926 = 3421780262
+  echo "crc32('123456789') = ", crc32("123456789")
+  echo "crc32('The quick brown fox jumps over the lazy dog') = ", crc32("The quick brown fox jumps over the lazy dog")

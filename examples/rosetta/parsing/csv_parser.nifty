@@ -1,0 +1,51 @@
+# Rosetta Code: CSV data manipulation (RFC 4180 row parser)
+# https://rosettacode.org/wiki/CSV_data_manipulation
+#
+# Parses a CSV line with quoted fields and escaped quotes ("") into
+# an owned `seq[string]?` using compile-time ownership transfer.
+
+proc parseCsvRow(line: string[128]): seq[string]? =
+  var fields: seq[string]
+  var cur: string
+  var inQuotes = false
+  var i: 0 .. 128 = 0
+  while i < line.len max 128:
+    let b = line[i]
+    if inQuotes:
+      if b == 34:  # '"'
+        let nxt = i + 1
+        if nxt < line.len and line[nxt] == 34:
+          if not cur.addByte(34):
+            return none
+          if i <= 126:
+            i = i + 2
+          continue
+        else:
+          inQuotes = false
+      else:
+        if not cur.addByte(b):
+          return none
+    else:
+      if b == 34:
+        inQuotes = true
+      elif b == 44:  # ','
+        if not fields.add(cur):
+          return none
+        cur.clear()
+      else:
+        if not cur.addByte(b):
+          return none
+    if i < 128:
+      i = i + 1
+  if inQuotes:
+    return none
+  if not fields.add(cur):
+    return none
+  return fields
+
+thread main() =
+  let row = parseCsvRow("alice,\"hello, world\",\"say \"\"hi\"\"\",42")
+  if row.ok:
+    echo "fields: ", row.len
+    for idx in 0 ..< row.len:
+      echo "  [", idx, "] = ", row[idx]

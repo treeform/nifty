@@ -1,0 +1,31 @@
+# Rosetta Code: Greatest subsequential sum (Kadane's algorithm)
+# https://rosettacode.org/wiki/Greatest_subsequential_sum
+#
+# Single-pass O(n) maximum subarray sum with array for-in.
+
+const N = 9
+
+thread main() =
+  var nums: array[N, -100 .. 100]
+  nums[0] = -2
+  nums[1] = 1
+  nums[2] = -3
+  nums[3] = 4
+  nums[4] = -1
+  nums[5] = 2
+  nums[6] = 1
+  nums[7] = -5
+  nums[8] = 4
+
+  var best: -1000 .. 1000 = 0
+  var cur: -1000 .. 1000 = 0
+  for x in nums:
+    if cur >= -900 and cur <= 900:
+      let next = cur + x
+      if next > 0:
+        cur = next
+      else:
+        cur = 0
+      if cur > best:
+        best = cur
+  echo "max subarray sum = ", best

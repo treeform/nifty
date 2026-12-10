@@ -1,0 +1,123 @@
+# Rosetta Code: Base64 encode & decode
+# https://rosettacode.org/wiki/Base64_encode_data
+#
+# Pure Nifty Base64 codec returning owned `string?` values.
+
+func b64Char(v: 0 .. 63): 0 .. 255 =
+  if v < 26:
+    return 65 + v
+  if v < 52:
+    return 97 + (v - 26)
+  if v < 62:
+    return 48 + (v - 52)
+  if v == 62:
+    return 43  # '+'
+  return 47    # '/'
+
+func b64Val(b: 0 .. 255): 0 .. 63? =
+  if b >= 65 and b <= 90:
+    return b - 65
+  if b >= 97 and b <= 122:
+    return 26 + (b - 97)
+  if b >= 48 and b <= 57:
+    return 52 + (b - 48)
+  if b == 43:
+    return 62
+  if b == 47:
+    return 63
+  return none
+
+proc base64Encode(input: string): string? =
+  var outStr: string
+  var i: 0 .. 4096 = 0
+  while i < input.len max 2048:
+    let b0 = input[i]
+    let i1 = i + 1
+    let i2 = i + 2
+    let has1 = i1 < input.len
+    let has2 = i2 < input.len
+    var b1: 0 .. 255 = 0
+    var b2: 0 .. 255 = 0
+    if i1 < input.len:
+      b1 = input[i1]
+    if i2 < input.len:
+      b2 = input[i2]
+    let triple = b0 * 65536 + b1 * 256 + b2
+    if not outStr.addByte(b64Char((triple / 262144) % 64)):
+      return none
+    if not outStr.addByte(b64Char((triple / 4096) % 64)):
+      return none
+    if has1:
+      if not outStr.addByte(b64Char((triple / 64) % 64)):
+        return none
+    else:
+      if not outStr.addByte(61):  # '='
+        return none
+    if has2:
+      if not outStr.addByte(b64Char(triple % 64)):
+        return none
+    else:
+      if not outStr.addByte(61):  # '='
+        return none
+    if i <= 4093:
+      i = i + 3
+    else:
+      break
+  return outStr
+
+proc base64Decode(input: string): string? =
+  if input.len % 4 != 0:
+    return none
+  var outStr: string
+  var i: 0 .. 4096 = 0
+  while i + 3 < input.len max 2048:
+    let i1 = i + 1
+    let i2 = i + 2
+    let i3 = i + 3
+    if i >= input.len or i1 >= input.len or i2 >= input.len or i3 >= input.len:
+      break
+    let v0 = b64Val(input[i])
+    let v1 = b64Val(input[i1])
+    if not v0.ok or not v1.ok:
+      return none
+    let c2 = input[i2]
+    let c3 = input[i3]
+    var v2: 0 .. 63 = 0
+    var v3: 0 .. 63 = 0
+    let pad2 = c2 == 61
+    let pad3 = c3 == 61
+    if not pad2:
+      let p2 = b64Val(c2)
+      if not p2.ok:
+        return none
+      v2 = p2
+    if not pad3:
+      let p3 = b64Val(c3)
+      if not p3.ok:
+        return none
+      v3 = p3
+    let triple = v0 * 262144 + v1 * 4096 + v2 * 64 + v3
+    if not outStr.addByte((triple / 65536) % 256):
+      return none
+    if not pad2:
+      if not outStr.addByte((triple / 256) % 256):
+        return none
+    if not pad3:
+      if not outStr.addByte(triple % 256):
+        return none
+    if i <= 4092:
+      i = i + 4
+    else:
+      break
+  return outStr
+
+thread main() =
+  var plain: string
+  if plain.add("Man is distinguished, not only by his reason"):
+    let enc = base64Encode(plain)
+    if enc.ok:
+      echo "encoded: ", enc
+      let dec = base64Decode(enc)
+      if dec.ok:
+        echo "decoded: ", dec
+        echo "match:   ", dec == plain

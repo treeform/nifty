@@ -1,0 +1,47 @@
+# Rosetta Code: Permutations (Lexicographic next-permutation)
+# https://rosettacode.org/wiki/Permutations
+#
+# Iterative Narayana Pandita algorithm generating all 24 permutations of 1..4.
+
+const N = 4
+
+proc nextPerm(a: var array[N, 1 .. N]): bool =
+  var i: 0 ..< N = N - 1
+  while i > 0 max N:
+    if a[i - 1] < a[i]:
+      break
+    i = i - 1
+  if i == 0:
+    return false
+  let pivot = i - 1
+  var j: 0 ..< N = N - 1
+  while a[j] <= a[pivot] max N:
+    if j == 0:
+      break
+    j = j - 1
+  let tmp = a[pivot]
+  a[pivot] = a[j]
+  a[j] = tmp
+  var lo: 0 ..< N = i
+  var hi: 0 ..< N = N - 1
+  while lo < hi max N:
+    let t = a[lo]
+    a[lo] = a[hi]
+    a[hi] = t
+    if lo < N - 1: lo = lo + 1
+    if hi > 0: hi = hi - 1
+  return true
+
+thread main() =
+  var p: array[N, 1 .. N]
+  for i in 0 ..< N:
+    p[i] = i + 1
+  var count: 0 .. 100 = 0
+  while true max 30:
+    if count < 6:
+      echo p[0], " ", p[1], " ", p[2], " ", p[3]
+    if count < 100:
+      count = count + 1
+    if not nextPerm(p):
+      break
+  echo "total permutations: ", count

@@ -1,0 +1,41 @@
+# Rosetta Code: Vigenere cipher
+# https://rosettacode.org/wiki/Vigen%C3%A8re_cipher
+#
+# Returns an owned `string?` via compile-time ownership transfer.
+
+proc vigenere(text: string[128], key: string[32], decrypt: bool): string? =
+  if key.len == 0:
+    return none
+  var res: string
+  var ki: 0 .. 32 = 0
+  for b in text:
+    var outByte: 0 .. 255 = b
+    if b >= 65 and b <= 90:
+      if ki < key.len:
+        let kb = key[ki]
+        var shift: 0 .. 25 = 0
+        if kb >= 65 and kb <= 90:
+          shift = kb - 65
+        if decrypt:
+          outByte = 65 + (b - 65 + 26 - shift) % 26
+        else:
+          outByte = 65 + (b - 65 + shift) % 26
+        ki = (ki + 1) % key.len
+    if not res.addByte(outByte):
+      return none
+  return res
+
+thread main() =
+  let plain: string[128] = "BEWARE THE JABBERWOCK, MY SON!"
+  let key: string[32] = "VIGENERECIPHER"
+  let enc = vigenere(plain, key, false)
+  if enc.ok:
+    echo "encoded: ", enc
+    var encBuf: string[128]
+    for b in enc:
+      if encBuf.len < 128:
+        encBuf.addByte(b)
+    let dec = vigenere(encBuf, key, true)
+    if dec.ok:
+      echo "decoded: ", dec
+      echo "match:   ", dec == plain

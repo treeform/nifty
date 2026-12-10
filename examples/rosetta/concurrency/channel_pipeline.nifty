@@ -1,0 +1,27 @@
+# Rosetta Code: Concurrent pipeline (Channels)
+# https://rosettacode.org/wiki/Synchronous_concurrency
+#
+# 3-thread concurrent pipeline (generator -> squarer -> collector) connected
+# by bounded channels. Runs on C, ARM64, AMD64, Interpreter, and real WASM64 threads.
+
+const Count = 10
+
+var rawCh: channel[4, 1 .. Count]
+var sqCh: channel[4, 1 .. 100]
+
+thread generator() =
+  for i in 1 .. Count:
+    rawCh.send(i)
+
+thread squarer() =
+  for i in 1 .. Count:
+    let x = rawCh.recv()
+    sqCh.send(x * x)
+
+thread collector() =
+  var sum: 0 .. 1000 = 0
+  for i in 1 .. Count:
+    let v = sqCh.recv()
+    if sum <= 900:
+      sum = sum + v
+  echo "sum of squares 1..", Count, " = ", sum

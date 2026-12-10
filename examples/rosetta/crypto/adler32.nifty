@@ -1,0 +1,19 @@
+# Rosetta Code: Adler-32
+# https://rosettacode.org/wiki/Adler-32
+#
+# Rolling checksum modulo 65521 with compile-time overflow and nonzero-divisor proofs.
+
+const ModAdler = 65521
+
+func adler32(data: string[128]): int =
+  var a: 0 .. 65520 = 1
+  var b: 0 .. 65520 = 0
+  for byteVal in data:
+    a = (a + byteVal) % ModAdler
+    b = (b + a) % ModAdler
+  return b * 65536 + a
+
+thread main() =
+  echo "adler32('Wikipedia') = ", adler32("Wikipedia")
+  echo "adler32('nifty') = ", adler32("nifty")
+  echo "adler32('') = ", adler32("")

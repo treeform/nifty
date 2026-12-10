@@ -1,0 +1,24 @@
+# Rosetta Code: Pascal's triangle
+# https://rosettacode.org/wiki/Pascal%27s_triangle
+#
+# Builds Pascal's triangle in-place in a single bounded row array.
+
+const Rows = 8
+
+thread main() =
+  var row: array[Rows, 0 .. 1000]
+  for r in 0 ..< Rows:
+    row[r] = 1
+    var k: 0 ..< Rows = r
+    while k > 1 max Rows:
+      k = k - 1
+      let a = row[k]
+      let b = row[k - 1]
+      if a <= 500 and b <= 500:
+        row[k] = a + b
+    var line: string
+    for i in 0 .. r:
+      if i > 0:
+        discard line.add(" ")
+      discard line.addNum(row[i])
+    echo line

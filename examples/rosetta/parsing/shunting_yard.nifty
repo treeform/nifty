@@ -1,0 +1,100 @@
+# Rosetta Code: Parsing/Shunting-yard algorithm
+# https://rosettacode.org/wiki/Parsing/Shunting-yard_algorithm
+#
+# Converts a single-digit infix expression with +, -, *, /, () to RPN
+# and evaluates it, with compile-time bounds and nonzero-divisor proofs.
+
+const MaxExpr = 64
+
+func prec(op: 0 .. 255): 0 .. 2 =
+  if op == 43 or op == 45: return 1  # '+' '-'
+  if op == 42 or op == 47: return 2  # '*' '/'
+  return 0
+
+proc toRpn(infix: string[MaxExpr]): string? =
+  var output: string
+  var ops: seq[MaxExpr, 0 .. 255]
+  for b in infix:
+    if b == 32:  # ' '
+      continue
+    if b >= 48 and b <= 57:
+      if not output.addByte(b):
+        return none
+    elif b == 40:  # '('
+      if not ops.push(b):
+        return none
+    elif b == 41:  # ')'
+      var matched = false
+      while ops.len > 0 max MaxExpr:
+        let top = ops.pop()
+        if top == 40:
+          matched = true
+          break
+        if not output.addByte(top):
+          return none
+      if not matched:
+        return none
+    elif prec(b) > 0:
+      let p = prec(b)
+      while ops.len > 0 max MaxExpr:
+        let top = ops.pop()
+        if top != 40 and prec(top) >= p:
+          if not output.addByte(top):
+            return none
+        else:
+          discard ops.push(top)
+          break
+      if not ops.push(b):
+        return none
+    else:
+      return none
+  while ops.len > 0 max MaxExpr:
+    let top = ops.pop()
+    if top == 40:
+      return none
+    if not output.addByte(top):
+      return none
+  return output
+
+func evalRpn(rpn: string): -1000000 .. 1000000? =
+  var stack: seq[MaxExpr, -1000000 .. 1000000]
+  for b in rpn:
+    if b >= 48 and b <= 57:
+      if not stack.push(b - 48):
+        return none
+    else:
+      if stack.len < 2:
+        return none
+      let rhs = stack.pop()
+      let lhs = stack.pop()
+      if b == 43:
+        let v = lhs + rhs
+        if v < -1000000 or v > 1000000: return none
+        discard stack.push(v)
+      elif b == 45:
+        let v = lhs - rhs
+        if v < -1000000 or v > 1000000: return none
+        discard stack.push(v)
+      elif b == 42:
+        if lhs < -1000 or lhs > 1000 or rhs < -1000 or rhs > 1000: return none
+        discard stack.push(lhs * rhs)
+      elif b == 47:
+        if rhs == 0: return none
+        discard stack.push(lhs / rhs)
+      else:
+        return none
+  if stack.len != 1:
+    return none
+  return stack.pop()
+
+proc run(expr: string[MaxExpr]) =
+  let rpn = toRpn(expr)
+  if rpn.ok:
+    let val = evalRpn(rpn)
+    if val.ok:
+      echo expr, "  =>  RPN: ", rpn, "  =>  ", val
+
+thread main() =
+  run("3 + 4 * 2 / (1 - 5)")
+  run("(2 + 3) * (4 + 5)")
+  run("9 - 3 * 2 + 8 / 4")

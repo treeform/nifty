@@ -1,0 +1,58 @@
+# Rosetta Code: Bitmap/Flood fill
+# https://rosettacode.org/wiki/Bitmap/Flood_fill
+#
+# Iterative BFS flood fill over an 8x8 grid using a bounded ring queue.
+
+const Size = 8
+
+object Cell =
+  r: 0 ..< Size
+  c: 0 ..< Size
+
+var grid: array[Size, array[Size, 0 .. 2]]
+
+proc floodFill(sr, sc: 0 ..< Size, target, replacement: 0 .. 2) =
+  if target == replacement or grid[sr][sc] != target:
+    return
+  var q: queue[64, Cell]
+  grid[sr][sc] = replacement
+  discard q.push(Cell(sr, sc))
+
+  while q.len > 0 max 64:
+    let cur = q.pop()
+    let r = cur.r
+    let c = cur.c
+    if r > 0 and grid[r - 1][c] == target:
+      grid[r - 1][c] = replacement
+      discard q.push(Cell(r - 1, c))
+    if r < Size - 1 and grid[r + 1][c] == target:
+      grid[r + 1][c] = replacement
+      discard q.push(Cell(r + 1, c))
+    if c > 0 and grid[r][c - 1] == target:
+      grid[r][c - 1] = replacement
+      discard q.push(Cell(r, c - 1))
+    if c < Size - 1 and grid[r][c + 1] == target:
+      grid[r][c + 1] = replacement
+      discard q.push(Cell(r, c + 1))
+
+proc showGrid() =
+  for r in 0 ..< Size:
+    var line: string[Size]
+    for c in 0 ..< Size:
+      if line.len < Size:
+        let v = grid[r][c]
+        if v == 0: line.addByte(46)       # '.'
+        elif v == 1: line.addByte(35)     # '#'
+        else: line.addByte(42)            # '*'
+    echo line
+
+thread main() =
+  # Draw a closed box of '#' (1)
+  for i in 1 .. 6:
+    grid[1][i] = 1
+    grid[6][i] = 1
+    grid[i][1] = 1
+    grid[i][6] = 1
+
+  floodFill(3, 3, 0, 2)
+  showGrid()

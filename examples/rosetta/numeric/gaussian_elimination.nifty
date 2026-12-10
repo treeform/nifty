@@ -1,0 +1,67 @@
+# Rosetta Code: Gaussian elimination
+# https://rosettacode.org/wiki/Gaussian_elimination
+#
+# Solves a 3x3 linear system A*x = b with partial pivoting in float64.
+
+const N = 3
+
+thread main() =
+  # System:
+  #   2x +  y -  z =  8
+  #  -3x -  y + 2z = -11
+  #  -2x +  y + 2z = -3
+  # Solution: x = 2, y = 3, z = -1
+  var a: array[N, array[N + 1, float64]]
+  a[0][0] = 2.0
+  a[0][1] = 1.0
+  a[0][2] = -1.0
+  a[0][3] = 8.0
+
+  a[1][0] = -3.0
+  a[1][1] = -1.0
+  a[1][2] = 2.0
+  a[1][3] = -11.0
+
+  a[2][0] = -2.0
+  a[2][1] = 1.0
+  a[2][2] = 2.0
+  a[2][3] = -3.0
+
+  for col in 0 ..< N:
+    # Partial pivoting
+    var pivotRow: 0 ..< N = col
+    var bestAbs = a[col][col]
+    if bestAbs < 0.0:
+      bestAbs = -bestAbs
+    for r in col + 1 ..< N:
+      var mag = a[r][col]
+      if mag < 0.0:
+        mag = -mag
+      if mag > bestAbs:
+        bestAbs = mag
+        pivotRow = r
+    if pivotRow != col:
+      for c in col .. N:
+        let tmp = a[col][c]
+        a[col][c] = a[pivotRow][c]
+        a[pivotRow][c] = tmp
+
+    let piv = a[col][col]
+    for r in col + 1 ..< N:
+      let factor = a[r][col] / piv
+      for c in col .. N:
+        a[r][c] = a[r][c] - factor * a[col][c]
+
+  # Back substitution
+  var x: array[N, float64]
+  var row: 0 ..< N = N - 1
+  while true max N:
+    var sum = a[row][N]
+    for c in row + 1 ..< N:
+      sum = sum - a[row][c] * x[c]
+    x[row] = sum / a[row][row]
+    if row == 0:
+      break
+    row = row - 1
+
+  echo "x=", x[0], " y=", x[1], " z=", x[2]

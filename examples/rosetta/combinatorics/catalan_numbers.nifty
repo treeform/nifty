@@ -1,0 +1,25 @@
+# Rosetta Code: Catalan numbers
+# https://rosettacode.org/wiki/Catalan_numbers
+#
+# Dynamic programming for C_0 .. C_12 with compile-time overflow bounds.
+
+const MaxN = 12
+
+thread main() =
+  var cat: array[MaxN + 1, 0 .. 1000000]
+  cat[0] = 1
+  for n in 1 .. MaxN:
+    var sum: 0 .. 1000000 = 0
+    for i in 0 ..< n:
+      let a = cat[i]
+      let j = n - 1 - i
+      if j >= 0 and j <= MaxN:
+        let b = cat[j]
+        if a <= 100000 and b <= 100000:
+          let prod = a * b
+          let next = sum + prod
+          if next <= 1000000:
+            sum = next
+    cat[n] = sum
+  for n in 0 .. MaxN:
+    echo "C(", n, ") = ", cat[n]

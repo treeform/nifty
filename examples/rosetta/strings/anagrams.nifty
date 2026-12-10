@@ -1,0 +1,36 @@
+# Rosetta Code: Anagrams
+# https://rosettacode.org/wiki/Anagrams
+#
+# Case-insensitive ASCII letter frequency comparison using array for-in.
+
+const MaxLen = 64
+
+func isAnagram(a, b: string[MaxLen]): bool =
+  var counts: array[26, -64 .. 64]
+  for ch in a:
+    if ch >= 65 and ch <= 90:
+      let idx = ch - 65
+      if counts[idx] < 64:
+        counts[idx] = counts[idx] + 1
+    elif ch >= 97 and ch <= 122:
+      let idx = ch - 97
+      if counts[idx] < 64:
+        counts[idx] = counts[idx] + 1
+  for ch in b:
+    if ch >= 65 and ch <= 90:
+      let idx = ch - 65
+      if counts[idx] > -64:
+        counts[idx] = counts[idx] - 1
+    elif ch >= 97 and ch <= 122:
+      let idx = ch - 97
+      if counts[idx] > -64:
+        counts[idx] = counts[idx] - 1
+  for c in counts:
+    if c != 0:
+      return false
+  return true
+
+thread main() =
+  echo "listen / silent: ", isAnagram("listen", "silent")
+  echo "Astronomer / Moon starer: ", isAnagram("Astronomer", "Moon starer")
+  echo "nifty / swift: ", isAnagram("nifty", "swift")

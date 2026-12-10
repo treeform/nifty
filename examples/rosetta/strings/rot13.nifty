@@ -1,0 +1,26 @@
+# Rosetta Code: Rot-13
+# https://rosettacode.org/wiki/Rot-13
+#
+# Self-inverse ROT13 transform returning an owned `string?`.
+
+proc rot13(input: string): string? =
+  var outStr: string
+  for b in input:
+    var c: 0 .. 255 = b
+    if b >= 65 and b <= 90:
+      c = 65 + (b - 65 + 13) % 26
+    elif b >= 97 and b <= 122:
+      c = 97 + (b - 97 + 13) % 26
+    if not outStr.addByte(c):
+      return none
+  return outStr
+
+thread main() =
+  var msg: string
+  if msg.add("Abjurer vf fnsre guna Avsgl!"):
+    let once = rot13(msg)
+    if once.ok:
+      echo "rot13:  ", once
+      let twice = rot13(once)
+      if twice.ok:
+        echo "round:  ", twice == msg

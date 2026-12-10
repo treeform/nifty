@@ -1,0 +1,34 @@
+# Rosetta Code: Balanced brackets
+# https://rosettacode.org/wiki/Balanced_brackets
+#
+# Validates (), [], {} nesting using a bounded stack and `continue`.
+
+const MaxLen = 64
+
+func isBalanced(s: string[MaxLen]): bool =
+  var stack: seq[MaxLen, 0 .. 255]
+  for b in s:
+    if b == 40 or b == 91 or b == 123:  # '(' '[' '{'
+      if not stack.push(b):
+        return false
+      continue
+    if b == 41 or b == 93 or b == 125:  # ')' ']' '}'
+      if stack.len == 0:
+        return false
+      let open = stack.pop()
+      if b == 41 and open != 40: return false
+      if b == 93 and open != 91: return false
+      if b == 125 and open != 123: return false
+  return stack.len == 0
+
+proc testCase(s: string[MaxLen]) =
+  echo s, " -> ", isBalanced(s)
+
+thread main() =
+  testCase("")
+  testCase("[]")
+  testCase("[[]]")
+  testCase("({[]})")
+  testCase("][")
+  testCase("([)]")
+  testCase("{a + [b * (c + d)]}")

@@ -1,0 +1,98 @@
+# Rosetta Code: Roman numerals/Encode & Decode
+# https://rosettacode.org/wiki/Roman_numerals/Encode
+# https://rosettacode.org/wiki/Roman_numerals/Decode
+
+proc toRoman(n: 1 .. 3999): string? =
+  var vals: array[13, 1 .. 1000]
+  vals[0] = 1000
+  vals[1] = 900
+  vals[2] = 500
+  vals[3] = 400
+  vals[4] = 100
+  vals[5] = 90
+  vals[6] = 50
+  vals[7] = 40
+  vals[8] = 10
+  vals[9] = 9
+  vals[10] = 5
+  vals[11] = 4
+  vals[12] = 1
+
+  var syms: array[13, string[2]]
+  syms[0] = "M"
+  syms[1] = "CM"
+  syms[2] = "D"
+  syms[3] = "CD"
+  syms[4] = "C"
+  syms[5] = "XC"
+  syms[6] = "L"
+  syms[7] = "XL"
+  syms[8] = "X"
+  syms[9] = "IX"
+  syms[10] = "V"
+  syms[11] = "IV"
+  syms[12] = "I"
+
+  var outStr: string
+  var rem: 0 .. 3999 = n
+  for i in 0 ..< 13:
+    let v = vals[i]
+    while rem >= v max 4:
+      for b in syms[i]:
+        if not outStr.addByte(b):
+          return none
+      rem = rem - v
+  return outStr
+
+func romanDigit(b: 0 .. 255): 1 .. 1000? =
+  if b == 73: return 1     # I
+  if b == 86: return 5     # V
+  if b == 88: return 10    # X
+  if b == 76: return 50    # L
+  if b == 67: return 100   # C
+  if b == 68: return 500   # D
+  if b == 77: return 1000  # M
+  return none
+
+func fromRoman(s: string): 0 .. 4000? =
+  var total: 0 .. 4000 = 0
+  var i: 0 .. 64 = 0
+  while i < s.len max 64:
+    let cur = romanDigit(s[i])
+    if not cur.ok:
+      return none
+    var step: 1 .. 2 = 1
+    var addVal: 0 .. 1000 = cur
+    let nxtIdx = i + 1
+    if nxtIdx < s.len:
+      let nxt = romanDigit(s[nxtIdx])
+      if not nxt.ok:
+        return none
+      if cur < nxt:
+        addVal = nxt - cur
+        step = 2
+    let nextTotal = total + addVal
+    if nextTotal <= 4000:
+      total = nextTotal
+    else:
+      return none
+    let nextI = i + step
+    if nextI <= 64:
+      i = nextI
+    else:
+      break
+  return total
+
+proc check(n: 1 .. 3999) =
+  let r = toRoman(n)
+  if r.ok:
+    let back = fromRoman(r)
+    if back.ok:
+      echo n, " -> ", r, " -> ", back
+
+thread main() =
+  check(1990)
+  check(2008)
+  check(1666)
+  check(2026)
+  check(3999)

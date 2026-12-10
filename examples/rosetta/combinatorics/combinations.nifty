@@ -1,0 +1,33 @@
+# Rosetta Code: Combinations
+# https://rosettacode.org/wiki/Combinations
+#
+# Iterative lexicographic generation of all C(5, 3) = 10 combinations.
+
+const N = 5
+const K = 3
+
+thread main() =
+  var comb: array[K, 0 ..< N]
+  for i in 0 ..< K:
+    comb[i] = i
+
+  var count: 0 .. 100 = 0
+  while true max 100:
+    echo comb[0], " ", comb[1], " ", comb[2]
+    if count < 100:
+      count = count + 1
+    var pos: -1 ..< K = K - 1
+    while pos >= 0 max K:
+      if comb[pos] < N - K + pos:
+        break
+      pos = pos - 1
+    if pos < 0:
+      break
+    let nextVal = comb[pos] + 1
+    if nextVal < N:
+      comb[pos] = nextVal
+    for j in pos + 1 ..< K:
+      let v = comb[j - 1] + 1
+      if v < N:
+        comb[j] = v
+  echo "total combinations: ", count

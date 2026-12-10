@@ -1,0 +1,35 @@
+# Rosetta Code: Floyd-Warshall algorithm
+# https://rosettacode.org/wiki/Floyd-Warshall_algorithm
+#
+# All-pairs shortest paths on a 4-vertex weighted directed graph.
+
+const V = 4
+const Inf = 10000
+
+thread main() =
+  var dist: array[V, array[V, -1000 .. Inf]]
+  for i in 0 ..< V:
+    for j in 0 ..< V:
+      if i == j:
+        dist[i][j] = 0
+      else:
+        dist[i][j] = Inf
+
+  dist[0][2] = -2
+  dist[1][0] = 4
+  dist[1][2] = 3
+  dist[2][3] = 2
+  dist[3][1] = -1
+
+  for k in 0 ..< V:
+    for i in 0 ..< V:
+      for j in 0 ..< V:
+        let ik = dist[i][k]
+        let kj = dist[k][j]
+        if ik < Inf and kj < Inf:
+          let cand = ik + kj
+          if cand >= -1000 and cand <= Inf and cand < dist[i][j]:
+            dist[i][j] = cand
+
+  for i in 0 ..< V:
+    echo dist[i][0], " ", dist[i][1], " ", dist[i][2], " ", dist[i][3]
