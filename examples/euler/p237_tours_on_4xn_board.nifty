@@ -1,0 +1,47 @@
+# Project Euler #237: Tours on a 4 x n Playing Board
+# Count Hamiltonian paths from top-left to bottom-left of a 4 x 10^12 grid
+# modulo 10^8. Satisfies the 4-term linear recurrence
+#   T(n) = 2*T(n-1) + 2*T(n-2) - 2*T(n-3) + T(n-4)
+# with T(1)=1, T(2)=1, T(3)=4, T(4)=8, solved via 4x4 matrix exponentiation.
+# Expected answer: 15836928.
+
+const MOD = 100000000
+
+type Mat4 = array[4, array[4, 0 .. MOD - 1]]
+
+proc mul4(a: Mat4, b: Mat4): Mat4 =
+  var res: Mat4
+  for i in 0 .. 3:
+    for j in 0 .. 3:
+      var s: 0 .. MOD - 1 = 0
+      for k in 0 .. 3:
+        let prod = (a[i][k] * b[k][j]) % MOD
+        s = (s + prod) % MOD
+      res[i][j] = s
+  return res
+
+thread main() =
+  var base: Mat4 = [
+    [2, 2, MOD - 2, 1],
+    [1, 0, 0, 0],
+    [0, 1, 0, 0],
+    [0, 0, 1, 0]
+  ]
+  var res: Mat4
+  for i in 0 .. 3:
+    res[i][i] = 1
+
+  var exp: 0 .. 1000000000000 = 999999999996
+  while exp > 0 max 45:
+    if (exp bitand 1) == 1:
+      res = mul4(res, base)
+    base = mul4(base, base)
+    exp = exp shr 1
+
+  let init: array[4, 0 .. 10] = [8, 4, 1, 1]
+  var ans: 0 .. MOD - 1 = 0
+  for j in 0 .. 3:
+    let term = (res[0][j] * init[j]) % MOD
+    ans = (ans + term) % MOD
+
+  echo "Euler #237 = ", ans

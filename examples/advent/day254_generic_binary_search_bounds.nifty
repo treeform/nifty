@@ -1,0 +1,22 @@
+# Advent Day 254: Generic `lowerBound` Binary Search Over `array[$N, $T]`
+# Instantiates a generic binary search predicate on both bounded integer arrays
+# and `float64` arrays.
+
+func lowerBound(xs: array[$N, $T], target: $T): 0 .. $N =
+  var lo: 0 .. $N = 0
+  var hi: 0 .. $N = $N
+  while lo < hi max 32:
+    let mid = (lo + hi) / 2
+    if mid < $N and xs[mid] < target:
+      lo = mid + 1
+    else:
+      hi = mid
+  return lo
+
+thread main() =
+  let ints: array[7, 0 .. 100] = [5, 12, 12, 20, 35, 50, 80]
+  let flts: array[5, float64] = [0.5, 1.25, 2.5, 4.0, 9.5]
+  let t12: 0 .. 100 = 12
+  let t25: 0 .. 100 = 25
+  let t99: 0 .. 100 = 99
+  echo "i12=", lowerBound(ints, t12), " i25=", lowerBound(ints, t25), " i99=", lowerBound(ints, t99), " f25=", lowerBound(flts, 2.5), " f0=", lowerBound(flts, 0.1)

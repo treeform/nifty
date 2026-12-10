@@ -1,0 +1,43 @@
+# Advent Day 249: Multi-Lock Ordered Transfers Across Threads
+# Two worker threads transfer balances between two Lock-protected accounts
+# acquiring `lockA` then `lockB` in a consistent global lock order verified
+# at compile time for deadlock freedom.
+
+var acctA: 0 .. 10000
+var acctB: 0 .. 10000
+var lockA: Lock
+var lockB: Lock
+var done: channel[4, 0 .. 1]
+
+thread workerAtoB() =
+  for i in 1 .. 50:
+    with lockA:
+      with lockB:
+        if acctA >= 3 and acctB <= 9997:
+          acctA = acctA - 3
+          acctB = acctB + 3
+  done.send(1)
+
+thread workerBtoA() =
+  for i in 1 .. 50:
+    with lockA:
+      with lockB:
+        if acctB >= 1 and acctA <= 9999:
+          acctB = acctB - 1
+          acctA = acctA + 1
+  done.send(1)
+
+thread main() =
+  with lockA:
+    with lockB:
+      acctA = 500
+      acctB = 500
+  discard done.recv()
+  discard done.recv()
+  var a: 0 .. 10000 = 0
+  var b: 0 .. 10000 = 0
+  with lockA:
+    with lockB:
+      a = acctA
+      b = acctB
+  echo "total=", a + b, " ok=", (a + b == 1000)

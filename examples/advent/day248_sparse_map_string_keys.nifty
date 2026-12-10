@@ -1,0 +1,22 @@
+# Advent Day 248: Sparse `map[16, string[16], 0 .. 1000]` Operations
+# Exercises sparse string-keyed map put, overwrite, contains, remove,
+# re-insertion, and ascending-key iteration.
+
+thread main() =
+  var scores: map[16, string[16], 0 .. 1000]
+  discard scores.put("alice", 120)
+  discard scores.put("bob", 85)
+  discard scores.put("carol", 200)
+  discard scores.put("dave", 45)
+  discard scores.put("bob", 150)
+  scores.remove("dave")
+  discard scores.put("eve", 95)
+
+  var sum: 0 .. 10000 = 0
+  var cnt: 0 .. 16 = 0
+  for name, val in scores:
+    if cnt < 16: cnt = cnt + 1
+    if sum <= 10000 - val:
+      sum = sum + val
+
+  echo "len=", scores.len, " cnt=", cnt, " hasBob=", scores.contains("bob"), " hasDave=", scores.contains("dave"), " sum=", sum

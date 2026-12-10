@@ -1,0 +1,31 @@
+# Advent Day 250: Overloaded `normSq` and `dot` Dispatch Across Types
+# Exercises compile-time overload resolution across `Vec2`, `Vec3`, and `float64`
+# arguments with zero runtime dispatch overhead.
+
+object Vec2 =
+  x: -100 .. 100
+  y: -100 .. 100
+
+object Vec3 =
+  x: -100 .. 100
+  y: -100 .. 100
+  z: -100 .. 100
+
+func normSq(v: Vec2): -20000 .. 20000 =
+  return v.x * v.x + v.y * v.y
+
+func normSq(v: Vec3): -30000 .. 30000 =
+  return v.x * v.x + v.y * v.y + v.z * v.z
+
+func dot(a: Vec2, b: Vec2): -20000 .. 20000 =
+  return a.x * b.x + a.y * b.y
+
+func dot(a: Vec3, b: Vec3): -30000 .. 30000 =
+  return a.x * b.x + a.y * b.y + a.z * b.z
+
+thread main() =
+  let u2 = Vec2(3, -4)
+  let v2 = Vec2(5, 2)
+  let u3 = Vec3(2, -3, 6)
+  let v3 = Vec3(-1, 4, 2)
+  echo "n2=", normSq(u2), " d2=", dot(u2, v2), " n3=", normSq(u3), " d3=", dot(u3, v3)

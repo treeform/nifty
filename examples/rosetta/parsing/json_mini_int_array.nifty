@@ -1,0 +1,77 @@
+# Rosetta: Minimal JSON Integer-Array Parser
+# Parses a JSON array of signed integers (e.g. "[ 10, -25, 0, 42, -7 ]")
+# with strict syntax validation, returning count and sum or flagging errors.
+
+object ParseResult =
+  ok: bool
+  count: 0 .. 32
+  sum: -10000 .. 10000
+
+proc skipWs(s: string[64], pos: var 0 .. 64) =
+  while pos < s.len max 64:
+    let ch = s[pos]
+    if ch == ' ' or ch == '\t':
+      if pos < 64: pos = pos + 1
+      else: break
+    else:
+      break
+
+proc parseJsonIntArray(s: string[64]): ParseResult =
+  var pos: 0 .. 64 = 0
+  skipWs(s, pos)
+  if pos >= s.len or s[pos] != '[':
+    return ParseResult(false, 0, 0)
+  if pos < 64: pos = pos + 1
+  skipWs(s, pos)
+
+  var count: 0 .. 32 = 0
+  var sum: -10000 .. 10000 = 0
+  if pos < s.len and s[pos] == ']':
+    if pos < 64: pos = pos + 1
+    skipWs(s, pos)
+    return ParseResult(pos == s.len, 0, 0)
+
+  while pos < s.len max 32:
+    skipWs(s, pos)
+    var neg = false
+    if pos < s.len and s[pos] == '-':
+      neg = true
+      if pos < 64: pos = pos + 1
+    var hasDigit = false
+    var mag: 0 .. 1000 = 0
+    while pos < s.len max 16:
+      let ch = s[pos]
+      if ch >= '0' and ch <= '9':
+        hasDigit = true
+        let d = ch - '0'
+        if mag <= 99: mag = mag * 10 + d
+        if pos < 64: pos = pos + 1
+        else: break
+      else:
+        break
+    if not hasDigit:
+      return ParseResult(false, 0, 0)
+    var val: -1000 .. 1000 = mag
+    if neg: val = -mag
+    if sum >= -9000 and sum <= 9000:
+      sum = sum + val
+    if count < 32: count = count + 1
+
+    skipWs(s, pos)
+    if pos < s.len and s[pos] == ',':
+      if pos < 64: pos = pos + 1
+      continue
+    elif pos < s.len and s[pos] == ']':
+      if pos < 64: pos = pos + 1
+      skipWs(s, pos)
+      return ParseResult(pos == s.len, count, sum)
+    else:
+      return ParseResult(false, 0, 0)
+
+  return ParseResult(false, 0, 0)
+
+thread main() =
+  let r1 = parseJsonIntArray("[ 10, -25, 0, 42, -7 ]")
+  let r2 = parseJsonIntArray("[]")
+  let r3 = parseJsonIntArray("[1, 2,]")
+  echo "r1=", r1.ok, ":", r1.count, ":", r1.sum, " r2=", r2.ok, ":", r2.count, " r3=", r3.ok

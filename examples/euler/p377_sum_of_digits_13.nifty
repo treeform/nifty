@@ -1,0 +1,54 @@
+# Project Euler #377: Sum of Digits, Experience 13
+# Let f(n) be the sum of all positive integers with no zero digits whose digits
+# sum to n. Find the last 9 digits of sum_{i=1..17} f(13^i).
+# Uses an 18x18 transfer matrix tracking [S(n..n-8), C(n..n-8)] mod 10^9.
+# Expected answer: 732385277.
+
+const MOD = 1000000000
+const MAX_EXP = 9000000000000000000
+
+type Mat18 = array[18, array[18, 0 .. MOD - 1]]
+
+proc mul18(a: Mat18, b: Mat18): Mat18 =
+  var res: Mat18
+  for i in 0 .. 17:
+    for k in 0 .. 17:
+      let aik = a[i][k]
+      if aik == 0: continue
+      for j in 0 .. 17:
+        let prod = (aik * b[k][j]) % MOD
+        res[i][j] = (res[i][j] + prod) % MOD
+  return res
+
+proc pow18(base0: Mat18, exp0: 1 .. MAX_EXP): Mat18 =
+  var base = base0
+  var exp: 0 .. MAX_EXP = exp0
+  var res: Mat18
+  for i in 0 .. 17:
+    res[i][i] = 1
+  while exp > 0 max 64:
+    if (exp bitand 1) == 1:
+      res = mul18(res, base)
+    base = mul18(base, base)
+    exp = exp shr 1
+  return res
+
+thread main() =
+  var T: Mat18
+  for d in 1 .. 9:
+    T[0][d - 1] = 10
+    T[0][9 + d - 1] = d
+    T[9][9 + d - 1] = 1
+  for i in 1 .. 8:
+    T[i][i - 1] = 1
+    T[9 + i][9 + i - 1] = 1
+
+  var total: 0 .. MOD - 1 = 0
+  var curPow: 1 .. MAX_EXP = 1
+  for i in 1 .. 17:
+    if curPow <= MAX_EXP / 13:
+      curPow = curPow * 13
+    let M = pow18(T, curPow)
+    total = (total + M[0][9]) % MOD
+
+  echo "Euler #377 = ", total

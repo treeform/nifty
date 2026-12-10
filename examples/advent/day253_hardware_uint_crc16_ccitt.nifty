@@ -1,0 +1,22 @@
+# Advent Day 253: Hardware-Width `uint16` CRC-16-CCITT Checksum
+# Computes standard CRC-16/CCITT-FALSE (poly 0x1021, init 0xFFFF) over the
+# classic test vector "123456789" (expected 0x29B1 = 10673).
+
+proc crc16Ccitt(data: string[16]): 0 .. 65535 =
+  var crc: 0 .. 65535 = 65535
+  for i in 0 ..< data.len:
+    let b = data[i]
+    crc = (crc bitxor (b shl 8)) bitand 65535
+    for bit in 0 .. 7:
+      if (crc bitand 32768) != 0:
+        crc = ((crc shl 1) bitxor 4129) bitand 65535
+      else:
+        crc = (crc shl 1) bitand 65535
+  return crc
+
+thread main() =
+  let msg: string[16] = "123456789"
+  let c1 = crc16Ccitt(msg)
+  let msg2: string[16] = "nifty"
+  let c2 = crc16Ccitt(msg2)
+  echo "crc123456789=", c1, " ok=", (c1 == 10673), " crcNifty=", c2

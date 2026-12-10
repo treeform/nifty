@@ -1,0 +1,73 @@
+# Rosetta: Maximum Bipartite Matching (Iterative Augmenting Paths / BFS)
+# Finds a maximum cardinality matching in a 6x6 bipartite graph by repeatedly
+# searching for an augmenting path from each unmatched left vertex via BFS.
+
+const N = 6
+
+thread main() =
+  # Bipartite adjacency: left u in 0..5, right v in 0..5
+  var adj: array[6, array[6, 0 .. 1]]
+  adj[0][1] = 1
+  adj[0][2] = 1
+  adj[1][0] = 1
+  adj[1][1] = 1
+  adj[2][2] = 1
+  adj[3][2] = 1
+  adj[3][3] = 1
+  adj[4][3] = 1
+  adj[4][4] = 1
+  adj[5][4] = 1
+  adj[5][5] = 1
+
+  var matchL: array[6, -1 .. 5]
+  var matchR: array[6, -1 .. 5]
+  for i in 0 .. 5:
+    matchL[i] = -1
+    matchR[i] = -1
+
+  var matched: 0 .. 6 = 0
+  for startU in 0 .. 5:
+    if matchL[startU] != -1:
+      continue
+    # BFS on left vertices to find an unmatched right vertex
+    var q: queue[16, 0 .. 5]
+    var visR: array[6, bool]
+    var parentL: array[6, -1 .. 5]
+    var parentR: array[6, -1 .. 5]
+    for i in 0 .. 5:
+      parentL[i] = -1
+      parentR[i] = -1
+    discard q.push(startU)
+    var foundR: -1 .. 5 = -1
+
+    while q.len > 0 max 16:
+      let u = q.pop()
+      for v in 0 .. 5:
+        if adj[u][v] == 1 and not visR[v]:
+          visR[v] = true
+          parentR[v] = u
+          if matchR[v] == -1:
+            foundR = v
+            break
+          else:
+            let nextU = matchR[v]
+            if nextU >= 0:
+              parentL[nextU] = v
+              discard q.push(nextU)
+      if foundR != -1:
+        break
+
+    # Augment along path from foundR back to startU
+    if foundR >= 0:
+      var curR: -1 .. 5 = foundR
+      while curR >= 0 max 12:
+        let u = parentR[curR]
+        if u < 0: break
+        let prevR = matchL[u]
+        matchL[u] = curR
+        matchR[curR] = u
+        curR = prevR
+      if matched < 6:
+        matched = matched + 1
+
+  echo "maxMatching=", matched

@@ -1,0 +1,49 @@
+# Rosetta: Tiny Encryption Algorithm (TEA) 32-Round Block Cipher
+# Encrypts and decrypts a 64-bit block (two 32-bit halves v0, v1) with a
+# 128-bit key using 32 Feistel rounds and exact mod-2^32 arithmetic.
+
+const U32 = 4294967295
+const DELTA = 2654435769 # 0x9E3779B9
+
+object Block64 =
+  v0: 0 .. U32
+  v1: 0 .. U32
+
+proc teaEncrypt(blk: Block64, k: array[4, 0 .. U32]): Block64 =
+  var v0: 0 .. U32 = blk.v0
+  var v1: 0 .. U32 = blk.v1
+  var sum: 0 .. U32 = 0
+  for r in 0 .. 31:
+    sum = (sum + DELTA) bitand U32
+    let t0 = ((v1 shl 4) + k[0]) bitand U32
+    let t1 = (v1 + sum) bitand U32
+    let t2 = ((v1 shr 5) + k[1]) bitand U32
+    v0 = (v0 + (t0 bitxor t1 bitxor t2)) bitand U32
+    let s0 = ((v0 shl 4) + k[2]) bitand U32
+    let s1 = (v0 + sum) bitand U32
+    let s2 = ((v0 shr 5) + k[3]) bitand U32
+    v1 = (v1 + (s0 bitxor s1 bitxor s2)) bitand U32
+  return Block64(v0, v1)
+
+proc teaDecrypt(blk: Block64, k: array[4, 0 .. U32]): Block64 =
+  var v0: 0 .. U32 = blk.v0
+  var v1: 0 .. U32 = blk.v1
+  var sum: 0 .. U32 = (DELTA * 32) bitand U32
+  for r in 0 .. 31:
+    let s0 = ((v0 shl 4) + k[2]) bitand U32
+    let s1 = (v0 + sum) bitand U32
+    let s2 = ((v0 shr 5) + k[3]) bitand U32
+    v1 = (v1 + (4294967296 - (s0 bitxor s1 bitxor s2))) bitand U32
+    let t0 = ((v1 shl 4) + k[0]) bitand U32
+    let t1 = (v1 + sum) bitand U32
+    let t2 = ((v1 shr 5) + k[1]) bitand U32
+    v0 = (v0 + (4294967296 - (t0 bitxor t1 bitxor t2))) bitand U32
+    sum = (sum + (4294967296 - DELTA)) bitand U32
+  return Block64(v0, v1)
+
+thread main() =
+  let key: array[4, 0 .. U32] = [19088743, 2309737967, 4275878552, 1985229328]
+  let pt = Block64(305419896, 2596069104)
+  let ct = teaEncrypt(pt, key)
+  let dec = teaDecrypt(ct, key)
+  echo "ct=", ct.v0, ",", ct.v1, " rt=", (dec.v0 == pt.v0 and dec.v1 == pt.v1)

@@ -1,0 +1,69 @@
+# Project Euler #358: Cyclic Numbers
+# Find the sum of digits of the unique cyclic number starting with "00000000137"
+# and ending with "56789". A cyclic number of length p-1 corresponds to a prime p
+# with 10 a primitive root mod p, 10^11/138 < p < 10^11/137, and 56789*p == 99999 (mod 10^5).
+# Expected answer: 3284144505 (p = 729809891).
+
+const MAX_P = 800000000
+
+proc isPrime(n: 2 .. MAX_P): bool =
+  if n % 2 == 0 or n % 3 == 0: return false
+  var d: 5 .. 30000 = 5
+  while d * d <= n max 6000:
+    if n % d == 0 or n % (d + 2) == 0:
+      return false
+    if d <= 29994: d = d + 6
+    else: break
+  return true
+
+proc powMod(a0: 1 .. MAX_P, e0: 1 .. MAX_P, m: 2 .. MAX_P): 0 .. MAX_P =
+  var a: 0 .. MAX_P = a0 % m
+  var e: 0 .. MAX_P = e0
+  var res: 0 .. MAX_P = 1
+  while e > 0 max 32:
+    if (e bitand 1) == 1:
+      res = (res * a) % m
+    a = (a * a) % m
+    e = e shr 1
+  return res
+
+thread main() =
+  var inv: 0 .. 99999 = 0
+  for x in 0 .. 99999:
+    if (56789 * x) % 100000 == 99999:
+      inv = x
+      break
+
+  var foundP: 0 .. MAX_P = 0
+  var p: 724600000 .. 730100000 = 724600000 + inv
+  while p <= 729927007 max 60:
+    if p >= 724637681 and isPrime(p):
+      let pm1 = p - 1
+      var tmp: 1 .. MAX_P = pm1
+      var isPrim = true
+      var d: 2 .. 30000 = 2
+      while d * d <= tmp max 30000:
+        if tmp % d == 0:
+          let exp = pm1 / d
+          if exp >= 1 and powMod(10, exp, p) == 1:
+            isPrim = false
+            break
+          while tmp % d == 0 max 32:
+            let q = tmp / d
+            if q >= 1: tmp = q
+            else: break
+        if d < 30000: d = d + 1
+        else: break
+      if isPrim and tmp > 1:
+        let exp = pm1 / tmp
+        if exp >= 1 and powMod(10, exp, p) == 1:
+          isPrim = false
+      if isPrim:
+        foundP = p
+        break
+    if p <= 730000000: p = p + 100000
+    else: break
+
+  if foundP > 1:
+    let digitSum = 9 * ((foundP - 1) / 2)
+    echo "Euler #358 = ", digitSum

@@ -1,0 +1,43 @@
+# Advent Day 252: Bounded `queue[128, Cell]` BFS Shortest Path on 8x8 Grid
+# Finds shortest path from (0, 0) to (7, 7) on an 8x8 grid with walls using
+# a fixed-capacity `queue[128, Cell]` and 4-directional neighbor offsets.
+
+object Cell =
+  r: 0 .. 7
+  c: 0 .. 7
+
+thread main() =
+  var wall: array[8, array[8, bool]]
+  # Vertical wall at col 2 (rows 0..5) and col 5 (rows 2..7)
+  for r in 0 .. 5:
+    wall[r][2] = true
+  for r in 2 .. 7:
+    wall[r][5] = true
+
+  var dist: array[8, array[8, -1 .. 100]]
+  for r in 0 .. 7:
+    for c in 0 .. 7:
+      dist[r][c] = -1
+
+  var q: queue[128, Cell]
+  dist[0][0] = 0
+  discard q.push(Cell(0, 0))
+
+  let dr: array[4, -1 .. 1] = [-1, 1, 0, 0]
+  let dc: array[4, -1 .. 1] = [0, 0, -1, 1]
+
+  while q.len > 0 max 128:
+    let cur = q.pop()
+    let d = dist[cur.r][cur.c]
+    if cur.r == 7 and cur.c == 7:
+      break
+    for k in 0 .. 3:
+      let nr = cur.r + dr[k]
+      let nc = cur.c + dc[k]
+      if nr >= 0 and nr <= 7 and nc >= 0 and nc <= 7:
+        if not wall[nr][nc] and dist[nr][nc] == -1:
+          if d >= 0 and d < 100:
+            dist[nr][nc] = d + 1
+            discard q.push(Cell(nr, nc))
+
+  echo "dist77=", dist[7][7], " dist07=", dist[0][7], " dist70=", dist[7][0]

@@ -1,0 +1,48 @@
+# Rosetta: Merge Overlapping Intervals
+# Sorts a list of closed integer intervals [lo, hi] by start coordinate,
+# merges overlapping/adjacent ranges, and reports merged count and total span.
+
+object Span =
+  lo: 0 .. 100
+  hi: 0 .. 100
+
+thread main() =
+  var spans: array[7, Span] = [
+    Span(15, 20), Span(2, 6), Span(8, 10),
+    Span(5, 9), Span(18, 25), Span(30, 32), Span(1, 3)
+  ]
+
+  # Insertion sort by lo ascending
+  for i in 1 .. 6:
+    let key = spans[i]
+    var j: 0 .. 6 = i
+    while j > 0 max 7:
+      if spans[j - 1].lo > key.lo:
+        spans[j] = spans[j - 1]
+        j = j - 1
+      else:
+        break
+    spans[j] = key
+
+  var merged: seq[Span]
+  var curLo: 0 .. 100 = spans[0].lo
+  var curHi: 0 .. 100 = spans[0].hi
+  for i in 1 .. 6:
+    if spans[i].lo <= curHi:
+      if spans[i].hi > curHi:
+        curHi = spans[i].hi
+    else:
+      discard merged.push(Span(curLo, curHi))
+      curLo = spans[i].lo
+      curHi = spans[i].hi
+  discard merged.push(Span(curLo, curHi))
+
+  var covered: 0 .. 1000 = 0
+  for i in 0 ..< merged.len:
+    if merged[i].hi >= merged[i].lo:
+      let w = merged[i].hi - merged[i].lo
+      if covered <= 1000 - w:
+        covered = covered + w
+
+  # Merged: [1,10] (9), [15,25] (10), [30,32] (2) -> count=3, covered=21
+  echo "merged=", merged.len, " covered=", covered

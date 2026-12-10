@@ -1,0 +1,30 @@
+# Rosetta: Bell / Aitken Triangle
+# Constructs the Bell triangle row by row:
+#   row[0] = prevRow[last]
+#   row[j] = row[j-1] + prevRow[j-1]
+# whose first column gives the Bell numbers B_1, B_2, ..., B_11.
+
+const MAX_B = 10000000
+
+thread main() =
+  var prev: array[12, 0 .. MAX_B]
+  var cur: array[12, 0 .. MAX_B]
+  prev[0] = 1
+
+  var bells: array[12, 0 .. MAX_B]
+  bells[1] = 1
+
+  for n in 2 .. 11:
+    cur[0] = prev[n - 2]
+    for j in 1 .. 11:
+      if j >= n: break
+      let a = cur[j - 1]
+      let b = prev[j - 1]
+      if a <= MAX_B - b:
+        cur[j] = a + b
+    bells[n] = cur[0]
+    for j in 0 .. 11:
+      prev[j] = cur[j]
+
+  # bells[n] = B_{n-1}: B4=15, B7=877, B9=21147, B10=115975
+  echo "B4=", bells[5], " B7=", bells[8], " B9=", bells[10], " B10=", bells[11]

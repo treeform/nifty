@@ -1,0 +1,27 @@
+# Advent Day 251: Owned `string` Return, `copyFrom`, and Loop Reuse
+# Exercises returning a fresh owned `string` from a helper proc, building
+# formatted labels, copying into a reusable buffer with `copyFrom`, and `clear`.
+
+proc makeTag(prefix: string[8], id: 0 .. 99): string =
+  var outStr: string
+  for i in 0 ..< prefix.len:
+    discard outStr.addByte(prefix[i])
+  discard outStr.addByte('-')
+  let hi = id / 10
+  let lo = id % 10
+  discard outStr.addByte('0' + hi)
+  discard outStr.addByte('0' + lo)
+  return outStr
+
+thread main() =
+  var buf: string
+  var totalLen: 0 .. 1000 = 0
+  for i in 1 .. 4:
+    let tag = makeTag("job", i * 7)
+    if totalLen <= 1000 - tag.len:
+      totalLen = totalLen + tag.len
+    if i == 3:
+      discard buf.copyFrom(tag)
+  let eq = buf == "job-21"
+  buf.clear()
+  echo "totalLen=", totalLen, " eq=", eq, " cleared=", buf.len

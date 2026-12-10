@@ -1,0 +1,51 @@
+# Rosetta: Stern-Brocot Tree Path Encoding and Decoding
+# Encodes a positive reduced fraction p/q as a sequence of L/R steps down the
+# Stern-Brocot tree, and decodes the path back to (p, q) to verify round-trip.
+
+object Frac =
+  p: 1 .. 1000
+  q: 1 .. 1000
+
+proc encodeSB(p0: 1 .. 1000, q0: 1 .. 1000): string[32] =
+  var p: 1 .. 1000 = p0
+  var q: 1 .. 1000 = q0
+  var path: string[32]
+  while p != q max 32:
+    if path.len >= 32:
+      break
+    if p < q:
+      path.addByte('L')
+      q = q - p
+    elif p > q:
+      path.addByte('R')
+      p = p - q
+  return path
+
+proc decodeSB(path: string[32]): Frac =
+  var loP: 0 .. 1000 = 0
+  var loQ: 0 .. 1000 = 1
+  var hiP: 0 .. 1000 = 1
+  var hiQ: 0 .. 1000 = 0
+  for i in 0 ..< path.len:
+    let mP = loP + hiP
+    let mQ = loQ + hiQ
+    if mP <= 1000 and mQ <= 1000:
+      if path[i] == 'L':
+        hiP = mP
+        hiQ = mQ
+      else:
+        loP = mP
+        loQ = mQ
+  let resP = loP + hiP
+  let resQ = loQ + hiQ
+  if resP >= 1 and resP <= 1000 and resQ >= 1 and resQ <= 1000:
+    return Frac(resP, resQ)
+  return Frac(1, 1)
+
+thread main() =
+  # 5/7 -> L R R L (actually: 5<7 L -> 5/2; 5>2 R -> 3/2; 3>2 R -> 1/2; 1<2 L -> 1/1 -> "LRRL")
+  let p1 = encodeSB(5, 7)
+  let d1 = decodeSB(p1)
+  let p2 = encodeSB(13, 8)
+  let d2 = decodeSB(p2)
+  echo "5/7=", p1, " rt1=", (d1.p == 5 and d1.q == 7), " 13/8=", p2, " rt2=", (d2.p == 13 and d2.q == 8)

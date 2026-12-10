@@ -1,0 +1,84 @@
+# Rosetta: Fixed-Capacity LRU Cache (O(1) Get & Put via Doubly-Linked Array)
+# Implements a 3-slot Least Recently Used cache with integer keys 0..15,
+# tracking MRU/LRU order in fixed arrays without heap allocation.
+
+const CAP = 3
+
+object LruCache =
+  keys: array[3, -1 .. 15]
+  vals: array[3, 0 .. 1000]
+  prev: array[3, -1 .. 2]
+  next: array[3, -1 .. 2]
+  head: -1 .. 2
+  tail: -1 .. 2
+  size: 0 .. 3
+
+proc initLru(): LruCache =
+  var c: LruCache
+  for i in 0 .. 2:
+    c.keys[i] = -1
+    c.prev[i] = -1
+    c.next[i] = -1
+  c.head = -1
+  c.tail = -1
+  c.size = 0
+  return c
+
+proc moveToFront(c: var LruCache, idx: 0 .. 2) =
+  if c.head == idx:
+    return
+  let p = c.prev[idx]
+  let n = c.next[idx]
+  if p >= 0: c.next[p] = n
+  if n >= 0: c.prev[n] = p
+  if c.tail == idx: c.tail = p
+  c.prev[idx] = -1
+  c.next[idx] = c.head
+  if c.head >= 0: c.prev[c.head] = idx
+  c.head = idx
+  if c.tail < 0: c.tail = idx
+
+proc lruGet(c: var LruCache, key: 0 .. 15): -1 .. 1000 =
+  for i in 0 .. 2:
+    if c.keys[i] == key:
+      moveToFront(c, i)
+      return c.vals[i]
+  return -1
+
+proc lruPut(c: var LruCache, key: 0 .. 15, val: 0 .. 1000) =
+  for i in 0 .. 2:
+    if c.keys[i] == key:
+      c.vals[i] = val
+      moveToFront(c, i)
+      return
+  var slot: 0 .. 2 = 0
+  if c.size < CAP:
+    slot = c.size
+    c.size = c.size + 1
+    c.keys[slot] = key
+    c.vals[slot] = val
+    c.prev[slot] = -1
+    c.next[slot] = c.head
+    if c.head >= 0: c.prev[c.head] = slot
+    c.head = slot
+    if c.tail < 0: c.tail = slot
+  else:
+    if c.tail >= 0:
+      slot = c.tail
+      c.keys[slot] = key
+      c.vals[slot] = val
+      moveToFront(c, slot)
+
+thread main() =
+  var cache = initLru()
+  lruPut(cache, 1, 100)
+  lruPut(cache, 2, 200)
+  lruPut(cache, 3, 300)
+  let g1 = lruGet(cache, 1)  # 100; LRU order now 1, 3, 2
+  lruPut(cache, 4, 400)      # evicts key 2
+  let g2 = lruGet(cache, 2)  # -1 (evicted)
+  let g3 = lruGet(cache, 3)  # 300
+  lruPut(cache, 5, 500)      # evicts key 1
+  let g4 = lruGet(cache, 1)  # -1 (evicted)
+  let g5 = lruGet(cache, 4)  # 400
+  echo "g1=", g1, " g2=", g2, " g3=", g3, " g4=", g4, " g5=", g5
