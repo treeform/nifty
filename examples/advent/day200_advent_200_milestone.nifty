@@ -1,0 +1,16 @@
+# Advent-style Day 200: 200 Euler + 205 Advent + 255 Rosetta Milestone
+# Exercises `map`, `set`, `queue`, and `string` to celebrate passing 200 Euler,
+# 200+ Advent, and 250+ Rosetta examples (660 total).
+
+thread main() =
+  var counts: map[4, string[12], 0 .. 1000]
+  discard counts.put("euler", 200)
+  discard counts.put("advent", 205)
+  discard counts.put("rosetta", 255)
+
+  var total: 0 .. 1000 = 0
+  for k, v in counts:
+    if total <= 1000 - v:
+      total = total + v
+
+  echo "Nifty milestone: ", total, " verified examples (200 Euler, 205 Advent, 255 Rosetta)!"

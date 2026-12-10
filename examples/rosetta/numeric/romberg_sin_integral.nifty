@@ -1,0 +1,39 @@
+# Rosetta Code: Romberg Integration of sin(x) Over [0, pi]
+# Evaluates integral_0^pi sin(x) dx = 2.0 using Taylor sin(x) and 5-level
+# Romberg Richardson extrapolation.
+
+proc sinTaylor(x: float64): float64 =
+  let x2 = x * x
+  var term = x
+  var s = x
+  for k in 1 .. 14:
+    let denom = float64((2 * k) * (2 * k + 1))
+    term = -term * x2 / denom
+    s = s + term
+  return s
+
+thread main() =
+  let pi: float64 = 3.141592653589793
+  var r: array[5, array[5, float64]]
+
+  var h = pi
+  r[0][0] = 0.5 * h * (sinTaylor(0.0) + sinTaylor(pi))
+
+  var nSteps: 1 .. 64 = 1
+  for i in 1 ..< 5:
+    h = h * 0.5
+    var sum: float64 = 0.0
+    var k: 1 .. 64 = 1
+    while k <= nSteps max 64:
+      sum = sum + sinTaylor(float64(2 * k - 1) * h)
+      if k < 64: k = k + 1
+      else: break
+    r[i][0] = 0.5 * r[i - 1][0] + h * sum
+    var p4: float64 = 4.0
+    for j in 1 .. i:
+      r[i][j] = r[i][j - 1] + (r[i][j - 1] - r[i - 1][j - 1]) / (p4 - 1.0)
+      p4 = p4 * 4.0
+    if nSteps <= 32:
+      nSteps = nSteps * 2
+
+  echo "romberg*10^8 = ", (r[4][4] * 100000000.0 + 0.5).toInt

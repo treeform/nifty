@@ -1,0 +1,30 @@
+# Advent-style Day 202: Nested Dense `map` Field Inside `object Metrics`
+# Exercises mutating a `map[0 .. 15, 0 .. 1000]` field inside a struct passed
+# by `var`, accumulating bucketed counters and computing summary stats.
+
+object Metrics =
+  name: string[16]
+  buckets: map[0 .. 15, 0 .. 1000]
+
+proc recordHit(m: var Metrics, bucket: 0 .. 15, weight: 1 .. 100) =
+  let prev = m.buckets.get(bucket, 0)
+  if prev <= 1000 - weight:
+    m.buckets.put(bucket, prev + weight)
+
+proc sumMetrics(m: Metrics): 0 .. 20000 =
+  var s: 0 .. 20000 = 0
+  for k, v in m.buckets:
+    if s <= 20000 - v:
+      s = s + v
+  return s
+
+thread main() =
+  var m: Metrics
+  m.name = "api-latency"
+  recordHit(m, 2, 15)
+  recordHit(m, 5, 40)
+  recordHit(m, 2, 25)
+  recordHit(m, 11, 100)
+  recordHit(m, 5, 10)
+
+  echo m.name, " buckets=", m.buckets.len, " sum=", sumMetrics(m)

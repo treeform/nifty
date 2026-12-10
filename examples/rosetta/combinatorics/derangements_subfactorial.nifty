@@ -1,0 +1,19 @@
+# Rosetta Code: Subfactorial / Derangements (!n) Recurrence
+# Computes !0 .. !12 via !n = (n - 1) * (!(n - 1) + !(n - 2)) and verifies
+# !12 = 176214841.
+
+const MAX_N = 12
+
+thread main() =
+  var d: array[MAX_N + 1, 0 .. 500000000]
+  d[0] = 1
+  d[1] = 0
+  for n in 2 .. MAX_N:
+    let prev1 = d[n - 1]
+    let prev2 = d[n - 2]
+    if prev1 <= 200000000 and prev2 <= 200000000:
+      let s = prev1 + prev2
+      if s <= 500000000 / 12:
+        d[n] = (n - 1) * s
+
+  echo "!5=", d[5], " !9=", d[9], " !12=", d[12]

@@ -1,0 +1,54 @@
+# Project Euler #607: Marsh Crossing
+# Find the shortest travel time from A to B (distance 100 leagues) crossing
+# 5 parallel marsh strips of width 10 leagues with speeds 9, 8, 7, 6, 5 (and 10 outside).
+# Uses Snell's law: sin(theta_i) / v_i = c, binary searching on c in (0, 1/10).
+# Expected answer: 13.1265108586 (scaled by 10^10 -> 131265108586).
+
+proc sqrt64(x: float64): float64 =
+  if x <= 0.0:
+    return 0.0
+  var g = x
+  if g < 1.0:
+    g = 1.0
+  for _ in 0 ..< 40:
+    if g > 0.0:
+      g = (g + x / g) * 0.5
+  return g
+
+thread main() =
+  # Rotate coordinates so marsh strips are perpendicular to the x-axis.
+  # Distance AB = 100 at 45 degrees to the marsh normal =>
+  #   total deltaX = 100 / sqrt(2) = 50 * sqrt(2)
+  #   total deltaY = 100 / sqrt(2) = 50 * sqrt(2)
+  # Five marsh strips have total x-width 50, leaving (50*sqrt(2) - 50) in normal terrain (v=10).
+  let s2 = sqrt64(2.0)
+  let targetY = 50.0 * s2
+  let normalW = 50.0 * s2 - 50.0
+
+  let widths: array[6, float64] = [normalW, 10.0, 10.0, 10.0, 10.0, 10.0]
+  let speeds: array[6, float64] = [10.0, 9.0, 8.0, 7.0, 6.0, 5.0]
+
+  var lo: float64 = 0.0
+  var hi: float64 = 0.0999999
+  for _ in 0 ..< 80:
+    let mid = (lo + hi) * 0.5
+    var ySum: float64 = 0.0
+    for i in 0 ..< 6:
+      let s = mid * speeds[i]
+      let cosT = sqrt64(1.0 - s * s)
+      if cosT > 0.0000000001:
+        ySum = ySum + widths[i] * (s / cosT)
+    if ySum < targetY:
+      lo = mid
+    else:
+      hi = mid
+
+  let c = (lo + hi) * 0.5
+  var totalTime: float64 = 0.0
+  for i in 0 ..< 6:
+    let s = c * speeds[i]
+    let cosT = sqrt64(1.0 - s * s)
+    if cosT > 0.0000000001:
+      totalTime = totalTime + widths[i] / (speeds[i] * cosT)
+
+  echo "Euler #607 * 10^10 = ", (totalTime * 10000000000.0 + 0.5).toInt

@@ -1,0 +1,50 @@
+# Advent-style Day 203: Single-Precision `float32` 3D Ray-Sphere Intersection
+# Intersects rays against a sphere in `float32` returning `Hit?` (`object Hit`).
+
+object Vec3 =
+  x: float32
+  y: float32
+  z: float32
+
+object Hit =
+  t: float32
+
+proc dot3(a: Vec3, b: Vec3): float32 =
+  return a.x * b.x + a.y * b.y + a.z * b.z
+
+proc sub3(a: Vec3, b: Vec3): Vec3 =
+  return Vec3(a.x - b.x, a.y - b.y, a.z - b.z)
+
+proc sqrt32(x: float32): float32 =
+  if x <= 0.0:
+    return 0.0
+  var g: float32 = x
+  if g < 1.0:
+    g = 1.0
+  for _ in 0 ..< 16:
+    if g > 0.0:
+      g = (g + x / g) * 0.5
+  return g
+
+proc raySphere(ro: Vec3, rd: Vec3, center: Vec3, radius: float32): Hit? =
+  let oc = sub3(ro, center)
+  let a = dot3(rd, rd)
+  let b = 2.0 * dot3(oc, rd)
+  let c = dot3(oc, oc) - radius * radius
+  let disc = b * b - 4.0 * a * c
+  if disc < 0.0 or a <= 0.00001:
+    return none
+  let t = (-b - sqrt32(disc)) / (2.0 * a)
+  if t < 0.0:
+    return none
+  return Hit(t)
+
+thread main() =
+  let center = Vec3(0.0, 0.0, 5.0)
+  let h1 = raySphere(Vec3(0.0, 0.0, 0.0), Vec3(0.0, 0.0, 1.0), center, 2.0)
+  let h2 = raySphere(Vec3(0.0, 3.0, 0.0), Vec3(0.0, 0.0, 1.0), center, 2.0)
+  let h3 = raySphere(Vec3(0.0, 1.0, 0.0), Vec3(0.0, 0.0, 1.0), center, 2.0)
+
+  let t1 = (h1.or(Hit(0.0)).t * 1000.0 + 0.5).toInt
+  let t3 = (h3.or(Hit(0.0)).t * 1000.0 + 0.5).toInt
+  echo "h1.t*1000=", t1, " h2.ok=", h2.ok, " h3.t*1000=", t3

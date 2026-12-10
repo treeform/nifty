@@ -1,0 +1,43 @@
+# Rosetta Code: Monotonic Queue Sliding Window Maximum
+# Computes the maximum of every length-3 window in O(n) time using an
+# array-backed decreasing deque.
+
+const N = 10
+const K = 3
+
+thread main() =
+  let arr: array[N, -100 .. 100] = [1, 3, -1, -3, 5, 3, 6, 7, 2, 4]
+  var deq: array[N, 0 ..< N]
+  var head: 0 .. N = 0
+  var tail: 0 .. N = 0
+
+  var sumMax: -1000 .. 1000 = 0
+  var winCount: 0 .. N = 0
+  for i in 0 ..< N:
+    while head < tail max N:
+      if head < N and deq[head] + K <= i:
+        head = head + 1
+      else:
+        break
+    while head < tail max N:
+      if tail >= 1 and tail <= N:
+        let bi = deq[tail - 1]
+        if arr[bi] <= arr[i]:
+          tail = tail - 1
+        else:
+          break
+      else:
+        break
+    if tail < N:
+      deq[tail] = i
+      tail = tail + 1
+    if i >= K - 1 and head < N:
+      let m = arr[deq[head]]
+      let nxt = sumMax + m
+      if nxt >= -1000 and nxt <= 1000:
+        sumMax = nxt
+      if winCount < N:
+        winCount = winCount + 1
+
+  # Windows maxes: 3, 3, 5, 5, 6, 7, 7, 7 -> sum = 43
+  echo "windows=", winCount, " sumMax=", sumMax

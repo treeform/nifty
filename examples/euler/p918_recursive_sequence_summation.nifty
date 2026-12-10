@@ -1,0 +1,48 @@
+# Project Euler #918: Recursive Sequence Summation
+# Given a_1 = 1, a_{2n} = 2*a_n, a_{2n+1} = a_n - 3*a_{n+1}, find S(10^12).
+# Telescoping identity: S(2N) = 4 - a_N, so S(10^12) = 4 - a_{5 * 10^11}.
+# Computes (a_k, a_{k+1}) in O(log k) = 40 steps by scanning bits of k from MSB to LSB.
+# Expected answer: -6999033352333308.
+
+const TARGET_N = 500000000000
+const BOUND = 1000000000000000000
+
+thread main() =
+  # Extract bits of TARGET_N (MSB first)
+  var bits: array[60, 0 .. 1]
+  var nBits: 0 .. 60 = 0
+  var t: 0 .. TARGET_N = TARGET_N
+  while t > 0 max 60:
+    if nBits < 60:
+      bits[nBits] = t bitand 1
+      nBits = nBits + 1
+    t = t shr 1
+
+  # Start at k = 1: (a_1, a_2) = (1, 2)
+  var ak: -BOUND .. BOUND = 1
+  var ak1: -BOUND .. BOUND = 2
+
+  # Scan remaining bits from nBits - 2 down to 0
+  var idx: 0 .. 60 = 0
+  if nBits >= 1:
+    idx = nBits - 1
+  while idx > 0 max 60:
+    idx = idx - 1
+    let b = bits[idx]
+    if b == 0:
+      # k -> 2k: (a_{2k}, a_{2k+1}) = (2*a_k, a_k - 3*a_{k+1})
+      if ak >= -BOUND / 4 and ak <= BOUND / 4 and ak1 >= -BOUND / 4 and ak1 <= BOUND / 4:
+        let nk = 2 * ak
+        let nk1 = ak - 3 * ak1
+        ak = nk
+        ak1 = nk1
+    else:
+      # k -> 2k+1: (a_{2k+1}, a_{2k+2}) = (a_k - 3*a_{k+1}, 2*a_{k+1})
+      if ak >= -BOUND / 4 and ak <= BOUND / 4 and ak1 >= -BOUND / 4 and ak1 <= BOUND / 4:
+        let nk = ak - 3 * ak1
+        let nk1 = 2 * ak1
+        ak = nk
+        ak1 = nk1
+
+  let ans = 4 - ak
+  echo "Euler #918 = ", ans

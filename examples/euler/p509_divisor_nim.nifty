@@ -1,0 +1,33 @@
+# Project Euler #509: Divisor Nim
+# Count winning triples (a, b, c) with 1 <= a, b, c <= 123456787654321 in
+# Divisor Nim, modulo 1234567890.
+# Grundy value of n is v_2(n) (trailing zeros in binary).
+# Expected answer: 151725678.
+
+const N = 123456787654321
+const MODP = 1234567890
+
+proc mulMod(a0: 0 .. MODP, b0: 0 .. MODP): 0 .. MODP =
+  return (a0 * b0) % MODP
+
+thread main() =
+  # cnt[k] = count of x in 1..N with v_2(x) == k, for k = 0..47
+  var cnt: array[48, 0 .. MODP]
+  var rem: 0 .. N = N
+  for k in 0 ..< 48:
+    let oddPart = (rem + 1) / 2
+    cnt[k] = oddPart % MODP
+    rem = rem / 2
+
+  var losing: 0 .. MODP = 0
+  for k1 in 0 ..< 48:
+    for k2 in 0 ..< 48:
+      let k3 = k1 bitxor k2
+      if k3 < 48:
+        let term = mulMod(mulMod(cnt[k1], cnt[k2]), cnt[k3])
+        losing = (losing + term) % MODP
+
+  let nMod = N % MODP
+  let total = mulMod(mulMod(nMod, nMod), nMod)
+  let winning = (total + MODP - losing) % MODP
+  echo "Euler #509 = ", winning

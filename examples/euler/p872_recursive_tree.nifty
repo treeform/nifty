@@ -1,0 +1,38 @@
+# Project Euler #872: Recursive Tree
+# Find f(10^17, 9^17), the sum of node values along the path from root n to k
+# in the recursive tree T_n.
+# Path from n to k subtracts the set bits of (n - k) from LSB to MSB.
+# Expected answer: 2903144925319290239.
+
+const MAX_V = 9000000000000000000
+
+proc pow17(base: 1 .. 10): 1 .. MAX_V =
+  var r: 1 .. MAX_V = 1
+  for _ in 0 ..< 17:
+    if r <= MAX_V / 10:
+      r = r * base
+  return r
+
+thread main() =
+  let n = pow17(10)
+  let k = pow17(9)
+  var diff: 0 .. MAX_V = 0
+  if n >= k:
+    diff = n - k
+
+  var cur: 0 .. MAX_V = n
+  var total: 0 .. MAX_V = n
+  var bit: 1 .. MAX_V = 1
+  var rem: 0 .. MAX_V = diff
+
+  while rem > 0 max 62:
+    if (rem bitand 1) == 1:
+      if cur >= bit:
+        cur = cur - bit
+      if total <= MAX_V - cur:
+        total = total + cur
+    rem = rem shr 1
+    if bit <= MAX_V / 2:
+      bit = bit * 2
+
+  echo "Euler #872 = ", total

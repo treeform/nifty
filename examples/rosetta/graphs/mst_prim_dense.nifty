@@ -1,0 +1,41 @@
+# Rosetta Code: Dense Prim's Minimum Spanning Tree (O(V^2))
+# Computes the MST weight of a 6-vertex complete weighted graph without a heap.
+
+const V = 6
+const INF = 10000
+
+thread main() =
+  let w: array[V, array[V, 0 .. INF]] = [
+    [  0,   4,   2, INF, INF, INF],
+    [  4,   0,   1,   5, INF, INF],
+    [  2,   1,   0,   8,  10, INF],
+    [INF,   5,   8,   0,   2,   6],
+    [INF, INF,  10,   2,   0,   3],
+    [INF, INF, INF,   6,   3,   0]
+  ]
+
+  var inMst: set[0 .. 5]
+  var key: array[V, 0 .. INF]
+  for i in 0 ..< V:
+    key[i] = INF
+  key[0] = 0
+
+  var mstWeight: 0 .. 50000 = 0
+  for _ in 0 ..< V:
+    var u: -1 .. 5 = -1
+    var bestKey: 0 .. INF = INF
+    for v in 0 ..< V:
+      if not inMst.contains(v) and key[v] < bestKey:
+        bestKey = key[v]
+        u = v
+    if u < 0:
+      break
+    inMst.incl(u)
+    if mstWeight <= 50000 - bestKey:
+      mstWeight = mstWeight + bestKey
+    for v in 0 ..< V:
+      if not inMst.contains(v) and w[u][v] < key[v]:
+        key[v] = w[u][v]
+
+  # MST edges: 0-2 (2), 2-1 (1), 1-3 (5), 3-4 (2), 4-5 (3) -> total = 13
+  echo "mstVertices=", inMst.len, " mstWeight=", mstWeight

@@ -1,0 +1,39 @@
+# Project Euler #321: Swapping Counters
+# Find the sum of the first 40 values of n for which M(n) = n*(n + 2) is a
+# triangular number T_k = k*(k + 1)/2.
+# Pell equation: (2k + 1)^2 - 8*(n + 1)^2 = -7, two families:
+#   (x, y) = (2, 5) and (4, 11), advancing via (x, y) -> (3x + y, 8x + 3y), n = x - 1.
+# Expected answer: 2470433131948040.
+
+const MAX_V = 9000000000000000000
+
+thread main() =
+  var x1: 1 .. MAX_V = 2
+  var y1: 1 .. MAX_V = 5
+  var x2: 1 .. MAX_V = 4
+  var y2: 1 .. MAX_V = 11
+
+  var total: 0 .. MAX_V = 0
+  # 20 terms from each family = first 40 terms in ascending order
+  for _ in 0 ..< 20:
+    let n1 = x1 - 1
+    let n2 = x2 - 1
+    if total <= MAX_V - n1:
+      total = total + n1
+    if total <= MAX_V - n2:
+      total = total + n2
+
+    if x1 <= MAX_V / 12 and y1 <= MAX_V / 12:
+      let nx1 = 3 * x1 + y1
+      let ny1 = 8 * x1 + 3 * y1
+      if nx1 <= MAX_V and ny1 <= MAX_V:
+        x1 = nx1
+        y1 = ny1
+    if x2 <= MAX_V / 12 and y2 <= MAX_V / 12:
+      let nx2 = 3 * x2 + y2
+      let ny2 = 8 * x2 + 3 * y2
+      if nx2 <= MAX_V and ny2 <= MAX_V:
+        x2 = nx2
+        y2 = ny2
+
+  echo "Euler #321 = ", total

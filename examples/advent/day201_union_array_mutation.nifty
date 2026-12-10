@@ -1,0 +1,48 @@
+# Advent-style Day 201: In-Place Tagged-Union State Machine Array
+# Transitions an array of 6 job states (`Pending -> Running -> Done`) in place
+# over multiple ticks, exercising variant replacement inside `array[6, JobState]`.
+
+object Pending =
+  waitTicks: 0 .. 10
+
+object Running =
+  remaining: 1 .. 10
+
+object Done =
+  elapsed: 1 .. 50
+
+type JobState = Pending or Running or Done
+
+thread main() =
+  var jobs: array[6, JobState]
+  jobs[0] = Pending(1)
+  jobs[1] = Pending(2)
+  jobs[2] = Running(3)
+  jobs[3] = Pending(0)
+  jobs[4] = Running(1)
+  jobs[5] = Pending(3)
+
+  for tick in 1 .. 10:
+    for i in 0 ..< 6:
+      let st = jobs[i]
+      if type(st) == Pending:
+        if st.waitTicks == 0:
+          jobs[i] = Running(2)
+        elif st.waitTicks >= 1:
+          jobs[i] = Pending(st.waitTicks - 1)
+      elif type(st) == Running:
+        if st.remaining == 1:
+          jobs[i] = Done(tick)
+        elif st.remaining >= 2:
+          jobs[i] = Running(st.remaining - 1)
+
+  var doneCount: 0 .. 6 = 0
+  var totalElapsed: 0 .. 500 = 0
+  for i in 0 ..< 6:
+    let st = jobs[i]
+    if type(st) == Done:
+      if doneCount < 6: doneCount = doneCount + 1
+      if totalElapsed <= 500 - st.elapsed:
+        totalElapsed = totalElapsed + st.elapsed
+
+  echo "done=", doneCount, "/6 totalElapsed=", totalElapsed

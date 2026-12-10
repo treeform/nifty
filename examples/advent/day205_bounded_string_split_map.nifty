@@ -1,0 +1,53 @@
+# Advent-style Day 205: Comma-Separated `key:val` Parser into Sparse `map`
+# Splits `"cpu:85,mem:62,disk:40,net:18,bad:xx"` into a sorted `map[16, string[12], 0 .. 1000]`
+# using `string.toInt` and `.or(0)`.
+
+thread main() =
+  let raw: string[128] = "cpu:85,mem:62,disk:40,net:18,bad:xx"
+  var metrics: map[16, string[12], 0 .. 1000]
+
+  var pos: 0 .. 128 = 0
+  while pos < raw.len max 128:
+    var colonPos: -1 .. 128 = -1
+    var commaPos: 0 .. 128 = pos
+    while commaPos < raw.len max 128:
+      if raw[commaPos] == ',':
+        break
+      if raw[commaPos] == ':' and colonPos < 0:
+        colonPos = commaPos
+      if commaPos < 128:
+        commaPos = commaPos + 1
+      else:
+        break
+
+    if colonPos > pos:
+      var key: string[12]
+      var valStr: string[12]
+      var i: 0 .. 128 = pos
+      while i < colonPos max 12:
+        if i < raw.len and key.len < 12:
+          discard key.addByte(raw[i])
+        if i < 128: i = i + 1
+        else: break
+      if colonPos < 128:
+        var j: 0 .. 128 = colonPos + 1
+        while j < commaPos max 12:
+          if j < raw.len and valStr.len < 12:
+            discard valStr.addByte(raw[j])
+          if j < 128: j = j + 1
+          else: break
+      let parsed = valStr.toInt
+      if parsed.ok and parsed >= 0 and parsed <= 1000:
+        discard metrics.put(key, parsed)
+
+    if commaPos < 127:
+      pos = commaPos + 1
+    else:
+      break
+
+  var total: 0 .. 10000 = 0
+  for k, v in metrics:
+    if total <= 10000 - v:
+      total = total + v
+
+  echo "validKeys=", metrics.len, " sum=", total, " cpu=", metrics.get("cpu", 0)

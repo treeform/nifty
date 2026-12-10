@@ -1,0 +1,108 @@
+# Project Euler #725: Digit Sum Numbers
+# Find S(2020) mod 10^16, the sum of all 2020-digit numbers where one digit
+# equals the sum of all other digits.
+# Uses DP over (sum of non-zero non-max digits <= 9, count of non-zero digits <= 9)
+# combined with exact binomial weights and the 16-digit repunit 1111111111111111.
+# Expected answer: 4598797036650685.
+
+const MOD16 = 10000000000000000
+const REP16 = 1111111111111111
+const N_DIG = 2020
+
+proc mulMod16(a0: 0 .. MOD16, b0: 0 .. MOD16): 0 .. MOD16 =
+  var res: 0 .. MOD16 = 0
+  var a: 0 .. MOD16 = a0 % MOD16
+  var b: 0 .. MOD16 = b0
+  while b > 0 max 64:
+    if (b bitand 1) == 1:
+      res = (res + a) % MOD16
+    a = (a + a) % MOD16
+    b = b shr 1
+  return res
+
+thread main() =
+  # DP: ways[k][s] = number of ordered k-tuples of digits in 1..9 summing to s (k <= 9, s <= 9).
+  # Every digit-sum number of length N_DIG has:
+  #   - one special digit d in 1..9 (the maximum digit)
+  #   - k non-zero digits in 1..9 summing to d (1 <= k <= d)
+  #   - (N_DIG - 1 - k) zeros.
+  # Careful: if k == 1, the other digit is also d, so the pair (d, d) is symmetric (divide by 2).
+  # Actually, for ANY valid multiset with max digit d appearing m times:
+  #   If k == 1, the multiset is {d, d} (and zeros): sum of digits = 2*d, count of arrangements
+  #   is C(N_DIG, 2), and each position has average digit (2*d) / N_DIG =>
+  #   total contribution to sum of digits at one position = C(N_DIG, 2) * (2*d) / N_DIG = (N_DIG - 1) * d!
+  #   If k >= 2, all other k digits are strictly < d (since they are >= 1 and sum to d), so d is UNIQUE!
+  #   For each ordered k-tuple summing to d (there are ways[k][d] of them), choosing positions for
+  #   the (k + 1) distinct slots among N_DIG positions gives C(N_DIG, k + 1) * (k + 1) / (k + 1) ...
+  #   Wait: choosing 1 position for d (N_DIG ways), then k positions in order for the k-tuple:
+  #   number of strings = N_DIG * C(N_DIG - 1, k) * ways[k][d] / k! ? No! `ways[k][d]` already counts
+  #   ordered k-tuples, so placing them into k chosen positions (in left-to-right order) gives
+  #   C(N_DIG, k + 1) * (k + 1) * ways[k][d] = N_DIG * C(N_DIG - 1, k) * ways[k][d] strings!
+  #   And the sum of digits of EACH such string is 2 * d, uniformly distributed over N_DIG positions,
+  #   so the sum of digits at ANY single position is:
+  #     (N_DIG * C(N_DIG - 1, k) * ways[k][d]) * (2 * d) / N_DIG = C(N_DIG - 1, k) * ways[k][d] * 2 * d!!
+  #   CHECK k = 1: C(N_DIG - 1, 1) * 1 * 2 * d / 2 = (N_DIG - 1) * d!
+  #   Then multiply the single-position digit sum by REP16 = 1111111111111111 mod 10^16!!
+
+  var ways: array[10, array[10, 0 .. 1000]]
+  ways[0][0] = 1
+  for k in 1 .. 9:
+    for s in 1 .. 9:
+      var acc: 0 .. 1000 = 0
+      for d in 1 .. s:
+        if s >= d:
+          let prev = ways[k - 1][s - d]
+          if acc <= 1000 - prev:
+            acc = acc + prev
+      ways[k][s] = acc
+
+  # Compute C(N_DIG - 1, k) for k = 1..9 (fits easily in int64: C(2019, 9) ~ 1.5e24? Wait!)
+  # C(2019, 9) ~ 2019^9 / 9! ~ 1.5e24 > 10^16! So compute C(2019, k) by exact division of
+  # small factors BEFORE reducing mod 10^16!
+  # Even simpler: multiply 2019 * 2018 * ... * (2019 - k + 1) by cancelling factors of 2..9 first!
+  var binomMod: array[10, 0 .. MOD16]
+  for k in 1 .. 9:
+    var nums: array[9, 1 .. 3000]
+    for i in 0 ..< k:
+      nums[i] = N_DIG - 1 - i
+    for d in 2 .. k:
+      var remD: 1 .. 9 = d
+      for i in 0 ..< k:
+        # Divide gcd(nums[i], remD)
+        var a: 1 .. 3000 = nums[i]
+        var b: 1 .. 9 = remD
+        while b > 0 max 16:
+          let t = a % b
+          a = b
+          if t == 0:
+            break
+          b = t
+        if a > 1:
+          let q1 = nums[i] / a
+          if q1 >= 1:
+            nums[i] = q1
+          let q2 = remD / a
+          if q2 >= 1:
+            remD = q2
+        if remD == 1:
+          break
+    var prod: 0 .. MOD16 = 1
+    for i in 0 ..< k:
+      prod = mulMod16(prod, nums[i])
+    binomMod[k] = prod
+
+  var posDigitSum: 0 .. MOD16 = 0
+  for d in 1 .. 9:
+    # k = 1 case: (N_DIG - 1) * d
+    let t1 = ((N_DIG - 1) * d) % MOD16
+    posDigitSum = (posDigitSum + t1) % MOD16
+    # k = 2..d cases: C(N_DIG - 1, k) * ways[k][d] * 2 * d
+    for k in 2 .. d:
+      let w = ways[k][d]
+      if w > 0:
+        let factor = (w * 2 * d) % MOD16
+        let term = mulMod16(binomMod[k], factor)
+        posDigitSum = (posDigitSum + term) % MOD16
+
+  let ans = mulMod16(posDigitSum, REP16)
+  echo "Euler #725 = ", ans

@@ -1,0 +1,44 @@
+# Advent-style Day 204: 4-Worker Dynamic Task Claiming via `Lock`
+# Four worker threads dynamically claim task IDs 1..40 from a `Lock`-protected
+# counter, compute each task's square, and report partial sums on a channel.
+
+var claimLock: Lock
+var nextTask: 0 .. 41
+var sumCh: channel[8, 0 .. 50000]
+
+proc claimWorker() =
+  var localSum: 0 .. 50000 = 0
+  while true max 45:
+    var id: 0 .. 41 = 0
+    with claimLock:
+      if nextTask < 40:
+        nextTask = nextTask + 1
+        id = nextTask
+    if id == 0:
+      break
+    let sq = id * id
+    if localSum <= 50000 - sq:
+      localSum = localSum + sq
+  sumCh.send(localSum)
+
+thread w1() =
+  claimWorker()
+
+thread w2() =
+  claimWorker()
+
+thread w3() =
+  claimWorker()
+
+thread w4() =
+  claimWorker()
+
+thread main() =
+  var total: 0 .. 200000 = 0
+  for _ in 0 ..< 4:
+    let part = sumCh.recv()
+    if total <= 200000 - part:
+      total = total + part
+
+  # sum(k^2, k=1..40) = 40*41*81/6 = 22140
+  echo "sumSquares(1..40) = ", total

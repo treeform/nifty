@@ -1,0 +1,44 @@
+# Project Euler #313: Sliding Game
+# Count grids m x n (m, n >= 2) whose minimum move count S(m, n) equals p^2
+# for some prime p < 1,000,000.
+# For m > n >= 2, S(m, n) = 6*m + 2*n - 13 = p^2 => 3*m + n = (p^2 + 13) / 2.
+# Expected answer: 2057774861813004.
+
+const LIM = 1000000
+const MAX_ANS = 9000000000000000000
+
+thread main() =
+  var isComp: array[LIM, bool]
+  for i in 2 .. 1000:
+    if not isComp[i]:
+      var j: 4 .. LIM + 1000 = i * i
+      while j < LIM max LIM:
+        isComp[j] = true
+        j = j + i
+
+  var total: 0 .. MAX_ANS = 0
+  # Odd primes p in 3 ..< LIM
+  var p: 3 .. LIM = 3
+  while p < LIM max LIM:
+    if not isComp[p]:
+      let k = (p * p + 13) / 2
+      # Need n >= 2, 4*n < k => n <= (k - 1) / 4, and n == k (mod 3).
+      # First n >= 2 with n == k (mod 3):
+      let r = k % 3
+      var firstN: 2 .. 4 = 2
+      if r == 0: firstN = 3
+      elif r == 1: firstN = 4
+      else: firstN = 2
+      if k >= 1:
+        let maxN = (k - 1) / 4
+        if maxN >= firstN:
+          let cnt = (maxN - firstN) / 3 + 1
+          let add = cnt * 2
+          if total <= MAX_ANS - add:
+            total = total + add
+    if p <= LIM - 2:
+      p = p + 2
+    else:
+      break
+
+  echo "Euler #313 = ", total

@@ -151,3 +151,7 @@ Friction points observed while porting Project Euler (`examples/euler/`) and Adv
 39. **`none` cannot be passed directly to an object constructor's optional field**
     - Observed in: `examples/advent/day198_optional_struct_field_chain.nifty`
     - Calling `Config(none, none, none)` where `Config`'s fields are optional (`1 .. 65535?`, `RetryCfg?`) fails with `none needs an optional destination`, requiring pre-declaring typed `let noPort: 1 .. 65535? = none` locals first.
+
+40. **Index-assigning a `map` field inside an object (`m.buckets[k] = v`) is rejected**
+    - Observed in: `examples/advent/day202_nested_map_in_object.nifty`
+    - Writing `m.buckets[k] = v` on a dense `map` field inside a `var` struct fails with `write a map through a plain variable name`, whereas `m.buckets.put(k, v)` works on the same field.

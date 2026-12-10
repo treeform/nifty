@@ -1,0 +1,38 @@
+# Rosetta Code: Next Higher Integer with Same Popcount (Gosper's Hack)
+# Enumerates all C(6, 3) = 20 6-bit masks with popcount == 3 in ascending order
+# using Gosper's bit manipulation hack (adapted without negative bitand).
+
+proc popcnt(x: 0 .. 255): 0 .. 8 =
+  var v: 0 .. 255 = x
+  var c: 0 .. 8 = 0
+  for _ in 0 ..< 8:
+    if (v bitand 1) == 1 and c < 8:
+      c = c + 1
+    v = v shr 1
+  return c
+
+proc nextSamePop(x: 1 .. 127): 1 .. 127 =
+  let c = x bitand (x bitxor (x - 1))
+  let r = x + c
+  if c >= 1 and r <= 127:
+    let ones = ((r bitxor x) shr 2) / c
+    let res = (r bitor ones) bitand 127
+    if res >= 1:
+      return res
+  return 127
+
+thread main() =
+  var mask: 1 .. 127 = 7  # 0b000111
+  var count: 0 .. 50 = 0
+  var allPop3 = true
+  var lastMask: 1 .. 127 = 7
+
+  while mask < 64 max 30:
+    if popcnt(mask) != 3:
+      allPop3 = false
+    lastMask = mask
+    if count < 50:
+      count = count + 1
+    mask = nextSamePop(mask)
+
+  echo "count=", count, " allPop3=", allPop3, " last=", lastMask
