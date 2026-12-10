@@ -1,0 +1,31 @@
+# Rosetta: Longest Valid Parentheses Substring
+# Computes the length of the longest well-formed parentheses substring in O(n)
+# time using an index stack initialized with a -1 sentinel base.
+
+proc longestValid(s: string[64]): 0 .. 64 =
+  var stk: seq[-1 .. 64]
+  discard stk.push(-1)
+  var best: 0 .. 64 = 0
+  for i in 0 ..< s.len:
+    if s[i] == '(':
+      if i <= 64:
+        discard stk.push(i)
+    else:
+      if stk.len > 0:
+        discard stk.pop()
+      if stk.len == 0:
+        if i <= 64:
+          discard stk.push(i)
+      else:
+        let top = stk[stk.len - 1]
+        let span = i - top
+        if span > best and span <= 64:
+          best = span
+  return best
+
+thread main() =
+  let s1: string[64] = "(()"
+  let s2: string[64] = ")()())"
+  let s3: string[64] = "((())())(()"
+  let s4: string[64] = ")()((())())("
+  echo "a=", longestValid(s1), " b=", longestValid(s2), " c=", longestValid(s3), " d=", longestValid(s4)

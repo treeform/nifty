@@ -1,0 +1,119 @@
+# Project Euler #161: Triominoes
+# Count ways to tile a 9x12 grid using L-shaped and straight I-shaped triominoes.
+# Uses cell-by-cell broken-profile DP with a 19-bit lookahead mask stored in
+# a compact open-addressed hash table (size 16384).
+# Expected answer: 20574308184277971.
+
+const R = 9
+const C = 12
+const HT_SZ = 16384
+const HT_MASK = 16383
+const MAX_MASK = 524287
+const MAX_WAYS = 100000000000000000
+
+proc htInsert(keys: var seq[-1 .. MAX_MASK], vals: var seq[0 .. MAX_WAYS], used: var seq[0 .. HT_MASK], key: 0 .. MAX_MASK, add: 0 .. MAX_WAYS) =
+  var h: 0 .. HT_MASK = ((key * 2654435761) shr 18) bitand HT_MASK
+  var step: 0 .. HT_MASK = 0
+  while step < HT_SZ max 16384:
+    if h < keys.len and h < vals.len:
+      if keys[h] == -1:
+        keys[h] = key
+        vals[h] = add
+        discard used.push(h)
+        return
+      elif keys[h] == key:
+        if vals[h] <= MAX_WAYS - add:
+          vals[h] = vals[h] + add
+        return
+    h = (h + 1) bitand HT_MASK
+    if step < HT_MASK: step = step + 1
+    else: break
+
+thread main() =
+  var curKeys: seq[-1 .. MAX_MASK]
+  var curVals: seq[0 .. MAX_WAYS]
+  var nxtKeys: seq[-1 .. MAX_MASK]
+  var nxtVals: seq[0 .. MAX_WAYS]
+  for i in 0 ..< HT_SZ:
+    discard curKeys.push(-1)
+    discard curVals.push(0)
+    discard nxtKeys.push(-1)
+    discard nxtVals.push(0)
+
+  var curUsed: seq[0 .. HT_MASK]
+  var nxtUsed: seq[0 .. HT_MASK]
+  htInsert(curKeys, curVals, curUsed, 0, 1)
+
+  let bR = 1 shl R       # 512
+  let bRm1 = 1 shl (R - 1) # 256
+  let bRp1 = 1 shl (R + 1) # 1024
+  let b2R = 1 shl (2 * R)  # 262144
+
+  for col in 0 ..< C:
+    for row in 0 ..< R:
+      for ui in 0 ..< curUsed.len:
+        let slot = curUsed[ui]
+        if slot >= curKeys.len or slot >= curVals.len: continue
+        let mask = curKeys[slot]
+        let ways = curVals[slot]
+        if mask < 0: continue
+        if (mask bitand 1) != 0:
+          let nm = mask shr 1
+          if nm <= MAX_MASK:
+            htInsert(nxtKeys, nxtVals, nxtUsed, nm, ways)
+          continue
+        # 1. Vertical I: (r,c), (r+1,c), (r+2,c)
+        if row + 2 < R and (mask bitand 6) == 0:
+          let nm = (mask bitor 7) shr 1
+          if nm <= MAX_MASK:
+            htInsert(nxtKeys, nxtVals, nxtUsed, nm, ways)
+        # 2. Horizontal I: (r,c), (r,c+1), (r,c+2)
+        if col + 2 < C and (mask bitand (bR bitor b2R)) == 0:
+          let nm = (mask bitor 1 bitor bR bitor b2R) shr 1
+          if nm <= MAX_MASK:
+            htInsert(nxtKeys, nxtVals, nxtUsed, nm, ways)
+        # 3. L1: (r,c), (r+1,c), (r,c+1)
+        if row + 1 < R and col + 1 < C and (mask bitand (2 bitor bR)) == 0:
+          let nm = (mask bitor 1 bitor 2 bitor bR) shr 1
+          if nm <= MAX_MASK:
+            htInsert(nxtKeys, nxtVals, nxtUsed, nm, ways)
+        # 4. L2: (r,c), (r+1,c), (r+1,c+1)
+        if row + 1 < R and col + 1 < C and (mask bitand (2 bitor bRp1)) == 0:
+          let nm = (mask bitor 1 bitor 2 bitor bRp1) shr 1
+          if nm <= MAX_MASK:
+            htInsert(nxtKeys, nxtVals, nxtUsed, nm, ways)
+        # 5. L3: (r,c), (r,c+1), (r+1,c+1)
+        if row + 1 < R and col + 1 < C and (mask bitand (bR bitor bRp1)) == 0:
+          let nm = (mask bitor 1 bitor bR bitor bRp1) shr 1
+          if nm <= MAX_MASK:
+            htInsert(nxtKeys, nxtVals, nxtUsed, nm, ways)
+        # 6. L4: (r,c), (r,c+1), (r-1,c+1)
+        if row >= 1 and col + 1 < C and (mask bitand (bR bitor bRm1)) == 0:
+          let nm = (mask bitor 1 bitor bR bitor bRm1) shr 1
+          if nm <= MAX_MASK:
+            htInsert(nxtKeys, nxtVals, nxtUsed, nm, ways)
+
+      # Clear cur and swap cur <-> nxt
+      for ui in 0 ..< curUsed.len:
+        let slot = curUsed[ui]
+        if slot < curKeys.len and slot < curVals.len:
+          curKeys[slot] = -1
+          curVals[slot] = 0
+      curUsed.clear()
+      for ui in 0 ..< nxtUsed.len:
+        let slot = nxtUsed[ui]
+        if slot < nxtKeys.len and slot < nxtVals.len and slot < curKeys.len and slot < curVals.len:
+          curKeys[slot] = nxtKeys[slot]
+          curVals[slot] = nxtVals[slot]
+          nxtKeys[slot] = -1
+          nxtVals[slot] = 0
+          discard curUsed.push(slot)
+      nxtUsed.clear()
+
+  var ans: 0 .. MAX_WAYS = 0
+  for ui in 0 ..< curUsed.len:
+    let slot = curUsed[ui]
+    if slot < curKeys.len and slot < curVals.len:
+      if curKeys[slot] == 0:
+        ans = curVals[slot]
+  echo "Euler #161 = ", ans

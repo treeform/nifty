@@ -159,3 +159,11 @@ Friction points observed while porting Project Euler (`examples/euler/`) and Adv
 41. **Strings (`string[N]` / `string`) do not support lexicographic `<`/`>` ordering operators**
     - Observed in: `examples/advent/day213_generic_with_swap_sort.nifty`
     - Instantiating a generic `selectionSort(xs: var array[$N, $T])` that compares `xs[j] < xs[best]` on `string[8]` fails with `'<' needs int operands, got string[8] and string[8]` (even though `==`/`!=` and sorted `map[N, string[K], V]` keys are supported).
+
+42. **`set[lo .. hi]` has no binary set operators (`+`, `*`, `-`, `==`) or `in` membership syntax**
+    - Observed in: `examples/advent/day247_set_bitset_algebra_laws.nifty`
+    - Writing `a + b`, `a * b`, `a - b`, or `i in s` on `set[0 .. 63]` is rejected (`'+' needs int operands, got set[0 .. 63] and set[0 .. 63]`, `expected ':'`), requiring `.contains(i)` and manual `for x in a:` loops for union, intersection, difference, and equality.
+
+43. **`const` declarations are only allowed at module top level, not inside `proc`/`func`/`thread` bodies**
+    - Observed in: `examples/rosetta/data_structures/monotonic_queue_min.nifty`
+    - Declaring `const K = 4` inside `thread main()` fails to parse (`end of line expected`), requiring either hoisting `const` to module scope or using `let` instead.

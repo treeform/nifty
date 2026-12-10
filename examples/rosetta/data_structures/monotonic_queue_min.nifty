@@ -1,0 +1,47 @@
+# Rosetta: Monotonic Deque (O(1) Amortized Sliding Window Minimum)
+# Maintains a circular deque of indices in increasing value order to answer
+# sliding-window minimum queries of width k=4 over a 12-element stream.
+
+const K = 4
+
+thread main() =
+  let arr: array[12, 0 .. 100] = [14, 5, 9, 3, 8, 12, 2, 7, 6, 11, 4, 10]
+
+  var dq: array[16, 0 .. 11]
+  var head: 0 .. 15 = 0
+  var tail: 0 .. 15 = 0
+  var size: 0 .. 16 = 0
+  var mins: seq[0 .. 100]
+
+  for i in 0 .. 11:
+    # Pop back while arr[dq[back]] >= arr[i]
+    while size > 0 max 16:
+      let backPos = (tail + 15) bitand 15
+      let backIdx = dq[backPos]
+      if arr[backIdx] >= arr[i]:
+        tail = backPos
+        size = size - 1
+      else:
+        break
+    # Push i at tail
+    dq[tail] = i
+    tail = (tail + 1) bitand 15
+    if size < 16: size = size + 1
+
+    # Evict head if outside window [i - K + 1 .. i]
+    if size > 0 and i >= K:
+      if dq[head] <= i - K:
+        head = (head + 1) bitand 15
+        size = size - 1
+
+    if i >= K - 1 and size > 0:
+      discard mins.push(arr[dq[head]])
+
+  var sumMins: 0 .. 1000 = 0
+  for i in 0 ..< mins.len:
+    if sumMins <= 1000 - mins[i]:
+      sumMins = sumMins + mins[i]
+
+  # Windows of size 4: mins = [3, 3, 3, 2, 2, 2, 2, 4, 4] -> len=9, sum=25
+  if mins.len > 0:
+    echo "len=", mins.len, " sum=", sumMins, " first=", mins[0], " last=", mins[mins.len - 1]

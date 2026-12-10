@@ -1,0 +1,30 @@
+# Rosetta: Stirling Numbers of the Second Kind S(n, k) and Bell Numbers B_n
+# Computes S(n, k) = k * S(n-1, k) + S(n-1, k-1) and B_n = sum_{k=0..n} S(n, k)
+# for n up to 12.
+
+const MAX_VAL = 100000000
+
+thread main() =
+  var st: array[13, array[13, 0 .. MAX_VAL]]
+  st[0][0] = 1
+  for n in 1 .. 12:
+    for k in 1 .. 12:
+      if k > n: break
+      let prev = st[n - 1][k]
+      let diag = st[n - 1][k - 1]
+      if prev <= MAX_VAL / 12:
+        let prod = k * prev
+        if prod <= MAX_VAL - diag:
+          st[n][k] = prod + diag
+
+  var bell10: 0 .. MAX_VAL = 0
+  var bell12: 0 .. MAX_VAL = 0
+  for k in 0 .. 10:
+    if bell10 <= MAX_VAL - st[10][k]:
+      bell10 = bell10 + st[10][k]
+  for k in 0 .. 12:
+    if bell12 <= MAX_VAL - st[12][k]:
+      bell12 = bell12 + st[12][k]
+
+  # S(10, 5) = 42525, B_10 = 115975, B_12 = 4213597
+  echo "S(10,5)=", st[10][5], " B10=", bell10, " B12=", bell12

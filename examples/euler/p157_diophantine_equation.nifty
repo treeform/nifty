@@ -1,0 +1,66 @@
+# Project Euler #157: Solving the Diophantine Equation 1/a + 1/b = p/10^n
+# Count solutions (a <= b, p >= 1) for 1 <= n <= 9 by enumerating coprime
+# factor pairs (d1, d2) of 10^n and summing divisor counts of (10^n/(d1*d2))*(d1+d2).
+# Expected answer: 53490.
+
+const MAX_V = 20000000000
+
+proc countDivisors(n0: 1 .. MAX_V): 1 .. 10000 =
+  var n: 1 .. MAX_V = n0
+  var res: 1 .. 10000 = 1
+  var d: 2 .. 200000 = 2
+  while d * d <= n max 200000:
+    if n % d == 0:
+      var e: 0 .. 60 = 0
+      while n % d == 0 max 60:
+        let q = n / d
+        if q >= 1: n = q
+        else: break
+        if e < 60: e = e + 1
+      let factor = e + 1
+      if res <= 10000 / factor:
+        let nr = res * factor
+        if nr <= 10000: res = nr
+    if d < 200000: d = d + 1
+    else: break
+  if n > 1 and res <= 5000:
+    res = res * 2
+  return res
+
+thread main() =
+  var total: 0 .. 1000000 = 0
+  var p10: 1 .. 1000000000 = 1
+  for n in 1 .. 9:
+    if p10 <= 100000000:
+      p10 = p10 * 10
+    var a2: 1 .. 1000000000 = 1
+    for a in 0 .. 9:
+      if a > n: break
+      var b5: 1 .. 1000000000 = 1
+      for b in 0 .. 9:
+        if b > n: break
+        if a2 <= 1000000000 / b5:
+          let d2 = a2 * b5
+          if d2 >= 1 and d2 <= p10:
+            let q1 = p10 / d2
+            let s1 = 1 + d2
+            if q1 <= MAX_V / s1:
+              let v1 = q1 * s1
+              if v1 >= 1 and v1 <= MAX_V:
+                let c1 = countDivisors(v1)
+                if total <= 1000000 - c1:
+                  total = total + c1
+            if a >= 1 and b >= 1:
+              let s2 = a2 + b5
+              if q1 <= MAX_V / s2:
+                let v2 = q1 * s2
+                if v2 >= 1 and v2 <= MAX_V:
+                  let c2 = countDivisors(v2)
+                  if total <= 1000000 - c2:
+                    total = total + c2
+        if b5 <= 200000000: b5 = b5 * 5
+        else: break
+      if a2 <= 500000000: a2 = a2 * 2
+      else: break
+
+  echo "Euler #157 = ", total

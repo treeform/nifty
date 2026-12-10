@@ -1,0 +1,38 @@
+# Advent Day 245: Lock-Protected Shared Object Counters Across Threads
+# Two worker threads increment separate fields and a shared total inside a
+# Lock-protected `Stats` object; main waits on a done channel and verifies sums.
+
+object Stats =
+  aCount: 0 .. 1000
+  bCount: 0 .. 1000
+  total: 0 .. 2000
+
+var stats: Stats
+var statsLock: Lock
+var doneCh: channel[4, 0 .. 1]
+
+thread workerA() =
+  for i in 1 .. 100:
+    with statsLock:
+      if stats.aCount < 1000: stats.aCount = stats.aCount + 1
+      if stats.total < 2000: stats.total = stats.total + 1
+  doneCh.send(1)
+
+thread workerB() =
+  for i in 1 .. 150:
+    with statsLock:
+      if stats.bCount < 1000: stats.bCount = stats.bCount + 1
+      if stats.total < 2000: stats.total = stats.total + 1
+  doneCh.send(1)
+
+thread main() =
+  discard doneCh.recv()
+  discard doneCh.recv()
+  var a: 0 .. 1000 = 0
+  var b: 0 .. 1000 = 0
+  var t: 0 .. 2000 = 0
+  with statsLock:
+    a = stats.aCount
+    b = stats.bCount
+    t = stats.total
+  echo "a=", a, " b=", b, " total=", t

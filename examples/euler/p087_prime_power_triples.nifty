@@ -1,0 +1,54 @@
+# Project Euler #87: Prime Power Triples
+# Count numbers below 50,000,000 that can be expressed as the sum of a prime
+# square, prime cube, and prime fourth power (p^2 + q^3 + r^4).
+# Uses a heap-allocated 60-bit-per-word bitset (seq) to deduplicate sums.
+# Expected answer: 1097343.
+
+const LIM = 50000000
+const WORDS = 833334
+const WORD_MAX = 1152921504606846975 # 2^60 - 1
+
+thread main() =
+  var isComp: array[7072, bool]
+  var primes: seq[2 .. 7071]
+  for i in 2 .. 7071:
+    if not isComp[i]:
+      discard primes.push(i)
+      if i <= 84:
+        var j: 4 .. 7100 = i * i
+        while j <= 7071 max 7072:
+          isComp[j] = true
+          if j <= 7100 - i: j = j + i
+          else: break
+
+  var seen: seq[0 .. WORD_MAX]
+  for w in 0 ..< WORDS:
+    discard seen.push(0)
+
+  var count: 0 .. 5000000 = 0
+  for ri in 0 ..< primes.len:
+    let r = primes[ri]
+    if r > 84: break
+    let r2 = r * r
+    let r4 = r2 * r2
+    if r4 >= LIM: break
+    for qi in 0 ..< primes.len:
+      let q = primes[qi]
+      if q > 368: break
+      let q3 = q * q * q
+      let rq = r4 + q3
+      if rq >= LIM: break
+      for pi in 0 ..< primes.len:
+        let p = primes[pi]
+        let s = rq + p * p
+        if s >= LIM: break
+        let w = s / 60
+        let b = s % 60
+        let bit = 1 shl b
+        if w < seen.len:
+          if (seen[w] bitand bit) == 0:
+            seen[w] = seen[w] bitor bit
+            if count < 5000000:
+              count = count + 1
+
+  echo "Euler #87 = ", count

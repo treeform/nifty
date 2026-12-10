@@ -1,0 +1,60 @@
+# Advent Day 243: Finite State Machine Integer & Comment Scanner
+# Scans a bounded `string[64]` containing positive/negative integers and
+# `#...;` inline comments using an explicit 3-state FSM.
+
+const ST_IDLE = 0
+const ST_NUM = 1
+const ST_COMMENT = 2
+
+thread main() =
+  let src: string[64] = "12, -5, #999; 40, -17, #skip 123; 8"
+  var state: 0 .. 2 = ST_IDLE
+  var sign: -1 .. 1 = 1
+  var cur: 0 .. 1000 = 0
+  var count: 0 .. 20 = 0
+  var total: -10000 .. 10000 = 0
+
+  for i in 0 ..< src.len:
+    let ch = src[i]
+    if state == ST_COMMENT:
+      if ch == ';':
+        state = ST_IDLE
+      continue
+    if ch == '#':
+      if state == ST_NUM:
+        let val = sign * cur
+        if total >= -9000 and total <= 9000:
+          total = total + val
+        if count < 20: count = count + 1
+        cur = 0
+        sign = 1
+      state = ST_COMMENT
+      continue
+    if ch == '-' and state == ST_IDLE:
+      sign = -1
+      cur = 0
+      state = ST_NUM
+      continue
+    if ch >= '0' and ch <= '9':
+      let digit = ch - '0'
+      if cur <= 99:
+        cur = cur * 10 + digit
+      state = ST_NUM
+    else:
+      if state == ST_NUM:
+        let val = sign * cur
+        if total >= -9000 and total <= 9000:
+          total = total + val
+        if count < 20: count = count + 1
+        cur = 0
+        sign = 1
+        state = ST_IDLE
+
+  if state == ST_NUM:
+    let val = sign * cur
+    if total >= -9000 and total <= 9000:
+      total = total + val
+    if count < 20: count = count + 1
+
+  # Numbers: 12, -5, 40, -17, 8 -> count=5, total=38
+  echo "count=", count, " total=", total

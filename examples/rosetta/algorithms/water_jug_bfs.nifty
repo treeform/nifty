@@ -1,0 +1,61 @@
+# Rosetta: Water Jug Puzzle (BFS Shortest Pour Sequence)
+# Finds the minimum number of fill/empty/pour operations to measure target T
+# liters using two jugs of capacities A and B via breadth-first search.
+
+object JugState =
+  a: 0 .. 15
+  b: 0 .. 15
+  steps: 0 .. 200
+
+proc minSteps(capA: 1 .. 15, capB: 1 .. 15, target: 1 .. 15): -1 .. 200 =
+  var vis: array[16, array[16, bool]]
+  var q: queue[256, JugState]
+  vis[0][0] = true
+  discard q.push(JugState(0, 0, 0))
+
+  while q.len > 0 max 256:
+    let st = q.pop()
+    if st.a == target or st.b == target:
+      return st.steps
+    let ns = st.steps + 1
+    if ns > 200:
+      continue
+
+    # 6 possible moves: fill A, fill B, empty A, empty B, pour A->B, pour B->A
+    var nextA: array[6, 0 .. 15]
+    var nextB: array[6, 0 .. 15]
+    nextA[0] = capA
+    nextB[0] = st.b
+    nextA[1] = st.a
+    nextB[1] = capB
+    nextA[2] = 0
+    nextB[2] = st.b
+    nextA[3] = st.a
+    nextB[3] = 0
+
+    let spaceB = capB - st.b
+    var pourAB: 0 .. 15 = st.a
+    if spaceB >= 0 and spaceB < pourAB: pourAB = spaceB
+    if st.a >= pourAB and st.b <= 15 - pourAB:
+      nextA[4] = st.a - pourAB
+      nextB[4] = st.b + pourAB
+
+    let spaceA = capA - st.a
+    var pourBA: 0 .. 15 = st.b
+    if spaceA >= 0 and spaceA < pourBA: pourBA = spaceA
+    if st.b >= pourBA and st.a <= 15 - pourBA:
+      nextA[5] = st.a + pourBA
+      nextB[5] = st.b - pourBA
+
+    for m in 0 .. 5:
+      let na = nextA[m]
+      let nb = nextB[m]
+      if not vis[na][nb]:
+        vis[na][nb] = true
+        discard q.push(JugState(na, nb, ns))
+
+  return -1
+
+thread main() =
+  # (3, 5) -> 4 takes 6 steps; (4, 9) -> 6 takes 8 steps; (4, 6) -> 5 impossible (-1)
+  echo "s35_4=", minSteps(3, 5, 4), " s49_6=", minSteps(4, 9, 6), " s46_5=", minSteps(4, 6, 5)

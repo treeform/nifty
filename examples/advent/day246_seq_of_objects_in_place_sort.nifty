@@ -1,0 +1,41 @@
+# Advent Day 246: In-Place Composite-Key Sort of `seq[TaskRec]` via Swap
+# Sorts a dynamic `seq[TaskRec]` in-place by `(priority asc, id asc)` using
+# `swap(tasks[i], tasks[j])` and verifies ordering and tie-breaking.
+
+object TaskRec =
+  priority: 1 .. 10
+  id: 1 .. 100
+
+proc lessTask(a: TaskRec, b: TaskRec): bool =
+  if a.priority != b.priority:
+    return a.priority < b.priority
+  return a.id < b.id
+
+thread main() =
+  var tasks: seq[TaskRec]
+  discard tasks.push(TaskRec(3, 20))
+  discard tasks.push(TaskRec(1, 50))
+  discard tasks.push(TaskRec(2, 10))
+  discard tasks.push(TaskRec(1, 15))
+  discard tasks.push(TaskRec(3, 5))
+  discard tasks.push(TaskRec(2, 40))
+
+  # Selection sort in-place using swap on seq elements
+  for i in 0 ..< tasks.len:
+    var best: 0 .. 20 = 0
+    if i <= 20: best = i
+    var j: 0 .. 20 = 0
+    if i + 1 <= 20: j = i + 1
+    while j < tasks.len max 20:
+      if best < tasks.len and lessTask(tasks[j], tasks[best]):
+        best = j
+      if j < 20: j = j + 1
+      else: break
+    if best != i and best < tasks.len:
+      swap(tasks[i], tasks[best])
+
+  if tasks.len >= 6:
+    echo "0=", tasks[0].priority, ":", tasks[0].id,
+         " 1=", tasks[1].priority, ":", tasks[1].id,
+         " 4=", tasks[4].priority, ":", tasks[4].id,
+         " 5=", tasks[5].priority, ":", tasks[5].id

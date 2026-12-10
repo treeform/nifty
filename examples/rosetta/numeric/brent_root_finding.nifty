@@ -1,0 +1,80 @@
+# Rosetta: Brent's Root-Finding Method
+# Finds the real root of f(x) = x^3 - x - 2 on [1, 2] using Brent's hybrid
+# bisection / secant / inverse quadratic interpolation method.
+# Exact root ~ 1.5213797068.
+
+proc f(x: float64): float64 =
+  return x * x * x - x - 2.0
+
+proc abs64(x: float64): float64 =
+  if x < 0.0: return -x
+  return x
+
+thread main() =
+  var a = 1.0
+  var b = 2.0
+  var fa = f(a)
+  var fb = f(b)
+  var c = a
+  var fc = fa
+  var d = b - a
+  var e = d
+  var iters: 0 .. 100 = 0
+
+  for step in 1 .. 60:
+    if iters < 100: iters = iters + 1
+    if (fb > 0.0 and fc > 0.0) or (fb < 0.0 and fc < 0.0):
+      c = a
+      fc = fa
+      d = b - a
+      e = d
+    if abs64(fc) < abs64(fb):
+      a = b
+      b = c
+      c = a
+      fa = fb
+      fb = fc
+      fc = fa
+    let tol = 0.000000000001
+    let m = 0.5 * (c - b)
+    if abs64(m) <= tol or fb == 0.0:
+      break
+    if abs64(e) >= tol and abs64(fa) > abs64(fb):
+      let s = fb / fa
+      var p = 0.0
+      var q = 0.0
+      if a == c:
+        p = 2.0 * m * s
+        q = 1.0 - s
+      else:
+        let q0 = fa / fc
+        let r0 = fb / fc
+        p = s * (2.0 * m * q0 * (q0 - r0) - (b - a) * (r0 - 1.0))
+        q = (q0 - 1.0) * (r0 - 1.0) * (s - 1.0)
+      if p > 0.0: q = -q
+      else: p = -p
+      let bound1 = 3.0 * m * q - abs64(tol * q)
+      let bound2 = abs64(e * q)
+      var minB = bound1
+      if bound2 < minB: minB = bound2
+      if 2.0 * p < minB:
+        e = d
+        d = p / q
+      else:
+        d = m
+        e = m
+    else:
+      d = m
+      e = m
+    a = b
+    fa = fb
+    if abs64(d) > tol:
+      b = b + d
+    elif m > 0.0:
+      b = b + tol
+    else:
+      b = b - tol
+    fb = f(b)
+
+  let scaled = (b * 100000000.0 + 0.5).toInt()
+  echo "root*1e8=", scaled, " iters=", iters

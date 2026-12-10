@@ -1,0 +1,28 @@
+# Project Euler #168: Number Rotations
+# Find the last 5 digits of the sum of all integers 10 < n < 10^100 such that
+# right-rotating n produces an integer multiple k * n (1 <= k <= 9).
+# Propagates digits right-to-left for each (k, lastDigit) pair.
+# Expected answer: 59206.
+
+thread main() =
+  var totalMod: 0 .. 99999 = 0
+  for k in 1 .. 9:
+    for d0 in 1 .. 9:
+      var curD: 0 .. 9 = d0
+      var carry: 0 .. 9 = 0
+      var last5: 0 .. 99999 = d0
+      var pow10: 10 .. 100000 = 10
+      for L in 2 .. 100:
+        let prod = k * curD + carry
+        let nxtD = prod % 10
+        carry = prod / 10
+        if L <= 5 and pow10 <= 10000:
+          let add = nxtD * pow10
+          if last5 <= 99999 - add:
+            last5 = last5 + add
+          pow10 = pow10 * 10
+        if nxtD != 0 and k * nxtD + carry == d0:
+          totalMod = (totalMod + last5) % 100000
+        curD = nxtD
+
+  echo "Euler #168 = ", totalMod

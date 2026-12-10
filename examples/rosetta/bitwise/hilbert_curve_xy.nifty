@@ -1,0 +1,71 @@
+# Rosetta: Hilbert Curve Index <-> (x, y) Coordinates
+# Implements `d2xy` and `xy2d` for an N x N Hilbert space-filling curve
+# (N = 16) and verifies full round-trip bijection and unit-step adjacency.
+
+object Pt =
+  x: 0 .. 15
+  y: 0 .. 15
+
+proc rot(n: 1 .. 16, x: var 0 .. 15, y: var 0 .. 15, rx: 0 .. 1, ry: 0 .. 1) =
+  if ry == 0:
+    if rx == 1:
+      let nx = (n - 1) - x
+      let ny = (n - 1) - y
+      if nx >= 0 and nx <= 15: x = nx
+      if ny >= 0 and ny <= 15: y = ny
+    swap(x, y)
+
+proc d2xy(n: 1 .. 16, d0: 0 .. 255): Pt =
+  var x: 0 .. 15 = 0
+  var y: 0 .. 15 = 0
+  var t: 0 .. 255 = d0
+  var s: 1 .. 16 = 1
+  while s < n max 8:
+    let rx = 1 bitand (t shr 1)
+    let ry = 1 bitand (t bitxor rx)
+    rot(s, x, y, rx, ry)
+    if rx == 1 and x <= 15 - s: x = x + s
+    if ry == 1 and y <= 15 - s: y = y + s
+    t = t shr 2
+    if s <= 8: s = s * 2
+    else: break
+  return Pt(x, y)
+
+proc xy2d(n: 1 .. 16, x0: 0 .. 15, y0: 0 .. 15): 0 .. 255 =
+  var x: 0 .. 15 = x0
+  var y: 0 .. 15 = y0
+  var d: 0 .. 255 = 0
+  var s: 0 .. 16 = n / 2
+  while s > 0 max 8:
+    var rx: 0 .. 1 = 0
+    var ry: 0 .. 1 = 0
+    if (x bitand s) > 0: rx = 1
+    if (y bitand s) > 0: ry = 1
+    let quad = (3 * rx) bitxor ry
+    let add = s * s * quad
+    if d <= 255 - add:
+      d = d + add
+    rot(n, x, y, rx, ry)
+    s = s / 2
+  return d
+
+thread main() =
+  var roundTripOk = true
+  var adjOk = true
+  var prev = d2xy(16, 0)
+  for d in 0 .. 255:
+    let p = d2xy(16, d)
+    if xy2d(16, p.x, p.y) != d:
+      roundTripOk = false
+    if d > 0:
+      var dx: 0 .. 15 = 0
+      var dy: 0 .. 15 = 0
+      if p.x >= prev.x: dx = p.x - prev.x
+      else: dx = prev.x - p.x
+      if p.y >= prev.y: dy = p.y - prev.y
+      else: dy = prev.y - p.y
+      if dx + dy != 1:
+        adjOk = false
+    prev = p
+  let p42 = d2xy(16, 42)
+  echo "rt=", roundTripOk, " adj=", adjOk, " p42=", p42.x, ",", p42.y

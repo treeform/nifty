@@ -1,0 +1,28 @@
+# Advent Day 241: Dense Map Put, Overwrite, Remove, and Re-Insert Stress
+# Exercises dense `map[0 .. 31, 0 .. 1000]` through interleaved inserts,
+# overwrites, removals, re-insertions, membership checks, and sorted iteration.
+
+thread main() =
+  var m: map[0 .. 31, 0 .. 1000]
+  for i in 0 .. 15:
+    m[i * 2] = i * 10 + 5
+
+  # Remove multiples of 4, overwrite multiples of 6, re-insert key 8
+  for i in 0 .. 7:
+    m.remove(i * 4)
+  m[6] = 777
+  m[18] = 888
+  m[8] = 123
+
+  var sumK: 0 .. 1000 = 0
+  var sumV: 0 .. 10000 = 0
+  var lastK: -1 .. 31 = -1
+  var ordered = true
+  for k, v in m:
+    if k <= lastK:
+      ordered = false
+    lastK = k
+    if sumK <= 1000 - k: sumK = sumK + k
+    if sumV <= 10000 - v: sumV = sumV + v
+
+  echo "len=", m.len, " has8=", m.contains(8), " has12=", m.contains(12), " ord=", ordered, " sumK=", sumK, " sumV=", sumV

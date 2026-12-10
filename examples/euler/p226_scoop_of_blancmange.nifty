@@ -1,0 +1,88 @@
+# Project Euler #226: A Scoop of Blancmange
+# Find the area under the Blancmange curve enclosed by the circle centered at
+# (1/4, 1/2) with radius 1/4, rounded to 8 decimal places.
+# Uses bisection for the intersection point, exact dyadic recursion for the
+# Blancmange integral, and Taylor-series arcsin for the circular segment area.
+# Expected answer: 11316017 (0.11316017).
+
+proc sqrt64(x: float64): float64 =
+  if x <= 0.0: return 0.0
+  var g = x
+  if g < 1.0: g = 1.0
+  for i in 0 .. 50:
+    g = 0.5 * (g + x / g)
+  return g
+
+proc asin64(x: float64): float64 =
+  # For |x| <= 1, use identity asin(x) = pi/2 - 2*asin(sqrt((1-x)/2)) when |x| > 0.5
+  var sign = 1.0
+  var v = x
+  if v < 0.0:
+    sign = -1.0
+    v = -v
+  var reduced = false
+  if v > 0.5:
+    v = sqrt64(0.5 * (1.0 - v))
+    reduced = true
+  let v2 = v * v
+  var term = v
+  var sum = v
+  for k in 1 .. 25:
+    let kf = float64(k)
+    term = term * v2 * (2.0 * kf - 1.0) * (2.0 * kf - 1.0) / ((2.0 * kf) * (2.0 * kf + 1.0))
+    sum = sum + term
+  if reduced:
+    let piHalf = 1.5707963267948966
+    sum = piHalf - 2.0 * sum
+  return sign * sum
+
+proc blanc(x0: float64): float64 =
+  var x = x0
+  var res = 0.0
+  var p = 1.0
+  for i in 0 .. 55:
+    let k = x.toInt()
+    let f = x - float64(k)
+    var s = f
+    if f >= 0.5:
+      s = 1.0 - f
+    res = res + s / p
+    x = x * 2.0
+    p = p * 2.0
+  return res
+
+proc blancInt(x0: float64): float64 =
+  var x = x0
+  var res = 0.0
+  var coeff = 1.0
+  for i in 0 .. 55:
+    if x > 0.5:
+      res = res + coeff * 0.5
+      coeff = -coeff
+      x = 1.0 - x
+    res = res + coeff * (x * x * 0.5)
+    coeff = coeff * 0.25
+    x = x * 2.0
+  return res
+
+thread main() =
+  var lo = 0.0
+  var hi = 0.25
+  for i in 0 .. 60:
+    let mid = 0.5 * (lo + hi)
+    let cy = 0.5 - sqrt64(0.0625 - (mid - 0.25) * (mid - 0.25))
+    if blanc(mid) < cy:
+      lo = mid
+    else:
+      hi = mid
+  let x0 = 0.5 * (lo + hi)
+  let areaB = blancInt(0.5) - blancInt(x0)
+
+  let r = 0.25
+  let u0 = x0 - 0.25
+  let fEnd = 0.5 * 0.25 - 0.5 * (r * r * asin64(1.0))
+  let fStart = 0.5 * u0 - 0.5 * (u0 * sqrt64(r * r - u0 * u0) + r * r * asin64(u0 / r))
+  let areaC = fEnd - fStart
+  let ans = areaB - areaC
+  let scaled = (ans * 100000000.0 + 0.5).toInt()
+  echo "Euler #226 = ", scaled

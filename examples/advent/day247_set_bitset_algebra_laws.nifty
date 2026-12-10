@@ -1,0 +1,62 @@
+# Advent Day 247: Bitset `set[0 .. 63]` Algebraic Laws Verification
+# Implements union, intersection, difference, and equality helpers on
+# `set[0 .. 63]` using `for x in s`, `.incl`, `.contains`, and `.len`,
+# then verifies distributivity, De Morgan, and symmetric-difference laws.
+
+type Set64 = set[0 .. 63]
+
+proc setUnion(a: Set64, b: Set64): Set64 =
+  var res = a
+  for x in b:
+    res.incl(x)
+  return res
+
+proc setInter(a: Set64, b: Set64): Set64 =
+  var res: Set64
+  for x in a:
+    if b.contains(x):
+      res.incl(x)
+  return res
+
+proc setDiff(a: Set64, b: Set64): Set64 =
+  var res: Set64
+  for x in a:
+    if not b.contains(x):
+      res.incl(x)
+  return res
+
+proc setEq(a: Set64, b: Set64): bool =
+  if a.len != b.len:
+    return false
+  for x in a:
+    if not b.contains(x):
+      return false
+  return true
+
+thread main() =
+  var a: Set64
+  var b: Set64
+  var c: Set64
+  var univ: Set64
+
+  for i in 0 .. 63:
+    univ.incl(i)
+    if i % 2 == 0: a.incl(i)
+    if i % 3 == 0: b.incl(i)
+    if i % 5 == 0: c.incl(i)
+
+  # Distributivity: A & (B | C) == (A & B) | (A & C)
+  let lhsDist = setInter(a, setUnion(b, c))
+  let rhsDist = setUnion(setInter(a, b), setInter(a, c))
+  let distOk = setEq(lhsDist, rhsDist)
+
+  # De Morgan: (U \ (A | B)) == (U \ A) & (U \ B)
+  let lhsDM = setDiff(univ, setUnion(a, b))
+  let rhsDM = setInter(setDiff(univ, a), setDiff(univ, b))
+  let dmOk = setEq(lhsDM, rhsDM)
+
+  # Symmetric difference cardinality: |A \ B| + |B \ A| == |(A | B) \ (A & B)|
+  let sym1 = setDiff(a, b).len + setDiff(b, a).len
+  let sym2 = setDiff(setUnion(a, b), setInter(a, b)).len
+
+  echo "dist=", distOk, " dm=", dmOk, " sym=", sym1, " eq=", (sym1 == sym2), " cardDM=", lhsDM.len

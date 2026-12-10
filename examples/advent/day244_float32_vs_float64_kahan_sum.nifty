@@ -1,0 +1,31 @@
+# Advent Day 244: Kahan Compensated Summation (float32 vs float64)
+# Sums 10000 copies of 0.1f / 0.1d using naive and Kahan compensated summation,
+# showing that Kahan eliminates float32 drift across all 4 backends.
+
+thread main() =
+  let step32: float32 = 0.1
+  var naive32: float32 = 0.0
+  var kahan32: float32 = 0.0
+  var comp32: float32 = 0.0
+
+  let step64: float64 = 0.1
+  var kahan64: float64 = 0.0
+  var comp64: float64 = 0.0
+
+  for i in 1 .. 10000:
+    naive32 = naive32 + step32
+
+    let y32 = step32 - comp32
+    let t32 = kahan32 + y32
+    comp32 = (t32 - kahan32) - y32
+    kahan32 = t32
+
+    let y64 = step64 - comp64
+    let t64 = kahan64 + y64
+    comp64 = (t64 - kahan64) - y64
+    kahan64 = t64
+
+  let n32 = (naive32 * 100.0).toInt()
+  let k32 = (kahan32 * 100.0 + 0.5).toInt()
+  let k64 = (kahan64 * 100.0 + 0.5).toInt()
+  echo "k32=", k32, " k64=", k64, " drift=", (n32 != k32)

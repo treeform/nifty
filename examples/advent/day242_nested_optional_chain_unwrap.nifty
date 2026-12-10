@@ -1,0 +1,44 @@
+# Advent Day 242: Chained Optional Object Lookup and Narrowing
+# Exercises sequential optional object returns (`User? -> Session? -> Token?`)
+# across helper procs, testing both hit and miss paths.
+
+object User =
+  id: 1 .. 100
+  role: 0 .. 3
+
+object Session =
+  userId: 1 .. 100
+  ttl: 1 .. 3600
+
+object Token =
+  score: 0 .. 20000
+
+proc findUser(id: 0 .. 100): User? =
+  if id == 42: return User(42, 2)
+  if id == 7: return User(7, 1)
+  return none
+
+proc openSession(u: User): Session? =
+  if u.role >= 2:
+    return Session(u.id, 1800)
+  return none
+
+proc issueToken(s: Session): Token? =
+  if s.ttl >= 60:
+    return Token(s.userId * 100 + s.ttl / 60)
+  return none
+
+proc resolveScore(id: 0 .. 100): 0 .. 20000 =
+  let u = findUser(id)
+  if not u.ok:
+    return 0
+  let s = openSession(u)
+  if not s.ok:
+    return 0
+  let t = issueToken(s)
+  if not t.ok:
+    return 0
+  return t.score
+
+thread main() =
+  echo "s42=", resolveScore(42), " s7=", resolveScore(7), " s99=", resolveScore(99)

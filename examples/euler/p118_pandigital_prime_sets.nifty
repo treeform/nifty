@@ -1,0 +1,66 @@
+# Project Euler #118: Pandigital Prime Sets
+# Count distinct sets containing each of the digits 1..9 exactly once such that
+# all elements are prime. Precomputes prime counts per digit bitmask (1..511)
+# via iterative DFS, then runs subset-partition DP ordered by lowest set bit.
+# Expected answer: 44680.
+
+object MaskState =
+  mask: 0 .. 511
+  val: 0 .. 999999999
+
+proc isPrime(n: 0 .. 999999999): bool =
+  if n < 2: return false
+  if n == 2 or n == 3: return true
+  if n % 2 == 0 or n % 3 == 0: return false
+  var d: 5 .. 32000 = 5
+  while d * d <= n max 6000:
+    if n % d == 0 or n % (d + 2) == 0:
+      return false
+    if d <= 31994: d = d + 6
+    else: break
+  return true
+
+thread main() =
+  var pCount: array[512, 0 .. 100000]
+  var stk: seq[MaskState]
+  discard stk.push(MaskState(0, 0))
+
+  while stk.len > 0 max 1200000:
+    let st = stk.pop()
+    if st.mask != 0:
+      let lastD = st.val % 10
+      # Prune: multi-digit primes end in 1, 3, 7, or 9; 9-digit pandigital is div by 3
+      if st.mask != 511 and (st.val < 10 or lastD == 1 or lastD == 3 or lastD == 7 or lastD == 9):
+        if isPrime(st.val):
+          let cur = pCount[st.mask]
+          if cur < 100000:
+            pCount[st.mask] = cur + 1
+    if st.val >= 10000000:
+      continue
+    for d in 1 .. 9:
+      let bit = 1 shl (d - 1)
+      if (st.mask bitand bit) == 0:
+        let nm = st.mask bitor bit
+        let nv = st.val * 10 + d
+        if nm <= 511 and nv <= 999999999:
+          discard stk.push(MaskState(nm, nv))
+
+  # Subset-partition DP over bitmasks 0..511
+  var dp: array[512, 0 .. 1000000]
+  dp[0] = 1
+  for mask in 1 .. 511:
+    let negM = (512 - mask) bitand 511
+    let lowBit = mask bitand negM
+    var sub: 0 .. 511 = mask
+    var total: 0 .. 1000000 = 0
+    while sub > 0 max 512:
+      if (sub bitand lowBit) != 0 and pCount[sub] > 0:
+        let rem = mask bitxor sub
+        if rem <= 511:
+          let add = pCount[sub] * dp[rem]
+          if add <= 1000000 and total <= 1000000 - add:
+            total = total + add
+      sub = (sub - 1) bitand mask
+    dp[mask] = total
+
+  echo "Euler #118 = ", dp[511]
