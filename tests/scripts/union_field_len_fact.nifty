@@ -1,0 +1,33 @@
+# Narrowed union field `.len` must retain non-negative `0 .. capacityBound` facts.
+
+object Note =
+  text: string
+
+object Num =
+  val: 0 .. 100
+
+type Entry = Note or Num
+
+proc makeNote(src: string[16]): Note =
+  var s: string
+  discard s.add(src)
+  return Note(s)
+
+thread main() =
+  var items: seq[Entry]
+  discard items.push(makeNote("alpha"))
+  discard items.push(Num(7))
+  discard items.push(makeNote("beta"))
+
+  var chars: 0 .. 1000 = 0
+  var nums: 0 .. 1000 = 0
+  while items.len > 0 max 8:
+    let it = items.pop()
+    if type(it) == Note:
+      if it.text.len <= 1000 - chars:
+        chars = chars + it.text.len
+    else:
+      if nums <= 1000 - it.val:
+        nums = nums + it.val
+
+  echo chars, " ", nums

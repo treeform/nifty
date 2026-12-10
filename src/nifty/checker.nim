@@ -448,8 +448,12 @@ proc declFactByName(c: Ctx, name: string): Fact =
     if container == nil and root in c.globals:
       container = c.globals[root]
     for i in 1 ..< parts.len:
-      if container == nil or container.kind != ObjectType:
-        return fullFact()
+      if container == nil:
+        return Fact(lo: 0, hi: IntHigh)
+      if container.opt:
+        container = deOpt(container)
+      if container.kind != ObjectType:
+        return Fact(lo: 0, hi: IntHigh)
       var fieldType: Typ
       for field in container.fields:
         if field.name == parts[i]:
@@ -460,7 +464,7 @@ proc declFactByName(c: Ctx, name: string): Fact =
         return Fact(lo: 0, hi: container.capacityBound)
       if container.kind in {SetType, DenseMapType}:
         return Fact(lo: 0, hi: container.setSize)
-    return fullFact()
+    return Fact(lo: 0, hi: IntHigh)
   if '.' in name and '@' notin name and '[' notin name:
     let parts = name.split('.')
     let root = parts[0]
@@ -2283,13 +2287,20 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
       e.typ = intType(0,
         (if base.kind in {SetType, DenseMapType}: base.setSize
          else: base.capacityBound))
+      var tf = typeFact(e.typ)
       let key = c.lenPathName(e)
-      if key != "":
-        e.setFact c.curFact(key)
-      else:
-        let path = c.stablePathName(e.kids[0])
-        e.setFact c.facts.getOrDefault(path & ".len",
-          Fact(lo: 0, hi: base.capacityBound))
+      let lookupKey =
+        if key != "": key
+        else:
+          let path = c.stablePathName(e.kids[0])
+          if path != "": path & ".len" else: ""
+      if lookupKey != "" and lookupKey in c.facts:
+        let cf = c.facts[lookupKey]
+        tf.lo = max(tf.lo, cf.lo)
+        tf.hi = min(tf.hi, cf.hi)
+        if cf.notZero or tf.lo > 0 or tf.hi < 0:
+          tf.notZero = true
+      e.setFact tf
     elif base.kind == ObjectType:
       for f in base.fields:
         if f.name == e.sval:
