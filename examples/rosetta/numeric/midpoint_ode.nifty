@@ -1,0 +1,14 @@
+# Rosetta Code: Explicit Midpoint Method (RK2) for ODE y' = y, y(0) = 1
+# Integrates dy/dt = y from t = 0 to t = 1 (exact: e = 2.71828183) using
+# 100 steps of the second-order midpoint Runge-Kutta method.
+
+thread main() =
+  let h: float64 = 0.01
+  var y: float64 = 1.0
+  for _ in 0 ..< 100:
+    let k1 = y
+    let yMid = y + 0.5 * h * k1
+    let k2 = yMid
+    y = y + h * k2
+
+  echo "e_approx*10^6 = ", (y * 1000000.0 + 0.5).toInt

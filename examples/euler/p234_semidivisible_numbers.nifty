@@ -1,0 +1,70 @@
+# Project Euler #234: Semidivisible Numbers
+# Find the sum of all semidivisible numbers not exceeding 999966663333.
+# A number n in (p^2, q^2) (consecutive primes p < q) is semidivisible iff
+# exactly one of p, q divides n. Sums arithmetic progressions per prime gap.
+# Expected answer: 1259187438574927161.
+
+const N_MAX = 999966663333
+const P_LIM = 1000010
+const MAX_SUM = 9000000000000000000
+
+proc sumMults(d: 2 .. P_LIM, lo: 1 .. N_MAX, hi: 1 .. N_MAX): 0 .. MAX_SUM =
+  if lo > hi:
+    return 0
+  let k1 = (lo + d - 1) / d
+  let k2 = hi / d
+  if k1 > k2:
+    return 0
+  let cnt = k2 - k1 + 1
+  # sum = d * cnt * (k1 + k2) / 2
+  let s = k1 + k2
+  var halfProd: 0 .. MAX_SUM = 0
+  if (cnt bitand 1) == 0:
+    let h = cnt / 2
+    if h <= MAX_SUM / 2000000 and s <= 2000000:
+      halfProd = h * s
+  else:
+    let h = s / 2
+    if cnt <= MAX_SUM / 2000000 and h <= 2000000:
+      halfProd = cnt * h
+  if halfProd <= MAX_SUM / P_LIM:
+    return halfProd * d
+  return 0
+
+thread main() =
+  var isComp: array[P_LIM + 1, bool]
+  for i in 2 .. 1000:
+    if not isComp[i]:
+      var j: 4 .. P_LIM + 1000 = i * i
+      while j <= P_LIM max P_LIM:
+        isComp[j] = true
+        j = j + i
+
+  var total: 0 .. MAX_SUM = 0
+  var prevP: 2 .. P_LIM = 2
+
+  for q in 3 .. P_LIM:
+    if not isComp[q]:
+      let lo = prevP * prevP + 1
+      if lo > N_MAX:
+        break
+      var hi: 1 .. N_MAX = N_MAX
+      let q2m1 = q * q - 1
+      if q2m1 < hi:
+        hi = q2m1
+      if lo <= hi:
+        let sp = sumMults(prevP, lo, hi)
+        let sq = sumMults(q, lo, hi)
+        let both = prevP * q
+        var contrib: 0 .. MAX_SUM = 0
+        if sp <= MAX_SUM - sq:
+          contrib = sp + sq
+        if both >= lo and both <= hi:
+          let dbl = 2 * both
+          if contrib >= dbl:
+            contrib = contrib - dbl
+        if total <= MAX_SUM - contrib:
+          total = total + contrib
+      prevP = q
+
+  echo "Euler #234 = ", total

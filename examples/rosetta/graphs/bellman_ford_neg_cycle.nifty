@@ -1,0 +1,41 @@
+# Rosetta Code: Bellman-Ford Negative Cycle Detection
+# Runs V-1 relaxation passes plus a V-th pass to detect reachable negative-weight
+# cycles on both a clean graph and a graph containing a negative cycle.
+
+const V = 5
+const E = 6
+const INF = 10000
+
+object Edge =
+  u: 0 ..< V
+  v: 0 ..< V
+  w: -100 .. 100
+
+proc hasNegCycle(edges: array[E, Edge]): bool =
+  var dist: array[V, -10000 .. INF]
+  for i in 1 ..< V:
+    dist[i] = INF
+
+  for _ in 0 ..< V - 1:
+    for e in edges:
+      if dist[e.u] < INF:
+        let cand = dist[e.u] + e.w
+        if cand >= -10000 and cand < dist[e.v]:
+          dist[e.v] = cand
+
+  for e in edges:
+    if dist[e.u] < INF and dist[e.u] + e.w < dist[e.v]:
+      return true
+  return false
+
+thread main() =
+  let clean: array[E, Edge] = [
+    Edge(0, 1, 4), Edge(0, 2, 5), Edge(1, 2, -2),
+    Edge(2, 3, 3), Edge(3, 4, 1), Edge(1, 4, 6)
+  ]
+  let cyclic: array[E, Edge] = [
+    Edge(0, 1, 1), Edge(1, 2, 2), Edge(2, 3, -5),
+    Edge(3, 1, 1), Edge(3, 4, 3), Edge(0, 4, 10)
+  ]
+
+  echo "cleanNegCycle=", hasNegCycle(clean), " cyclicNegCycle=", hasNegCycle(cyclic)

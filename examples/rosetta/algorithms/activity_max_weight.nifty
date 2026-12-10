@@ -1,0 +1,27 @@
+# Rosetta Code: Activity Selection (Greedy Maximum Non-Overlapping Count)
+# Selects the maximum number of mutually non-overlapping activities sorted by
+# finish time in O(n) time.
+
+object Act =
+  start: 0 .. 100
+  finish: 0 .. 100
+
+const N = 8
+
+thread main() =
+  # Pre-sorted by finish time
+  let acts: array[N, Act] = [
+    Act(1, 4), Act(3, 5), Act(0, 6), Act(5, 7),
+    Act(3, 9), Act(5, 9), Act(6, 10), Act(8, 11)
+  ]
+
+  var lastEnd: 0 .. 100 = 0
+  var chosen: 0 .. N = 0
+  for a in acts:
+    if a.start >= lastEnd:
+      lastEnd = a.finish
+      if chosen < N:
+        chosen = chosen + 1
+
+  # Picks (1,4), (5,7), (8,11) -> 3 activities
+  echo "maxActivities=", chosen, " lastEnd=", lastEnd

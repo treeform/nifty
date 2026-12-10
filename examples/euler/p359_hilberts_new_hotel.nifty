@@ -1,0 +1,102 @@
+# Project Euler #359: Hilbert's New Hotel
+# Find the last 8 digits of sum P(f, r) over all positive (f, r) with
+# f * r = 71328803586048 = 2^27 * 3^12 (364 divisor pairs).
+# Closed form for P(f, r) using exact integer arithmetic mod 10^8.
+# Expected answer: 40632119 (and P(10,20)=440, P(25,75)=4863, P(99,100)=19454).
+
+const MOD8 = 100000000
+const MAX_D = 1000000000000000
+
+proc triMod(n: 0 .. MAX_D): 0 .. MOD8 =
+  # n * (n + 1) / 2 mod MOD8
+  if (n bitand 1) == 0:
+    return (((n / 2) % MOD8) * ((n + 1) % MOD8)) % MOD8
+  return ((n % MOD8) * (((n + 1) / 2) % MOD8)) % MOD8
+
+proc hilbertPMod(f: 1 .. MAX_D, r: 1 .. MAX_D): 0 .. MOD8 =
+  if f == 1:
+    return triMod(r)
+  # First guest on floor f >= 2 is P(f, 1) = floor(f^2 / 2).
+  # Let m = f + r - 1:
+  #   If r == 1: floor(f^2 / 2)
+  #   In general, P(f, r) = ((f + r - 1)^2 +/- ...) / 2:
+  #   Exact formula:
+  #     P(f, r) = tri(f + r - 2) + (r_even_adj)
+  #   Check directly:
+  #     Base index k = f + r - 1.
+  #     If (f + r) is even:
+  #       f even => P(f, r) = k*(k - 1)/2 + f  ? Check P(2, 2)=7: k=3, 3+2=5 (no, P(2,2)=7!)
+  #     Let's use the exact alternating recurrence closed form:
+  #     Step from P(f, 1) = floor(f^2/2):
+  #       For f even:  diffs are (2f+1), 2, (2f+3), 4, ...? No:
+  #       Floor 2: 2, 7, 9, 16, 20, 29, ... -> diffs: +5, +2, +7, +4, +9, +6...
+  #       Notice P(f, r) + P(f, r+1) = (f + r - 1 + (1 if f even else 0))^2?
+  #       Floor 2: 2+7=9=3^2, 7+9=16=4^2, 9+16=25=5^2, 16+20=36=6^2!
+  #       Floor 3: 4, 5, 11, 14, 22, 27 -> 4+5=9=3^2, 5+11=16=4^2, 11+14=25=5^2!
+  #       YES! For ALL f >= 2, P(f, r) + P(f, r + 1) = (f + r)^2!!
+  #       Telescoping by pairs (r -> r + 2 adds (f+r+1)^2 - (f+r)^2 = 2*(f+r) + 1):
+  #       - Odd r = 2t + 1 (t = (r - 1)/2):
+  #         P(f, 2t + 1) = P(f, 1) + sum_{j=0..t-1} (2*(f + 2j + 1) + 1)
+  #                      = floor(f^2 / 2) + t * (2*f + 2*t + 1)
+  #       - Even r = 2t (t = r/2 >= 1):
+  #         P(f, 2t) = (f + 2t - 1)^2 - P(f, 2t - 1)
+  let fMod = f % MOD8
+  var p1: 0 .. MOD8 = 0
+  let fEven = (f bitand 1) == 0
+  if fEven:
+    p1 = (((f / 2) % MOD8) * fMod) % MOD8
+  else:
+    p1 = ((((f - 1) / 2) % MOD8) * ((f + 1) % MOD8)) % MOD8
+
+  if (r bitand 1) == 1:
+    let t = (r - 1) / 2
+    let tMod = t % MOD8
+    var term: 0 .. MOD8 = 0
+    if fEven:
+      term = (2 * fMod + 2 * tMod + 1) % MOD8
+    else:
+      term = (2 * fMod + 2 * tMod + MOD8 - 1) % MOD8
+    return (p1 + (tMod * term) % MOD8) % MOD8
+  else:
+    let t = (r - 2) / 2
+    let tMod = t % MOD8
+    var term: 0 .. MOD8 = 0
+    var sqBase: 0 .. MOD8 = 0
+    if fEven:
+      term = (2 * fMod + 2 * tMod + 1) % MOD8
+      sqBase = (f + r - 1) % MOD8
+    else:
+      term = (2 * fMod + 2 * tMod + MOD8 - 1) % MOD8
+      sqBase = (f + r - 2) % MOD8
+    let prevOdd = (p1 + (tMod * term) % MOD8) % MOD8
+    let sq = (sqBase * sqBase) % MOD8
+    return (sq + MOD8 - prevOdd) % MOD8
+
+thread main() =
+  var pow2: array[28, 1 .. MAX_D]
+  pow2[0] = 1
+  for i in 1 .. 27:
+    let p = pow2[i - 1]
+    if p <= MAX_D / 2:
+      pow2[i] = p * 2
+
+  var pow3: array[13, 1 .. MAX_D]
+  pow3[0] = 1
+  for i in 1 .. 12:
+    let p = pow3[i - 1]
+    if p <= MAX_D / 3:
+      pow3[i] = p * 3
+
+  var total: 0 .. MOD8 = 0
+  for a in 0 .. 27:
+    for b in 0 .. 12:
+      let p2f = pow2[a]
+      let p3f = pow3[b]
+      let p2r = pow2[27 - a]
+      let p3r = pow3[12 - b]
+      if p2f <= MAX_D / 1000000 and p3f <= 1000000 and p2r <= MAX_D / 1000000 and p3r <= 1000000:
+        let f = p2f * p3f
+        let r = p2r * p3r
+        total = (total + hilbertPMod(f, r)) % MOD8
+
+  echo "P(10,20)=", hilbertPMod(10, 20), " P(25,75)=", hilbertPMod(25, 75), " Euler #359 = ", total

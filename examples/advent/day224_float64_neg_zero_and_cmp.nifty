@@ -1,0 +1,16 @@
+# Advent-style Day 224: IEEE-754 Negative Zero & `float32`/`float64` Parity
+# Verifies `-0.0 == 0.0`, sign bit detection via `1.0 / z < 0.0`, and consistent
+# `float32`/`float64` ordering across C, ARM64, WASM64, and Interpreter.
+
+thread main() =
+  let pz: float64 = 0.0
+  let nz: float64 = -0.0
+  let eqZero = pz == nz
+  let negSign = (1.0 / nz) < 0.0
+  let posSign = (1.0 / pz) > 0.0
+
+  let f32a: float32 = -0.0
+  let f32b: float32 = 0.0
+  let eq32 = f32a == f32b
+
+  echo "eq64=", eqZero, " negSign=", negSign, " posSign=", posSign, " eq32=", eq32

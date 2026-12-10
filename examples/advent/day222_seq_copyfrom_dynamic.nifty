@@ -1,0 +1,26 @@
+# Advent-style Day 222: Dynamic `seq` Deep Copy via `copyFrom`
+# Populates a dynamic `seq[0 .. 1000]`, deep-copies it via `copyFrom`, mutates
+# the copy independently, and verifies the original remains unchanged.
+
+thread main() =
+  var orig: seq[0 .. 1000]
+  for i in 1 .. 6:
+    discard orig.push(i * 10)
+
+  var clone: seq[0 .. 1000]
+  discard clone.copyFrom(orig)
+  if clone.len > 0:
+    discard clone.pop()
+  discard clone.push(999)
+
+  var origSum: 0 .. 10000 = 0
+  for i in 0 ..< orig.len:
+    if origSum <= 10000 - orig[i]:
+      origSum = origSum + orig[i]
+
+  var cloneSum: 0 .. 10000 = 0
+  for i in 0 ..< clone.len:
+    if cloneSum <= 10000 - clone[i]:
+      cloneSum = cloneSum + clone[i]
+
+  echo "origLen=", orig.len, " origSum=", origSum, " cloneLen=", clone.len, " cloneSum=", cloneSum

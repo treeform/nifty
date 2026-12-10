@@ -1,0 +1,37 @@
+# Advent-style Day 223: Fixed-Capacity `seq[16, Point]` Polygon Perimeter
+# Stores 2D integer vertices in a fixed-capacity `seq[16, Point]`, pops an
+# extra vertex, computes the Manhattan perimeter, and clears the sequence.
+
+object Point =
+  x: -100 .. 100
+  y: -100 .. 100
+
+proc absI(v: -500 .. 500): 0 .. 500 =
+  if v < 0:
+    return -v
+  return v
+
+thread main() =
+  var poly: seq[16, Point]
+  if poly.len < 16: poly.add(Point(0, 0))
+  if poly.len < 16: poly.add(Point(10, 0))
+  if poly.len < 16: poly.add(Point(10, 6))
+  if poly.len < 16: poly.add(Point(0, 6))
+  if poly.len < 16: poly.add(Point(99, 99))
+
+  if poly.len > 0:
+    discard poly.pop()
+
+  var perim: 0 .. 10000 = 0
+  for i in 0 ..< poly.len:
+    let nextIdx = (i + 1) % poly.len
+    if nextIdx < poly.len:
+      let dx = absI(poly[nextIdx].x - poly[i].x)
+      let dy = absI(poly[nextIdx].y - poly[i].y)
+      let step = dx + dy
+      if perim <= 10000 - step:
+        perim = perim + step
+
+  let nVerts = poly.len
+  poly.clear()
+  echo "verts=", nVerts, " manhattanPerim=", perim, " clearedLen=", poly.len

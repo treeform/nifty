@@ -1,0 +1,49 @@
+# Advent-style Day 225: 2-Phase Concurrent Barrier Synchronization
+# Two worker threads write phase-1 partial results under a `Lock`, signal `main`
+# on `p1Done`, wait on `p2Go` from `main`, then read the combined phase-1 total
+# to compute phase-2 scaled values.
+
+var stLock: Lock
+var phase1Total: 0 .. 10000
+var phase2Total: 0 .. 100000
+var p1Done: channel[4, 0 .. 1]
+var p2Go: channel[4, 0 .. 1]
+var p2Done: channel[4, 0 .. 1]
+
+proc runWorker(contrib: 1 .. 500, mult: 1 .. 5) =
+  with stLock:
+    if phase1Total <= 10000 - contrib:
+      phase1Total = phase1Total + contrib
+  p1Done.send(1)
+  discard p2Go.recv()
+  var snap: 0 .. 10000 = 0
+  with stLock:
+    snap = phase1Total
+  let prod = snap * mult
+  with stLock:
+    if phase2Total <= 100000 - prod:
+      phase2Total = phase2Total + prod
+  p2Done.send(1)
+
+thread wA() =
+  runWorker(120, 2)
+
+thread wB() =
+  runWorker(180, 3)
+
+thread main() =
+  discard p1Done.recv()
+  discard p1Done.recv()
+  p2Go.send(1)
+  p2Go.send(1)
+  discard p2Done.recv()
+  discard p2Done.recv()
+
+  var p1: 0 .. 10000 = 0
+  var p2: 0 .. 100000 = 0
+  with stLock:
+    p1 = phase1Total
+    p2 = phase2Total
+
+  # phase1 = 120 + 180 = 300; phase2 = 300*2 + 300*3 = 1500
+  echo "p1=", p1, " p2=", p2

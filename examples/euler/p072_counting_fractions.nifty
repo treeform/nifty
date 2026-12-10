@@ -1,0 +1,29 @@
+# Project Euler #72: Counting Fractions
+# How many reduced proper fractions exist for d <= 1,000,000?
+# Computes sum_{d=2..1000000} phi(d) using an O(N log log N) Euler totient sieve.
+# Expected answer: 303963552391.
+
+const LIM = 1000000
+const MAX_SUM = 1000000000000
+
+thread main() =
+  var phi: array[LIM + 1, 0 .. LIM]
+  for i in 0 .. LIM:
+    phi[i] = i
+
+  for p in 2 .. LIM:
+    if phi[p] == p:
+      var m: 2 .. LIM + LIM = p
+      while m <= LIM max LIM:
+        let cur = phi[m]
+        let sub = cur / p
+        if cur >= sub:
+          phi[m] = cur - sub
+        m = m + p
+
+  var total: 0 .. MAX_SUM = 0
+  for d in 2 .. LIM:
+    if total <= MAX_SUM - phi[d]:
+      total = total + phi[d]
+
+  echo "Euler #72 = ", total

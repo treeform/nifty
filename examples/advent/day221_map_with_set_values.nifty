@@ -1,0 +1,33 @@
+# Advent-style Day 221: Sparse `map[8, string[12], set[0 .. 15]]` Role Permissions
+# Maps role names to permission bitsets (`set[0 .. 15]`), then computes the
+# union and intersection of permissions across roles.
+
+thread main() =
+  var roles: map[8, string[12], set[0 .. 15]]
+  var admin: set[0 .. 15]
+  admin.incl(0)
+  admin.incl(1)
+  admin.incl(2)
+  admin.incl(7)
+
+  var editor: set[0 .. 15]
+  editor.incl(1)
+  editor.incl(2)
+  editor.incl(5)
+
+  var viewer: set[0 .. 15]
+  viewer.incl(1)
+
+  discard roles.put("admin", admin)
+  discard roles.put("editor", editor)
+  discard roles.put("viewer", viewer)
+
+  var allPerms: set[0 .. 15]
+  var totalEntries: 0 .. 100 = 0
+  for name, perms in roles:
+    for p in perms:
+      allPerms.incl(p)
+      if totalEntries < 100:
+        totalEntries = totalEntries + 1
+
+  echo "roles=", roles.len, " uniquePerms=", allPerms.len, " totalGrants=", totalEntries

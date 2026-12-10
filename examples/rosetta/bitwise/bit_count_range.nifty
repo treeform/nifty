@@ -1,0 +1,47 @@
+# Rosetta Code: Total Set Bits in Range 1..N (O(log N) Bit-Column Formula)
+# Computes sum_{i=1..N} popcount(i) in O(log N) time and verifies against
+# direct summation for N = 500.
+
+proc countBitsFast(n: 0 .. 1000000): 0 .. 50000000 =
+  var total: 0 .. 50000000 = 0
+  var bit: 1 .. 2000000 = 1
+  while bit <= n max 22:
+    let period = bit * 2
+    let full = (n + 1) / period
+    let rem = (n + 1) % period
+    var ones: 0 .. 1000000 = 0
+    if full <= 1000000 / bit:
+      let f = full * bit
+      if f <= 1000000:
+        ones = f
+    if rem > bit:
+      let extra = rem - bit
+      if ones <= 1000000 - extra:
+        ones = ones + extra
+    if total <= 50000000 - ones:
+      total = total + ones
+    if bit <= 1000000:
+      bit = bit * 2
+    else:
+      break
+  return total
+
+proc popcnt(x: 0 .. 1000): 0 .. 12 =
+  var v: 0 .. 1000 = x
+  var c: 0 .. 12 = 0
+  while v > 0 max 12:
+    if (v bitand 1) == 1 and c < 12:
+      c = c + 1
+    v = v shr 1
+  return c
+
+thread main() =
+  var brute: 0 .. 50000 = 0
+  for i in 1 .. 500:
+    let p = popcnt(i)
+    if brute <= 50000 - p:
+      brute = brute + p
+
+  let fast500 = countBitsFast(500)
+  let fast100k = countBitsFast(100000)
+  echo "fast500=", fast500, " match=", fast500 == brute, " fast100k=", fast100k

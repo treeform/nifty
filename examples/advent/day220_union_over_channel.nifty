@@ -1,0 +1,42 @@
+# Advent-style Day 220: Tagged `union` Messages Over a Typed `channel`
+# Producer sends 3-variant `Msg` (`Ping or Data or Stop`) tagged unions across
+# a `channel[8, Msg]`; `main` receives and dispatches until `Stop`.
+
+object Ping =
+  seqNo: 1 .. 100
+
+object Data =
+  val: 0 .. 1000
+
+object Stop =
+  code: 0 .. 10
+
+type Msg = Ping or Data or Stop
+
+var msgCh: channel[8, Msg]
+
+thread sender() =
+  msgCh.send(Ping(1))
+  msgCh.send(Data(120))
+  msgCh.send(Data(380))
+  msgCh.send(Ping(2))
+  msgCh.send(Data(500))
+  msgCh.send(Stop(7))
+
+thread main() =
+  var pings: 0 .. 20 = 0
+  var dataSum: 0 .. 10000 = 0
+  var exitCode: 0 .. 10 = 0
+
+  while true max 16:
+    let m = msgCh.recv()
+    if type(m) == Ping:
+      if pings < 20: pings = pings + 1
+    elif type(m) == Data:
+      if dataSum <= 10000 - m.val:
+        dataSum = dataSum + m.val
+    else:
+      exitCode = m.code
+      break
+
+  echo "pings=", pings, " dataSum=", dataSum, " stopCode=", exitCode

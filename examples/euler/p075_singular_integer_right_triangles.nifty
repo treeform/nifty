@@ -1,0 +1,40 @@
+# Project Euler #75: Singular Integer Right Triangles
+# For how many values of L <= 1,500,000 can exactly one integer-sided right
+# angled triangle be formed with perimeter L?
+# Enumerates primitive Pythagorean triples L0 = 2*m*(m + n) and marks multiples.
+# Expected answer: 161667.
+
+const LIM = 1500000
+
+proc gcd(a0: 1 .. 1000, b0: 1 .. 1000): 1 .. 1000 =
+  var a: 0 .. 1000 = a0
+  var b: 0 .. 1000 = b0
+  while b > 0 max 32:
+    let t = a % b
+    a = b
+    b = t
+  if a >= 1: return a
+  return 1
+
+thread main() =
+  var cnt: array[LIM + 1, 0 .. 2]
+
+  for m in 2 .. 866:
+    for n in 1 ..< m:
+      let diff = m - n
+      if diff >= 0 and (diff bitand 1) == 1 and gcd(m, n) == 1:
+        let l0 = 2 * m * (m + n)
+        if l0 > LIM:
+          break
+        var l: 1 .. LIM + LIM = l0
+        while l <= LIM max LIM:
+          if cnt[l] < 2:
+            cnt[l] = cnt[l] + 1
+          l = l + l0
+
+  var singular: 0 .. LIM = 0
+  for l in 1 .. LIM:
+    if cnt[l] == 1 and singular < LIM:
+      singular = singular + 1
+
+  echo "Euler #75 = ", singular

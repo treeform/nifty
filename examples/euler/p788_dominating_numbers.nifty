@@ -1,0 +1,60 @@
+# Project Euler #788: Dominating Numbers
+# Count positive integers < 10^2022 where strictly more than half of the digits
+# are equal, modulo 1,000,000,007.
+# Expected answer: 471745499 (and D(4) = 603, D(10) = 21893256).
+
+const MODP = 1000000007
+const MAX_N = 2022
+
+proc mulMod(a0: 0 .. MODP, b0: 0 .. MODP): 0 .. MODP =
+  return (a0 * b0) % MODP
+
+proc powMod(base0: 0 .. MODP, exp0: 0 .. MODP): 0 .. MODP =
+  var res: 0 .. MODP = 1
+  var b: 0 .. MODP = base0 % MODP
+  var e: 0 .. MODP = exp0
+  while e > 0 max 32:
+    if (e bitand 1) == 1:
+      res = (res * b) % MODP
+    b = (b * b) % MODP
+    e = e shr 1
+  return res
+
+proc solveD(nLim: 1 .. MAX_N, fact: array[MAX_N + 1, 0 .. MODP], invFact: array[MAX_N + 1, 0 .. MODP], pow9: array[MAX_N + 1, 0 .. MODP]): 0 .. MODP =
+  var total: 0 .. MODP = 0
+  for lenDig in 1 .. nLim:
+    let kStart = lenDig / 2 + 1
+    for k in kStart .. lenDig:
+      # Case 1: dominant digit d is the leading digit (9 choices: 1..9),
+      # remaining (k - 1) copies chosen from (lenDig - 1) positions, other (lenDig - k) digits in 9 choices.
+      let rem1 = lenDig - k
+      if rem1 >= 0 and rem1 <= MAX_N:
+        let c1 = mulMod(fact[lenDig - 1], mulMod(invFact[k - 1], invFact[rem1]))
+        let t1 = mulMod(9, mulMod(c1, pow9[rem1]))
+        total = (total + t1) % MODP
+      # Case 2: dominant digit d is NOT the leading digit (9 choices for leading, 9 choices for d != leading),
+      # requires k <= lenDig - 1.
+      if k <= lenDig - 1:
+        let rem2 = lenDig - 1 - k
+        if rem2 >= 0 and rem2 <= MAX_N:
+          let c2 = mulMod(fact[lenDig - 1], mulMod(invFact[k], invFact[rem2]))
+          let t2 = mulMod(81, mulMod(c2, pow9[rem2]))
+          total = (total + t2) % MODP
+  return total
+
+thread main() =
+  var fact: array[MAX_N + 1, 0 .. MODP]
+  var invFact: array[MAX_N + 1, 0 .. MODP]
+  var pow9: array[MAX_N + 1, 0 .. MODP]
+  fact[0] = 1
+  pow9[0] = 1
+  for i in 1 .. MAX_N:
+    fact[i] = mulMod(fact[i - 1], i)
+    pow9[i] = mulMod(pow9[i - 1], 9)
+  invFact[MAX_N] = powMod(fact[MAX_N], MODP - 2)
+  var i: 0 .. MAX_N = MAX_N
+  while i > 0 max MAX_N:
+    invFact[i - 1] = mulMod(invFact[i], i)
+    i = i - 1
+
+  echo "D(4)=", solveD(4, fact, invFact, pow9), " D(10)=", solveD(10, fact, invFact, pow9), " Euler #788 = ", solveD(MAX_N, fact, invFact, pow9)

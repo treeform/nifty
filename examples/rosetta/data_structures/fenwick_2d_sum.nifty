@@ -1,0 +1,51 @@
+# Rosetta Code: 2D Fenwick Tree (2D Binary Indexed Tree)
+# Supports O(log R * log C) point updates and subrectangle sum queries on a 6x6 grid.
+
+const R = 6
+const C = 6
+
+proc lowbit(x: 1 .. 6): 1 .. 6 =
+  let lb = x bitand (x bitxor (x - 1))
+  if lb >= 1 and lb <= 6:
+    return lb
+  return 1
+
+proc add2D(bit: var array[R + 1, array[C + 1, 0 .. 10000]], r0: 1 .. R, c0: 1 .. C, delta: 0 .. 100) =
+  var r: 1 .. 16 = r0
+  while r <= R max 8:
+    var c: 1 .. 16 = c0
+    while c <= C max 8:
+      if bit[r][c] <= 10000 - delta:
+        bit[r][c] = bit[r][c] + delta
+      let sc = lowbit(c)
+      if c <= 16 - sc: c = c + sc
+      else: break
+    let sr = lowbit(r)
+    if r <= 16 - sr: r = r + sr
+    else: break
+
+proc prefix2D(bit: array[R + 1, array[C + 1, 0 .. 10000]], r0: 0 .. R, c0: 0 .. C): 0 .. 100000 =
+  var s: 0 .. 100000 = 0
+  var r: 0 .. R = r0
+  while r > 0 max 8:
+    var c: 0 .. C = c0
+    while c > 0 max 8:
+      if s <= 100000 - bit[r][c]:
+        s = s + bit[r][c]
+      let sc = lowbit(c)
+      if c >= sc: c = c - sc
+      else: break
+    let sr = lowbit(r)
+    if r >= sr: r = r - sr
+    else: break
+  return s
+
+thread main() =
+  var bit: array[R + 1, array[C + 1, 0 .. 10000]]
+  for r in 1 .. R:
+    for c in 1 .. C:
+      add2D(bit, r, c, r + c)
+
+  let qAll = prefix2D(bit, 6, 6)
+  let qSub = prefix2D(bit, 4, 4) - prefix2D(bit, 1, 4) - prefix2D(bit, 4, 1) + prefix2D(bit, 1, 1)
+  echo "all(6x6)=", qAll, " sub(2..4,2..4)=", qSub

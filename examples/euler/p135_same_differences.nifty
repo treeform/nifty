@@ -1,0 +1,35 @@
+# Project Euler #135: Same Differences
+# How many values of n < 1,000,000 have exactly 10 distinct positive integer
+# solutions to x^2 - y^2 - z^2 = n where x, y, z form an arithmetic progression?
+# Factoring gives n = u * v with u + v == 0 (mod 4) and v < 3*u.
+# Expected answer: 4989.
+
+const LIM = 1000000
+
+thread main() =
+  var sols: array[LIM, 0 .. 11]
+
+  for u in 1 ..< LIM:
+    let rem = u % 4
+    let vStart: 1 .. 4 = 4 - rem
+    var maxV: 0 .. 3000000 = 3 * u - 1
+    let divLim = (LIM - 1) / u
+    if divLim < maxV:
+      maxV = divLim
+    var v: 1 .. 3000004 = vStart
+    while v <= maxV max LIM:
+      let n = u * v
+      if n < LIM:
+        if sols[n] < 11:
+          sols[n] = sols[n] + 1
+      if v <= 3000000:
+        v = v + 4
+      else:
+        break
+
+  var ans: 0 .. LIM = 0
+  for n in 1 ..< LIM:
+    if sols[n] == 10 and ans < LIM:
+      ans = ans + 1
+
+  echo "Euler #135 = ", ans

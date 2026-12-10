@@ -1,0 +1,23 @@
+# Rosetta Code: Dyck / Mountain Paths Count via 2D Grid DP
+# Counts monotonic lattice paths from (0,0) to (n,n) that never rise above y = x
+# (Catalan number C_n) for n = 1..10.
+
+const N = 10
+
+thread main() =
+  var dp: array[N + 1, array[N + 1, 0 .. 100000]]
+  dp[0][0] = 1
+  for x in 0 .. N:
+    for y in 0 .. x:
+      if x == 0 and y == 0:
+        continue
+      var ways: 0 .. 100000 = 0
+      if x >= 1 and y <= x - 1:
+        ways = dp[x - 1][y]
+      if y >= 1:
+        let fromBelow = dp[x][y - 1]
+        if ways <= 100000 - fromBelow:
+          ways = ways + fromBelow
+      dp[x][y] = ways
+
+  echo "C4=", dp[4][4], " C7=", dp[7][7], " C10=", dp[10][10]

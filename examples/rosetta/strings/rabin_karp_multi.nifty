@@ -1,0 +1,50 @@
+# Rosetta Code: Rabin-Karp Multi-Occurrence Rolling Hash Search
+# Counts all overlapping occurrences of a pattern in a text using a base-257
+# polynomial rolling hash modulo 1000003 with exact byte verification.
+
+const MODH = 1000003
+const BASE = 257
+
+proc countMatches(txt: string[64], pat: string[16]): 0 .. 64 =
+  let n = txt.len
+  let m = pat.len
+  if m == 0 or m > n:
+    return 0
+
+  var patHash: 0 .. MODH = 0
+  var winHash: 0 .. MODH = 0
+  var highPow: 0 .. MODH = 1
+
+  for i in 0 ..< pat.len:
+    patHash = (patHash * BASE + pat[i]) % MODH
+    if i < txt.len:
+      winHash = (winHash * BASE + txt[i]) % MODH
+    if i > 0:
+      highPow = (highPow * BASE) % MODH
+
+  var hits: 0 .. 64 = 0
+  var pos: 0 .. 64 = 0
+  while pos + m <= n max 64:
+    if winHash == patHash:
+      var eq = true
+      for k in 0 ..< pat.len:
+        let idx = pos + k
+        if idx < txt.len and txt[idx] != pat[k]:
+          eq = false
+          break
+      if eq and hits < 64:
+        hits = hits + 1
+    let nextIdx = pos + m
+    if nextIdx < txt.len and pos < txt.len:
+      let outTerm = (txt[pos] * highPow) % MODH
+      let sub = (winHash + MODH - outTerm) % MODH
+      winHash = (sub * BASE + txt[nextIdx]) % MODH
+    if pos < 64: pos = pos + 1
+    else: break
+  return hits
+
+thread main() =
+  let c1 = countMatches("abracadabraabracadabra", "abra")
+  let c2 = countMatches("aaaaaa", "aa")
+  let c3 = countMatches("hello nifty world", "xyz")
+  echo "abra=", c1, " aa=", c2, " xyz=", c3

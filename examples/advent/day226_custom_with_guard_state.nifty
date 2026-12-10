@@ -1,0 +1,32 @@
+# Advent-style Day 226: Custom `with` Transaction Counter (`TxLog`)
+# Exercises custom `start`/`end` hooks on `object TxLog` across sequential and
+# nested `with tx:` blocks, verifying commit count and active depth invariants.
+
+object TxLog =
+  active: 0 .. 16
+  committed: 0 .. 100
+  balance: 0 .. 10000
+
+proc start(t: var TxLog) =
+  if t.active < 16:
+    t.active = t.active + 1
+
+proc end(t: var TxLog) =
+  if t.active > 0:
+    t.active = t.active - 1
+    if t.committed < 100:
+      t.committed = t.committed + 1
+
+thread main() =
+  var tx: TxLog
+  with tx:
+    if tx.balance <= 9900:
+      tx.balance = tx.balance + 100
+    with tx:
+      if tx.balance <= 9750:
+        tx.balance = tx.balance + 250
+  with tx:
+    if tx.balance <= 9950:
+      tx.balance = tx.balance + 50
+
+  echo "active=", tx.active, " committed=", tx.committed, " balance=", tx.balance
