@@ -1,0 +1,29 @@
+# Rosetta: Minimum Pairwise Hamming Distance Across 16-Bit Codewords
+# Computes the minimum and maximum pairwise Hamming distance among 8 16-bit codewords.
+
+func popcount16(x0: 0 .. 65535): 0 .. 16 =
+  var x: 0 .. 65535 = x0
+  var cnt: 0 .. 16 = 0
+  for b in 0 ..< 16:
+    if (x bitand 1) != 0 and cnt < 16:
+      cnt = cnt + 1
+    x = x shr 1
+  return cnt
+
+thread main() =
+  # Extended Reed-Muller / Walsh-style 16-bit codewords
+  let words: array[8, 0 .. 65535] = [
+    0, 21845, 13107, 26214, 3855, 24570, 15420, 27030
+  ]
+  var minDist: 0 .. 16 = 16
+  var maxDist: 0 .. 16 = 0
+  var totalDist: 0 .. 1000 = 0
+
+  for i in 0 ..< 8:
+    for j in i + 1 ..< 8:
+      let d = popcount16(words[i] bitxor words[j])
+      if d < minDist: minDist = d
+      if d > maxDist: maxDist = d
+      if totalDist <= 1000 - d: totalDist = totalDist + d
+
+  echo "minDist=", minDist, " maxDist=", maxDist, " totalDist=", totalDist

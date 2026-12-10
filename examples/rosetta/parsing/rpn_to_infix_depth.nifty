@@ -1,0 +1,53 @@
+# Rosetta: RPN Expression Validator & Stack-Depth Analyzer
+# Parses space-separated RPN tokens (`+`, `-`, `*`, non-negative integers),
+# verifies stack validity, and reports max stack depth and evaluated result.
+
+thread main() =
+  # "5 1 2 + 4 * + 3 -" => 5 + (1 + 2) * 4 - 3 = 14
+  let expr: string[64] = "5 1 2 + 4 * + 3 -"
+  var stk: seq[-10000 .. 10000]
+  var maxDepth: 0 .. 32 = 0
+  var valid: bool = true
+  var i: 0 .. 64 = 0
+
+  while i < expr.len max 64:
+    let c = expr[i]
+    if c == ' ':
+      if i < 64: i = i + 1
+    elif c >= '0' and c <= '9':
+      var num: 0 .. 1000 = 0
+      while i < expr.len max 8:
+        let d = expr[i]
+        if d < '0' or d > '9': break
+        let dig: 0 .. 9 = d - '0'
+        if num <= 99: num = num * 10 + dig
+        if i < 64: i = i + 1
+      discard stk.push(num)
+      if stk.len > maxDepth and stk.len <= 32:
+        maxDepth = stk.len
+    elif c == '+' or c == '-' or c == '*':
+      if stk.len < 2:
+        valid = false
+        break
+      let b = stk.pop()
+      let a = stk.pop()
+      if c == '+':
+        if a >= -5000 and a <= 5000 and b >= -5000 and b <= 5000:
+          discard stk.push(a + b)
+      elif c == '-':
+        if a >= -5000 and a <= 5000 and b >= -5000 and b <= 5000:
+          discard stk.push(a - b)
+      else:
+        if a >= -100 and a <= 100 and b >= -100 and b <= 100:
+          discard stk.push(a * b)
+      if i < 64: i = i + 1
+    else:
+      valid = false
+      break
+
+  if stk.len != 1:
+    valid = false
+  var val: -10000 .. 10000 = 0
+  if stk.len > 0:
+    val = stk[0]
+  echo "valid=", valid, " maxDepth=", maxDepth, " val=", val

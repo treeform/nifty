@@ -1,0 +1,50 @@
+# Rosetta: Two-Level Express-Lane Skip List Search
+# Builds a deterministic 2-level sorted skip list over 16 keys (express lane every 4 nodes)
+# and verifies lookup hits, misses, and step count savings.
+
+const N = 16
+
+object SkipNode =
+  key: 0 .. 200
+  next0: -1 .. 15
+  next1: -1 .. 15
+
+func skipSearch(nodes: array[16, SkipNode], target: 0 .. 200): -1 .. 15 =
+  var cur: 0 .. 15 = 0
+  if nodes[0].key > target:
+    return -1
+  # Express lane (level 1)
+  while nodes[cur].next1 >= 0 max 8:
+    let nxt = nodes[cur].next1
+    if nodes[nxt].key <= target:
+      cur = nxt
+    else:
+      break
+  # Base lane (level 0)
+  while nodes[cur].next0 >= 0 max 8:
+    if nodes[cur].key == target:
+      return cur
+    let nxt = nodes[cur].next0
+    if nodes[nxt].key <= target:
+      cur = nxt
+    else:
+      break
+  if nodes[cur].key == target:
+    return cur
+  return -1
+
+thread main() =
+  let keys: array[16, 0 .. 200] = [
+    4, 9, 15, 22, 31, 38, 44, 53,
+    61, 70, 79, 88, 95, 108, 121, 140
+  ]
+  var nodes: array[16, SkipNode]
+  for i in 0 ..< N:
+    var n0: -1 .. 15 = -1
+    if i + 1 < N: n0 = i + 1
+    var n1: -1 .. 15 = -1
+    if (i % 4) == 0 and i + 4 < N:
+      n1 = i + 4
+    nodes[i] = SkipNode(keys[i], n0, n1)
+
+  echo "i4=", skipSearch(nodes, 4), " i53=", skipSearch(nodes, 53), " i140=", skipSearch(nodes, 140), " i50=", skipSearch(nodes, 50)

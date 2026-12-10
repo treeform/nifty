@@ -1,0 +1,22 @@
+# Advent Day 332: Generic `minVal` and `isNonDecreasing` Over `array[$N, $T]`
+# Instantiates generic array utilities across bounded ints, `float32`, and `float64`.
+
+func minVal(xs: array[$N, $T]): $T =
+  var best: $T = xs[0]
+  for i in 1 ..< $N:
+    if xs[i] < best:
+      best = xs[i]
+  return best
+
+func isNonDecreasing(xs: array[$N, $T]): bool =
+  for i in 1 ..< $N:
+    if xs[i] < xs[i - 1]:
+      return false
+  return true
+
+thread main() =
+  let a: array[5, -20 .. 50] = [-12, -3, 0, 14, 42]
+  let b: array[4, float32] = [3.5, 1.25, 4.0, 2.5]
+  let c: array[4, float64] = [0.1, 0.2, 0.2, 0.9]
+
+  echo "minA=", minVal(a), " sortA=", isNonDecreasing(a), " minB100=", (minVal(b) * 100.0 + 0.5).toInt(), " sortB=", isNonDecreasing(b), " sortC=", isNonDecreasing(c)

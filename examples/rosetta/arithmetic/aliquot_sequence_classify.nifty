@@ -1,0 +1,45 @@
+# Rosetta: Aliquot Sequence Classifications
+# Classifies starting integers into terminating, perfect, amicable, aspiring, or
+# sociable by stepping s(n) = sum of proper divisors.
+
+const MAX_VAL = 100000
+
+func sumProperDivs(n: 0 .. MAX_VAL): 0 .. MAX_VAL =
+  if n <= 1: return 0
+  var total: 0 .. MAX_VAL = 1
+  var d: 2 .. 320 = 2
+  while d * d <= n max 320:
+    if (n % d) == 0:
+      if total <= MAX_VAL - d:
+        total = total + d
+      let other = n / d
+      if other != d and total <= MAX_VAL - other:
+        total = total + other
+    if d < 320: d = d + 1
+    else: break
+  return total
+
+# Returns: 0=terminating, 1=perfect, 2=amicable, 3=sociable, 4=aspiring
+func classify(start: 1 .. 15000): 0 .. 4 =
+  var hist: array[16, 0 .. MAX_VAL]
+  hist[0] = start
+  for step in 1 .. 15:
+    let nxt = sumProperDivs(hist[step - 1])
+    if nxt == 0:
+      return 0
+    for prev in 0 ..< step:
+      if hist[prev] == nxt:
+        let period = step - prev
+        if prev == 0:
+          if period == 1: return 1
+          elif period == 2: return 2
+          else: return 3
+        else:
+          return 4
+    hist[step] = nxt
+  return 0
+
+thread main() =
+  # 6 -> perfect (1), 12 -> terminating (0), 220 -> amicable (2),
+  # 25 -> aspiring (4: 25->6->6), 12496 -> sociable period 5 (3)
+  echo "c6=", classify(6), " c12=", classify(12), " c220=", classify(220), " c25=", classify(25), " c12496=", classify(12496)

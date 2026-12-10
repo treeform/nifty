@@ -1,0 +1,58 @@
+# Advent Day 331: 2D Grid Raycast Returning Optional `Hit?` Struct
+# Casts 4 axis-aligned/diagonal rays across an 8x8 obstacle grid and returns `Hit?`
+# (`none` if the ray exits the grid without hitting a wall).
+
+const SIZE = 8
+
+object Hit =
+  x: 0 .. 7
+  y: 0 .. 7
+  steps: 1 .. 16
+
+func castRay(grid: array[64, 0 .. 1], x0: 0 .. 7, y0: 0 .. 7, dx: -1 .. 1, dy: -1 .. 1): Hit? =
+  var x: 0 .. 7 = x0
+  var y: 0 .. 7 = y0
+  for step in 1 .. 12:
+    let nx: -1 .. 8 = x + dx
+    let ny: -1 .. 8 = y + dy
+    if nx < 0 or nx >= SIZE or ny < 0 or ny >= SIZE:
+      return none
+    x = nx
+    y = ny
+    if grid[y * SIZE + x] == 1:
+      return Hit(x, y, step)
+  return none
+
+thread main() =
+  let grid: array[64, 0 .. 1] = [
+    0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 1, 0, 0, 0,
+    0, 0, 0, 0, 1, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0,
+    0, 1, 1, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 1, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0,
+    0, 0, 0, 0, 0, 0, 0, 0
+  ]
+
+  let h1 = castRay(grid, 0, 1, 1, 0)   # hits (4,1) in 4 steps
+  let h2 = castRay(grid, 0, 0, 1, 1)   # hits (5,5) in 5 steps
+  let h3 = castRay(grid, 2, 0, 0, 1)   # hits (2,4) in 4 steps
+  let h4 = castRay(grid, 0, 6, 1, 0)   # misses -> none
+
+  var hits: 0 .. 4 = 0
+  var stepSum: 0 .. 64 = 0
+  if h1.ok:
+    hits = hits + 1
+    stepSum = stepSum + h1.steps
+  if h2.ok:
+    hits = hits + 1
+    stepSum = stepSum + h2.steps
+  if h3.ok:
+    hits = hits + 1
+    stepSum = stepSum + h3.steps
+  if h4.ok:
+    hits = hits + 1
+    stepSum = stepSum + h4.steps
+
+  echo "hits=", hits, " stepSum=", stepSum, " h4ok=", h4.ok

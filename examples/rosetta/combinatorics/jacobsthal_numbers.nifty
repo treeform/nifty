@@ -1,0 +1,41 @@
+# Rosetta: Jacobsthal & Jacobsthal-Lucas Numbers
+# Computes Jacobsthal J(n) and Jacobsthal-Lucas j(n) for n = 0 .. 25 and
+# verifies the closed-form identity 3 * J(n) = 2^n - (-1)^n and j(n) = 2^n + (-1)^n.
+
+const N = 25
+
+thread main() =
+  var jSeq: array[26, 0 .. 20000000]
+  var jlSeq: array[26, 0 .. 40000000]
+  jSeq[0] = 0
+  jSeq[1] = 1
+  jlSeq[0] = 2
+  jlSeq[1] = 1
+
+  for n in 2 .. N:
+    let a = jSeq[n - 1]
+    let b = jSeq[n - 2]
+    if b <= 5000000:
+      let b2: 0 .. 10000000 = 2 * b
+      if a <= 20000000 - b2:
+        jSeq[n] = a + b2
+    let c = jlSeq[n - 1]
+    let d = jlSeq[n - 2]
+    if d <= 10000000:
+      let d2: 0 .. 20000000 = 2 * d
+      if c <= 40000000 - d2:
+        jlSeq[n] = c + d2
+
+  var pow2: 1 .. 67108864 = 1
+  var allOk: bool = true
+  for n in 0 .. N:
+    var sign: -1 .. 1 = -1
+    if (n % 2) == 0: sign = 1
+    if 3 * jSeq[n] != pow2 - sign:
+      allOk = false
+    if jlSeq[n] != pow2 + sign:
+      allOk = false
+    if pow2 <= 33554432:
+      pow2 = pow2 * 2
+
+  echo "J10=", jSeq[10], " J20=", jSeq[20], " j10=", jlSeq[10], " allOk=", allOk

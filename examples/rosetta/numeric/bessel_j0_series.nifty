@@ -1,0 +1,22 @@
+# Rosetta: Bessel Function J0(x) via Power Series (`float64`)
+# Evaluates J0(x) = sum_{k=0}^{14} (-1)^k * (x/2)^(2k) / (k!)^2 at x = 0, 1, and
+# the first zero x0 = 2.4048255577.
+
+func besselJ0(x: float64): float64 =
+  let halfX = 0.5 * x
+  let q = halfX * halfX
+  var term = 1.0
+  var acc = 1.0
+  for k in 1 .. 14:
+    let kf = float64(k)
+    term = -term * q / (kf * kf)
+    acc = acc + term
+  return acc
+
+thread main() =
+  let j0 = besselJ0(0.0)              # 1.0
+  let j1 = besselJ0(1.0)              # ~= 0.765198
+  let jZero = besselJ0(2.4048255577)  # ~= 0.0
+  var absZero = jZero
+  if absZero < 0.0: absZero = -absZero
+  echo "J0(0)*1e6=", (j0 * 1000000.0 + 0.5).toInt(), " J0(1)*1e6=", (j1 * 1000000.0 + 0.5).toInt(), " nearZero=", (absZero < 0.000001)

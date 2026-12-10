@@ -1,0 +1,39 @@
+# Advent Day 326: Sparse String-Keyed Warehouse Inventory (`map[32, string[16], 0 .. 1000]`)
+# Tracks restocks and shipments across SKU names and audits total stock and low-stock items.
+
+proc addStock(inv: var map[32, string[16], 0 .. 1000], sku: string[16], qty: 0 .. 500) =
+  let cur = inv.get(sku, 0)
+  var nextVal: 0 .. 1000 = 1000
+  if cur <= 1000 - qty:
+    nextVal = cur + qty
+  discard inv.put(sku, nextVal)
+
+proc shipStock(inv: var map[32, string[16], 0 .. 1000], sku: string[16], qty: 0 .. 500): bool =
+  let cur = inv.get(sku, 0)
+  if cur >= qty:
+    let left: 0 .. 1000 = cur - qty
+    discard inv.put(sku, left)
+    return true
+  return false
+
+thread main() =
+  var inv: map[32, string[16], 0 .. 1000]
+  addStock(inv, "bolt-m4", 120)
+  addStock(inv, "nut-m4", 80)
+  addStock(inv, "washer", 200)
+  addStock(inv, "gear-a", 15)
+  addStock(inv, "bolt-m4", 30)
+
+  var shipped: 0 .. 10 = 0
+  if shipStock(inv, "bolt-m4", 45): shipped = shipped + 1
+  if shipStock(inv, "gear-a", 20): shipped = shipped + 1 # insufficient -> false
+  if shipStock(inv, "nut-m4", 70): shipped = shipped + 1
+  if shipStock(inv, "washer", 50): shipped = shipped + 1
+
+  let b = inv.get("bolt-m4", 0)
+  let n = inv.get("nut-m4", 0)
+  let w = inv.get("washer", 0)
+  let g = inv.get("gear-a", 0)
+  let total: 0 .. 4000 = b + n + w + g
+
+  echo "skus=", inv.len, " shipped=", shipped, " total=", total

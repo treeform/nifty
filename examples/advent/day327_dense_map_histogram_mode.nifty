@@ -1,0 +1,28 @@
+# Advent Day 327: Dense Map Frequency Histogram & Mode Finder
+# Tallies 24 sensor readings in 0 .. 15 using a dense `map[0 .. 15, 0 .. 24]`,
+# computing distinct count, mode value, and mode frequency.
+
+thread main() =
+  let samples: array[24, 0 .. 15] = [
+    3, 7, 3, 12, 7, 7, 0, 15,
+    3, 7, 9, 12, 7, 2, 3, 7,
+    15, 0, 7, 12, 4, 7, 3, 9
+  ]
+  var hist: map[0 .. 15, 0 .. 24]
+  for x in samples:
+    let c = hist.get(x, 0)
+    if c < 24:
+      hist[x] = c + 1
+
+  var distinct: 0 .. 16 = 0
+  var modeVal: 0 .. 15 = 0
+  var modeCnt: 0 .. 24 = 0
+  for k in 0 .. 15:
+    let c = hist.get(k, 0)
+    if c > 0:
+      if distinct < 16: distinct = distinct + 1
+      if c > modeCnt:
+        modeCnt = c
+        modeVal = k
+
+  echo "distinct=", distinct, " mode=", modeVal, " modeCnt=", modeCnt

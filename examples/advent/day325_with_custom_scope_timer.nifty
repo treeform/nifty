@@ -1,0 +1,30 @@
+# Advent Day 325: Custom `with` Resource Scope Ledger (`start`/`end`)
+# Exercises Nifty's user-defined `with` resource protocol (`start` / `end`) to
+# track active scope depth, enter/exit balance, and total work recorded inside scopes.
+
+object ScopeTracker =
+  depth: 0 .. 16
+  entered: 0 .. 64
+  exited: 0 .. 64
+  work: 0 .. 10000
+
+proc start(t: var ScopeTracker) =
+  if t.depth < 16: t.depth = t.depth + 1
+  if t.entered < 64: t.entered = t.entered + 1
+
+proc end(t: var ScopeTracker) =
+  if t.depth > 0: t.depth = t.depth - 1
+  if t.exited < 64: t.exited = t.exited + 1
+
+thread main() =
+  var tr = ScopeTracker(0, 0, 0, 0)
+  for step in 1 .. 5:
+    with tr:
+      let w: 1 .. 100 = step * 10
+      if tr.work <= 10000 - w:
+        tr.work = tr.work + w
+      if step == 3:
+        if tr.work <= 9995:
+          tr.work = tr.work + 5
+
+  echo "depth=", tr.depth, " entered=", tr.entered, " exited=", tr.exited, " work=", tr.work

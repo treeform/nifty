@@ -1,0 +1,57 @@
+# Project Euler #713: Turan's Water Heating System
+# Find L(10^7) = sum_{m=2}^{10^7} T(10^7, m), where T(N, k+1) = q*N - k*q*(q+1)/2
+# with q = N / k. Groups consecutive k sharing the same quotient q into O(sqrt(N))
+# harmonic blocks (6,323 blocks for N = 10^7).
+# Expected answer: 788626351539895.
+
+const N = 10000000
+const MAX_TOTAL = 1000000000000000
+
+thread main() =
+  var total: 0 .. MAX_TOTAL = 0
+  var l: 1 .. N = 1
+
+  while l < N max 7000:
+    let q: 1 .. N = N / l
+    var r: 1 .. N = N / q
+    if r >= N:
+      r = N - 1
+    if r < l: break
+    let cnt: 1 .. N = r - l + 1
+    let sumK: 1 .. 100000000000000 = (l + r) * cnt / 2
+    var term1: 0 .. 100000000000000 = 0
+    if q <= 10000000 and cnt <= 10000000:
+      let cq = cnt * q
+      if cq <= N:
+        term1 = cq * N
+
+    var term2: 0 .. 100000000000000 = 0
+    if q <= 100:
+      let tri: 1 .. 5050 = q * (q + 1) / 2
+      if sumK <= 50000000000000:
+        let t2 = tri * sumK
+        if t2 <= 100000000000000: term2 = t2
+    elif q <= 10000:
+      let tri: 1 .. 50005000 = q * (q + 1) / 2
+      if sumK <= 5000000000:
+        let t2 = tri * sumK
+        if t2 <= 100000000000000: term2 = t2
+    elif q <= 100000:
+      let tri: 1 .. 5000050000 = q * (q + 1) / 2
+      if sumK <= 500500:
+        let t2 = tri * sumK
+        if t2 <= 100000000000000: term2 = t2
+    else:
+      let tri: 1 .. 50000005000000 = q * (q + 1) / 2
+      if sumK <= 5050:
+        let t2 = tri * sumK
+        if t2 <= 100000000000000: term2 = t2
+
+    if term1 >= term2:
+      let diff = term1 - term2
+      if total <= MAX_TOTAL - diff:
+        total = total + diff
+    if r < N: l = r + 1
+    else: break
+
+  echo "Euler #713 = ", total

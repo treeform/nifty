@@ -1,0 +1,54 @@
+# Advent Day 328: 3-Way Sorted `seq` Stream Merge
+# Merges three sorted `seq[0 .. 1000]` streams into one sorted `seq` in linear time
+# and verifies sorted order, length, and checksum.
+
+thread main() =
+  var s1: seq[0 .. 1000]
+  var s2: seq[0 .. 1000]
+  var s3: seq[0 .. 1000]
+
+  let a1: array[5, 0 .. 1000] = [2, 9, 14, 28, 45]
+  let a2: array[6, 0 .. 1000] = [1, 7, 14, 20, 31, 60]
+  let a3: array[4, 0 .. 1000] = [5, 11, 25, 40]
+  for x in a1: discard s1.push(x)
+  for x in a2: discard s2.push(x)
+  for x in a3: discard s3.push(x)
+
+  var merged: seq[0 .. 1000]
+  var i: 0 .. 16 = 0
+  var j: 0 .. 16 = 0
+  var k: 0 .. 16 = 0
+
+  while i < s1.len or j < s2.len or k < s3.len max 32:
+    var best: 0 .. 1001 = 1001
+    var pick: 0 .. 3 = 0
+    if i < s1.len and s1[i] < best:
+      best = s1[i]
+      pick = 1
+    if j < s2.len and s2[j] < best:
+      best = s2[j]
+      pick = 2
+    if k < s3.len and s3[k] < best:
+      best = s3[k]
+      pick = 3
+    if pick == 1 and i < s1.len:
+      discard merged.push(s1[i])
+      if i < 16: i = i + 1
+    elif pick == 2 and j < s2.len:
+      discard merged.push(s2[j])
+      if j < 16: j = j + 1
+    elif pick == 3 and k < s3.len:
+      discard merged.push(s3[k])
+      if k < 16: k = k + 1
+    else:
+      break
+
+  var sorted: bool = true
+  var total: 0 .. 10000 = 0
+  for idx in 0 ..< merged.len:
+    if idx > 0 and merged[idx] < merged[idx - 1]:
+      sorted = false
+    if total <= 10000 - merged[idx]:
+      total = total + merged[idx]
+
+  echo "len=", merged.len, " sorted=", sorted, " sum=", total

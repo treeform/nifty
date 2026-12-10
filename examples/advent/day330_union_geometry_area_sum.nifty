@@ -1,0 +1,37 @@
+# Advent Day 330: Tagged Union Geometry Area Sum (`float64`)
+# Computes total area of a heterogeneous `seq[Shape]` containing `Circle`, `Rect`, and `RightTri`.
+
+object Circle =
+  r: float64
+
+object Rect =
+  w: float64
+  h: float64
+
+object RightTri =
+  base: float64
+  height: float64
+
+type Shape = Circle or Rect or RightTri
+
+thread main() =
+  let pi = 3.141592653589793
+  var shapes: seq[Shape]
+  discard shapes.push(Circle(2.0))
+  discard shapes.push(Rect(3.5, 4.0))
+  discard shapes.push(RightTri(6.0, 5.0))
+  discard shapes.push(Circle(1.0))
+  discard shapes.push(Rect(2.0, 2.5))
+
+  var total = 0.0
+  for i in 0 ..< shapes.len:
+    if type(shapes[i]) == Circle:
+      let r = shapes[i].r
+      total = total + pi * r * r
+    elif type(shapes[i]) == Rect:
+      total = total + shapes[i].w * shapes[i].h
+    else:
+      total = total + 0.5 * shapes[i].base * shapes[i].height
+
+  # pi*4 + 14 + 15 + pi*1 + 5 = 34 + 5*pi ~= 49.707963
+  echo "count=", shapes.len, " area*1000=", (total * 1000.0 + 0.5).toInt()

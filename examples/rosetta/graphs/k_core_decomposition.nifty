@@ -1,0 +1,66 @@
+# Rosetta: Graph k-Core Decomposition (Degeneracy Peeling)
+# Computes the core number of every vertex in a 10-vertex undirected graph by
+# iteratively peeling the minimum-degree remaining vertex.
+
+const V = 10
+
+proc addEdge(adj: var array[10, set[0 .. 9]], u: 0 .. 9, v: 0 .. 9) =
+  adj[u].incl(v)
+  adj[v].incl(u)
+
+thread main() =
+  var adj: array[10, set[0 .. 9]]
+  # K4 on {0,1,2,3} => 3-core
+  addEdge(adj, 0, 1)
+  addEdge(adj, 0, 2)
+  addEdge(adj, 0, 3)
+  addEdge(adj, 1, 2)
+  addEdge(adj, 1, 3)
+  addEdge(adj, 2, 3)
+  # Triangle {3,4,5} + {4,5,6} => 2-core
+  addEdge(adj, 3, 4)
+  addEdge(adj, 3, 5)
+  addEdge(adj, 4, 5)
+  addEdge(adj, 4, 6)
+  addEdge(adj, 5, 6)
+  # Path {6,7,8} and leaf {8,9} => 1-core
+  addEdge(adj, 6, 7)
+  addEdge(adj, 7, 8)
+  addEdge(adj, 8, 9)
+
+  var deg: array[10, 0 .. 10]
+  var removed: array[10, 0 .. 1]
+  var core: array[10, 0 .. 10]
+
+  for u in 0 ..< V:
+    var d: 0 .. 10 = 0
+    for nb in adj[u]:
+      if nb >= 0 and d < 10: d = d + 1
+    deg[u] = d
+
+  var curCore: 0 .. 10 = 0
+  for step in 0 ..< V:
+    var bestU: 0 .. 9 = 0
+    var bestD: 0 .. 11 = 11
+    for u in 0 ..< V:
+      if removed[u] == 0 and deg[u] < bestD:
+        bestD = deg[u]
+        bestU = u
+    if bestD <= 10 and bestD > curCore:
+      curCore = bestD
+    core[bestU] = curCore
+    removed[bestU] = 1
+    for nb in adj[bestU]:
+      if removed[nb] == 0 and deg[nb] > 0:
+        deg[nb] = deg[nb] - 1
+
+  var core3Count: 0 .. 10 = 0
+  var coreSum: 0 .. 100 = 0
+  for u in 0 ..< V:
+    if core[u] == 3 and core3Count < 10:
+      core3Count = core3Count + 1
+    if coreSum <= 100 - core[u]:
+      coreSum = coreSum + core[u]
+
+  # Degeneracy = 3, 3-core = {0,1,2,3} (4 nodes), 2-core adds {4,5,6}, 1-core adds {7,8,9}
+  echo "degeneracy=", curCore, " core3Count=", core3Count, " coreSum=", coreSum

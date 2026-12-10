@@ -1,0 +1,41 @@
+# Advent Day 333: Chained Owned `string` Vigenere + Reverse Pipeline
+# Applies Vigenere encryption, reverses the owned string, then reverses back and
+# decrypts, verifying byte-for-byte round-trip equality.
+
+proc vigenere(src: string, key: string[16], encrypt: bool): string =
+  var res: string
+  if key.len == 0: return res
+  var ki: 0 .. 16 = 0
+  for i in 0 ..< src.len:
+    let c = src[i]
+    if c >= 'A' and c <= 'Z':
+      if ki < key.len and key[ki] >= 'A' and key[ki] <= 'Z':
+        let k: 0 .. 25 = (key[ki] - 'A') % 26
+        var idx: 0 .. 25 = 0
+        if encrypt:
+          idx = (c - 'A' + k) % 26
+        else:
+          idx = (c - 'A' + 26 - k) % 26
+        discard res.addByte('A' + idx)
+        ki = (ki + 1) % key.len
+    else:
+      discard res.addByte(c)
+  return res
+
+proc reverseOwned(src: string): string =
+  var res: string
+  if src.len == 0 or src.len > 128: return res
+  var i: -1 .. 127 = src.len - 1
+  while i >= 0 max 128:
+    if i < src.len:
+      discard res.addByte(src[i])
+    i = i - 1
+  return res
+
+thread main() =
+  var plain: string
+  discard plain.copyFrom("ATTACK AT DAWN WITH NIFTY")
+  let key: string[16] = "LEMON"
+  let enc = reverseOwned(vigenere(plain, key, true))
+  let dec = vigenere(reverseOwned(enc), key, false)
+  echo "len=", enc.len, " roundtrip=", (dec == "ATTACK AT DAWN WITH NIFTY")

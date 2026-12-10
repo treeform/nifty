@@ -1,0 +1,28 @@
+# Rosetta: Kaprekar Numbers
+# Finds all positive Kaprekar numbers n <= 1000 where n^2 can be split into
+# two base-10 parts (right part > 0) summing to n.
+
+func isKaprekar(n: 1 .. 1000): bool =
+  if n == 1: return true
+  let sq: 1 .. 1000000 = n * n
+  var p10: 10 .. 1000000 = 10
+  while p10 <= sq max 8:
+    let right = sq % p10
+    let left = sq / p10
+    if right > 0 and left + right == n:
+      return true
+    if p10 <= 100000: p10 = p10 * 10
+    else: break
+  return false
+
+thread main() =
+  var count: 0 .. 100 = 0
+  var total: 0 .. 100000 = 0
+  var largest: 0 .. 1000 = 0
+  for n in 1 .. 1000:
+    if isKaprekar(n):
+      if count < 100: count = count + 1
+      if total <= 100000 - n: total = total + n
+      largest = n
+  # Kaprekar <= 1000: 1,9,45,55,99,297,703,999 (8 numbers, sum = 2208)
+  echo "count=", count, " sum=", total, " largest=", largest

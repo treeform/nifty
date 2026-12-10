@@ -1,0 +1,41 @@
+# Rosetta: Binary Search Lower/Upper Bound Occurrence Counter
+# Computes exact frequency of target values in a sorted array with duplicates in O(log n).
+
+const N = 18
+
+func lowerBound(xs: array[18, 0 .. 100], target: 0 .. 100): 0 .. 18 =
+  var lo: 0 .. 18 = 0
+  var hi: 0 .. 18 = N
+  while lo < hi max 8:
+    let mid: 0 .. 18 = (lo + hi) / 2
+    if mid >= N: break
+    if xs[mid] < target:
+      lo = mid + 1
+    else:
+      hi = mid
+  return lo
+
+func upperBound(xs: array[18, 0 .. 100], target: 0 .. 100): 0 .. 18 =
+  var lo: 0 .. 18 = 0
+  var hi: 0 .. 18 = N
+  while lo < hi max 8:
+    let mid: 0 .. 18 = (lo + hi) / 2
+    if mid >= N: break
+    if xs[mid] <= target:
+      lo = mid + 1
+    else:
+      hi = mid
+  return lo
+
+func countTarget(xs: array[18, 0 .. 100], target: 0 .. 100): 0 .. 18 =
+  let lb = lowerBound(xs, target)
+  let ub = upperBound(xs, target)
+  if ub >= lb: return ub - lb
+  return 0
+
+thread main() =
+  let xs: array[18, 0 .. 100] = [
+    2, 5, 5, 5, 8, 12, 12, 19, 25,
+    25, 25, 25, 31, 40, 40, 52, 60, 60
+  ]
+  echo "c5=", countTarget(xs, 5), " c25=", countTarget(xs, 25), " c60=", countTarget(xs, 60), " c15=", countTarget(xs, 15)
