@@ -1,0 +1,61 @@
+# Rosetta Code: Levenshtein distance
+# https://rosettacode.org/wiki/Levenshtein_distance
+#
+# Two-row dynamic programming in O(MaxLen) stack/arena memory with
+# compile-time proven array indices.
+
+const MaxLen = 32
+
+func min3(a, b, c: 0 .. MaxLen): 0 .. MaxLen =
+  var best: 0 .. MaxLen = a
+  if b < best:
+    best = b
+  if c < best:
+    best = c
+  return best
+
+func levenshtein(a: string[MaxLen], b: string[MaxLen]): 0 .. MaxLen =
+  var prev: array[MaxLen + 1, 0 .. MaxLen]
+  var curr: array[MaxLen + 1, 0 .. MaxLen]
+
+  for j in 0 .. b.len:
+    if j <= MaxLen:
+      prev[j] = j
+
+  for i in 1 .. a.len:
+    if i <= MaxLen:
+      curr[0] = i
+      for j in 1 .. b.len:
+        if j <= MaxLen:
+          var cost: 0 .. 1 = 1
+          let ai = i - 1
+          let bj = j - 1
+          if ai >= 0 and ai < a.len and bj >= 0 and bj < b.len:
+            if a[ai] == b[bj]:
+              cost = 0
+          var delVal: 0 .. MaxLen = MaxLen
+          let pj = prev[j]
+          if pj < MaxLen:
+            delVal = pj + 1
+          var insVal: 0 .. MaxLen = MaxLen
+          let cjPrev = curr[j - 1]
+          if cjPrev < MaxLen:
+            insVal = cjPrev + 1
+          var subVal: 0 .. MaxLen = MaxLen
+          let subCand = prev[j - 1] + cost
+          if subCand <= MaxLen:
+            subVal = subCand
+          curr[j] = min3(delVal, insVal, subVal)
+      for j in 0 .. b.len:
+        if j <= MaxLen:
+          prev[j] = curr[j]
+
+  if b.len <= MaxLen:
+    return prev[b.len]
+  return MaxLen
+
+thread main() =
+  echo "kitten -> sitting: ", levenshtein("kitten", "sitting")
+  echo "rosettacode -> raisethysword: ", levenshtein("rosettacode", "raisethysword")
+  echo "nifty -> nifty: ", levenshtein("nifty", "nifty")
+  echo "saturday -> sunday: ", levenshtein("saturday", "sunday")

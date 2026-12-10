@@ -1,0 +1,57 @@
+# Rosetta Code: Quickselect algorithm
+# https://rosettacode.org/wiki/Quickselect_algorithm
+#
+# Iterative k-th smallest element selection in O(n) average time.
+
+const N = 10
+
+proc partition(data: var array[N, 0 .. 100], lo: 0 ..< N, hi: 0 ..< N): 0 ..< N =
+  let pivot = data[hi]
+  var store: 0 ..< N = lo
+  for j in lo ..< hi:
+    if data[j] < pivot:
+      let tmp = data[store]
+      data[store] = data[j]
+      data[j] = tmp
+      if store < N - 1:
+        store = store + 1
+  let tmp = data[store]
+  data[store] = data[hi]
+  data[hi] = tmp
+  return store
+
+proc quickselect(data: var array[N, 0 .. 100], k: 0 ..< N): 0 .. 100 =
+  var lo: 0 ..< N = 0
+  var hi: 0 ..< N = N - 1
+  while lo < hi max N:
+    let p = partition(data, lo, hi)
+    if p == k:
+      return data[p]
+    if k < p:
+      if p > 0:
+        hi = p - 1
+      else:
+        break
+    else:
+      if p < N - 1:
+        lo = p + 1
+      else:
+        break
+  return data[lo]
+
+thread main() =
+  var base: array[N, 0 .. 100]
+  base[0] = 9
+  base[1] = 8
+  base[2] = 7
+  base[3] = 6
+  base[4] = 5
+  base[5] = 0
+  base[6] = 1
+  base[7] = 2
+  base[8] = 3
+  base[9] = 4
+
+  for k in 0 ..< N:
+    var copy = base
+    echo "k=", k, " -> ", quickselect(copy, k)

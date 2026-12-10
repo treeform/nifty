@@ -1,0 +1,41 @@
+# Rosetta Code: Matrix multiplication
+# https://rosettacode.org/wiki/Matrix_multiplication
+#
+# Compile-time dimension-checked (2x3) * (3x2) -> (2x2) matrix product.
+
+const M = 2
+const K = 3
+const N = 2
+
+proc matMul(a: array[M, array[K, -100 .. 100]], b: array[K, array[N, -100 .. 100]], c: var array[M, array[N, -100000 .. 100000]]) =
+  for i in 0 ..< M:
+    for j in 0 ..< N:
+      var acc: -100000 .. 100000 = 0
+      for k in 0 ..< K:
+        let prod = a[i][k] * b[k][j]
+        if acc >= -90000 and acc <= 90000:
+          acc = acc + prod
+      c[i][j] = acc
+
+thread main() =
+  var a: array[M, array[K, -100 .. 100]]
+  a[0][0] = 1
+  a[0][1] = 2
+  a[0][2] = 3
+  a[1][0] = 4
+  a[1][1] = 5
+  a[1][2] = 6
+
+  var b: array[K, array[N, -100 .. 100]]
+  b[0][0] = 7
+  b[0][1] = 8
+  b[1][0] = 9
+  b[1][1] = 10
+  b[2][0] = 11
+  b[2][1] = 12
+
+  var c: array[M, array[N, -100000 .. 100000]]
+  matMul(a, b, c)
+
+  for i in 0 ..< M:
+    echo c[i][0], " ", c[i][1]

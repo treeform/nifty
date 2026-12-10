@@ -1,0 +1,25 @@
+# Rosetta Code: Greatest common divisor & Least common multiple
+# https://rosettacode.org/wiki/Greatest_common_divisor
+# https://rosettacode.org/wiki/Least_common_multiple
+#
+# Iterative Euclidean algorithm with nonzero-divisor proof and bounded loop.
+
+func gcd(a, b: 1 .. 1000000): 1 .. 1000000 =
+  var x: 1 .. 1000000 = a
+  var y: 0 .. 1000000 = b
+  while y > 0 max 64:
+    let r = x % y
+    x = y
+    y = r
+  return x
+
+func lcm(a, b: 1 .. 10000): 0 .. 100000000 =
+  let g = gcd(a, b)
+  return (a / g) * b
+
+thread main() =
+  echo "gcd(1071, 462) = ", gcd(1071, 462)
+  echo "gcd(48, 18) = ", gcd(48, 18)
+  echo "gcd(17, 13) = ", gcd(17, 13)
+  echo "lcm(12, 18) = ", lcm(12, 18)
+  echo "lcm(21, 6) = ", lcm(21, 6)

@@ -1,0 +1,63 @@
+# Rosetta Code: Associative array (Open-addressing hash table)
+# https://rosettacode.org/wiki/Associative_array/Creation
+#
+# Fixed-capacity linear-probing hash table returning flow-typed optionals.
+# (Nifty also has built-in map[N, K, V]; this shows building a custom hash table.)
+
+const Buckets = 16
+
+object Entry =
+  occupied: bool
+  key: string[16]
+  value: int
+
+object HashTable =
+  slots: array[Buckets, Entry]
+
+func strEq(a, b: string[16]): bool =
+  if a.len != b.len:
+    return false
+  for i in 0 ..< a.len:
+    if i < b.len and a[i] != b[i]:
+      return false
+  return true
+
+func hashKey(s: string[16]): 0 ..< Buckets =
+  var h: 0 .. 1000000 = 5381
+  for b in s:
+    h = (h * 33 + b) % 1000000
+  return h % Buckets
+
+proc put(ht: var HashTable, key: string[16], value: int): bool =
+  let start = hashKey(key)
+  for step in 0 ..< Buckets:
+    let idx = (start + step) % Buckets
+    if not ht.slots[idx].occupied or strEq(ht.slots[idx].key, key):
+      ht.slots[idx].occupied = true
+      ht.slots[idx].key = key
+      ht.slots[idx].value = value
+      return true
+  return false
+
+func get(ht: HashTable, key: string[16]): int? =
+  let start = hashKey(key)
+  for step in 0 ..< Buckets:
+    let idx = (start + step) % Buckets
+    if not ht.slots[idx].occupied:
+      return none
+    if strEq(ht.slots[idx].key, key):
+      return ht.slots[idx].value
+  return none
+
+thread main() =
+  var ht: HashTable
+  discard put(ht, "alpha", 10)
+  discard put(ht, "beta", 20)
+  discard put(ht, "gamma", 30)
+  discard put(ht, "beta", 25)
+
+  let b = get(ht, "beta")
+  if b.ok:
+    echo "beta = ", b
+  let d = get(ht, "delta")
+  echo "delta present = ", d.ok, ", default = ", d.or(-1)

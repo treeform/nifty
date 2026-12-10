@@ -1,0 +1,29 @@
+# Rosetta Code: Caesar cipher
+# https://rosettacode.org/wiki/Caesar_cipher
+#
+# Shifts ASCII letters by a key in 0 .. 25 with range-checked byte math.
+
+const MaxLen = 64
+
+proc caesar(input: string[MaxLen], shift: 0 .. 25, output: var string[MaxLen]) =
+  output.clear()
+  for b in input:
+    var outByte: 0 .. 255 = b
+    if b >= 65 and b <= 90:
+      outByte = 65 + (b - 65 + shift) % 26
+    elif b >= 97 and b <= 122:
+      outByte = 97 + (b - 97 + shift) % 26
+    if output.len < MaxLen:
+      output.addByte(outByte)
+
+thread main() =
+  let plain: string[MaxLen] = "The Quick Brown Fox, 123!"
+  var encrypted: string[MaxLen]
+  var decrypted: string[MaxLen]
+
+  caesar(plain, 3, encrypted)
+  caesar(encrypted, 23, decrypted)
+
+  echo "plain:     ", plain
+  echo "encrypted: ", encrypted
+  echo "decrypted: ", decrypted

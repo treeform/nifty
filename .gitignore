@@ -32,3 +32,10 @@ examples/*.c
 examples/*
 !examples/*.nifty
 !examples/*.nim
+!examples/rosetta/
+examples/rosetta/*
+!examples/rosetta/README.md
+!examples/rosetta/run_all.nim
+!examples/rosetta/*/
+examples/rosetta/*/*
+!examples/rosetta/*/*.nifty

@@ -1,0 +1,24 @@
+# Rosetta Code: Sieve of Eratosthenes
+# https://rosettacode.org/wiki/Sieve_of_Eratosthenes
+#
+# Uses Nifty's range-backed bitset set[2 .. Limit]: every operation is
+# total and iteration order is strictly ascending.
+
+const Limit = 100
+
+thread main() =
+  var composite: set[2 .. Limit]
+  for i in 2 .. 10:
+    if not composite.contains(i):
+      for k in i .. Limit:
+        let m = i * k
+        if m <= Limit:
+          composite.incl(m)
+
+  var count: 0 .. Limit = 0
+  for n in 2 .. Limit:
+    if not composite.contains(n):
+      echo n
+      if count < Limit:
+        count = count + 1
+  echo "primes up to ", Limit, ": ", count

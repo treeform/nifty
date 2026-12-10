@@ -1,0 +1,37 @@
+# Rosetta Code: Luhn test of credit card numbers
+# https://rosettacode.org/wiki/Luhn_test_of_credit_card_numbers
+#
+# Validates decimal digit strings with range-proven digit extraction.
+
+const MaxDigits = 32
+
+func luhnValid(digits: string[MaxDigits]): bool =
+  if digits.len == 0:
+    return false
+  var sum: 0 .. 1000 = 0
+  var doubleIt = false
+  var i: 0 .. MaxDigits = digits.len
+  while i > 0 max MaxDigits:
+    i = i - 1
+    if i < digits.len:
+      let b = digits[i]
+      if b < 48 or b > 57:
+        return false
+      var d: 0 .. 18 = b - 48
+      if doubleIt:
+        d = d * 2
+        if d > 9:
+          d = d - 9
+      if sum <= 980:
+        sum = sum + d
+      doubleIt = not doubleIt
+  return sum % 10 == 0
+
+proc check(s: string[MaxDigits]) =
+  echo s, " -> ", luhnValid(s)
+
+thread main() =
+  check("49927398716")
+  check("49927398717")
+  check("1234567812345678")
+  check("1234567812345670")

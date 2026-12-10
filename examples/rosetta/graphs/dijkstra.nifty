@@ -1,0 +1,63 @@
+# Rosetta Code: Dijkstra's algorithm
+# https://rosettacode.org/wiki/Dijkstra%27s_algorithm
+#
+# Single-source shortest paths on a weighted directed graph using
+# bitset reachability and proven distance bounds.
+
+const V = 6
+const MaxDist = 10000
+
+var weight: array[V, array[V, 0 .. 1000]]
+
+proc addEdge(u, v: 0 ..< V, w: 1 .. 1000) =
+  weight[u][v] = w
+
+proc dijkstra(start: 0 ..< V) =
+  var dist: array[V, 0 .. MaxDist]
+  var reached: set[0 ..< V]
+  var settled: set[0 ..< V]
+
+  dist[start] = 0
+  reached.incl(start)
+
+  for step in 0 ..< V:
+    var bestNode: 0 ..< V? = none
+    var bestDist: 0 .. MaxDist = MaxDist
+    for i in 0 ..< V:
+      if reached.contains(i) and not settled.contains(i):
+        if not bestNode.ok or dist[i] < bestDist:
+          bestNode = i
+          bestDist = dist[i]
+
+    if not bestNode.ok:
+      break
+    let u = bestNode
+    settled.incl(u)
+
+    for v in 0 ..< V:
+      let w = weight[u][v]
+      if w > 0 and not settled.contains(v):
+        let cand = dist[u] + w
+        if cand <= MaxDist:
+          if not reached.contains(v) or cand < dist[v]:
+            dist[v] = cand
+            reached.incl(v)
+
+  for node in 0 ..< V:
+    if reached.contains(node):
+      echo "dist(", start, " -> ", node, ") = ", dist[node]
+    else:
+      echo "dist(", start, " -> ", node, ") = unreachable"
+
+thread main() =
+  addEdge(0, 1, 7)
+  addEdge(0, 2, 9)
+  addEdge(0, 5, 14)
+  addEdge(1, 2, 10)
+  addEdge(1, 3, 15)
+  addEdge(2, 3, 11)
+  addEdge(2, 5, 2)
+  addEdge(3, 4, 6)
+  addEdge(5, 4, 9)
+
+  dijkstra(0)

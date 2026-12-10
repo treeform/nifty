@@ -1,0 +1,39 @@
+# Rosetta Code: Binary search
+# https://rosettacode.org/wiki/Binary_search
+#
+# Returns a flow-typed optional index (0 ..< N?): callers must check
+# .ok before using the index, and once checked it is proven in-bounds.
+
+const N = 10
+
+func binarySearch(data: array[N, int], target: int): 0 ..< N? =
+  var lo: 0 .. N = 0
+  var hi: 0 .. N = N
+  while lo < hi max N:
+    let mid = (lo + hi) / 2
+    if mid >= 0 and mid < N:
+      let v = data[mid]
+      if v == target:
+        return mid
+      if v < target:
+        lo = mid + 1
+      else:
+        hi = mid
+  return none
+
+thread main() =
+  var sorted: array[N, int]
+  for i in 0 ..< N:
+    sorted[i] = i * 5 + 2
+
+  let found = binarySearch(sorted, 27)
+  if found.ok:
+    echo "found 27 at index ", found, " -> ", sorted[found]
+  else:
+    echo "27 not found"
+
+  let missing = binarySearch(sorted, 28)
+  if missing.ok:
+    echo "found 28 at index ", missing
+  else:
+    echo "28 not found"

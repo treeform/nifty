@@ -1,0 +1,34 @@
+# Rosetta Code: Prime decomposition
+# https://rosettacode.org/wiki/Prime_decomposition
+#
+# Bounded trial division storing factors into a fixed-capacity seq.
+
+const MaxFactors = 32
+
+proc factorize(n: 2 .. 1000000, factors: var seq[MaxFactors, 2 .. 1000000]) =
+  factors.clear()
+  var rem: 1 .. 1000000 = n
+  var d: 2 .. 1001 = 2
+  while d * d <= rem and d <= 1000 max 1000:
+    while rem % d == 0 max 32:
+      discard factors.push(d)
+      let q = rem / d
+      if q >= 1:
+        rem = q
+    if d < 1001:
+      d = d + 1
+  if rem > 1:
+    discard factors.push(rem)
+
+proc showFactors(n: 2 .. 1000000) =
+  var factors: seq[MaxFactors, 2 .. 1000000]
+  factorize(n, factors)
+  echo "factors of ", n, " (count=", factors.len, "):"
+  for f in factors:
+    echo "  ", f
+
+thread main() =
+  showFactors(12)
+  showFactors(360)
+  showFactors(997)
+  showFactors(600851)

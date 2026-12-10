@@ -1,0 +1,76 @@
+# Rosetta Code: Arithmetic evaluation (Tagged-union RPN evaluator)
+# https://rosettacode.org/wiki/Parsing/RPN_calculator_algorithm
+#
+# Uses Nifty's tagged unions (type Token = NumTok or AddTok or SubTok or MulTok)
+# with compile-time type narrowing and a bounded operand stack.
+
+const MaxTokens = 16
+
+object NumTok =
+  value: -1000 .. 1000
+
+object AddTok =
+  dummy: 0 .. 1
+
+object SubTok =
+  dummy: 0 .. 1
+
+object MulTok =
+  dummy: 0 .. 1
+
+type Token = NumTok or AddTok or SubTok or MulTok
+
+proc evalRpn(tokens: seq[MaxTokens, Token]): -1000000 .. 1000000? =
+  var stack: seq[MaxTokens, -1000000 .. 1000000]
+  for tok in tokens:
+    if type(tok) == NumTok:
+      if not stack.push(tok.value):
+        return none
+    elif type(tok) == AddTok:
+      if stack.len < 2:
+        return none
+      let rhs = stack.pop()
+      let lhs = stack.pop()
+      let res = lhs + rhs
+      if res < -1000000 or res > 1000000:
+        return none
+      discard stack.push(res)
+    elif type(tok) == SubTok:
+      if stack.len < 2:
+        return none
+      let rhs = stack.pop()
+      let lhs = stack.pop()
+      let res = lhs - rhs
+      if res < -1000000 or res > 1000000:
+        return none
+      discard stack.push(res)
+    else:
+      if stack.len < 2:
+        return none
+      let rhs = stack.pop()
+      let lhs = stack.pop()
+      if lhs < -1000 or lhs > 1000 or rhs < -1000 or rhs > 1000:
+        return none
+      let res = lhs * rhs
+      discard stack.push(res)
+
+  if stack.len != 1:
+    return none
+  return stack.pop()
+
+thread main() =
+  # Evaluates: (3 + 4) * (10 - 2) = 56  ->  RPN: 3 4 + 10 2 - *
+  var expr: seq[MaxTokens, Token]
+  discard expr.push(NumTok(3))
+  discard expr.push(NumTok(4))
+  discard expr.push(AddTok(0))
+  discard expr.push(NumTok(10))
+  discard expr.push(NumTok(2))
+  discard expr.push(SubTok(0))
+  discard expr.push(MulTok(0))
+
+  let res = evalRpn(expr)
+  if res.ok:
+    echo "result = ", res
+  else:
+    echo "invalid expression"

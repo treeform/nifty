@@ -1,0 +1,66 @@
+# Rosetta Code: Dining philosophers
+# https://rosettacode.org/wiki/Dining_philosophers
+#
+# Nifty enforces a strict compile-time lock acquisition order matching
+# declaration order (fork0 < fork1 < fork2). Acquiring forks out of order
+# is a compile error, making classic circular deadlock impossible.
+
+const Meals = 5
+const MaxForkUses = 20
+
+var fork0: Lock
+var fork1: Lock
+var fork2: Lock
+var eatenLock: Lock
+
+var fork0Uses: 0 .. MaxForkUses
+var fork1Uses: 0 .. MaxForkUses
+var fork2Uses: 0 .. MaxForkUses
+var totalMeals: 0 .. Meals * 3
+
+thread phil0() =
+  for m in 0 ..< Meals:
+    with fork0:
+      with fork1:
+        if fork0Uses < MaxForkUses:
+          fork0Uses = fork0Uses + 1
+        if fork1Uses < MaxForkUses:
+          fork1Uses = fork1Uses + 1
+    with eatenLock:
+      if totalMeals < Meals * 3:
+        totalMeals = totalMeals + 1
+
+thread phil1() =
+  for m in 0 ..< Meals:
+    with fork1:
+      with fork2:
+        if fork1Uses < MaxForkUses:
+          fork1Uses = fork1Uses + 1
+        if fork2Uses < MaxForkUses:
+          fork2Uses = fork2Uses + 1
+    with eatenLock:
+      if totalMeals < Meals * 3:
+        totalMeals = totalMeals + 1
+
+thread phil2() =
+  for m in 0 ..< Meals:
+    # Must acquire fork0 before fork2 (declaration order) - deadlock-free!
+    with fork0:
+      with fork2:
+        if fork0Uses < MaxForkUses:
+          fork0Uses = fork0Uses + 1
+        if fork2Uses < MaxForkUses:
+          fork2Uses = fork2Uses + 1
+    with eatenLock:
+      if totalMeals < Meals * 3:
+        totalMeals = totalMeals + 1
+
+thread reporter() =
+  loop:
+    var done = false
+    with eatenLock:
+      if totalMeals == Meals * 3:
+        done = true
+    if done:
+      break
+  echo "all ", Meals * 3, " meals finished without deadlock"

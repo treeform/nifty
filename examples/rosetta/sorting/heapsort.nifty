@@ -1,0 +1,55 @@
+# Rosetta Code: Sorting algorithms/Heapsort
+# https://rosettacode.org/wiki/Sorting_algorithms/Heapsort
+#
+# In-place O(n log n) heapsort with iterative sift-down and proven bounds.
+
+const N = 9
+
+proc siftDown(data: var array[N, -100 .. 100], start: 0 ..< N, count: 1 .. N) =
+  var root: 0 ..< N = start
+  while true max N:
+    let left = root * 2 + 1
+    if left >= count:
+      break
+    var swapIdx: 0 ..< N = root
+    if left < N and data[swapIdx] < data[left]:
+      swapIdx = left
+    let right = left + 1
+    if right < count and right < N and data[swapIdx] < data[right]:
+      swapIdx = right
+    if swapIdx == root:
+      break
+    let tmp = data[root]
+    data[root] = data[swapIdx]
+    data[swapIdx] = tmp
+    root = swapIdx
+
+proc heapsort(data: var array[N, -100 .. 100]) =
+  var start: -1 .. N = N / 2 - 1
+  while start >= 0:
+    if start < N:
+      siftDown(data, start, N)
+    start = start - 1
+
+  var last: 0 ..< N = N - 1
+  while last > 0:
+    let tmp = data[0]
+    data[0] = data[last]
+    data[last] = tmp
+    siftDown(data, 0, last)
+    last = last - 1
+
+thread main() =
+  var nums: array[N, -100 .. 100]
+  nums[0] = 55
+  nums[1] = 12
+  nums[2] = -8
+  nums[3] = 73
+  nums[4] = 4
+  nums[5] = 0
+  nums[6] = 19
+  nums[7] = -31
+  nums[8] = 42
+  heapsort(nums)
+  for i in 0 ..< N:
+    echo nums[i]

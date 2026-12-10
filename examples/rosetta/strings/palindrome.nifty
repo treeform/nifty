@@ -1,0 +1,32 @@
+# Rosetta Code: Palindrome detection
+# https://rosettacode.org/wiki/Palindrome_detection
+#
+# Byte-by-byte palindrome check with compile-time bounds proofs on string[N].
+
+const MaxLen = 64
+
+func isPalindrome(s: string[MaxLen]): bool =
+  if s.len <= 1:
+    return true
+  var lo: 0 .. MaxLen = 0
+  var hi: 0 .. MaxLen = s.len - 1
+  while lo < hi max MaxLen:
+    if lo < s.len and hi < s.len:
+      if s[lo] != s[hi]:
+        return false
+    if lo < MaxLen:
+      lo = lo + 1
+    if hi > 0:
+      hi = hi - 1
+  return true
+
+proc check(s: string[MaxLen]) =
+  echo s, " -> ", isPalindrome(s)
+
+thread main() =
+  check("racecar")
+  check("level")
+  check("nifty")
+  check("a")
+  check("abba")
+  check("abca")

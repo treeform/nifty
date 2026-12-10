@@ -1,0 +1,43 @@
+# Rosetta Code: Towers of Hanoi
+# https://rosettacode.org/wiki/Towers_of_Hanoi
+#
+# Iterative Towers of Hanoi using an explicit frame stack (no recursion).
+
+const Disks = 4
+const MaxStack = 32
+
+object Frame =
+  n: 0 .. Disks
+  src: 0 .. 3
+  dst: 0 .. 3
+  aux: 0 .. 3
+  phase: 0 .. 1
+
+func makeFrame(n: 0 .. Disks, src, dst, aux: 0 .. 3, phase: 0 .. 1): Frame =
+  var f: Frame
+  f.n = n
+  f.src = src
+  f.dst = dst
+  f.aux = aux
+  f.phase = phase
+  return f
+
+thread main() =
+  var stack: seq[MaxStack, Frame]
+  discard stack.push(makeFrame(Disks, 1, 3, 2, 0))
+  var moves: 0 .. 100 = 0
+
+  while stack.len > 0 max 100:
+    let f = stack.pop()
+    if f.n <= 1 or f.phase == 1:
+      echo "move disk ", f.n, ": peg ", f.src, " -> peg ", f.dst
+      if moves < 100:
+        moves = moves + 1
+    else:
+      let smaller = f.n - 1
+      if smaller >= 1 and smaller <= Disks:
+        discard stack.push(makeFrame(smaller, f.aux, f.dst, f.src, 0))
+        discard stack.push(makeFrame(f.n, f.src, f.dst, f.aux, 1))
+        discard stack.push(makeFrame(smaller, f.src, f.aux, f.dst, 0))
+
+  echo "total moves: ", moves

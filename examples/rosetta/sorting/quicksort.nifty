@@ -1,0 +1,61 @@
+# Rosetta Code: Sorting algorithms/Quicksort
+# https://rosettacode.org/wiki/Sorting_algorithms/Quicksort
+#
+# Iterative Quicksort using an explicit bounded stack of subrange bounds.
+# Nifty forbids recursion, so call-stack overflow is impossible.
+
+const N = 10
+
+object Range =
+  lo: 0 ..< N
+  hi: 0 ..< N
+
+func makeRange(lo, hi: 0 ..< N): Range =
+  var r: Range
+  r.lo = lo
+  r.hi = hi
+  return r
+
+proc partition(data: var array[N, -100 .. 100], lo: 0 ..< N, hi: 0 ..< N): 0 ..< N =
+  let pivot = data[hi]
+  var store: 0 ..< N = lo
+  for j in lo ..< hi:
+    if data[j] <= pivot:
+      let tmp = data[store]
+      data[store] = data[j]
+      data[j] = tmp
+      if store < N - 1:
+        store = store + 1
+  let tmp = data[store]
+  data[store] = data[hi]
+  data[hi] = tmp
+  return store
+
+proc quicksort(data: var array[N, -100 .. 100]) =
+  var stack: seq[N, Range]
+  discard stack.push(makeRange(0, N - 1))
+
+  while stack.len > 0 max N * 2:
+    let r = stack.pop()
+    if r.lo < r.hi:
+      let p = partition(data, r.lo, r.hi)
+      if p > r.lo and p > 0:
+        discard stack.push(makeRange(r.lo, p - 1))
+      if p < r.hi and p < N - 1:
+        discard stack.push(makeRange(p + 1, r.hi))
+
+thread main() =
+  var nums: array[N, -100 .. 100]
+  nums[0] = 34
+  nums[1] = -5
+  nums[2] = 12
+  nums[3] = 99
+  nums[4] = 0
+  nums[5] = -42
+  nums[6] = 12
+  nums[7] = 7
+  nums[8] = 51
+  nums[9] = 3
+  quicksort(nums)
+  for i in 0 ..< N:
+    echo nums[i]

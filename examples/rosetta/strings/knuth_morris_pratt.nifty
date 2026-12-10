@@ -1,0 +1,72 @@
+# Rosetta Code: Knuth-Morris-Pratt string search
+# https://rosettacode.org/wiki/Substring
+#
+# Linear-time KMP pattern matching returning a flow-typed optional offset.
+
+const MaxText = 128
+const MaxPat = 32
+
+func kmpSearch(text: string[MaxText], pat: string[MaxPat]): 0 ..< MaxText? =
+  if pat.len == 0:
+    return 0
+  if pat.len > text.len:
+    return none
+
+  var lps: array[MaxPat, 0 .. MaxPat]
+  var matched: 0 .. MaxPat = 0
+  var i: 1 .. MaxPat = 1
+  while i < pat.len max MaxPat * 2:
+    if i < MaxPat and matched < pat.len and pat[i] == pat[matched]:
+      if matched < MaxPat:
+        matched = matched + 1
+      lps[i] = matched
+      i = i + 1
+    elif matched > 0:
+      let prev = matched - 1
+      if prev < MaxPat:
+        matched = lps[prev]
+    else:
+      if i < MaxPat:
+        lps[i] = 0
+        i = i + 1
+
+  var ti: 0 .. MaxText = 0
+  var pi: 0 .. MaxPat = 0
+  while ti < text.len max MaxText * 2:
+    if ti < MaxText and pi < pat.len and text[ti] == pat[pi]:
+      ti = ti + 1
+      if pi < MaxPat:
+        pi = pi + 1
+      if pi == pat.len:
+        let pos = ti - pi
+        if pos >= 0 and pos < MaxText:
+          return pos
+    elif pi > 0:
+      let prev = pi - 1
+      if prev < MaxPat:
+        pi = lps[prev]
+    else:
+      if ti < MaxText:
+        ti = ti + 1
+
+  return none
+
+thread main() =
+  let haystack: string[MaxText] = "ababcabcabababd"
+  let p1 = kmpSearch(haystack, "ababd")
+  if p1.ok:
+    echo "found 'ababd' at ", p1
+  else:
+    echo "'ababd' not found"
+
+  let p2 = kmpSearch(haystack, "abcab")
+  if p2.ok:
+    echo "found 'abcab' at ", p2
+  else:
+    echo "'abcab' not found"
+
+  let p3 = kmpSearch(haystack, "xyz")
+  if p3.ok:
+    echo "found 'xyz' at ", p3
+  else:
+    echo "'xyz' not found"

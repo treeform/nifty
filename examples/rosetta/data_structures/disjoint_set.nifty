@@ -1,0 +1,52 @@
+# Rosetta Code: Disjoint-set data structure (Union-Find)
+# https://rosettacode.org/wiki/Disjoint-set_data_structure
+#
+# Iterative find with path halving and union by rank (no recursion).
+
+const Nodes = 8
+
+object DisjointSet =
+  parent: array[Nodes, 0 ..< Nodes]
+  rank: array[Nodes, 0 .. Nodes]
+
+proc initDS(ds: var DisjointSet) =
+  for i in 0 ..< Nodes:
+    ds.parent[i] = i
+    ds.rank[i] = 0
+
+proc findRoot(ds: var DisjointSet, x: 0 ..< Nodes): 0 ..< Nodes =
+  var cur: 0 ..< Nodes = x
+  while ds.parent[cur] != cur max Nodes:
+    let p = ds.parent[cur]
+    ds.parent[cur] = ds.parent[p]
+    cur = ds.parent[cur]
+  return cur
+
+proc unite(ds: var DisjointSet, a: 0 ..< Nodes, b: 0 ..< Nodes) =
+  let ra = findRoot(ds, a)
+  let rb = findRoot(ds, b)
+  if ra == rb:
+    return
+  if ds.rank[ra] < ds.rank[rb]:
+    ds.parent[ra] = rb
+  elif ds.rank[ra] > ds.rank[rb]:
+    ds.parent[rb] = ra
+  else:
+    ds.parent[rb] = ra
+    let r = ds.rank[ra]
+    if r < Nodes:
+      ds.rank[ra] = r + 1
+
+thread main() =
+  var ds: DisjointSet
+  initDS(ds)
+  unite(ds, 0, 1)
+  unite(ds, 1, 2)
+  unite(ds, 3, 4)
+  unite(ds, 5, 6)
+  unite(ds, 4, 5)
+
+  echo "same(0, 2) = ", findRoot(ds, 0) == findRoot(ds, 2)
+  echo "same(0, 3) = ", findRoot(ds, 0) == findRoot(ds, 3)
+  echo "same(3, 6) = ", findRoot(ds, 3) == findRoot(ds, 6)
+  echo "same(6, 7) = ", findRoot(ds, 6) == findRoot(ds, 7)

@@ -1,0 +1,38 @@
+# Rosetta Code: Producer-consumer (Bounded buffer)
+# https://rosettacode.org/wiki/Bounded_buffer
+#
+# Two threads communicating through a bounded queue protected by a Lock.
+# Nifty statically verifies that every access to the shared queue happens
+# while holding bufferLock.
+
+const Cap = 4
+const Count = 50
+
+var buffer: queue[Cap, 1 .. Count]
+var bufferLock: Lock
+
+thread producer() =
+  var i: 1 .. Count + 1 = 1
+  loop:
+    if i > Count:
+      break
+    var pushed = false
+    with bufferLock:
+      pushed = buffer.push(i)
+    if pushed:
+      i = i + 1
+
+thread consumer() =
+  var received: 0 .. Count = 0
+  var total: 0 .. 2000 = 0
+  loop:
+    if received >= Count:
+      break
+    var item: 0 .. Count = 0
+    with bufferLock:
+      if buffer.len > 0:
+        item = buffer.pop()
+    if item > 0 and total <= 1950:
+      total = total + item
+      received = received + 1
+  echo "consumed ", received, " items, sum = ", total

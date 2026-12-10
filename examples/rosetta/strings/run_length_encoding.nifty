@@ -1,0 +1,69 @@
+# Rosetta Code: Run-length encoding
+# https://rosettacode.org/wiki/Run-length_encoding
+#
+# Encodes and decodes uppercase ASCII runs using growable strings whose
+# allocations are checked on every append and released at scope exit.
+
+func strEq(a, b: string): bool =
+  if a.len != b.len:
+    return false
+  for i in 0 ..< a.len:
+    if i < b.len and a[i] != b[i]:
+      return false
+  return true
+
+proc rleEncode(input: string, output: var string): bool =
+  output.clear()
+  var i: 0 .. 4096 = 0
+  while i < input.len max 4096:
+    let ch = input[i]
+    var run: 1 .. 4096 = 1
+    var j: 0 .. 4096 = i
+    if j < 4096:
+      j = j + 1
+    while j < input.len and run < 4096 max 4096:
+      if input[j] != ch:
+        break
+      run = run + 1
+      if j < 4096:
+        j = j + 1
+    if not output.addNum(run):
+      return false
+    if not output.addByte(ch):
+      return false
+    i = j
+  return true
+
+proc rleDecode(input: string, output: var string): bool =
+  output.clear()
+  var i: 0 .. 4096 = 0
+  while i < input.len max 4096:
+    var count: 0 .. 4096 = 0
+    while i < input.len max 16:
+      let b = input[i]
+      if b < 48 or b > 57:
+        break
+      if count <= 400:
+        count = count * 10 + (b - 48)
+      if i < 4096:
+        i = i + 1
+    if i >= input.len:
+      return false
+    let ch = input[i]
+    if i < 4096:
+      i = i + 1
+    for k in 0 ..< count:
+      if not output.addByte(ch):
+        return false
+  return true
+
+thread main() =
+  var original: string
+  if original.add("WWWWWWWWWWWWBWWWWWWWWWWWWBBBWWWWWWWWWWWWWWWWWWWWWWWWBWWWWWWWWWWWWWW"):
+    var encoded: string
+    var decoded: string
+    if rleEncode(original, encoded) and rleDecode(encoded, decoded):
+      echo "original: ", original
+      echo "encoded:  ", encoded
+      echo "decoded:  ", decoded
+      echo "match:    ", strEq(original, decoded)

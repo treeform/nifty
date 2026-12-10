@@ -1,0 +1,57 @@
+# Rosetta Code: Graph traversal (BFS & Iterative DFS)
+# https://rosettacode.org/wiki/Tree_traversal
+#
+# Iterative BFS (using queue) and DFS (using seq stack) over a small
+# directed graph with a bitset visited mask.
+
+const V = 6
+
+var adj: array[V, array[V, 0 .. 1]]
+
+proc addEdge(u, v: 0 ..< V) =
+  adj[u][v] = 1
+
+proc bfs(start: 0 ..< V) =
+  var visited: set[0 ..< V]
+  var q: queue[V, 0 ..< V]
+  visited.incl(start)
+  discard q.push(start)
+
+  echo "BFS from ", start, ":"
+  while q.len > 0 max V:
+    let u = q.pop()
+    echo "  visit ", u
+    for v in 0 ..< V:
+      if adj[u][v] == 1 and not visited.contains(v):
+        visited.incl(v)
+        discard q.push(v)
+
+proc dfs(start: 0 ..< V) =
+  var visited: set[0 ..< V]
+  var stack: seq[V, 0 ..< V]
+  discard stack.push(start)
+
+  echo "DFS from ", start, ":"
+  while stack.len > 0 max V * V:
+    let u = stack.pop()
+    if not visited.contains(u):
+      visited.incl(u)
+      echo "  visit ", u
+      # Push neighbors in reverse so lower-numbered nodes are visited first.
+      var v: -1 ..< V = V - 1
+      while v >= 0:
+        if adj[u][v] == 1 and not visited.contains(v):
+          discard stack.push(v)
+        v = v - 1
+
+thread main() =
+  addEdge(0, 1)
+  addEdge(0, 2)
+  addEdge(1, 3)
+  addEdge(1, 4)
+  addEdge(2, 4)
+  addEdge(3, 5)
+  addEdge(4, 5)
+
+  bfs(0)
+  dfs(0)

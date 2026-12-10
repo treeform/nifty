@@ -1,0 +1,15 @@
+# Rosetta Code: Factorial
+# https://rosettacode.org/wiki/Factorial
+#
+# Iterative factorial with a compile-time proven upper bound (12! = 479,001,600).
+
+func factorial(n: 0 .. 12): 1 .. 500000000 =
+  var acc: 1 .. 500000000 = 1
+  for i in 2 .. n:
+    if acc <= 40000000:
+      acc = acc * i
+  return acc
+
+thread main() =
+  for i in 0 .. 12:
+    echo i, "! = ", factorial(i)

@@ -1,0 +1,54 @@
+# Rosetta Code: Topological sort (Kahn's algorithm)
+# https://rosettacode.org/wiki/Topological_sort
+#
+# Iterative topological sort with cycle detection using queue and adjacency matrix.
+
+const V = 6
+
+var adj: array[V, array[V, 0 .. 1]]
+
+proc addDep(before, after: 0 ..< V) =
+  adj[before][after] = 1
+
+proc topoSort() =
+  var indegree: array[V, 0 .. V]
+  for u in 0 ..< V:
+    for v in 0 ..< V:
+      if adj[u][v] == 1:
+        let deg = indegree[v]
+        if deg < V:
+          indegree[v] = deg + 1
+
+  var ready: queue[V, 0 ..< V]
+  for u in 0 ..< V:
+    if indegree[u] == 0:
+      discard ready.push(u)
+
+  var order: seq[V, 0 ..< V]
+  while ready.len > 0 max V:
+    let u = ready.pop()
+    discard order.push(u)
+    for v in 0 ..< V:
+      if adj[u][v] == 1:
+        let deg = indegree[v]
+        if deg > 0:
+          indegree[v] = deg - 1
+          if deg - 1 == 0:
+            discard ready.push(v)
+
+  if order.len == V:
+    echo "topological order:"
+    for node in order:
+      echo "  ", node
+  else:
+    echo "cycle detected! ordered only ", order.len, " of ", V
+
+thread main() =
+  # DAG: 5->2, 5->0, 4->0, 4->1, 2->3, 3->1
+  addDep(5, 2)
+  addDep(5, 0)
+  addDep(4, 0)
+  addDep(4, 1)
+  addDep(2, 3)
+  addDep(3, 1)
+  topoSort()

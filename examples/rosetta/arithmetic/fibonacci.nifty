@@ -1,0 +1,24 @@
+# Rosetta Code: Fibonacci sequence
+# https://rosettacode.org/wiki/Fibonacci_sequence
+#
+# Iterative Fibonacci with explicit integer range bounds (no recursion,
+# no silent overflow).
+
+func fib(n: 0 .. 40): 0 .. 200000000 =
+  if n == 0:
+    return 0
+  if n == 1:
+    return 1
+  var a: 0 .. 200000000 = 0
+  var b: 0 .. 200000000 = 1
+  for i in 2 .. n:
+    if a <= 100000000 and b <= 100000000:
+      let next = a + b
+      a = b
+      b = next
+  return b
+
+thread main() =
+  for i in 0 .. 15:
+    echo "fib(", i, ") = ", fib(i)
+  echo "fib(30) = ", fib(30)

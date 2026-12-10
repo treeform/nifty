@@ -1,0 +1,64 @@
+# Rosetta Code: Conway's Game of Life
+# https://rosettacode.org/wiki/Conway%27s_Game_of_Life
+#
+# Double-buffered 8x8 toroidal grid advancing a glider for 4 generations.
+
+const Size = 8
+
+func countNeighbors(grid: array[Size, array[Size, 0 .. 1]], r, c: 0 ..< Size): 0 .. 8 =
+  var total: 0 .. 8 = 0
+  for dr in -1 .. 1:
+    for dc in -1 .. 1:
+      if dr != 0 or dc != 0:
+        let nr = (r + dr + Size) % Size
+        let nc = (c + dc + Size) % Size
+        if total < 8:
+          total = total + grid[nr][nc]
+  return total
+
+proc step(src: array[Size, array[Size, 0 .. 1]], dst: var array[Size, array[Size, 0 .. 1]]) =
+  for r in 0 ..< Size:
+    for c in 0 ..< Size:
+      let n = countNeighbors(src, r, c)
+      if src[r][c] == 1:
+        if n == 2 or n == 3:
+          dst[r][c] = 1
+        else:
+          dst[r][c] = 0
+      else:
+        if n == 3:
+          dst[r][c] = 1
+        else:
+          dst[r][c] = 0
+
+proc printGrid(grid: array[Size, array[Size, 0 .. 1]]) =
+  for r in 0 ..< Size:
+    var line: string[Size]
+    for c in 0 ..< Size:
+      if line.len < Size:
+        if grid[r][c] == 1:
+          line.addByte(35)  # '#'
+        else:
+          line.addByte(46)  # '.'
+    echo line
+
+thread main() =
+  var cur: array[Size, array[Size, 0 .. 1]]
+  var nxt: array[Size, array[Size, 0 .. 1]]
+
+  # Glider pattern
+  cur[0][1] = 1
+  cur[1][2] = 1
+  cur[2][0] = 1
+  cur[2][1] = 1
+  cur[2][2] = 1
+
+  echo "Gen 0:"
+  printGrid(cur)
+
+  for g in 1 .. 4:
+    step(cur, nxt)
+    cur = nxt
+
+  echo "Gen 4:"
+  printGrid(cur)

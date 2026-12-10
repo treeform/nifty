@@ -1,0 +1,15 @@
+# Rosetta Code: FizzBuzz
+# https://rosettacode.org/wiki/FizzBuzz
+#
+# Fixed-range loop with compile-time nonzero divisor proofs for modulo.
+
+thread main() =
+  for i in 1 .. 30:
+    if i % 15 == 0:
+      echo "FizzBuzz"
+    elif i % 3 == 0:
+      echo "Fizz"
+    elif i % 5 == 0:
+      echo "Buzz"
+    else:
+      echo i

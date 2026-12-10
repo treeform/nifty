@@ -1,0 +1,86 @@
+# Rosetta Code: Priority queue (Binary Min-Heap)
+# https://rosettacode.org/wiki/Priority_queue
+#
+# Fixed-capacity min-heap backed by array[MaxHeap, Task] with proven bounds
+# and flow-typed optional heapPop().
+
+const MaxHeap = 16
+
+object Task =
+  priority: 0 .. 100
+  id: 0 .. 1000
+
+object MinHeap =
+  items: array[MaxHeap, Task]
+  size: 0 .. MaxHeap
+
+func makeTask(priority: 0 .. 100, id: 0 .. 1000): Task =
+  var t: Task
+  t.priority = priority
+  t.id = id
+  return t
+
+proc heapPush(h: var MinHeap, t: Task): bool =
+  let curSize = h.size
+  if curSize >= MaxHeap:
+    return false
+  h.items[curSize] = t
+  h.size = curSize + 1
+
+  var idx: 0 ..< MaxHeap = curSize
+  while idx > 0 max MaxHeap:
+    let parent = (idx - 1) / 2
+    if parent >= 0 and parent < MaxHeap:
+      if h.items[idx].priority < h.items[parent].priority:
+        let tmp = h.items[idx]
+        h.items[idx] = h.items[parent]
+        h.items[parent] = tmp
+        idx = parent
+      else:
+        break
+    else:
+      break
+  return true
+
+proc heapPop(h: var MinHeap): Task? =
+  let curSize = h.size
+  if curSize < 1:
+    return none
+  let top = h.items[0]
+  let newSize = curSize - 1
+  if newSize >= 0 and newSize <= MaxHeap:
+    h.size = newSize
+  if newSize > 0 and newSize < MaxHeap:
+    h.items[0] = h.items[newSize]
+    var idx: 0 ..< MaxHeap = 0
+    while true max MaxHeap:
+      let left = idx * 2 + 1
+      if left >= newSize:
+        break
+      var smallest: 0 ..< MaxHeap = idx
+      if left < MaxHeap and h.items[left].priority < h.items[smallest].priority:
+        smallest = left
+      let right = left + 1
+      if right < newSize and right < MaxHeap:
+        if h.items[right].priority < h.items[smallest].priority:
+          smallest = right
+      if smallest == idx:
+        break
+      let tmp = h.items[idx]
+      h.items[idx] = h.items[smallest]
+      h.items[smallest] = tmp
+      idx = smallest
+  return top
+
+thread main() =
+  var pq: MinHeap
+  discard heapPush(pq, makeTask(3, 101))
+  discard heapPush(pq, makeTask(4, 102))
+  discard heapPush(pq, makeTask(5, 103))
+  discard heapPush(pq, makeTask(1, 104))
+  discard heapPush(pq, makeTask(2, 105))
+
+  while pq.size > 0 max MaxHeap:
+    let next = heapPop(pq)
+    if next.ok:
+      echo "priority=", next.priority, " task=", next.id

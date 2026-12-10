@@ -1,0 +1,32 @@
+# Rosetta Code: Sorting algorithms/Bubble sort
+# https://rosettacode.org/wiki/Sorting_algorithms/Bubble_sort
+#
+# Generic bubble sort over a fixed-size array with early exit.
+
+proc bubbleSort(data: var array[$N, $T]) =
+  var bound: 1 .. $N = $N
+  while bound > 1 max $N:
+    var lastSwap: 0 .. $N = 0
+    for i in 1 ..< bound:
+      if data[i - 1] > data[i]:
+        let tmp = data[i - 1]
+        data[i - 1] = data[i]
+        data[i] = tmp
+        lastSwap = i
+    if lastSwap <= 1:
+      break
+    bound = lastSwap
+
+thread main() =
+  var nums: array[8, -50 .. 100]
+  nums[0] = 64
+  nums[1] = -12
+  nums[2] = 25
+  nums[3] = 12
+  nums[4] = 22
+  nums[5] = 11
+  nums[6] = 90
+  nums[7] = 0
+  bubbleSort(nums)
+  for i in 0 ..< 8:
+    echo nums[i]
