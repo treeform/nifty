@@ -1,0 +1,47 @@
+# Advent Day 235: Range Loops, Reverse Indexing, Break, and Continue
+# Exercises inclusive (..), exclusive (..<), reverse indexing, continue,
+# and break across nested loops with range-typed accumulators.
+
+thread main() =
+  let data: array[10, 0 .. 50] = [4, 15, 8, 23, 42, 7, 16, 3, 29, 11]
+
+  # Sum even-indexed values skipping multiples of 4, stopping if value > 30
+  var sumA: 0 .. 500 = 0
+  for i in 0 ..< 10:
+    if i % 2 == 1:
+      continue
+    let v = data[i]
+    if v > 30:
+      break
+    if v % 4 == 0:
+      continue
+    if sumA <= 500 - v:
+      sumA = sumA + v
+
+  # Reverse scan from last index to 0, finding first pair summing to 27
+  var foundL: -1 .. 9 = -1
+  var foundR: -1 .. 9 = -1
+  var done = false
+  for step in 0 .. 9:
+    if done:
+      break
+    let r = 9 - step
+    for l in 0 ..< r:
+      if data[l] + data[r] == 27:
+        foundL = l
+        foundR = r
+        done = true
+        break
+
+  # Nested inclusive grid count with continue & break
+  var cells: 0 .. 100 = 0
+  for y in 1 .. 5:
+    if y == 3:
+      continue
+    for x in 1 .. 5:
+      if x + y > 7:
+        break
+      if cells < 100:
+        cells = cells + 1
+
+  echo "sumA=", sumA, " pair=", foundL, ",", foundR, " cells=", cells

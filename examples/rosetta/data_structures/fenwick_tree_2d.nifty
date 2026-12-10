@@ -1,0 +1,71 @@
+# Rosetta: 2D Fenwick Tree (Binary Indexed Tree)
+# Supports O(log R * log C) point updates and 2D prefix / submatrix sum queries
+# on an 8x8 grid using 1-based Fenwick indexing.
+
+type Bit2D = array[9, array[9, -10000 .. 10000]]
+
+proc lowbit(x: 1 .. 8): 1 .. 8 =
+  let negX = (16 - x) bitand 15
+  let lb = x bitand negX
+  if lb >= 1 and lb <= 8:
+    return lb
+  return 1
+
+proc add2D(bit: var Bit2D, r0: 1 .. 8, c0: 1 .. 8, delta: -100 .. 100) =
+  var r: 1 .. 16 = r0
+  while r <= 8 max 8:
+    var c: 1 .. 16 = c0
+    while c <= 8 max 8:
+      if r <= 8 and c <= 8:
+        let nv = bit[r][c] + delta
+        if nv >= -10000 and nv <= 10000:
+          bit[r][c] = nv
+        c = c + lowbit(c)
+      else:
+        break
+    if r <= 8:
+      r = r + lowbit(r)
+    else:
+      break
+
+proc prefixSum2D(bit: Bit2D, r0: 0 .. 8, c0: 0 .. 8): -10000 .. 10000 =
+  var sum: -10000 .. 10000 = 0
+  var r: 0 .. 8 = r0
+  while r > 0 max 8:
+    var c: 0 .. 8 = c0
+    while c > 0 max 8:
+      let ns = sum + bit[r][c]
+      if ns >= -10000 and ns <= 10000:
+        sum = ns
+      let nc = c - lowbit(c)
+      if nc >= 0: c = nc
+      else: break
+    let nr = r - lowbit(r)
+    if nr >= 0: r = nr
+    else: break
+  return sum
+
+proc rectSum(bit: Bit2D, r1: 1 .. 8, c1: 1 .. 8, r2: 1 .. 8, c2: 1 .. 8): -10000 .. 10000 =
+  let a = prefixSum2D(bit, r2, c2)
+  let b = prefixSum2D(bit, r1 - 1, c2)
+  let c = prefixSum2D(bit, r2, c1 - 1)
+  let d = prefixSum2D(bit, r1 - 1, c1 - 1)
+  let res = a - b - c + d
+  if res >= -10000 and res <= 10000:
+    return res
+  return 0
+
+thread main() =
+  var bit: Bit2D
+  add2D(bit, 1, 1, 5)
+  add2D(bit, 2, 3, 10)
+  add2D(bit, 4, 4, 7)
+  add2D(bit, 5, 2, 12)
+  add2D(bit, 7, 8, 20)
+  add2D(bit, 3, 6, 3)
+
+  let q1 = rectSum(bit, 1, 1, 4, 4) # 5 + 10 + 7 = 22
+  let q2 = rectSum(bit, 2, 2, 5, 6) # 10 + 7 + 12 + 3 = 32
+  add2D(bit, 2, 3, -4)
+  let q3 = rectSum(bit, 1, 1, 8, 8) # 5 + 6 + 7 + 12 + 20 + 3 = 53
+  echo "q1=", q1, " q2=", q2, " q3=", q3

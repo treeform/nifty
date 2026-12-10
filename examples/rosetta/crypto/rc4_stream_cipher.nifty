@@ -1,0 +1,41 @@
+# Rosetta: RC4 Stream Cipher (KSA + PRGA)
+# Implements the RC4 Key-Scheduling Algorithm and Pseudo-Random Generation
+# Algorithm on the classic test vector Key="Key", Plaintext="Plaintext",
+# verifying the first 4 ciphertext bytes and round-trip decryption.
+
+proc rc4Xor(key: array[3, 0 .. 255], msg: array[9, 0 .. 255], outBuf: var array[9, 0 .. 255]) =
+  var s: array[256, 0 .. 255]
+  for i in 0 .. 255:
+    s[i] = i
+
+  var j: 0 .. 255 = 0
+  for i in 0 .. 255:
+    let kByte = key[i % 3]
+    j = (j + s[i] + kByte) bitand 255
+    swap(s[i], s[j])
+
+  var ii: 0 .. 255 = 0
+  var jj: 0 .. 255 = 0
+  for idx in 0 .. 8:
+    ii = (ii + 1) bitand 255
+    jj = (jj + s[ii]) bitand 255
+    swap(s[ii], s[jj])
+    let k = s[(s[ii] + s[jj]) bitand 255]
+    outBuf[idx] = (msg[idx] bitxor k) bitand 255
+
+thread main() =
+  # Key = "Key" (75, 101, 121), Plaintext = "Plaintext" (80, 108, 97, 105, 110, 116, 101, 120, 116)
+  # Expected RC4 ciphertext bytes: BB F3 16 E8 D9 40 AF 0A D3 -> 187, 243, 22, 232, ...
+  let key: array[3, 0 .. 255] = [75, 101, 121]
+  let pt: array[9, 0 .. 255] = [80, 108, 97, 105, 110, 116, 101, 120, 116]
+  var ct: array[9, 0 .. 255]
+  var dec: array[9, 0 .. 255]
+
+  rc4Xor(key, pt, ct)
+  rc4Xor(key, ct, dec)
+
+  var ok = true
+  for i in 0 .. 8:
+    if dec[i] != pt[i]:
+      ok = false
+  echo "ct0..3=", ct[0], ",", ct[1], ",", ct[2], ",", ct[3], " roundTrip=", ok

@@ -1,0 +1,87 @@
+# Project Euler #215: Crack-free Walls
+# Count ways to build a 32x10 wall using 2x1 and 3x1 bricks with no running
+# vertical cracks between adjacent rows. Generates all 3329 valid row crack
+# bitmasks, builds the compatible-row adjacency list, and runs 9 DP transitions.
+# Expected answer: 806844323190414.
+
+const MAX_ROWS = 3400
+const MAX_EDGES = 40000
+const MAX_DP = 10000000000000000
+
+object BuildState =
+  pos: 0 .. 32
+  mask: 0 .. 2147483647
+
+thread main() =
+  # Generate all valid row crack bitmasks for width 32 via explicit stack
+  var masks: seq[0 .. 2147483647]
+  var stk: seq[BuildState]
+  discard stk.push(BuildState(0, 0))
+  while stk.len > 0 max 20000:
+    let st = stk.pop()
+    if st.pos == 32:
+      discard masks.push(st.mask)
+      continue
+    if st.pos + 2 <= 32:
+      let np = st.pos + 2
+      var nm: 0 .. 2147483647 = st.mask
+      if np < 32:
+        let bit = 1 shl (np - 1)
+        nm = nm bitor bit
+      discard stk.push(BuildState(np, nm))
+    if st.pos + 3 <= 32:
+      let np = st.pos + 3
+      var nm: 0 .. 2147483647 = st.mask
+      if np < 32:
+        let bit = 1 shl (np - 1)
+        nm = nm bitor bit
+      discard stk.push(BuildState(np, nm))
+
+  # Build CSR adjacency for compatible pairs (masks[i] bitand masks[j] == 0)
+  var start: array[3401, 0 .. MAX_EDGES]
+  var adj: array[40000, 0 .. MAX_ROWS]
+  var edgeCnt: 0 .. MAX_EDGES = 0
+
+  for i in 0 ..< masks.len:
+    if i <= 3400:
+      start[i] = edgeCnt
+    let mi = masks[i]
+    for j in 0 ..< masks.len:
+      if (mi bitand masks[j]) == 0:
+        if edgeCnt < 40000 and j <= MAX_ROWS:
+          adj[edgeCnt] = j
+          edgeCnt = edgeCnt + 1
+  if masks.len <= 3400:
+    start[masks.len] = edgeCnt
+
+  var dp: array[3400, 0 .. MAX_DP]
+  var ndp: array[3400, 0 .. MAX_DP]
+  for i in 0 ..< masks.len:
+    if i < 3400:
+      dp[i] = 1
+
+  for row in 2 .. 10:
+    for i in 0 ..< masks.len:
+      if i >= 3400: break
+      let lo = start[i]
+      let hi = start[i + 1]
+      var sum: 0 .. MAX_DP = 0
+      var e: 0 .. MAX_EDGES = lo
+      while e < hi max 200:
+        if e < 40000:
+          let nb = adj[e]
+          if nb < 3400 and sum <= MAX_DP - dp[nb]:
+            sum = sum + dp[nb]
+        if e < MAX_EDGES: e = e + 1
+        else: break
+      ndp[i] = sum
+    for i in 0 ..< masks.len:
+      if i < 3400:
+        dp[i] = ndp[i]
+
+  var total: 0 .. MAX_DP = 0
+  for i in 0 ..< masks.len:
+    if i < 3400 and total <= MAX_DP - dp[i]:
+      total = total + dp[i]
+
+  echo "Euler #215 = ", total

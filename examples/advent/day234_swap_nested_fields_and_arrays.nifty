@@ -1,0 +1,41 @@
+# Advent Day 234: Swap on Nested Object Fields, Arrays, Seqs, and Var Params
+# Exercises the swap built-in across lvalue forms: local vars, array elements,
+# seq elements, nested object fields, and var parameters inside procs.
+
+object Pair =
+  lo: 0 .. 100
+  hi: 0 .. 100
+
+object Box =
+  p: Pair
+  tag: 0 .. 100
+
+proc orderPair(p: var Pair) =
+  if p.lo > p.hi:
+    swap(p.lo, p.hi)
+
+proc reverseArr(a: var array[6, 0 .. 100]) =
+  var l: 0 .. 5 = 0
+  var r: 0 .. 5 = 5
+  while l < r max 6:
+    swap(a[l], a[r])
+    if l < 5: l = l + 1
+    if r > 0: r = r - 1
+
+thread main() =
+  var b = Box(Pair(42, 7), 99)
+  orderPair(b.p)
+  swap(b.p.hi, b.tag)
+
+  var arr: array[6, 0 .. 100] = [10, 20, 30, 40, 50, 60]
+  reverseArr(arr)
+
+  var s: seq[0 .. 100]
+  discard s.push(3)
+  discard s.push(1)
+  discard s.push(4)
+  discard s.push(2)
+  if s.len >= 4:
+    swap(s[0], s[3])
+    swap(s[1], s[2])
+    echo "box=", b.p.lo, ",", b.p.hi, ",", b.tag, " arr0=", arr[0], " arr5=", arr[5], " seq=", s[0], ",", s[1], ",", s[2], ",", s[3]

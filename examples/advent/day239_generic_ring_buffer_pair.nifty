@@ -1,0 +1,45 @@
+# Advent Day 239: Generic Procs with Var Params and Swap Across Types
+# Exercises generic procs operating on seq[$T] with var parameters and swap,
+# instantiated on both integer ranges and float64 values.
+
+proc reverseSeq(s: var seq[$T]) =
+  if s.len <= 1:
+    return
+  var l: 0 .. 100 = 0
+  var r: 0 .. 100 = 0
+  if s.len - 1 <= 100:
+    r = s.len - 1
+  while l < r max 100:
+    if l < s.len and r < s.len:
+      swap(s[l], s[r])
+    if l < 100: l = l + 1
+    if r > 0: r = r - 1
+
+proc rotateLeftOne(s: var seq[$T]) =
+  if s.len <= 1:
+    return
+  var i: 0 .. 100 = 0
+  while i + 1 < s.len max 100:
+    if i < s.len and i + 1 < s.len:
+      swap(s[i], s[i + 1])
+    if i < 100: i = i + 1
+    else: break
+
+thread main() =
+  var nums: seq[0 .. 100]
+  discard nums.push(10)
+  discard nums.push(20)
+  discard nums.push(30)
+  discard nums.push(40)
+  reverseSeq(nums)
+  rotateLeftOne(nums)
+
+  var flts: seq[float64]
+  discard flts.push(1.5)
+  discard flts.push(2.5)
+  discard flts.push(3.5)
+  reverseSeq(flts)
+  rotateLeftOne(flts)
+
+  if nums.len >= 4 and flts.len >= 3:
+    echo "nums=", nums[0], ",", nums[1], ",", nums[2], ",", nums[3], " flts=", (flts[0] * 10.0).toInt(), ",", (flts[1] * 10.0).toInt(), ",", (flts[2] * 10.0).toInt()

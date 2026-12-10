@@ -1,0 +1,36 @@
+# Rosetta: Largest Rectangle in a Histogram
+# Computes the maximum rectangular area under a bar histogram in O(n) time
+# using a monotonic increasing stack of bar indices.
+
+proc largestRect(h: array[12, 0 .. 100], n: 1 .. 12): 0 .. 10000 =
+  var stk: seq[0 .. 11]
+  var best: 0 .. 10000 = 0
+  for i in 0 .. n:
+    var curH: 0 .. 100 = 0
+    if i < n and i < 12:
+      curH = h[i]
+    while stk.len > 0 max 12:
+      let topIdx = stk[stk.len - 1]
+      if h[topIdx] <= curH:
+        break
+      let popped = stk.pop()
+      let height = h[popped]
+      var width: 0 .. 12 = i
+      if stk.len > 0:
+        let prevIdx = stk[stk.len - 1]
+        let w = i - prevIdx - 1
+        if w >= 0 and w <= 12:
+          width = w
+        else:
+          width = 0
+      let area = height * width
+      if area > best and area <= 10000:
+        best = area
+    if i < n and i < 12:
+      discard stk.push(i)
+  return best
+
+thread main() =
+  let h1: array[12, 0 .. 100] = [2, 1, 5, 6, 2, 3, 0, 0, 0, 0, 0, 0]
+  let h2: array[12, 0 .. 100] = [6, 2, 5, 4, 5, 1, 6, 4, 4, 4, 0, 0]
+  echo "rect1=", largestRect(h1, 6), " rect2=", largestRect(h2, 10)

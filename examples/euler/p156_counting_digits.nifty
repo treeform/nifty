@@ -1,0 +1,63 @@
+# Project Euler #156: Counting Digits
+# Let f(n, d) be the number of occurrences of digit d in the integers 1..n.
+# Find sum_{d=1..9} s(d), where s(d) is the sum of all n with f(n, d) == n.
+# Uses monotone interval pruning: if f(hi, d) < lo or f(lo, d) > hi, no
+# fixed point exists in [lo, hi].
+# Expected answer: 21295121502550.
+
+const MAX_N = 100000000000
+const MAX_F = 2000000000000
+const MAX_ANS = 100000000000000
+
+object Interval =
+  lo: 0 .. MAX_N
+  hi: 0 .. MAX_N
+
+proc countDigit(n: 0 .. MAX_N, d: 1 .. 9): 0 .. MAX_F =
+  var res: 0 .. MAX_F = 0
+  var factor: 1 .. MAX_N = 1
+  while factor <= n max 13:
+    let lower = n % factor
+    let cur = (n / factor) % 10
+    var hf: 0 .. MAX_N = 0
+    if factor <= MAX_N / 10:
+      let p10 = factor * 10
+      let rem10 = n % p10
+      if n >= rem10:
+        hf = (n - rem10) / 10
+    var add: 0 .. MAX_F = 0
+    if cur < d:
+      add = hf
+    elif cur == d:
+      add = hf + lower + 1
+    else:
+      add = hf + factor
+    if res <= MAX_F - add:
+      res = res + add
+    if factor <= MAX_N / 10:
+      factor = factor * 10
+    else:
+      break
+  return res
+
+thread main() =
+  var grandTotal: 0 .. MAX_ANS = 0
+  for d in 1 .. 9:
+    var stk: seq[Interval]
+    discard stk.push(Interval(0, MAX_N))
+    while stk.len > 0 max 60000:
+      let iv = stk.pop()
+      let fLo = countDigit(iv.lo, d)
+      let fHi = countDigit(iv.hi, d)
+      if fHi < iv.lo or fLo > iv.hi:
+        continue
+      if iv.lo == iv.hi:
+        if fLo == iv.lo and grandTotal <= MAX_ANS - iv.lo:
+          grandTotal = grandTotal + iv.lo
+        continue
+      let mid = (iv.lo + iv.hi) / 2
+      discard stk.push(Interval(iv.lo, mid))
+      if mid < MAX_N:
+        discard stk.push(Interval(mid + 1, iv.hi))
+
+  echo "Euler #156 = ", grandTotal

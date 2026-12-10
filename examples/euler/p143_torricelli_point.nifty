@@ -1,0 +1,147 @@
+# Project Euler #143: Investigating the Torricelli point of a triangle
+# Find the sum of all distinct values of p + q + r <= 120000 for Torricelli
+# triangles (where p^2+pq+q^2, q^2+qr+r^2, r^2+rp+p^2 are all perfect squares).
+# Parameterizes primitive solutions p = m^2 - n^2, q = 2mn + n^2, builds a
+# CSR adjacency graph of pairs (a < b), and finds triangles (p < q < r).
+# Expected answer: 30758397.
+
+const LIM = 120000
+const MAX_EDGES = 160000
+
+proc gcd(a0: 1 .. 500, b0: 1 .. 500): 1 .. 500 =
+  var a: 0 .. 500 = a0
+  var b: 0 .. 500 = b0
+  while b > 0 max 30:
+    let r = a % b
+    a = b
+    b = r
+  if a >= 1:
+    return a
+  return 1
+
+thread main() =
+  var edgeU: seq[1 .. LIM]
+  var edgeV: seq[1 .. LIM]
+  var deg: array[120001, 0 .. 500]
+
+  for m in 2 .. 346:
+    for n in 1 .. 345:
+      if n >= m:
+        break
+      if (m - n) % 3 != 0 and gcd(m, n) == 1:
+        let p0 = m * m - n * n
+        let q0 = 2 * m * n + n * n
+        if p0 + q0 <= LIM and p0 >= 1 and p0 <= LIM and q0 >= 1 and q0 <= LIM:
+          var a: 1 .. LIM = p0
+          var b: 1 .. LIM = q0
+          if a > b:
+            swap(a, b)
+          var k: 1 .. LIM = 1
+          let ab = a + b
+          while k <= LIM / ab max 120000:
+            let ka = k * a
+            let kb = k * b
+            if ka >= 1 and ka <= LIM and kb >= 1 and kb <= LIM:
+              discard edgeU.push(ka)
+              discard edgeV.push(kb)
+              if deg[ka] < 500:
+                deg[ka] = deg[ka] + 1
+            if k < LIM: k = k + 1
+            else: break
+
+  # Build CSR offsets
+  var start: array[120002, 0 .. MAX_EDGES]
+  var totalE: 0 .. MAX_EDGES = 0
+  for i in 1 .. LIM:
+    start[i] = totalE
+    if totalE <= MAX_EDGES - deg[i]:
+      totalE = totalE + deg[i]
+  start[LIM + 1] = totalE
+
+  var cur: array[120001, 0 .. MAX_EDGES]
+  for i in 1 .. LIM:
+    cur[i] = start[i]
+
+  var adj: array[160000, 1 .. LIM]
+  for e in 0 ..< edgeU.len:
+    if e < edgeV.len:
+      let u = edgeU[e]
+      let v = edgeV[e]
+      let pos = cur[u]
+      if pos < 160000:
+        adj[pos] = v
+        if pos < MAX_EDGES:
+          cur[u] = pos + 1
+
+  # Sort each adjacency slice ascending (tiny slices, insertion sort)
+  for u in 1 .. LIM:
+    let lo = start[u]
+    let hi = start[u + 1]
+    if hi > lo + 1:
+      var i: 0 .. MAX_EDGES = lo + 1
+      while i < hi max 500:
+        if i < 160000:
+          let key = adj[i]
+          var j: 0 .. MAX_EDGES = i
+          while j > lo max 500:
+            let prev = j - 1
+            if prev < 160000 and adj[prev] > key:
+              if j < 160000:
+                adj[j] = adj[prev]
+              j = prev
+            else:
+              break
+          if j < 160000:
+            adj[j] = key
+        if i < MAX_EDGES: i = i + 1
+        else: break
+
+  # Find triangles (p < q < r) with p + q + r <= LIM
+  var seen: array[120001, bool]
+  var ans: 0 .. 10000000000 = 0
+  for p in 1 .. LIM:
+    let lo = start[p]
+    let hi = start[p + 1]
+    if hi - lo < 2:
+      continue
+    var i: 0 .. MAX_EDGES = lo
+    while i < hi max 500:
+      if i >= 160000: break
+      let q = adj[i]
+      if p + q >= LIM:
+        break
+      var j: 0 .. MAX_EDGES = i + 1
+      while j < hi max 500:
+        if j >= 160000: break
+        let r = adj[j]
+        if p + q + r > LIM:
+          break
+        # Binary search r in adj[start[q] ..< start[q + 1]]
+        var bl: 0 .. MAX_EDGES = start[q]
+        var bh: 0 .. MAX_EDGES = start[q + 1]
+        var found = false
+        while bl < bh max 12:
+          let mid = (bl + bh) / 2
+          if mid < 160000:
+            if adj[mid] == r:
+              found = true
+              break
+            elif adj[mid] < r:
+              if mid < MAX_EDGES: bl = mid + 1
+              else: break
+            else:
+              bh = mid
+          else:
+            break
+        if found:
+          let s = p + q + r
+          if s >= 1 and s <= LIM and not seen[s]:
+            seen[s] = true
+            if ans <= 10000000000 - s:
+              ans = ans + s
+        if j < MAX_EDGES: j = j + 1
+        else: break
+      if i < MAX_EDGES: i = i + 1
+      else: break
+
+  echo "Euler #143 = ", ans

@@ -1,0 +1,37 @@
+# Advent Day 237: Multi-Thread Fan-Out / Fan-In Channel Pipeline
+# Exercises two worker threads reading from separate typed channels and
+# pushing squared results into a shared results channel collected by main.
+
+var workA: channel[8, 0 .. 100]
+var workB: channel[8, 0 .. 100]
+var results: channel[16, 0 .. 10000]
+
+thread workerA() =
+  for i in 0 .. 3:
+    let x = workA.recv()
+    results.send(x * x)
+
+thread workerB() =
+  for i in 0 .. 3:
+    let x = workB.recv()
+    results.send(x * x)
+
+thread main() =
+  workA.send(2)
+  workA.send(4)
+  workA.send(6)
+  workA.send(8)
+
+  workB.send(1)
+  workB.send(3)
+  workB.send(5)
+  workB.send(7)
+
+  var sum: 0 .. 100000 = 0
+  for i in 0 .. 7:
+    let v = results.recv()
+    if sum <= 100000 - v:
+      sum = sum + v
+
+  # Sum of squares 1^2 + 2^2 + ... + 8^2 = 204
+  echo "sumSq=", sum

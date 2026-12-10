@@ -1,0 +1,47 @@
+# Project Euler #719: Number Splitting
+# A number n = r^2 is an S-number if its decimal representation can be split
+# into two or more parts summing to r. Find T(10^12), the sum of all S-numbers <= 10^12.
+# Only r == 0 or 1 (mod 9) can be S-numbers (digit-sum congruence mod 9).
+# Expected answer: 128088830547982.
+
+const MAX_R = 1000000
+const MAX_SQ = 1000000000000
+const MAX_ANS = 10000000000000000
+
+object SplitNode =
+  n: 0 .. MAX_SQ
+  target: 0 .. MAX_R
+
+proc canSplit(sq: 0 .. MAX_SQ, root: 0 .. MAX_R): bool =
+  var stk: seq[SplitNode]
+  discard stk.push(SplitNode(sq, root))
+  while stk.len > 0 max 2048:
+    let cur = stk.pop()
+    if cur.n == cur.target:
+      return true
+    if cur.n < cur.target:
+      continue
+    var p: 10 .. MAX_SQ = 10
+    while p <= cur.n max 12:
+      let rem = cur.n % p
+      if rem <= cur.target:
+        let nextN = cur.n / p
+        let nextT = cur.target - rem
+        if nextN >= 0 and nextT >= 0 and nextT <= MAX_R:
+          discard stk.push(SplitNode(nextN, nextT))
+      if p <= MAX_SQ / 10:
+        p = p * 10
+      else:
+        break
+  return false
+
+thread main() =
+  var total: 0 .. MAX_ANS = 0
+  for r in 2 .. MAX_R:
+    let m = r % 9
+    if m == 0 or m == 1:
+      let sq = r * r
+      if canSplit(sq, r):
+        if total <= MAX_ANS - sq:
+          total = total + sq
+  echo "Euler #719 = ", total

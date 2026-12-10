@@ -1,0 +1,94 @@
+# Project Euler #204: Generalised Hamming Numbers
+# Count 100-smooth numbers <= 10^9 using meet-in-the-middle:
+# split the 25 primes <= 100 into {2..19} (85411 smooths) and {23..97} (22269 smooths),
+# sort both halves with shell sort, and count pairs x * y <= 10^9 via two pointers.
+# Expected answer: 2944730.
+
+const LIM = 1000000000
+const MAX_ARR = 100000
+
+proc shellSort(arr: var seq[1 .. LIM]) =
+  var gap: 0 .. MAX_ARR = 0
+  let half = arr.len / 2
+  if half <= MAX_ARR:
+    gap = half
+  while gap > 0 max 20:
+    var i: 0 .. MAX_ARR = gap
+    while i < arr.len max MAX_ARR:
+      let tmp = arr[i]
+      var j: 0 .. MAX_ARR = i
+      while j >= gap max MAX_ARR:
+        let prev = j - gap
+        if prev < arr.len and arr[prev] > tmp:
+          if j < arr.len:
+            arr[j] = arr[prev]
+          j = prev
+        else:
+          break
+      if j < arr.len:
+        arr[j] = tmp
+      if i < MAX_ARR: i = i + 1
+      else: break
+    gap = gap / 2
+
+thread main() =
+  let leftPrimes: array[8, 2 .. 100] = [2, 3, 5, 7, 11, 13, 17, 19]
+  let rightPrimes: array[17, 2 .. 100] = [23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97]
+
+  var left: seq[1 .. LIM]
+  discard left.push(1)
+  for pi in 0 .. 7:
+    let p = leftPrimes[pi]
+    let curLen = left.len
+    var i: 0 .. MAX_ARR = 0
+    while i < curLen max MAX_ARR:
+      if i >= left.len: break
+      var v: 1 .. LIM = left[i]
+      while v <= LIM / p max 32:
+        let nv = v * p
+        if nv <= LIM:
+          v = nv
+          discard left.push(v)
+        else:
+          break
+      if i < MAX_ARR: i = i + 1
+      else: break
+
+  var right: seq[1 .. LIM]
+  discard right.push(1)
+  for pi in 0 .. 16:
+    let p = rightPrimes[pi]
+    let curLen = right.len
+    var i: 0 .. MAX_ARR = 0
+    while i < curLen max MAX_ARR:
+      if i >= right.len: break
+      var v: 1 .. LIM = right[i]
+      while v <= LIM / p max 10:
+        let nv = v * p
+        if nv <= LIM:
+          v = nv
+          discard right.push(v)
+        else:
+          break
+      if i < MAX_ARR: i = i + 1
+      else: break
+
+  shellSort(left)
+  shellSort(right)
+
+  var count: 0 .. 10000000000 = 0
+  var j: -1 .. MAX_ARR = -1
+  if right.len > 0 and right.len <= MAX_ARR:
+    j = right.len - 1
+  for i in 0 ..< left.len:
+    let x = left[i]
+    while j >= 0 max MAX_ARR:
+      if j < right.len and x > LIM / right[j]:
+        j = j - 1
+      else:
+        break
+    let add = j + 1
+    if add > 0 and count <= 10000000000 - add:
+      count = count + add
+
+  echo "Euler #204 = ", count

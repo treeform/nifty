@@ -1,0 +1,107 @@
+# Project Euler #932: 2025
+# A 2025-number is n = (a + b)^2 where n is the decimal concatenation of
+# positive integers a and b (with no leading zeros in b). Find T(16), the sum
+# of all 2025-numbers <= 10^16.
+# For b having k digits (B = 10^k), r*(r - 1) == 0 (mod B - 1), solved via CRT
+# over the prime-power factors of 10^k - 1.
+# Expected answer: 72673459417881349.
+
+const MAX_R = 100000000
+const MAX_N = 10000000000000000
+const MAX_ANS = 1000000000000000000
+
+proc modInv(a0: 0 .. MAX_R, m: 2 .. MAX_R): 0 .. MAX_R =
+  var a: 0 .. MAX_R = a0 % m
+  var b: 0 .. MAX_R = m
+  var x0: -MAX_R .. MAX_R = 1
+  var x1: -MAX_R .. MAX_R = 0
+  while b > 0 max 64:
+    let q = a / b
+    let rem = a % b
+    a = b
+    b = rem
+    let nx = x0 - q * x1
+    x0 = x1
+    if nx >= -MAX_R and nx <= MAX_R:
+      x1 = nx
+  if x0 < 0:
+    let res = x0 + m
+    if res >= 0 and res <= MAX_R:
+      return res
+    return 0
+  return x0
+
+thread main() =
+  var total: 0 .. MAX_ANS = 0
+  var B: 10 .. MAX_R = 10
+
+  for k in 1 .. 8:
+    let M = B - 1
+    # Factor M into coprime prime powers
+    var pps: seq[2 .. MAX_R]
+    var tmp: 1 .. MAX_R = M
+    var d: 2 .. 10000 = 2
+    while d * d <= tmp max 10000:
+      if tmp % d == 0:
+        var pe: 1 .. MAX_R = 1
+        while tmp % d == 0 max 30:
+          let nt = tmp / d
+          if nt >= 1:
+            tmp = nt
+          else:
+            break
+          if pe <= MAX_R / d:
+            let npe = pe * d
+            if npe <= MAX_R:
+              pe = npe
+        if pe >= 2:
+          discard pps.push(pe)
+      if d < 10000: d = d + 1
+      else: break
+    if tmp >= 2:
+      discard pps.push(tmp)
+
+    var numMask: 1 .. 256 = 1
+    if pps.len <= 8:
+      numMask = 1 shl pps.len
+    var mask: 0 .. 256 = 0
+    while mask < numMask max 256:
+      var r0: 0 .. MAX_R = 0
+      var modCur: 1 .. MAX_R = 1
+      for i in 0 ..< pps.len:
+        let m2 = pps[i]
+        var rem2: 0 .. 1 = 0
+        if i <= 8:
+          rem2 = (mask shr i) bitand 1
+        let inv = modInv(modCur % m2, m2)
+        let diff = (rem2 - (r0 % m2) + m2) % m2
+        let t = (diff * inv) % m2
+        let nextR = r0 + modCur * t
+        if nextR >= 0 and nextR <= MAX_R:
+          r0 = nextR
+        if modCur <= MAX_R / m2:
+          let nm = modCur * m2
+          if nm <= MAX_R:
+            modCur = nm
+
+      var r: 0 .. MAX_R = r0
+      while r <= MAX_R max 20000000:
+        if r >= 2:
+          let n = r * r
+          let a = n / B
+          let b = n % B
+          if a > 0 and b >= B / 10 and a + b == r:
+            if total <= MAX_ANS - n:
+              total = total + n
+        if r <= MAX_R - M:
+          r = r + M
+        else:
+          break
+
+      if mask < 256: mask = mask + 1
+      else: break
+
+    if B <= MAX_R / 10:
+      B = B * 10
+
+  echo "Euler #932 = ", total

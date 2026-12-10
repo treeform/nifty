@@ -1,0 +1,54 @@
+# Advent Day 238: 2D Array Literals, Matrix Multiply, Transpose, and Determinant
+# Exercises nested 2D array literal syntax, passing 2D arrays to procs,
+# matrix multiplication, transpose, and 3x3 determinant calculation.
+
+type Mat3 = array[3, array[3, -10000 .. 10000]]
+
+proc matMul(a: Mat3, b: Mat3): Mat3 =
+  var c: Mat3
+  for i in 0 .. 2:
+    for j in 0 .. 2:
+      var s: -10000 .. 10000 = 0
+      for k in 0 .. 2:
+        let prod = a[i][k] * b[k][j]
+        if prod >= -5000 and prod <= 5000:
+          let ns = s + prod
+          if ns >= -10000 and ns <= 10000:
+            s = ns
+      c[i][j] = s
+  return c
+
+proc matTranspose(a: Mat3): Mat3 =
+  var t: Mat3
+  for i in 0 .. 2:
+    for j in 0 .. 2:
+      t[i][j] = a[j][i]
+  return t
+
+proc det3(m: Mat3): -1000000 .. 1000000 =
+  let c0 = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1])
+  let c1 = m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0])
+  let c2 = m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0])
+  let d = c0 - c1 + c2
+  if d >= -1000000 and d <= 1000000:
+    return d
+  return 0
+
+thread main() =
+  let a: Mat3 = [
+    [1, 2, 3],
+    [0, 1, 4],
+    [5, 6, 0]
+  ]
+  let b: Mat3 = [
+    [2, 0, 1],
+    [1, 3, 2],
+    [0, 1, 1]
+  ]
+  let ab = matMul(a, b)
+  let abt = matTranspose(ab)
+  let dA = det3(a)
+  let dB = det3(b)
+  let dAB = det3(ab)
+  let dABT = det3(abt)
+  echo "detA=", dA, " detB=", dB, " detAB=", dAB, " detABT=", dABT, " ab00=", ab[0][0], " abt02=", abt[0][2]

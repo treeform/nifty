@@ -1,0 +1,89 @@
+# Rosetta: Tarjan's Strongly Connected Components (Iterative)
+# Finds all strongly connected components of a directed graph in O(V + E) time
+# using an explicit DFS call stack and Tarjan's lowlink stack.
+
+const N = 8
+
+object DfsFrame =
+  u: 0 .. 7
+  nextV: 0 .. 8
+
+thread main() =
+  # Directed graph on 8 vertices (0..7):
+  # SCC A: {0, 1, 2} (0->1->2->0)
+  # SCC B: {3, 4}    (3->4->3), with 2->3
+  # SCC C: {5, 6}    (5->6->5), with 4->5
+  # SCC D: {7}       (6->7)
+  var adj: array[8, array[8, 0 .. 1]]
+  adj[0][1] = 1
+  adj[1][2] = 1
+  adj[2][0] = 1
+  adj[2][3] = 1
+  adj[3][4] = 1
+  adj[4][3] = 1
+  adj[4][5] = 1
+  adj[5][6] = 1
+  adj[6][5] = 1
+  adj[6][7] = 1
+
+  var disc: array[8, -1 .. 8]
+  var low: array[8, 0 .. 8]
+  var onStk: array[8, bool]
+  var comp: array[8, 0 .. 8]
+  for i in 0 .. 7:
+    disc[i] = -1
+
+  var tarjanStk: seq[0 .. 7]
+  var callStk: seq[DfsFrame]
+  var timer: 0 .. 8 = 0
+  var sccCount: 0 .. 8 = 0
+
+  for start in 0 .. 7:
+    if disc[start] != -1:
+      continue
+    disc[start] = timer
+    low[start] = timer
+    if timer < 8: timer = timer + 1
+    discard tarjanStk.push(start)
+    onStk[start] = true
+    discard callStk.push(DfsFrame(start, 0))
+
+    while callStk.len > 0 max 128:
+      let f = callStk.pop()
+      let u = f.u
+      var pushed = false
+      var v: 0 .. 8 = f.nextV
+      while v < 8 max 8:
+        if adj[u][v] == 1:
+          if disc[v] == -1:
+            if v < 8:
+              discard callStk.push(DfsFrame(u, v + 1))
+              disc[v] = timer
+              low[v] = timer
+              if timer < 8: timer = timer + 1
+              discard tarjanStk.push(v)
+              onStk[v] = true
+              discard callStk.push(DfsFrame(v, 0))
+              pushed = true
+              break
+          elif onStk[v]:
+            if disc[v] >= 0 and disc[v] < low[u]:
+              low[u] = disc[v]
+        v = v + 1
+
+      if not pushed:
+        if callStk.len > 0:
+          let parent = callStk[callStk.len - 1].u
+          if low[u] < low[parent]:
+            low[parent] = low[u]
+        if disc[u] >= 0 and low[u] == disc[u]:
+          if sccCount < 8:
+            sccCount = sccCount + 1
+          while tarjanStk.len > 0 max 8:
+            let w = tarjanStk.pop()
+            onStk[w] = false
+            comp[w] = sccCount
+            if w == u:
+              break
+
+  echo "sccs=", sccCount, " same012=", (comp[0] == comp[1] and comp[1] == comp[2]), " same34=", (comp[3] == comp[4]), " same56=", (comp[5] == comp[6]), " diff07=", (comp[0] != comp[7])

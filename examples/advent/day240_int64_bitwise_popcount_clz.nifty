@@ -1,0 +1,44 @@
+# Advent Day 240: 64-Bit Bitwise Operations, Popcount, Parity, and Bit-Reverse
+# Exercises 64-bit bitand, bitor, bitxor, shl, shr across all 4 backends:
+# popcount, parity, 32-bit bit-reversal, and next power of two.
+
+const U32_MAX = 4294967295
+const U62_MAX = 4611686018427387903
+
+proc popcount62(x0: 0 .. U62_MAX): 0 .. 62 =
+  var x: 0 .. U62_MAX = x0
+  var c: 0 .. 62 = 0
+  while x > 0 max 62:
+    x = x bitand (x - 1)
+    if c < 62:
+      c = c + 1
+  return c
+
+proc reverseBits32(x0: 0 .. U32_MAX): 0 .. U32_MAX =
+  var x: 0 .. U32_MAX = x0
+  var r: 0 .. U32_MAX = 0
+  for i in 0 .. 31:
+    r = ((r shl 1) bitand U32_MAX) bitor (x bitand 1)
+    x = x shr 1
+  return r
+
+proc nextPow2(x0: 1 .. 1073741824): 1 .. 1073741824 =
+  var v: 0 .. 1073741824 = x0 - 1
+  v = v bitor (v shr 1)
+  v = v bitor (v shr 2)
+  v = v bitor (v shr 4)
+  v = v bitor (v shr 8)
+  v = v bitor (v shr 16)
+  if v < 1073741824:
+    return v + 1
+  return 1073741824
+
+thread main() =
+  let big: 0 .. U62_MAX = 3074457345618258602 # 0x2AAAAAAAAAAAAAAA (31 bits set)
+  let pc = popcount62(big)
+  let par = pc bitand 1
+  let rev1 = reverseBits32(43261596) # 964176192
+  let rev2 = reverseBits32(rev1)
+  let p2a = nextPow2(1000)
+  let p2b = nextPow2(1024)
+  echo "pc=", pc, " par=", par, " rev=", rev1, " rt=", rev2 == 43261596, " p2=", p2a, ",", p2b

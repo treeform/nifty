@@ -1,0 +1,33 @@
+# Rosetta: Quickselect (k-th Smallest Element)
+# Finds the k-th smallest element (0-indexed) in an unsorted array in O(n)
+# average time using Lomuto partitioning and the swap built-in.
+
+proc quickselect(a0: array[11, 0 .. 100], k: 0 .. 10): 0 .. 100 =
+  var a = a0
+  var lo: 0 .. 10 = 0
+  var hi: 0 .. 10 = 10
+  while lo <= hi max 20:
+    let pivot = a[hi]
+    var store: 0 .. 10 = lo
+    var j: 0 .. 10 = lo
+    while j < hi max 11:
+      if a[j] < pivot:
+        swap(a[store], a[j])
+        if store < 10: store = store + 1
+      if j < 10: j = j + 1
+      else: break
+    swap(a[store], a[hi])
+    if store == k:
+      return a[store]
+    elif k < store:
+      if store > 0: hi = store - 1
+      else: break
+    else:
+      if store < 10: lo = store + 1
+      else: break
+  return a[k]
+
+thread main() =
+  # Sorted: [3, 7, 11, 14, 19, 25, 31, 42, 58, 63, 77]
+  let data: array[11, 0 .. 100] = [42, 7, 63, 19, 3, 77, 25, 11, 58, 14, 31]
+  echo "k0=", quickselect(data, 0), " k5=", quickselect(data, 5), " k10=", quickselect(data, 10)

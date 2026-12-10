@@ -1,6 +1,6 @@
 # Rosetta Code in Nifty
 
-Curated [Rosetta Code](https://rosettacode.org/) tasks (**283 examples** across **13 categories**) ported to Nifty and organized by Rosetta Code category.
+Curated [Rosetta Code](https://rosettacode.org/) tasks (**290 examples** across **13 categories**) ported to Nifty and organized by Rosetta Code category.
 
 Every program is self-contained, compiles with full static range, bounds, divisor, ownership, and termination checks, and runs across C, ARM64, WASM64 (including real multi-threaded `worker_threads` + `SharedArrayBuffer`), and the IR interpreter.
 

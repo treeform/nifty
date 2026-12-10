@@ -1,0 +1,103 @@
+# Rosetta: Introsort (Quicksort + Heapsort Fallback + Insertion Sort)
+# Hybrid sorting algorithm that partitions with median-of-three quicksort,
+# switches to heapsort if recursion depth hits 0, and finishes small slices
+# with insertion sort.
+
+object SortTask =
+  lo: 0 .. 15
+  hi: 0 .. 15
+  depth: 0 .. 8
+
+proc insertionSortSlice(a: var array[16, 0 .. 100], lo: 0 .. 15, hi: 0 .. 15) =
+  var i: 0 .. 15 = lo
+  if i < 15: i = i + 1
+  while i <= hi max 16:
+    let key = a[i]
+    var j: 0 .. 15 = i
+    while j > lo max 16:
+      if a[j - 1] > key:
+        a[j] = a[j - 1]
+        j = j - 1
+      else:
+        break
+    a[j] = key
+    if i < 15: i = i + 1
+    else: break
+
+proc siftDown(a: var array[16, 0 .. 100], lo: 0 .. 15, start: 0 .. 15, count: 1 .. 16) =
+  var root: 0 .. 15 = start
+  while root * 2 + 1 < count max 16:
+    let left = root * 2 + 1
+    var best: 0 .. 15 = root
+    if left <= 15 and lo + left <= 15 and lo + best <= 15:
+      if a[lo + left] > a[lo + best]:
+        best = left
+    let right = left + 1
+    if right < count and right <= 15 and lo + right <= 15 and lo + best <= 15:
+      if a[lo + right] > a[lo + best]:
+        best = right
+    if best == root:
+      break
+    if lo + root <= 15 and lo + best <= 15:
+      swap(a[lo + root], a[lo + best])
+    root = best
+
+proc heapsortSlice(a: var array[16, 0 .. 100], lo: 0 .. 15, hi: 0 .. 15) =
+  if hi <= lo:
+    return
+  let count = hi - lo + 1
+  if count < 2 or count > 16:
+    return
+  var start: 0 .. 15 = count / 2
+  while start > 0 max 16:
+    start = start - 1
+    siftDown(a, lo, start, count)
+  var endIdx: 0 .. 15 = count - 1
+  while endIdx > 0 max 16:
+    if lo + endIdx <= 15:
+      swap(a[lo], a[lo + endIdx])
+    siftDown(a, lo, 0, endIdx)
+    endIdx = endIdx - 1
+
+proc introsort(a: var array[16, 0 .. 100]) =
+  var stk: seq[SortTask]
+  discard stk.push(SortTask(0, 15, 6))
+  while stk.len > 0 max 64:
+    let t = stk.pop()
+    if t.hi <= t.lo:
+      continue
+    let sz = t.hi - t.lo + 1
+    if sz <= 4:
+      insertionSortSlice(a, t.lo, t.hi)
+      continue
+    if t.depth == 0:
+      heapsortSlice(a, t.lo, t.hi)
+      continue
+    # Median-of-three pivot at t.hi
+    let mid = (t.lo + t.hi) / 2
+    if a[mid] < a[t.lo]: swap(a[mid], a[t.lo])
+    if a[t.hi] < a[t.lo]: swap(a[t.hi], a[t.lo])
+    if a[mid] < a[t.hi]: swap(a[mid], a[t.hi])
+    let pivot = a[t.hi]
+    var store: 0 .. 15 = t.lo
+    var j: 0 .. 15 = t.lo
+    while j < t.hi max 16:
+      if a[j] < pivot:
+        swap(a[store], a[j])
+        if store < 15: store = store + 1
+      if j < 15: j = j + 1
+      else: break
+    swap(a[store], a[t.hi])
+    if store > t.lo:
+      discard stk.push(SortTask(t.lo, store - 1, t.depth - 1))
+    if store < t.hi:
+      discard stk.push(SortTask(store + 1, t.hi, t.depth - 1))
+
+thread main() =
+  var arr: array[16, 0 .. 100] = [64, 12, 88, 3, 45, 19, 73, 5, 91, 27, 38, 12, 50, 1, 82, 16]
+  introsort(arr)
+  var sorted = true
+  for i in 0 .. 14:
+    if arr[i] > arr[i + 1]:
+      sorted = false
+  echo "sorted=", sorted, " first=", arr[0], " mid=", arr[7], " last=", arr[15]

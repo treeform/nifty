@@ -1,0 +1,53 @@
+# Advent Day 236: Union Return, Parameter Passing, and Narrowed Mutation
+# Exercises returning a tagged union from a proc, passing a union to another proc,
+# narrowing with `type(x) == ...` in if/elif/else chains, and updating narrowed fields.
+
+object AddCmd =
+  delta: 0 .. 100
+
+object MulCmd =
+  factor: 1 .. 10
+
+object HaltCmd =
+  code: 0 .. 9
+
+type Cmd = AddCmd or MulCmd or HaltCmd
+
+proc makeCmd(idx: 0 .. 5): Cmd =
+  if idx == 0: return AddCmd(12)
+  elif idx == 1: return MulCmd(3)
+  elif idx == 2: return AddCmd(5)
+  elif idx == 3: return MulCmd(2)
+  elif idx == 4: return HaltCmd(7)
+  return AddCmd(99)
+
+proc applyCmd(acc: var 0 .. 10000, c: Cmd): 0 .. 9 =
+  if type(c) == AddCmd:
+    if acc <= 10000 - c.delta:
+      acc = acc + c.delta
+    return 0
+  elif type(c) == MulCmd:
+    if acc <= 1000:
+      acc = acc * c.factor
+    return 0
+  else:
+    return c.code
+
+thread main() =
+  var acc: 0 .. 10000 = 0
+  var haltCode: 0 .. 9 = 0
+  var steps: 0 .. 10 = 0
+
+  for i in 0 .. 5:
+    var cmd = makeCmd(i)
+    if type(cmd) == AddCmd:
+      if cmd.delta < 100:
+        cmd.delta = cmd.delta + 1
+    let code = applyCmd(acc, cmd)
+    if steps < 10:
+      steps = steps + 1
+    if code != 0:
+      haltCode = code
+      break
+
+  echo "acc=", acc, " steps=", steps, " halt=", haltCode
