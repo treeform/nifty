@@ -122,7 +122,7 @@ proc importPath(ld: Loader, parent: SourceModule, name: string, bare: bool,
   if source.contains("://"): err(line, "URL imports support only http:// and https://")
   let directory = if parent.remote: ld.root else: parent.directory
   let local = if source.isAbsolute: source else: directory / source
-  if fileExists(local): return local
+  if not corePrefixed and fileExists(local): return local
   if not bare and not source.isUrl and fileExists(local & ".nifty"):
     return local & ".nifty"
   if bare:
@@ -496,7 +496,8 @@ proc rewrite(ld: Loader, module: SourceModule): seq[Token] =
           (position > 0 and tokens[position - 1].text == "$") or
           token.text in ["and", "or", "not", "is", "in", "notin", "downto",
             "countdown", "bitand", "bitor", "bitxor", "shl", "shr",
-            "if", "elif", "else", "continue", "true", "false", "none"] or
+            "if", "elif", "else", "continue", "break", "return", "discard",
+            "true", "false", "none"] or
           (position in typePositions and token.text in ["var", "boundedBy"]) or
           (depth == 0 and word == "type" and token.text == "opaque"):
         result.add token

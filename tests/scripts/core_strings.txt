@@ -1,0 +1,1 @@
+Hello, Nifty!|hello, nifty!|HELLO, NIFTY!|true|true|7|true|Hello, Core!|ababab|3|red-green-blue

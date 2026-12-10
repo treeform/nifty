@@ -1,0 +1,188 @@
+# Core byte-indexed UTF-8 string utilities.
+
+func isSpace(b: 0 .. 255): bool =
+  return b == 32 or b == 9 or b == 10 or b == 13
+
+func isDigit(b: 0 .. 255): bool =
+  return b >= 48 and b <= 57
+
+func isAlphaAscii(b: 0 .. 255): bool =
+  return (b >= 65 and b <= 90) or (b >= 97 and b <= 122)
+
+proc stripLeft(s: string): string =
+  var i: 0 .. 10000000 = 0
+  while i < s.len max 10000000:
+    if not isSpace(s[i]):
+      break
+    if i < 10000000:
+      i = i + 1
+    else:
+      break
+  var outStr: string
+  while i < s.len max 10000000:
+    discard outStr.addByte(s[i])
+    if i < 10000000:
+      i = i + 1
+    else:
+      break
+  return outStr
+
+proc stripRight(s: string): string =
+  var stop: 0 .. 10000000 = 0
+  if s.len <= 10000000:
+    stop = s.len
+  while stop > 0 max 10000000:
+    let prev = stop - 1
+    if prev < s.len and isSpace(s[prev]):
+      stop = prev
+    else:
+      break
+  var outStr: string
+  var i: 0 .. 10000000 = 0
+  while i < stop max 10000000:
+    if i < s.len:
+      discard outStr.addByte(s[i])
+    if i < 10000000:
+      i = i + 1
+    else:
+      break
+  return outStr
+
+proc strip(s: string): string =
+  let a = stripLeft(s)
+  return stripRight(a)
+
+proc toLowerAscii(s: string): string =
+  var outStr: string
+  for i in 0 ..< s.len:
+    let b = s[i]
+    if b >= 65 and b <= 90:
+      discard outStr.addByte(b + 32)
+    else:
+      discard outStr.addByte(b)
+  return outStr
+
+proc toUpperAscii(s: string): string =
+  var outStr: string
+  for i in 0 ..< s.len:
+    let b = s[i]
+    if b >= 97 and b <= 122:
+      discard outStr.addByte(b - 32)
+    else:
+      discard outStr.addByte(b)
+  return outStr
+
+func startsWith(s: string, prefix: string): bool =
+  if prefix.len > s.len:
+    return false
+  for i in 0 ..< prefix.len:
+    if i < s.len:
+      if s[i] != prefix[i]:
+        return false
+    else:
+      return false
+  return true
+
+func endsWith(s: string, suffix: string): bool =
+  if suffix.len > s.len or s.len > 10000000:
+    return false
+  let base = s.len - suffix.len
+  for i in 0 ..< suffix.len:
+    if i <= 10000000:
+      let si = base + i
+      if si >= 0 and si < s.len:
+        if s[si] != suffix[i]:
+          return false
+      else:
+        return false
+  return true
+
+func findSubstr(s: string, sub: string, start: 0 .. 1000000): -1 .. 1000000 =
+  if sub.len == 0:
+    if start <= s.len:
+      return start
+    return -1
+  if sub.len > s.len or s.len > 1000000:
+    return -1
+  let last = s.len - sub.len
+  var i: 0 .. 1000000 = start
+  while i <= last max 1000001:
+    var matched = true
+    for j in 0 ..< sub.len:
+      if j <= 1000000:
+        let idx = i + j
+        if idx < s.len:
+          if s[idx] != sub[j]:
+            matched = false
+            break
+        else:
+          matched = false
+          break
+    if matched:
+      return i
+    if i < 1000000:
+      i = i + 1
+    else:
+      break
+  return -1
+
+func containsSubstr(s: string, sub: string): bool =
+  return findSubstr(s, sub, 0) >= 0
+
+proc replace(s: string, oldSub: string, newSub: string): string =
+  if oldSub.len == 0:
+    var cp: string
+    discard cp.copyFrom(s)
+    return cp
+  var outStr: string
+  var i: 0 .. 1000000 = 0
+  while i < s.len max 1000000:
+    let pos = findSubstr(s, oldSub, i)
+    if pos < 0:
+      while i < s.len max 1000000:
+        discard outStr.addByte(s[i])
+        if i < 1000000: i = i + 1
+        else: break
+      break
+    while i < pos max 1000000:
+      if i < s.len:
+        discard outStr.addByte(s[i])
+      if i < 1000000: i = i + 1
+      else: break
+    for j in 0 ..< newSub.len:
+      discard outStr.addByte(newSub[j])
+    if oldSub.len <= 1000000 and i <= 1000000 - oldSub.len:
+      i = i + oldSub.len
+    else:
+      break
+  return outStr
+
+proc repeat(s: string, count: 0 .. 10000): string =
+  var outStr: string
+  for _ in 0 ..< count:
+    for i in 0 ..< s.len:
+      discard outStr.addByte(s[i])
+  return outStr
+
+proc split(s: string, sep: 0 .. 255): seq[string] =
+  var parts: seq[string]
+  var cur: string
+  for i in 0 ..< s.len:
+    let b = s[i]
+    if b == sep:
+      discard parts.push(cur)
+      cur.clear()
+    else:
+      discard cur.addByte(b)
+  discard parts.push(cur)
+  return parts
+
+proc join(parts: seq[string], sep: string): string =
+  var outStr: string
+  for i in 0 ..< parts.len:
+    if i > 0:
+      for k in 0 ..< sep.len:
+        discard outStr.addByte(sep[k])
+    for j in 0 ..< parts[i].len:
+      discard outStr.addByte(parts[i][j])
+  return outStr
