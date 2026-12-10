@@ -794,6 +794,9 @@ proc hasIndexFact(c: Ctx, base, index: Expr): bool =
 proc sumFactKey(a, b: string): string =
   if a <= b: a & "@sum@" & b else: b & "@sum@" & a
 
+proc prodFactKey(a, b: string): string =
+  if a <= b: a & "@prod@" & b else: b & "@prod@" & a
+
 proc mapFactKey(c: Ctx, m: Expr, k: Expr): string =
   ## The containment-predicate key "m@k" for a stable map/key pair, or ""
   ## when either side cannot carry a fact.
@@ -827,7 +830,8 @@ proc delFacts(c: var Ctx, name: string) =
     if k.startsWith(name & "@") or k.startsWith(name & ".") or
         k.endsWith("@" & name) or ("@" & name & "]") in k or
         ("@" & name & "@") in k or ("@" & name & ".") in k or
-        ("@diff@" & name) in k or ("@sum@" & name) in k:
+        ("@diff@" & name) in k or ("@sum@" & name) in k or
+        ("@prod@" & name) in k:
       stale.add k
   for k in stale:
     c.facts.del k
@@ -844,7 +848,8 @@ proc delElementFacts(c: var Ctx, name: string) =
     if k.startsWith(name & "@") or k.startsWith(name & ".") or
         k.endsWith("@" & name) or ("@" & name & "]") in k or
         ("@" & name & "@") in k or ("@" & name & ".") in k or
-        ("@diff@" & name) in k or ("@sum@" & name) in k:
+        ("@diff@" & name) in k or ("@sum@" & name) in k or
+        ("@prod@" & name) in k:
       stale.add k
   for k in stale:
     c.facts.del k
@@ -1081,8 +1086,14 @@ proc addCondFacts(c: var Ctx, e: Expr, negated = false) =
     let
       ll = c.linearFactExpr(left)
       rl = c.linearFactExpr(right)
-      lf = if ln != "": c.curFact(ln) else: exprFact(left)
-      rf = if rn != "": c.curFact(rn) else: exprFact(right)
+      efL = exprFact(left)
+      efR = exprFact(right)
+      cfL = if ln != "": c.curFact(ln) else: efL
+      cfR = if rn != "": c.curFact(rn) else: efR
+      lf = Fact(lo: max(cfL.lo, efL.lo), hi: min(cfL.hi, efL.hi),
+        notZero: cfL.notZero or efL.notZero)
+      rf = Fact(lo: max(cfR.lo, efR.lo), hi: min(cfR.hi, efR.hi),
+        notZero: cfR.notZero or efR.notZero)
     if ll.ok and not c.tryConstEval(right).known:
       case relation
       of "<", "<=":
@@ -1122,12 +1133,33 @@ proc addCondFacts(c: var Ctx, e: Expr, negated = false) =
           c.applyCmpFact(rl.name, "<=", adjHi.v)
       else:
         discard
-  # Record relational sum bounds: `a <= K - b` or `a + b <= K` proves `a + b <= K`.
+  # Record relational sum, difference, and product bounds:
+  # - `a <= K - b` or `a + b <= K` proves `a + b <= K`
+  # - `K + b <= a` (from `a >= K + b`) proves `a - b >= K`
+  # - `a <= K / b` (with `a >= 0, b > 0, K >= 0`) proves `a * b <= K`
   proc extractConstMinusVar(c: Ctx, ex: Expr): tuple[ok: bool, k: int64, name: string] =
     if ex.kind == BinExpr and ex.sval == "-":
       let kc = c.tryConstEval(ex.kids[0])
       let vn = c.factOrLenName(ex.kids[1])
       if kc.known and vn != "":
+        return (true, kc.val, vn)
+    (false, 0'i64, "")
+  proc extractConstPlusVar(c: Ctx, ex: Expr): tuple[ok: bool, k: int64, name: string] =
+    if ex.kind == BinExpr and ex.sval == "+":
+      let lc = c.tryConstEval(ex.kids[0])
+      let rn2 = c.factOrLenName(ex.kids[1])
+      if lc.known and rn2 != "":
+        return (true, lc.val, rn2)
+      let rc = c.tryConstEval(ex.kids[1])
+      let ln2 = c.factOrLenName(ex.kids[0])
+      if rc.known and ln2 != "":
+        return (true, rc.val, ln2)
+    (false, 0'i64, "")
+  proc extractConstDivVar(c: Ctx, ex: Expr): tuple[ok: bool, k: int64, name: string] =
+    if ex.kind == BinExpr and ex.sval == "/":
+      let kc = c.tryConstEval(ex.kids[0])
+      let vn = c.factOrLenName(ex.kids[1])
+      if kc.known and kc.val >= 0 and vn != "" and exprFact(ex.kids[1]).lo > 0:
         return (true, kc.val, vn)
     (false, 0'i64, "")
   proc extractVarPlusVar(c: Ctx, ex: Expr): tuple[ok: bool, a, b: string] =
@@ -1140,6 +1172,9 @@ proc addCondFacts(c: var Ctx, e: Expr, negated = false) =
   if relation in ["<", "<=", ">", ">=", "==", "!="]:
     let rm = extractConstMinusVar(c, right)
     let lm = extractConstMinusVar(c, left)
+    let rcp = extractConstPlusVar(c, right)
+    let lcp = extractConstPlusVar(c, left)
+    let rdiv = extractConstDivVar(c, right)
     let lp = extractVarPlusVar(c, left)
     let rp = extractVarPlusVar(c, right)
     let lc = c.tryConstEval(left)
@@ -1152,6 +1187,12 @@ proc addCondFacts(c: var Ctx, e: Expr, negated = false) =
       c.applyCmpFact(sumFactKey(lp.a, lp.b), relation, rc.val)
     elif rp.ok and lc.known:
       c.applyCmpFact(sumFactKey(rp.a, rp.b), flipCmp(relation), lc.val)
+    if rn != "" and lcp.ok:
+      c.applyCmpFact(rn & "@diff@" & lcp.name, flipCmp(relation), lcp.k)
+    elif ln != "" and rcp.ok:
+      c.applyCmpFact(ln & "@diff@" & rcp.name, relation, rcp.k)
+    if ln != "" and rdiv.ok and relation in ["<=", "<"] and exprFact(left).lo >= 0:
+      c.applyCmpFact(prodFactKey(ln, rdiv.name), "<=", rdiv.k)
   let f = c.cmpFact(e)
   if f.name == "":
     return
@@ -2390,9 +2431,6 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
           e.setFact r.f
         of "-":
           var r = subF(af, bf)
-          if r.ov:
-            err(e.line, "cannot prove '-' does not overflow: " & rangeStr(af) &
-              " - " & rangeStr(bf) & "; narrow the ranges or guard first")
           let
             ln = c.factOrLenName(e.kids[0])
             rn = c.factOrLenName(e.kids[1])
@@ -2402,9 +2440,33 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
             if df.hi < r.f.hi: r.f.hi = df.hi
             if df.notZero or r.f.lo > 0 or r.f.hi < 0:
               r.f.notZero = true
+            if r.ov and df.lo > IntLow and df.hi < IntHigh:
+              r.ov = false
+          if r.ov:
+            err(e.line, "cannot prove '-' does not overflow: " & rangeStr(af) &
+              " - " & rangeStr(bf) & "; narrow the ranges or guard first")
           e.setFact r.f
         of "*":
-          let r = mulF(af, bf)
+          var r = mulF(af, bf)
+          let
+            ln = c.factOrLenName(e.kids[0])
+            rn = c.factOrLenName(e.kids[1])
+          if ln != "" and ln == rn:
+            if r.f.lo < 0:
+              r.f.lo = 0
+            if af.notZero:
+              if r.f.lo < 1: r.f.lo = 1
+              r.f.notZero = true
+          if ln != "" and rn != "":
+            let pk = prodFactKey(ln, rn)
+            if pk in c.facts:
+              let pf = c.facts[pk]
+              if pf.lo > r.f.lo: r.f.lo = pf.lo
+              if pf.hi < r.f.hi: r.f.hi = pf.hi
+              if pf.notZero or r.f.lo > 0 or r.f.hi < 0:
+                r.f.notZero = true
+              if r.ov and af.lo >= 0 and bf.lo >= 0 and pf.hi <= IntHigh:
+                r.ov = false
           if r.ov:
             err(e.line, "cannot prove '*' does not overflow: " & rangeStr(af) &
               " * " & rangeStr(bf) & "; narrow the ranges or guard first")
@@ -4181,6 +4243,18 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
     c.scopes.add initTable[string, Sym]()
     c.scopes[^1][s.name] = Sym(kind: LocalSym, typ: intType(), mutable: false)
     c.facts[s.name] = loopFact
+    let loBoundName = c.factOrLenName(s.lo)
+    if loBoundName != "" and loBoundName notin assigned:
+      c.facts[s.name & "@diff@" & loBoundName] = Fact(lo: 0, hi: IntHigh)
+      c.facts[loBoundName & "@diff@" & s.name] = Fact(lo: IntLow, hi: 0)
+    let hiBoundName = c.factOrLenName(s.hi)
+    if hiBoundName != "" and hiBoundName notin assigned:
+      if s.inclusive or s.descending:
+        c.facts[hiBoundName & "@diff@" & s.name] = Fact(lo: 0, hi: IntHigh)
+        c.facts[s.name & "@diff@" & hiBoundName] = Fact(lo: IntLow, hi: 0)
+      else:
+        c.facts[hiBoundName & "@diff@" & s.name] = Fact(lo: 1, hi: IntHigh, notZero: true)
+        c.facts[s.name & "@diff@" & hiBoundName] = Fact(lo: IntLow, hi: -1, notZero: true)
     if not s.descending:
       let lt = c.resolveLenTarget(s.hi)
       if lt.ok and lt.offset <= 0:

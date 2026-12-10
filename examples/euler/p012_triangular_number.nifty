@@ -18,9 +18,8 @@ func countDivisors(n: 1 .. 100000000): 1 .. 10000 =
         exp = exp + 1
     if exp > 0:
       let mult = exp + 1
-      let prod = total * mult
-      if prod <= 10000:
-        total = prod
+      if total <= 10000 / mult:
+        total = total * mult
     if d < 10000:
       d = d + 1
     else:

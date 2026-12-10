@@ -2,9 +2,7 @@
 
 Friction points observed while porting Project Euler (`examples/euler/`) and Advent-of-Code-style (`examples/advent/`) examples to Nifty. None of these caused backend or miscompilation bugs; all are checker or syntax ergonomics items for design review.
 
-1. **`for amt in coin .. Target:` does not record `amt >= coin` (`amt - coin >= 0`)**
-   - Observed in: `examples/euler/p031_coin_sums.nifty`
-   - Inside `for amt in coin .. Target:`, indexing `ways[amt - coin]` fails (`index is -199 .. 199`) because the `for` loop does not attach the relational `@diff@` fact `amt >= coin`, forcing a redundant `if amt >= coin:` guard.
+1. ~~**`for amt in coin .. Target:` does not record `amt >= coin` (`amt - coin >= 0`)**~~ *(FIXED: `ForStmt` now records relational `@diff@` bounds against `s.lo` and `s.hi`)*
 
 2. ~~**`while i < s.len:` does not tighten `i.hi` to `s.len.hi - 1`**~~ *(FIXED: two-variable endpoint bound propagation in `addCondFacts`)*
 
@@ -22,9 +20,7 @@ Friction points observed while porting Project Euler (`examples/euler/`) and Adv
 
 7. ~~**Two-variable comparisons (`cur < target`) do not narrow endpoint bounds (`cur.hi <= target.hi - 1`)**~~ *(FIXED: two-variable endpoint bound propagation in `addCondFacts`)*
 
-8. **Multiplication overflow guard (`if a <= MAX / b: a = a * b`) is not proven**
-   - Observed in: `examples/euler/p012_triangular_number.nifty`
-   - Analogous to `a <= MAX - b` for `+`, checking `total <= 10000 / mult` does not prove `total * mult <= 10000`, forcing `let prod = total * mult; if prod <= 10000: total = prod`.
+8. ~~**Multiplication overflow guard (`if a <= MAX / b: a = a * b`) is not proven**~~ *(FIXED: `addCondFacts` records `@prod@` bounds for `a <= K / b` with `a >= 0, b > 0, K >= 0` and `*` uses them for range and overflow proofs)*
 
 9. ~~**No `;` statement separator**~~ *(FIXED: `;` statement separator implemented in lexer and parser, alongside `[e0, e1, ...]` array literals)*
 
@@ -62,17 +58,13 @@ Friction points observed while porting Project Euler (`examples/euler/`) and Adv
 
 22. ~~**`for x in [1, 2, 3]:` cannot iterate directly over an array literal**~~ *(FIXED: parser desugars `for x in [e0, e1, ...]:` into a block-scoped temporary `let` + `ForEachStmt`)*
 
-23. **Lower-bound subtraction guard `if acc >= MIN + term:` does not prove `acc - term >= MIN`**
-    - Observed in: `examples/euler/p073_counting_fractions_in_a_range.nifty`, `examples/euler/p078_coin_partitions.nifty`
-    - While `if acc <= MAX - term:` proves `acc + term <= MAX`, the symmetric subtraction form `if acc >= MIN + term:` fails to prove `acc - term >= MIN`, forcing `let next = acc - term; if next >= MIN: acc = next`.
+23. ~~**Lower-bound subtraction guard `if acc >= MIN + term:` does not prove `acc - term >= MIN`**~~ *(FIXED: `addCondFacts` records `@diff@` lower/upper bounds for `K + v <= acc` / `acc <= K + v`)*
 
 24. ~~**No scientific notation for float literals (`1e-12`, `1.5e6`)**~~ *(FIXED: lexer now accepts `[eE][+-]?digits` on integer-mantissa float literals like `1e-12` and `1e6`)*
 
 25. ~~**`for i in 0 ..< s.len - 1:` does not prove `i < s.len`**~~ *(FIXED: `resolveLenTarget` handles `s.len - k`, recording both `i < s.len` and `i + 1 .. i + k < s.len`)*
 
-26. **Squaring a signed variable (`x * x`) does not prove `>= 0`**
-    - Observed in: `examples/advent/day86_overloaded_math_dispatch.nifty`
-    - Interval multiplication treats `x * x` for `x: -1000 .. 1000` as two independent operands (`-1000000 .. 1000000`), so `return x * x + y * y` fails to fit a non-negative return range `0 .. 2000000` without widening the return range or adding a redundant `>= 0` guard.
+26. ~~**Squaring a signed variable (`x * x`) does not prove `>= 0`**~~ *(FIXED: `BinExpr` `*` tightens `lo >= 0` (and `>= 1` if `notZero`) when both operands refer to the same stable variable/path)*
 
 27. **Plain `array[N, T]` cannot be used directly as a `channel` element type**
     - Observed in: `examples/advent/day99_concurrent_histogram.nifty`
@@ -98,13 +90,9 @@ Friction points observed while porting Project Euler (`examples/euler/`) and Adv
 
 34. ~~**Nested `for _ in ...:` discard loops are rejected as variable shadowing**~~ *(FIXED: parser assigns unique synthetic names to `_` loop variables in `ForStmt` and `ForEachStmt`)*
 
-35. **Variable-divisor multiplication guard `if a <= MAX / b:` does not prove `a * b <= MAX` or non-overflow**
-    - Observed in: `examples/euler/p110_diophantine_reciprocals_ii.nifty`, `examples/euler/p240_top_dice.nifty`, `examples/euler/p329_prime_frog.nifty`
-    - Unlike `if a <= MAX - b:` for addition, guarding `if a <= MAX / b:` when `b` is a runtime variable does not prove `a * b` fits `MAX` or stays within `int64`, forcing a narrower constant type bound or a shift-and-add multiplication helper.
+35. ~~**Variable-divisor multiplication guard `if a <= MAX / b:` does not prove `a * b <= MAX` or non-overflow**~~ *(FIXED: `@prod@` facts prove both range fit and non-overflow for `a * b`)*
 
-36. **Comparing against a bounded array element (`if x < dist[i][j]:`) does not narrow `x`'s upper bound to `dist`'s element max**
-    - Observed in: `examples/rosetta/graphs/floyd_warshall_path.nifty`
-    - Even though `dist[i][j]` has declared range `0 .. INF`, guarding `if through < dist[i][j]:` does not prove `through <= INF` for `dist[i][j] = through`, requiring a redundant `and through <= INF`.
+36. ~~**Comparing against a bounded array element (`if x < dist[i][j]:`) does not narrow `x`'s upper bound to `dist`'s element max**~~ *(FIXED: two-variable endpoint bound propagation narrows `x` against `exprFact(dist[i][j])`)*
 
 37. **Guarding an array element indexed by an expression (`if a[n - 1] <= K:`) does not narrow `a[n - 1]`**
     - Observed in: `examples/euler/p220_heighway_dragon.nifty`, `examples/rosetta/combinatorics/next_combination.nifty`

@@ -39,7 +39,7 @@ thread main() =
       for j in 0 ..< V:
         if dist[i][k] < INF and dist[k][j] < INF:
           let through = dist[i][k] + dist[k][j]
-          if through < dist[i][j] and through <= INF:
+          if through < dist[i][j]:
             dist[i][j] = through
             nextHop[i][j] = nextHop[i][k]
 

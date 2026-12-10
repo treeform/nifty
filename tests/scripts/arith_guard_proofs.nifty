@@ -1,0 +1,35 @@
+func distSq(x: -1000 .. 1000, y: -1000 .. 1000): 0 .. 2000000 =
+  return x * x + y * y
+
+thread main() =
+  # 1. `for amt in coin .. Target:` proves `amt >= coin` for `ways[amt - coin]`
+  var ways: array[11, 0 .. 100]
+  ways[0] = 1
+  for coin in [1, 2, 5]:
+    for amt in coin .. 10:
+      let prev = ways[amt - coin]
+      if ways[amt] <= 100 - prev:
+        ways[amt] = ways[amt] + prev
+
+  # 2. Multiplication guard `if total <= MAX / mult:` proves `total * mult <= MAX`
+  var total: 1 .. 10000 = 1
+  for mult in [3, 7, 11, 13, 17]:
+    if total <= 10000 / mult:
+      total = total * mult
+
+  # 3. Subtraction lower-bound guard `if acc >= MIN + term:` proves `acc - term >= MIN`
+  var acc: -1000 .. 1000 = 50
+  for term in [300, 400, 500, 200]:
+    if acc >= -1000 + term:
+      acc = acc - term
+
+  # 4. Squaring `x * x` proves >= 0
+  let d = distSq(-30, 40)
+
+  # 5. Comparing against a bounded array element narrows `through`
+  var dist: array[3, 0 .. 1000] = [1000, 1000, 1000]
+  let through: 0 .. 2000 = 42
+  if through < dist[1]:
+    dist[1] = through
+
+  echo ways[10], " ", total, " ", acc, " ", d, " ", dist[1]

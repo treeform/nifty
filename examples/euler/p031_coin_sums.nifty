@@ -11,9 +11,8 @@ thread main() =
   ways[0] = 1
   for coin in coins:
     for amt in coin .. Target:
-      if amt >= coin:
-        let prev = ways[amt - coin]
-        let cur = ways[amt]
-        if cur <= 1000000 - prev:
-          ways[amt] = cur + prev
+      let prev = ways[amt - coin]
+      let cur = ways[amt]
+      if cur <= 1000000 - prev:
+        ways[amt] = cur + prev
   echo "Euler #31 = ", ways[Target]

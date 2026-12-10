@@ -6,7 +6,7 @@ object Vec2 =
   x: float64
   y: float64
 
-func mag2(x: -1000 .. 1000, y: -1000 .. 1000): -2000000 .. 2000000 =
+func mag2(x: -1000 .. 1000, y: -1000 .. 1000): 0 .. 2000000 =
   return x * x + y * y
 
 func mag2(v: Vec2): float64 =
@@ -23,7 +23,6 @@ thread main() =
   let v = Vec2(1.5, 2.0)
   let vs = scale(v, 2.0)
   let vm = mag2(vs)
-  let f32: float32 = 2.5
-  let fs = scale(f32, float32(4.0))
+  let fs = scale(2.5f, 4.0f)
 
   echo "int mag2=", im, " vec mag2*100=", (vm * 100.0 + 0.5).toInt, " f32*10=", (fs * 10.0).toInt
