@@ -1,0 +1,33 @@
+# Advent-style Day 175: Sparse `map[16, 0 .. 10000, Record]` with Object Values
+# Stores `object Record` entries keyed by sparse integer IDs, updates and
+# removes entries, and aggregates values in ascending key order.
+
+object Record =
+  qty: 0 .. 100
+  price: 1 .. 500
+
+thread main() =
+  var inv: map[16, 0 .. 10000, Record]
+  discard inv.put(4020, Record(3, 150))
+  discard inv.put(105, Record(10, 25))
+  discard inv.put(880, Record(2, 400))
+  discard inv.put(105, Record(12, 25))
+  discard inv.put(9999, Record(1, 500))
+
+  inv.remove(880)
+
+  var totalCost: 0 .. 1000000 = 0
+  var firstKey: 0 .. 10000 = 0
+  var lastKey: 0 .. 10000 = 0
+  var first = true
+
+  for k, rec in inv:
+    if first:
+      firstKey = k
+      first = false
+    lastKey = k
+    let c = rec.qty * rec.price
+    if totalCost <= 1000000 - c:
+      totalCost = totalCost + c
+
+  echo "len=", inv.len, " first=", firstKey, " last=", lastKey, " cost=", totalCost

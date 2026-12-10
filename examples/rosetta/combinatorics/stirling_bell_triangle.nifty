@@ -1,0 +1,24 @@
+# Rosetta Code: Bell Numbers via Peirce / Bell Triangle
+# Constructs the Bell triangle up to row 10 and prints B_0..B_10 (B_10 = 115975).
+
+const N = 10
+
+thread main() =
+  var prev: array[N + 1, 0 .. 1000000]
+  var curr: array[N + 1, 0 .. 1000000]
+  var bells: array[N + 1, 0 .. 1000000]
+
+  prev[0] = 1
+  bells[0] = 1
+
+  for row in 1 .. N:
+    curr[0] = prev[row - 1]
+    for col in 1 .. row:
+      let s = curr[col - 1] + prev[col - 1]
+      if s <= 1000000:
+        curr[col] = s
+    bells[row] = curr[0]
+    for col in 0 .. row:
+      prev[col] = curr[col]
+
+  echo "B5=", bells[5], " B8=", bells[8], " B10=", bells[10]

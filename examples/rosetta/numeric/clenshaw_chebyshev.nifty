@@ -1,0 +1,31 @@
+# Rosetta Code: Clenshaw Recurrence for Chebyshev Polynomials
+# Evaluates sum_{k=0..4} c_k * T_k(x) via Clenshaw's algorithm and compares
+# against the explicit formula for T_4(x) = 8x^4 - 8x^2 + 1.
+
+const DEG = 4
+
+proc clenshawCheb(c: array[DEG + 1, float64], x: float64): float64 =
+  var b1: float64 = 0.0
+  var b2: float64 = 0.0
+  var k: 1 .. DEG = DEG
+  for _ in 0 ..< DEG:
+    let b0 = 2.0 * x * b1 - b2 + c[k]
+    b2 = b1
+    b1 = b0
+    if k > 1:
+      k = k - 1
+  return x * b1 - b2 + c[0]
+
+thread main() =
+  # Pure T_4(x): c = [0, 0, 0, 0, 1]
+  let cT4: array[DEG + 1, float64] = [0.0, 0.0, 0.0, 0.0, 1.0]
+  let x: float64 = 0.75
+  let vClenshaw = clenshawCheb(cT4, x)
+  let x2 = x * x
+  let vDirect = 8.0 * x2 * x2 - 8.0 * x2 + 1.0
+
+  # General series: 1*T0 + 2*T1 - 0.5*T2 + 0.25*T3 + 0.5*T4 at x = 0.5
+  let cGen: array[DEG + 1, float64] = [1.0, 2.0, -0.5, 0.25, 0.5]
+  let vGen = clenshawCheb(cGen, 0.5)
+
+  echo "T4_clenshaw*10000=", (vClenshaw * 10000.0).toInt, " T4_direct*10000=", (vDirect * 10000.0).toInt, " gen*10000=", (vGen * 10000.0).toInt

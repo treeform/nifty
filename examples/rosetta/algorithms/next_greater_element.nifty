@@ -1,0 +1,37 @@
+# Rosetta Code: Next Greater Element (Monotonic Stack)
+# For each element in an array, finds the first strictly greater element to its
+# right in O(n) total time using an explicit decreasing index stack.
+
+const N = 10
+
+thread main() =
+  let arr: array[N, 0 .. 100] = [4, 5, 2, 10, 8, 1, 9, 3, 7, 6]
+  var nge: array[N, -1 .. 100]
+  for i in 0 ..< N:
+    nge[i] = -1
+
+  var stk: array[N, 0 ..< N]
+  var sp: 0 .. N = 0
+
+  for i in 0 ..< N:
+    while sp > 0 max N:
+      let topIdx = stk[sp - 1]
+      if arr[topIdx] < arr[i]:
+        nge[topIdx] = arr[i]
+        sp = sp - 1
+      else:
+        break
+    if sp < N:
+      stk[sp] = i
+      sp = sp + 1
+
+  var found: 0 .. N = 0
+  var sumNge: 0 .. 1000 = 0
+  for i in 0 ..< N:
+    if nge[i] >= 0:
+      if found < N:
+        found = found + 1
+      if sumNge <= 1000 - nge[i]:
+        sumNge = sumNge + nge[i]
+
+  echo "found=", found, " sum=", sumNge, " nge0=", nge[0], " nge2=", nge[2], " nge3=", nge[3]

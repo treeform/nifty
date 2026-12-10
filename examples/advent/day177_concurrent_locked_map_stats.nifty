@@ -1,0 +1,39 @@
+# Advent-style Day 177: Concurrent `Lock`-Protected Global Dense `map`
+# Three worker threads increment buckets in a shared `map[0 .. 7, 0 .. 10000]`
+# under a global `Lock` and signal completion on a channel.
+
+var mapLock: Lock
+var sharedMap: map[0 .. 7, 0 .. 10000]
+var doneCh: channel[8, 0 .. 1]
+
+proc addBatch(offset: 0 .. 7, weight: 1 .. 10) =
+  for i in 0 ..< 16:
+    let k = (i + offset) % 8
+    with mapLock:
+      let prev = sharedMap.get(k, 0)
+      if prev <= 10000 - weight:
+        sharedMap[k] = prev + weight
+  doneCh.send(1)
+
+thread w1() =
+  addBatch(0, 3)
+
+thread w2() =
+  addBatch(3, 5)
+
+thread w3() =
+  addBatch(5, 7)
+
+thread main() =
+  for _ in 0 ..< 3:
+    discard doneCh.recv()
+
+  var total: 0 .. 100000 = 0
+  var nKeys: 0 .. 8 = 0
+  with mapLock:
+    nKeys = sharedMap.len
+    for k, v in sharedMap:
+      if total <= 100000 - v:
+        total = total + v
+
+  echo "keys=", nKeys, " total=", total

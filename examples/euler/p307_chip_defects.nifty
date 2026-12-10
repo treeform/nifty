@@ -1,0 +1,27 @@
+# Project Euler #307: Chip Defects
+# 20,000 defects are randomly distributed amongst 1,000,000 integrated-circuit chips.
+# Find the probability that there is a chip with at least 3 defects (10 decimal places).
+# P(all chips <= 2 defects) = sum_{d2=0..k/2} C(k, 2*d2) * (2*d2)! / (2^d2 * d2!) * P(n, k - d2) / n^k.
+# Expected answer: 0.7311720251 (scaled by 10^10 -> 7311720251).
+
+const K = 20000
+const N = 1000000
+
+thread main() =
+  # Start with term(d2 = 0) = prod_{i=0..K-1} (N - i) / N
+  var term: float64 = 1.0
+  for i in 0 ..< K:
+    term = term * (float64(N - i) / float64(N))
+
+  var probLe2: float64 = term
+  # Recurrence from d2 - 1 to d2:
+  #   term(d2) / term(d2 - 1) = (K - 2*d2 + 2) * (K - 2*d2 + 1) / (2 * d2 * (N - K + d2))
+  for d2 in 1 .. K / 2:
+    let a = float64(K - 2 * d2 + 2)
+    let b = float64(K - 2 * d2 + 1)
+    let denom = 2.0 * float64(d2) * float64(N - K + d2)
+    term = term * (a * b / denom)
+    probLe2 = probLe2 + term
+
+  let ans = 1.0 - probLe2
+  echo "Euler #307 * 10^10 = ", (ans * 10000000000.0 + 0.5).toInt

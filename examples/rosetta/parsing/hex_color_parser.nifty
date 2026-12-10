@@ -1,0 +1,46 @@
+# Rosetta Code: Hex Color Parser (`#RRGGBB` and `#RGB`)
+# Parses CSS hex color strings into `Rgb?` optionals with full validation.
+
+object Rgb =
+  r: 0 .. 255
+  g: 0 .. 255
+  b: 0 .. 255
+
+proc hexNib(c: 0 .. 255): 0 .. 15? =
+  if c >= '0' and c <= '9':
+    return c - '0'
+  if c >= 'a' and c <= 'f':
+    return c - 'a' + 10
+  if c >= 'A' and c <= 'F':
+    return c - 'A' + 10
+  return none
+
+proc parseHexColor(s: string[16]): Rgb? =
+  if s.len == 0 or s[0] != '#':
+    return none
+  if s.len == 7:
+    let r1 = hexNib(s[1])
+    let r2 = hexNib(s[2])
+    let g1 = hexNib(s[3])
+    let g2 = hexNib(s[4])
+    let b1 = hexNib(s[5])
+    let b2 = hexNib(s[6])
+    if r1.ok and r2.ok and g1.ok and g2.ok and b1.ok and b2.ok:
+      return Rgb(r1 * 16 + r2, g1 * 16 + g2, b1 * 16 + b2)
+    return none
+  elif s.len == 4:
+    let r = hexNib(s[1])
+    let g = hexNib(s[2])
+    let b = hexNib(s[3])
+    if r.ok and g.ok and b.ok:
+      return Rgb(r * 17, g * 17, b * 17)
+    return none
+  return none
+
+thread main() =
+  let c1 = parseHexColor("#1a2B3c")
+  let c2 = parseHexColor("#f80")
+  let c3 = parseHexColor("#12345z")
+  let v1 = c1.or(Rgb(0, 0, 0))
+  let v2 = c2.or(Rgb(0, 0, 0))
+  echo "c1=(", v1.r, ",", v1.g, ",", v1.b, ") c2=(", v2.r, ",", v2.g, ",", v2.b, ") c3.ok=", c3.ok

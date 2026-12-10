@@ -1,0 +1,37 @@
+# Rosetta Code: Lexicographically Smallest Topological Sort (Kahn's Algorithm)
+# Picks the smallest available zero-indegree vertex at every step on a 7-node DAG.
+
+const V = 7
+
+thread main() =
+  var adj: array[V, set[0 .. 6]]
+  var indeg: array[V, 0 .. V]
+
+  let src: array[8, 0 .. 6] = [5, 5, 4, 4, 2, 3, 0, 1]
+  let dst: array[8, 0 .. 6] = [2, 0, 0, 1, 3, 1, 6, 6]
+
+  for e in 0 ..< 8:
+    let u = src[e]
+    let v = dst[e]
+    if not adj[u].contains(v):
+      adj[u].incl(v)
+      if indeg[v] < V:
+        indeg[v] = indeg[v] + 1
+
+  var used: set[0 .. 6]
+  var order: string
+  for _ in 0 ..< V:
+    var pick: -1 .. 6 = -1
+    for u in 0 ..< V:
+      if not used.contains(u) and indeg[u] == 0:
+        pick = u
+        break
+    if pick < 0:
+      break
+    used.incl(pick)
+    discard order.addByte(48 + pick)
+    for nb in adj[pick]:
+      if indeg[nb] > 0:
+        indeg[nb] = indeg[nb] - 1
+
+  echo "lexTopo = ", order

@@ -1,0 +1,79 @@
+# Project Euler #271: Modular Cubes, Part 1
+# Find the sum of all positive integers x < N = 13082761331670030 such that x^3 == 1 (mod N).
+# N = 2*3*5*7*11*13*17*19*23*29*31*37*41*43. Only the 6 primes == 1 (mod 3) have
+# 3 cube roots of unity; all other primes have root 1. Combine all 3^6 = 729 via CRT.
+# Expected answer: 4617456485273129588.
+
+const MODN = 13082761331670030
+const MAX_SUM = 9000000000000000000
+
+proc mulMod(a0: 0 .. MODN, b0: 0 .. MODN, m: 1 .. MODN): 0 .. MODN =
+  var res: 0 .. MODN = 0
+  var a: 0 .. MODN = a0 % m
+  var b: 0 .. MODN = b0
+  while b > 0 max 64:
+    if (b bitand 1) == 1:
+      res = (res + a) % m
+    a = (a + a) % m
+    b = b shr 1
+  return res
+
+proc modInvPrime(a: 0 .. 100, p: 2 .. 100): 1 .. 100 =
+  for x in 1 ..< p:
+    if (a * x) % p == 1:
+      return x
+  return 1
+
+thread main() =
+  # Six primes p == 1 (mod 3) dividing N
+  let ps: array[6, 2 .. 50] = [7, 13, 19, 31, 37, 43]
+  # Find the 3 cube roots of 1 mod p for each prime
+  var roots: array[6, array[3, 1 .. 50]]
+  for i in 0 ..< 6:
+    let p = ps[i]
+    var cnt: 0 .. 3 = 0
+    for r in 1 ..< p:
+      if (r * r * r) % p == 1:
+        if cnt < 3:
+          roots[i][cnt] = r
+          cnt = cnt + 1
+
+  # Precompute CRT basis weights w[i] = (N / p_i) * inv((N / p_i) % p_i, p_i) mod N
+  var w: array[6, 0 .. MODN]
+  var prodP: 1 .. 1000000000 = 1
+  for i in 0 ..< 6:
+    let p = ps[i]
+    let m = MODN / p
+    let inv = modInvPrime(m % p, p)
+    w[i] = mulMod(m, inv, MODN)
+    if prodP <= 1000000000 / 50:
+      prodP = prodP * p
+
+  # Remaining factor M_other = N / (7*13*19*31*37*43), where x == 1 (mod M_other)
+  let mOther = MODN / prodP
+  # Since x == 1 (mod mOther), weight for other primes:
+  # wOther = prodP * inv(prodP, mOther). Simpler: note sum_i w[i] + wOther == 1 (mod N)!
+  var sumW: 0 .. MODN = 0
+  for i in 0 ..< 6:
+    sumW = (sumW + w[i]) % MODN
+  let wOther = (MODN + 1 - sumW) % MODN
+
+  # Iterate all 3^6 = 729 combinations of roots
+  var total: 0 .. MAX_SUM = 0
+  for r0 in 0 ..< 3:
+    for r1 in 0 ..< 3:
+      for r2 in 0 ..< 3:
+        for r3 in 0 ..< 3:
+          for r4 in 0 ..< 3:
+            for r5 in 0 ..< 3:
+              var x: 0 .. MODN = wOther
+              x = (x + mulMod(roots[0][r0], w[0], MODN)) % MODN
+              x = (x + mulMod(roots[1][r1], w[1], MODN)) % MODN
+              x = (x + mulMod(roots[2][r2], w[2], MODN)) % MODN
+              x = (x + mulMod(roots[3][r3], w[3], MODN)) % MODN
+              x = (x + mulMod(roots[4][r4], w[4], MODN)) % MODN
+              x = (x + mulMod(roots[5][r5], w[5], MODN)) % MODN
+              if x > 1 and total <= MAX_SUM - x:
+                total = total + x
+
+  echo "Euler #271 = ", total

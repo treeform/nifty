@@ -1,0 +1,69 @@
+# Project Euler #293: Pseudo-Fortunate Numbers
+# An even number N is admissible if its distinct prime factors are consecutive
+# primes starting from 2. Find the sum of all distinct pseudo-Fortunate numbers
+# for admissible N < 10^9.
+# Expected answer: 2209.
+
+const LIM = 1000000000
+
+proc isPrime(n: 2 .. 1000001000): bool =
+  if n == 2 or n == 3:
+    return true
+  if n % 2 == 0 or n % 3 == 0:
+    return false
+  var d: 5 .. 32000 = 5
+  while d * d <= n max 32000:
+    if n % d == 0 or n % (d + 2) == 0:
+      return false
+    if d <= 31990:
+      d = d + 6
+    else:
+      break
+  return true
+
+object Node =
+  val: 2 .. LIM
+  idx: 0 .. 8
+
+thread main() =
+  # Product of first 10 primes (2..29) > 10^9, so at most 9 primes (2..23)
+  let primes: array[9, 2 .. 23] = [2, 3, 5, 7, 11, 13, 17, 19, 23]
+  var stack: seq[Node]
+  discard stack.push(Node(2, 0))
+
+  var pfSet: set[2 .. 255]
+
+  while stack.len > 0 max 20000:
+    let nd = stack.pop()
+    # Find smallest m > 1 such that nd.val + m is prime
+    var m: 3 .. 255 = 3
+    while m <= 253 max 130:
+      if isPrime(nd.val + m):
+        pfSet.incl(m)
+        break
+      m = m + 2
+
+    # Extend with same prime
+    let pCur = primes[nd.idx]
+    if nd.val <= (LIM - 1) / 23:
+      let nv = nd.val * pCur
+      if nv < LIM:
+        discard stack.push(Node(nv, nd.idx))
+    else:
+      let prod = nd.val * pCur
+      if prod < LIM:
+        discard stack.push(Node(prod, nd.idx))
+
+    # Extend with next prime
+    if nd.idx < 8:
+      let pNxt = primes[nd.idx + 1]
+      let prod2 = nd.val * pNxt
+      if prod2 < LIM:
+        discard stack.push(Node(prod2, nd.idx + 1))
+
+  var sum: 0 .. 100000 = 0
+  for m in pfSet:
+    if sum <= 100000 - m:
+      sum = sum + m
+
+  echo "Euler #293 = ", sum

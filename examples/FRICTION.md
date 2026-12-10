@@ -139,3 +139,7 @@ Friction points observed while porting Project Euler (`examples/euler/`) and Adv
 36. **Comparing against a bounded array element (`if x < dist[i][j]:`) does not narrow `x`'s upper bound to `dist`'s element max**
     - Observed in: `examples/rosetta/graphs/floyd_warshall_path.nifty`
     - Even though `dist[i][j]` has declared range `0 .. INF`, guarding `if through < dist[i][j]:` does not prove `through <= INF` for `dist[i][j] = through`, requiring a redundant `and through <= INF`.
+
+37. **Guarding an array element indexed by an expression (`if a[n - 1] <= K:`) does not narrow `a[n - 1]`**
+    - Observed in: `examples/euler/p220_heighway_dragon.nifty`, `examples/rosetta/combinatorics/next_combination.nifty`
+    - `if pow2[n - 1] <= 1000000000000000: pow2[n] = pow2[n - 1] * 2` fails because `pow2[n - 1]` is not a fact-eligible path, requiring binding `let prev = pow2[n - 1]` before the `if`.

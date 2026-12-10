@@ -1,0 +1,42 @@
+# Rosetta Code: Longest String Chain (Predecessor Word Chain DP)
+# Given words sorted by length, finds the longest chain where each word is
+# formed by inserting exactly one character into the previous word.
+
+const N = 8
+
+proc isPred(shorter: string[12], longer: string[12]): bool =
+  if shorter.len + 1 != longer.len:
+    return false
+  var i: 0 .. 12 = 0
+  var j: 0 .. 12 = 0
+  var skipped = false
+  while i < shorter.len and j < longer.len max 16:
+    if shorter[i] == longer[j]:
+      if i < 12: i = i + 1
+      if j < 12: j = j + 1
+    elif not skipped:
+      skipped = true
+      if j < 12: j = j + 1
+    else:
+      return false
+  return true
+
+thread main() =
+  let words: array[N, string[12]] = [
+    "a", "b", "ba", "bca", "bda", "bdca", "bdcae", "xyz"
+  ]
+
+  var dp: array[N, 1 .. N]
+  for i in 0 ..< N:
+    dp[i] = 1
+
+  var best: 1 .. N = 1
+  for i in 0 ..< N:
+    for j in 0 ..< i:
+      if isPred(words[j], words[i]):
+        if dp[j] < N and dp[j] + 1 > dp[i]:
+          dp[i] = dp[j] + 1
+    if dp[i] > best:
+      best = dp[i]
+
+  echo "longestWordChain = ", best

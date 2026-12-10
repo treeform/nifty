@@ -1,0 +1,21 @@
+# Project Euler #389: Platonic Dice
+# Roll 1 D4 -> T; roll T D6 -> C; roll C D8 -> O; roll O D12 -> I; roll I D20 -> S.
+# Compute Var(S) using the Law of Total Variance:
+#   E[Y] = E[N] * mu,   Var(Y) = E[N] * sigma^2 + Var(N) * mu^2.
+# Expected answer: 2406376.3623 (scaled by 10^4 -> 24063763623).
+
+thread main() =
+  let sides: array[5, 4 .. 20] = [4, 6, 8, 12, 20]
+  var mean: float64 = 1.0
+  var variance: float64 = 0.0
+
+  for s in sides:
+    let sf = float64(s)
+    let mu = (sf + 1.0) * 0.5
+    let sig2 = (sf * sf - 1.0) / 12.0
+    let newVar = mean * sig2 + variance * mu * mu
+    let newMean = mean * mu
+    mean = newMean
+    variance = newVar
+
+  echo "Euler #389 * 10^4 = ", (variance * 10000.0 + 0.5).toInt

@@ -1,0 +1,44 @@
+# Advent-style Day 172: Optional Union `Event?` Dispatch & `.or()` Fallbacks
+# Exercises `seq[Event].get(i)` returning `Event?`, narrowing via `.ok` + `type()`,
+# and providing default fallback variants via `.or(Tick(0))`.
+
+object Click =
+  x: 0 .. 1000
+  y: 0 .. 1000
+
+object Key =
+  code: 0 .. 255
+
+object Tick =
+  ms: 0 .. 10000
+
+type Event = Click or Key or Tick
+
+proc scoreEvent(ev: Event): 0 .. 20000 =
+  if type(ev) == Click:
+    return ev.x + ev.y
+  elif type(ev) == Key:
+    return ev.code * 2
+  else:
+    return ev.ms
+
+thread main() =
+  var log: seq[Event]
+  discard log.push(Click(120, 45))
+  discard log.push(Key(65))
+  discard log.push(Tick(500))
+  discard log.push(Click(10, 20))
+
+  var presentCnt: 0 .. 10 = 0
+  var totalScore: 0 .. 100000 = 0
+  for i in 0 ..< 6:
+    let maybe = log.get(i)
+    if maybe.ok:
+      if presentCnt < 10:
+        presentCnt = presentCnt + 1
+    let ev = maybe.or(Tick(1))
+    let sc = scoreEvent(ev)
+    if totalScore <= 100000 - sc:
+      totalScore = totalScore + sc
+
+  echo "present=", presentCnt, " totalScore=", totalScore

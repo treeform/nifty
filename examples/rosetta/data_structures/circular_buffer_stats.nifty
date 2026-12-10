@@ -1,0 +1,36 @@
+# Rosetta Code: Circular Buffer with Rolling Sum & Overwrite-Oldest
+# Maintains a fixed-capacity ring buffer of size 5, tracking exact rolling sum
+# as 12 samples stream through and overwrite the oldest slots.
+
+const CAP = 5
+
+object RingBuf =
+  data: array[CAP, 0 .. 1000]
+  head: 0 ..< CAP
+  count: 0 .. CAP
+  sum: 0 .. 10000
+
+proc pushOverwrite(rb: var RingBuf, v: 0 .. 1000) =
+  if rb.count < CAP:
+    let idx = (rb.head + rb.count) % CAP
+    rb.data[idx] = v
+    rb.count = rb.count + 1
+    if rb.sum <= 10000 - v:
+      rb.sum = rb.sum + v
+  else:
+    let old = rb.data[rb.head]
+    if rb.sum >= old:
+      let sub = rb.sum - old
+      if sub <= 10000 - v:
+        rb.sum = sub + v
+    rb.data[rb.head] = v
+    rb.head = (rb.head + 1) % CAP
+
+thread main() =
+  var rb: RingBuf
+  let stream: array[12, 0 .. 1000] = [10, 20, 30, 40, 50, 60, 70, 80, 90, 100, 110, 120]
+  for x in stream:
+    pushOverwrite(rb, x)
+
+  # Last 5 elements: 80, 90, 100, 110, 120 -> sum = 500, oldest = 80
+  echo "count=", rb.count, " oldest=", rb.data[rb.head], " rollingSum=", rb.sum

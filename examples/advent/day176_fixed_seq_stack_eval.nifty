@@ -1,0 +1,38 @@
+# Advent-style Day 176: Fixed-Capacity `seq[16, -1000 .. 1000]` RPN Evaluator
+# Evaluates an RPN arithmetic program using a bounded `seq[16, ...]` with
+# `.add`, `.pop`, `.clear`, and `.len` capacity proofs.
+
+# Opcodes: >= 0 pushes literal, -1 = ADD, -2 = SUB, -3 = MUL
+thread main() =
+  let prog: array[9, -3 .. 100] = [15, 7, 1, 1, -1, -2, -3, 3, -1]
+  # ((15 * (7 - (1 + 1))) + 3) = (15 * 5) + 3 = 78
+
+  var stk: seq[16, -1000 .. 1000]
+  for op in prog:
+    if op >= 0:
+      if stk.len < 16:
+        stk.add(op)
+    elif stk.len >= 2:
+      let b = stk.pop()
+      let a = stk.pop()
+      var res: -1000 .. 1000 = 0
+      if op == -1:
+        let s = a + b
+        if s >= -1000 and s <= 1000:
+          res = s
+      elif op == -2:
+        let d = a - b
+        if d >= -1000 and d <= 1000:
+          res = d
+      else:
+        let p = a * b
+        if p >= -1000 and p <= 1000:
+          res = p
+      if stk.len < 16:
+        stk.add(res)
+
+  var ans: -1000 .. 1000 = 0
+  if stk.len > 0:
+    ans = stk.pop()
+  stk.clear()
+  echo "rpn=", ans, " afterClear=", stk.len

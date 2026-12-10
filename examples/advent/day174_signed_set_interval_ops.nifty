@@ -1,0 +1,37 @@
+# Advent-style Day 174: Signed `set[-20 .. 20]` Temperature Delta Algebra
+# Exercises `set[lo .. hi]` with negative lower bounds, computing union and
+# intersection of two signed delta sets and verifying ascending iteration order.
+
+thread main() =
+  var sensorA: set[-20 .. 20]
+  var sensorB: set[-20 .. 20]
+
+  let aVals: array[6, -20 .. 20] = [-15, -4, 0, 7, 12, 20]
+  let bVals: array[6, -20 .. 20] = [-20, -4, 3, 7, 15, 20]
+
+  for x in aVals:
+    sensorA.incl(x)
+  for x in bVals:
+    sensorB.incl(x)
+
+  var inter: set[-20 .. 20]
+  var uni: set[-20 .. 20]
+  for x in sensorA:
+    uni.incl(x)
+    if sensorB.contains(x):
+      inter.incl(x)
+  for x in sensorB:
+    uni.incl(x)
+
+  var interSum: -1000 .. 1000 = 0
+  var prev: -21 .. 20 = -21
+  var ascending = true
+  for x in inter:
+    if x <= prev:
+      ascending = false
+    prev = x
+    let nxt = interSum + x
+    if nxt >= -1000 and nxt <= 1000:
+      interSum = nxt
+
+  echo "interLen=", inter.len, " unionLen=", uni.len, " interSum=", interSum, " asc=", ascending
