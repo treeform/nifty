@@ -1153,6 +1153,72 @@ proc collectAssigned(c: Ctx, body: seq[Stmt], s: var HashSet[string]) =
       c.collectAssigned(br.body, s)
     c.collectAssigned(st.elseBody, s)
 
+proc hasIndexStep(e: Expr): bool =
+  var cur = e
+  while cur != nil and cur.kind in {IndexExpr, FieldExpr, UnionProjectExpr}:
+    if cur.kind == IndexExpr:
+      return true
+    if cur.kids.len == 0:
+      break
+    cur = cur.kids[0]
+  false
+
+proc collectLenAssignedExpr(c: Ctx, e: Expr, s: var HashSet[string]) =
+  if e == nil:
+    return
+  if e.kind == MethodExpr and e.sval in mutMethods:
+    if not hasIndexStep(e.kids[0]):
+      let root = e.kids[0].rootIdent
+      if root.kind == IdentExpr:
+        s.incl root.sval
+  if e.kind == CallExpr and e.sval == "swap":
+    for arg in e.kids:
+      if not hasIndexStep(arg):
+        let root = arg.rootIdent
+        if root.kind == IdentExpr:
+          s.incl root.sval
+  if e.kind in {CallExpr, MethodExpr} and
+      (e.kind == CallExpr or e.sval notin builtinMethods):
+    let callees = c.overloads.getOrDefault(e.sval, @[e.sval])
+    for name in callees:
+      if name in c.routineTab:
+        let r = c.routineTab[name]
+        for i, arg in e.kids:
+          if i < r.params.len and r.params[i].isVar and not hasIndexStep(arg):
+            let root = arg.rootIdent
+            if root.kind == IdentExpr:
+              s.incl root.sval
+      if name in c.routineWrites:
+        for g in c.routineWrites[name]:
+          s.incl g
+  for k in e.kids:
+    c.collectLenAssignedExpr(k, s)
+
+proc collectLenAssigned(c: Ctx, body: seq[Stmt], s: var HashSet[string]) =
+  ## Names whose container length might change in body (excludes element-only
+  ## assignments/swaps like `xs[i] = v` or `swap(xs[i], xs[j])`).
+  for st in body:
+    for e in [st.init, st.lhs, st.rhs, st.cond, st.lo, st.hi, st.value]:
+      c.collectLenAssignedExpr(e, s)
+    for a in st.args:
+      c.collectLenAssignedExpr(a, s)
+    if st.kind == AssignStmt and not hasIndexStep(st.lhs):
+      let root = st.lhs.rootIdent
+      if root.kind == IdentExpr:
+        s.incl root.sval
+    if st.kind == WithStmt:
+      s.incl st.name
+      if st.name notin c.globals or c.globals[st.name].kind != LockType:
+        for protocol in st.resourceHooks:
+          for callee in c.overloads.getOrDefault(protocol, @[protocol]):
+            for global in c.routineWrites.getOrDefault(callee):
+              s.incl global
+    c.collectLenAssigned(st.body, s)
+    for br in st.elifs:
+      c.collectLenAssignedExpr(br.cond, s)
+      c.collectLenAssigned(br.body, s)
+    c.collectLenAssigned(st.elseBody, s)
+
 proc dropAssigned(c: var Ctx, body: seq[Stmt]) =
   var assigned: HashSet[string]
   c.collectAssigned(body, assigned)
@@ -3686,7 +3752,12 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
         s.hi.kids[0].typ != nil and
         s.hi.kids[0].typ.kind in {SeqType, StringType}:
       let root = s.hi.kids[0].rootIdent
-      if root.kind == IdentExpr and root.sval notin assigned:
+      var lenMutated = root.kind != IdentExpr or root.sval in assigned
+      if lenMutated and root.kind == IdentExpr and not hasIndexStep(s.hi.kids[0]):
+        var lenAssigned: HashSet[string]
+        c.collectLenAssigned(s.body, lenAssigned)
+        lenMutated = root.sval in lenAssigned
+      if not lenMutated:
         let index = Expr(kind: IdentExpr, sval: s.name, typ: intType(),
           symKind: LocalSym)
         let key = c.indexFactKey(s.hi.kids[0], index)
