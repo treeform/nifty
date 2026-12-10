@@ -182,7 +182,7 @@ proc genExpr(g: var Gen, e: Expr): string =
   if e.kind == NoneExpr and typeSize(e.typ) > arenaThreshold:
     return g.genOrdered(e)
   case e.kind
-  of ObjectExpr, ArrayExpr, UnionWrapExpr:
+  of ObjectExpr, ArrayExpr, UnionWrapExpr, IfExpr:
     g.genOrdered(e)
   of UnionProjectExpr:
     "(" & g.genExpr(e.kids[0]) & ").m_payload.m_" & e.typ.name
@@ -399,7 +399,7 @@ proc hasEffects(g: Gen, e: Expr): bool =
   ## (func calls are pure and echo-free by construction.)
   if e.isNil:
     return false
-  if e.kind in {ObjectExpr, ArrayExpr, UnionWrapExpr} or producesHeapOwner(e):
+  if e.kind in {ObjectExpr, ArrayExpr, UnionWrapExpr, IfExpr} or producesHeapOwner(e):
     return true
   if e.kind == CallExpr and e.sval == "swap" and e.sval notin g.routines:
     return true
@@ -552,6 +552,27 @@ proc genOrdered(g: var Gen, e: Expr): string =
         g.put destination & " = " & value & ";"
     if producesHeapOwner(e) and not e.consumedOwner:
       g.tempDrops.add((e.typ, temporary))
+    temporary
+  of IfExpr:
+    let temporary = g.freshTemp(e)
+    let cond = g.genOrdered(e.kids[0])
+    g.put "if (" & cond & ") {"
+    inc g.ind
+    let v1 = g.genOrdered(e.kids[1])
+    if e.typ.kind == ArrayType:
+      g.put "memcpy(" & temporary & ", " & v1 & ", " & $typeSize(e.typ) & "LL);"
+    else:
+      g.put temporary & " = " & v1 & ";"
+    dec g.ind
+    g.put "} else {"
+    inc g.ind
+    let v2 = g.genOrdered(e.kids[2])
+    if e.typ.kind == ArrayType:
+      g.put "memcpy(" & temporary & ", " & v2 & ", " & $typeSize(e.typ) & "LL);"
+    else:
+      g.put temporary & " = " & v2 & ";"
+    dec g.ind
+    g.put "}"
     temporary
   of UnionWrapExpr:
     let
@@ -1120,13 +1141,19 @@ proc genStmt(g: var Gen, s: Stmt) =
     inc g.ind
     let loS =
       if g.hasEffects(s.lo): g.genOrdered(s.lo) else: g.genExpr(s.lo)
-    g.put "int64_t v_" & s.name & " = " & loS & ";"
     let hiS =
       if g.hasEffects(s.hi): g.genOrdered(s.hi) else: g.genExpr(s.hi)
-    g.put "const int64_t " & tmp & " = " & hiS & ";"
-    g.flushTempDrops(stmtFloor)
-    g.put "for (; v_" & s.name & (if s.inclusive: " <= " else: " < ") & tmp &
-      "; ++v_" & s.name & ") {"
+    if s.descending:
+      g.put "int64_t v_" & s.name & " = " & hiS & ";"
+      g.put "const int64_t " & tmp & " = " & loS & ";"
+      g.flushTempDrops(stmtFloor)
+      g.put "for (; v_" & s.name & " >= " & tmp & "; --v_" & s.name & ") {"
+    else:
+      g.put "int64_t v_" & s.name & " = " & loS & ";"
+      g.put "const int64_t " & tmp & " = " & hiS & ";"
+      g.flushTempDrops(stmtFloor)
+      g.put "for (; v_" & s.name & (if s.inclusive: " <= " else: " < ") & tmp &
+        "; ++v_" & s.name & ") {"
     g.genBlock(s.body, s.bodyScope)
     g.put "}"
     dec g.ind

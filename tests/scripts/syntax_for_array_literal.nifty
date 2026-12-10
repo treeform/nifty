@@ -1,0 +1,19 @@
+thread main() =
+  var sum: 0 .. 100 = 0
+  for x in [1, 2, 3, 4, 5]:
+    if x == 4: continue
+    if sum <= 100 - x: sum = sum + x
+
+  var fsum = 0.0
+  for f in [0.5, 1.5, 2.5]:
+    fsum = fsum + f
+
+  var pairs: 0 .. 1000 = 0
+  for a in [1, 2]:
+    for b in [10, 20, 30]:
+      if b == 30: break
+      let prod: 0 .. 100 = a * b
+      if pairs <= 1000 - prod:
+        pairs = pairs + prod
+
+  echo sum, " ", (fsum * 10.0 + 0.5).toInt(), " ", pairs

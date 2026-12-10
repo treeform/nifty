@@ -16,9 +16,7 @@ Friction points observed while porting Project Euler (`examples/euler/`) and Adv
    - Observed in: `examples/advent/day06_word_frequency.nifty`, `examples/advent/day10_hex_grid_distance.nifty`
    - In `for i in 0 .. s.len: let sep = i == s.len or s[i] == 32`, the RHS only runs when `i != s.len` (which implies `i < s.len`), but the checker does not apply the negated LHS fact to the RHS of `or`, forcing loop duplication after `0 ..< s.len`.
 
-5. **No conditional expression (`if cond: a else: b`)**
-   - Observed in: `examples/advent/day02_interval_merge.nifty`, `examples/advent/day09_parallel_hash_search.nifty`
-   - Writing `let best = if a < b: a else: b` fails with `end of line expected`, forcing a `var best = a; if b < best: best = b` pattern.
+5. ~~**No conditional expression (`if cond: a else: b`)**~~ *(FIXED: `IfExpr` implemented across parser, checker, C codegen, and native/WASM/interp lowering with branch fact narrowing and short-circuiting)*
 
 6. **Large single-thread tables (`array[100000, ...]`, `set[0 .. 200000]`) forced onto `main`'s stack**
    - Observed in: `examples/euler/p010_summation_of_primes.nifty`, `examples/euler/p014_longest_collatz.nifty`
@@ -30,9 +28,7 @@ Friction points observed while porting Project Euler (`examples/euler/`) and Adv
    - Observed in: `examples/euler/p012_triangular_number.nifty`
    - Analogous to `a <= MAX - b` for `+`, checking `total <= 10000 / mult` does not prove `total * mult <= 10000`, forcing `let prod = total * mult; if prod <= 10000: total = prod`.
 
-9. **No `;` statement separator** *(array literal syntax `[e0, e1, ...]` is now implemented!)*
-   - Observed in: `examples/euler/p018_maximum_path_sum.nifty`, `examples/rosetta/numeric/discrete_fourier.nifty`
-   - Statements are strictly one per line.
+9. ~~**No `;` statement separator**~~ *(FIXED: `;` statement separator implemented in lexer and parser, alongside `[e0, e1, ...]` array literals)*
 
 10. **`bitor` upper bound rounds up to the next `2^k - 1` even when operands are disjoint**
     - Observed in: `examples/advent/day12_packet_parser.nifty`
@@ -44,9 +40,7 @@ Friction points observed while porting Project Euler (`examples/euler/`) and Adv
 
 12. ~~**No `swap(a, b)` builtin for in-place element swaps**~~ *(FIXED: `swap(a, b)` builtin implemented across all backends)*
 
-13. **No countdown / reverse `for` loop (`countdown(hi, lo)`)**
-    - Observed in: `examples/euler/p013_large_sum.nifty`, `examples/euler/p018_maximum_path_sum.nifty`, `examples/rosetta/algorithms/fisher_yates_shuffle.nifty`, `examples/rosetta/numeric/horner_polynomial.nifty`
-    - Reverse iteration requires a manual `var i = N - 1; while true max N: ...; if i == 0: break; i = i - 1` loop.
+13. ~~**No countdown / reverse `for` loop (`countdown(hi, lo)`)**~~ *(FIXED: both `for i in countdown(hi, lo):` and `for i in hi downto lo:` implemented across all backends and loop unrolling)*
 
 14. **No `seq.delete(idx)` for ordered removal**
     - Observed in: `examples/euler/p024_lexicographic_permutations.nifty`
@@ -80,17 +74,13 @@ Friction points observed while porting Project Euler (`examples/euler/`) and Adv
     - Observed in: `examples/advent/day57_generic_ring_buffer.nifty`
     - Calling `ringPush(ibuf, ihead, icount, 10)` where `ibuf: array[4, 0 .. 100]` fails with `generic 'ringPush': $T is bound to both 0 .. 100 and int` because the literal `10` binds `$T` to `int` rather than checking if `10` fits the `0 .. 100` bound from `ibuf`.
 
-22. **`for x in [1, 2, 3]:` cannot iterate directly over an array literal**
-    - Observed in: `examples/advent/day63_set_algebra.nifty`
-    - Iterating directly over an array literal (`for p in [0, 1, 2, 3]:`) fails with `iterate a container through a variable path`, requiring binding it to a temporary `let` variable first.
+22. ~~**`for x in [1, 2, 3]:` cannot iterate directly over an array literal**~~ *(FIXED: parser desugars `for x in [e0, e1, ...]:` into a block-scoped temporary `let` + `ForEachStmt`)*
 
 23. **Lower-bound subtraction guard `if acc >= MIN + term:` does not prove `acc - term >= MIN`**
     - Observed in: `examples/euler/p073_counting_fractions_in_a_range.nifty`, `examples/euler/p078_coin_partitions.nifty`
     - While `if acc <= MAX - term:` proves `acc + term <= MAX`, the symmetric subtraction form `if acc >= MIN + term:` fails to prove `acc - term >= MIN`, forcing `let next = acc - term; if next >= MIN: acc = next`.
 
-24. **No scientific notation for float literals (`1e-12`, `1.5e6`)**
-    - Observed in: `examples/rosetta/numeric/secant_method.nifty`
-    - Writing `1e-12` fails to parse (`expected ':'`) because the lexer does not recognize exponent syntax on numeric literals, requiring decimal expansion (`0.000000000001`).
+24. ~~**No scientific notation for float literals (`1e-12`, `1.5e6`)**~~ *(FIXED: lexer now accepts `[eE][+-]?digits` on integer-mantissa float literals like `1e-12` and `1e6`)*
 
 25. **`for i in 0 ..< s.len - 1:` does not prove `i < s.len`**
     - Observed in: `examples/rosetta/strings/boyer_moore_horspool.nifty`
@@ -116,9 +106,7 @@ Friction points observed while porting Project Euler (`examples/euler/`) and Adv
     - Observed in: `examples/advent/day139_aho_trie_wildcard.nifty`
     - Guarding `if f.pos < pat.len:` and indexing `pat[f.pos]` fails (`cannot prove index is below the length`), requiring binding the field to a local `let pos = f.pos; if pos < pat.len: ... pat[pos]`.
 
-31. **Inline optional range type syntax `(lo .. hi)?` fails to parse**
-    - Observed in: `examples/advent/day153_optional_chain_parser.nifty`
-    - Writing `proc parseUInt(...): (0 .. 1000000)?` fails to parse (`expected ')'`), requiring a named `type UInt = 0 .. 1000000` alias before writing `UInt?`.
+31. ~~**Inline optional range type syntax `(lo .. hi)?` fails to parse**~~ *(FIXED: `parseTypeCore` handles parenthesized range types `(lo .. hi)` while preserving `(expr) .. hi`)*
 
 32. **Caching `.len` in a `let` (`let n = s.len; for i in 0 ..< n:`) loses the `i < s.len` bounds proof**
     - Observed in: `examples/euler/p060_prime_pair_sets.nifty`, `examples/euler/p068_magic_5gon_ring.nifty`
@@ -128,9 +116,7 @@ Friction points observed while porting Project Euler (`examples/euler/`) and Adv
     - Observed in: `examples/rosetta/data_structures/fenwick_tree.nifty`
     - For `x: 1 .. N`, `x bitand (-x)` fails (`'bitand' requires non-negative operands, got 1 .. 16 and -16 .. -1`), requiring the non-negative equivalent `x bitand (x bitxor (x - 1))`.
 
-34. **Nested `for _ in ...:` discard loops are rejected as variable shadowing**
-    - Observed in: `examples/rosetta/graphs/max_flow_dinic_mini.nifty`
-    - Nesting `for _ in 0 ..< 20:` inside an outer `for _ in 0 ..< 20:` fails with `'_' is already declared (shadowing is not allowed)`, requiring distinct dummy loop names (`for augIter in ...:`).
+34. ~~**Nested `for _ in ...:` discard loops are rejected as variable shadowing**~~ *(FIXED: parser assigns unique synthetic names to `_` loop variables in `ForStmt` and `ForEachStmt`)*
 
 35. **Variable-divisor multiplication guard `if a <= MAX / b:` does not prove `a * b <= MAX` or non-overflow**
     - Observed in: `examples/euler/p110_diophantine_reciprocals_ii.nifty`, `examples/euler/p240_top_dice.nifty`, `examples/euler/p329_prime_frog.nifty`
@@ -164,9 +150,7 @@ Friction points observed while porting Project Euler (`examples/euler/`) and Adv
     - Observed in: `examples/advent/day247_set_bitset_algebra_laws.nifty`
     - Writing `a + b`, `a * b`, `a - b`, or `i in s` on `set[0 .. 63]` is rejected (`'+' needs int operands, got set[0 .. 63] and set[0 .. 63]`, `expected ':'`), requiring `.contains(i)` and manual `for x in a:` loops for union, intersection, difference, and equality.
 
-43. **`const` declarations are only allowed at module top level, not inside `proc`/`func`/`thread` bodies**
-    - Observed in: `examples/rosetta/data_structures/monotonic_queue_min.nifty`
-    - Declaring `const K = 4` inside `thread main()` fails to parse (`end of line expected`), requiring either hoisting `const` to module scope or using `let` instead.
+43. ~~**`const` declarations are only allowed at module top level, not inside `proc`/`func`/`thread` bodies**~~ *(FIXED: block-scoped local `const` declarations are now parsed, evaluated for types/`max` bounds, and emitted as exact-range `let` bindings)*
 
 44. **`with` resource protocol hooks (`start` / `end`) cannot be overloaded across multiple resource types in one module**
     - Observed in: `examples/advent/day262_generic_with_resource_counter.nifty`

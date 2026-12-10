@@ -738,6 +738,21 @@ proc expression(g: var Lower, e: Expr): ValueId =
       g.assignExpression(g.offset(result, i * elemSize), child, e.typ.elem)
     if producesHeapOwner(e) and not e.consumedOwner:
       g.tempDrops.add((e.typ, result))
+  of IfExpr:
+    let cond = g.expression(e.kids[0])
+    let slot = g.allocType(e.typ)
+    let thenBlock = g.blockId
+    let elseBlock = g.blockId
+    let doneBlock = g.blockId
+    g.branch(cond, thenBlock, elseBlock)
+    g.current = thenBlock
+    g.assignExpression(slot, e.kids[1], e.typ)
+    g.jump(doneBlock)
+    g.current = elseBlock
+    g.assignExpression(slot, e.kids[2], e.typ)
+    g.jump(doneBlock)
+    g.current = doneBlock
+    result = if aggregate(e.typ): slot else: g.read(slot, e.typ)
   of UnionWrapExpr:
     result = g.allocType(e.typ)
     g.clear(result, g.size(e.typ))
@@ -1146,8 +1161,10 @@ proc statement(g: var Lower, s: Stmt, initialize = true) =
     g.current = done
   of ForStmt:
     let p = g.allocate(8)
-    g.store(p, g.expression(s.lo))
-    let bound = g.expression(s.hi)
+    let loVal = g.expression(s.lo)
+    let hiVal = g.expression(s.hi)
+    g.store(p, if s.descending: hiVal else: loVal)
+    let bound = if s.descending: loVal else: hiVal
     g.flushTempDrops(stmtFloor)
     g.bindings[s.binding] = Binding(address: p, typ: intType())
     let test = g.blockId
@@ -1156,8 +1173,11 @@ proc statement(g: var Lower, s: Stmt, initialize = true) =
     let done = g.blockId
     g.jump(test)
     g.current = test
-    g.branch(g.compare(if s.inclusive: LessEqualComparison
-      else: LessComparison, g.load(p), bound), run, done)
+    let cmpKind =
+      if s.descending: GreaterEqualComparison
+      elif s.inclusive: LessEqualComparison
+      else: LessComparison
+    g.branch(g.compare(cmpKind, g.load(p), bound), run, done)
     g.current = run
     g.breaks.add(done)
     g.continues.add(cont)
@@ -1166,11 +1186,12 @@ proc statement(g: var Lower, s: Stmt, initialize = true) =
     discard g.breaks.pop()
     g.jump(cont)
     g.current = cont
-    if s.inclusive:
-      let increment = g.blockId
-      g.branch(g.compare(EqualComparison, g.load(p), bound), done, increment)
-      g.current = increment
-    g.store(p, g.binary(AddOp, g.load(p), g.constant(1)))
+    if s.inclusive or s.descending:
+      let stepBlock = g.blockId
+      g.branch(g.compare(EqualComparison, g.load(p), bound), done, stepBlock)
+      g.current = stepBlock
+    let stepOp = if s.descending: SubtractOp else: AddOp
+    g.store(p, g.binary(stepOp, g.load(p), g.constant(1)))
     g.jump(test)
     g.current = done
   of ReturnStmt:

@@ -1,0 +1,24 @@
+func dynDown(hi: 0 .. 10, lo: 0 .. 10): 0 .. 1000 =
+  var acc: 0 .. 1000 = 0
+  for i in countdown(hi, lo):
+    if acc <= 90:
+      acc = acc * 10 + i
+  return acc
+
+thread main() =
+  var order: 0 .. 1000000 = 0
+  for i in countdown(5, 1):
+    if order <= 99999:
+      order = order * 10 + i
+
+  var order2: 0 .. 100000 = 0
+  for i in 4 downto 0:
+    if i == 2: continue
+    if order2 <= 9999:
+      order2 = order2 * 10 + i
+
+  var emptyHits: 0 .. 10 = 0
+  for i in countdown(2, 5):
+    if emptyHits < 10: emptyHits = emptyHits + 1
+
+  echo order, " ", order2, " ", emptyHits, " ", dynDown(3, 1), " ", dynDown(1, 3)

@@ -1990,6 +1990,71 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
             err(child.line, "cannot copy owning element into array literal")
           markConsumedOwner(child)
     e.typ = Typ(kind: ArrayType, len: int64(e.kids.len), elem: elemT)
+  of IfExpr:
+    let ct = c.expectVal(e.kids[0])
+    if ct.kind != BoolType:
+      err(e.kids[0].line, "if condition must be bool, got " & $ct)
+    let saved = c.facts
+    let savedMoved = c.movedOwners
+    c.addCondFacts(e.kids[0])
+    let t1 =
+      if e.kids[1].kind == NoneExpr: nil
+      else: c.expectVal(e.kids[1])
+    let f1 = if t1 != nil: exprFact(e.kids[1]) else: Fact(lo: 0, hi: 0)
+    let moved1 = c.movedOwners
+    c.facts = saved
+    c.movedOwners = savedMoved
+    c.addCondFacts(e.kids[0], negated = true)
+    let t2 =
+      if e.kids[2].kind == NoneExpr: nil
+      else: c.expectVal(e.kids[2])
+    let f2 = if t2 != nil: exprFact(e.kids[2]) else: Fact(lo: 0, hi: 0)
+    c.facts = saved
+    c.movedOwners = moved1 + c.movedOwners
+    if t1 == nil and t2 == nil:
+      err(e.line, "if expression cannot have 'none' in both branches without a type")
+    var resT: Typ
+    if t1 == nil:
+      resT = if t2.opt: t2 else: optOf(t2)
+      e.kids[1].typ = resT
+      discard c.coerceOpt(e.kids[2], resT)
+    elif t2 == nil:
+      resT = if t1.opt: t1 else: optOf(t1)
+      e.kids[2].typ = resT
+      discard c.coerceOpt(e.kids[1], resT)
+    elif t1.kind == IntType and t2.kind == IntType and not t1.opt and not t2.opt:
+      let lo = min(f1.lo, f2.lo)
+      let hi = max(f1.hi, f2.hi)
+      resT = intType(lo, hi)
+      e.rlo = lo
+      e.rhi = hi
+      e.rnz = f1.notZero and f2.notZero
+    elif t1.kind == FloatType and t2.kind == FloatType and not t1.opt and not t2.opt:
+      if e.kids[1].kind == FloatExpr and t1.width != t2.width:
+        discard coerceFloatLit(e.kids[1], t2)
+        resT = t2
+      elif e.kids[2].kind == FloatExpr and t1.width != t2.width:
+        discard coerceFloatLit(e.kids[2], t1)
+        resT = t1
+      elif t1.width == t2.width:
+        resT = t1
+      else:
+        err(e.line, "if expression branches must have the same type, got " &
+          $t1 & " and " & $t2)
+    elif typeEq(t1, t2):
+      resT = t1
+    elif t1.opt and not t2.opt and typeEq(deOpt(t1), t2):
+      discard c.coerceOpt(e.kids[2], t1)
+      resT = t1
+    elif t2.opt and not t1.opt and typeEq(deOpt(t2), t1):
+      discard c.coerceOpt(e.kids[1], t2)
+      resT = t2
+    else:
+      err(e.line, "if expression branches must have the same type, got " &
+        $t1 & " and " & $t2)
+    if hasOwned(resT):
+      err(e.line, "if expression cannot return an owning value; use an if statement instead")
+    e.typ = resT
   of UnionWrapExpr, UnionProjectExpr, TypeIdExpr:
     discard
   of FloatExpr:
@@ -3709,7 +3774,11 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
     let lof = exprFact(s.lo)
     let hif = exprFact(s.hi)
     var iHi = hif.hi
-    if s.inclusive:
+    if s.descending:
+      if lof.lo == IntLow:
+        err(s.line, "cannot prove the descending loop bound stays above " &
+          "int64.min; use a ranged lower bound")
+    elif s.inclusive:
       if iHi == IntHigh:
         err(s.line, "cannot prove the inclusive loop bound stays below " &
           "int64.max; use ..< or a ranged bound")

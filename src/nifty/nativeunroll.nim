@@ -382,8 +382,10 @@ proc unrollNative*(source: Module,
         growth += added
         var expanded: seq[Stmt]
         for iteration in 0 ..< count:
+          let val = if item.descending: last - int64(iteration)
+                    else: first + int64(iteration)
           expanded.add(Stmt(kind: BlockStmt, line: item.line,
-            body: copyBody(item.body, item.name, first + int64(iteration))))
+            body: copyBody(item.body, item.name, val)))
         if hasBreak and count > 0:
           result.add(Stmt(kind: WhileStmt, line: item.line, maxTrips: 1,
             tripBound: 1, cond: Expr(kind: BoolExpr, line: item.line,

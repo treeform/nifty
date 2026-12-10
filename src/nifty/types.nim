@@ -65,6 +65,7 @@ type
     NoneExpr, # The absent optional value; typed by its destination.
     ObjectExpr, # Constructor payloads in declaration field order.
     ArrayExpr, # Array literal elements [e0, e1, ...].
+    IfExpr, # Conditional expression: if cond: thenExpr else: elseExpr.
     UnionWrapExpr, # kids[0] is the concrete payload; typ is the union.
     UnionProjectExpr, # Proven concrete payload view into kids[0].
     TypeIdExpr # kids[0] is evaluated; ival=0 loads a union tag.
@@ -119,6 +120,7 @@ type
     tripBound*: int64  # while/for: proven worst-case iterations (checker)
     lo*, hi*: Expr     # for
     inclusive*: bool   # for: .. vs ..<
+    descending*: bool  # for: countdown(hi, lo) / hi downto lo
     value*: Expr       # return/discard/call
     args*: seq[Expr]   # echo
     body*: seq[Stmt]
@@ -255,6 +257,9 @@ proc producesHeapOwner*(e: Expr): bool =
     e.movedLocal
   of UnionProjectExpr, UnionWrapExpr:
     e.kids.len > 0 and producesHeapOwner(e.kids[0])
+  of IfExpr:
+    (e.kids.len > 1 and producesHeapOwner(e.kids[1])) or
+      (e.kids.len > 2 and producesHeapOwner(e.kids[2]))
   of ObjectExpr, ArrayExpr:
     for child in e.kids:
       if producesHeapOwner(child):

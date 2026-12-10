@@ -1,0 +1,16 @@
+func classify(x: -10 .. 10): -1 .. 1 =
+  return if x < 0: -1 elif x == 0: 0 else: 1
+
+func safeDiv(a: 0 .. 100, b: 0 .. 10): 0 .. 100 =
+  return if b == 0: 0 else: a / b
+
+thread main() =
+  let a: 0 .. 50 = 12
+  let b: 0 .. 50 = 7
+  let mn: 0 .. 50 = if a < b: a else: b
+  let mx: 0 .. 50 = if a > b: a else: b
+  let f = if a < b: 1.5 else: 2.5
+  let flag = if a == 12: true else: false
+  let d0 = safeDiv(100, 0)
+  let d4 = safeDiv(100, 4)
+  echo mn, " ", mx, " ", (f * 10.0 + 0.5).toInt(), " ", flag, " ", classify(-3), " ", classify(0), " ", classify(5), " ", d0, " ", d4

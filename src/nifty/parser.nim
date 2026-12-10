@@ -26,6 +26,7 @@ type
     depth: int                   # Current recursive parse nesting.
     scope: SymbolScope           # Names shared with generic routines.
     exprs: int                   # Current parseExpr nesting.
+    synthN: int                  # Counter for synthetic local names.
 
 proc peek(p: Parser): Token =
   p.toks[p.pos]
@@ -122,7 +123,33 @@ proc parseExpr(p: var Parser): Expr
 proc evalConst(p: Parser, e: Expr): int64
 proc parseType(p: var Parser): Typ
 
+proc parenWrapsRangeType(p: Parser): bool =
+  ## True when '(' at p.pos directly wraps a range type `(lo .. hi)` rather
+  ## than a parenthesized const expression `(1 + 2) .. 10`.
+  var depth = 0
+  var idx = p.pos
+  while idx < p.toks.len:
+    let tok = p.toks[idx]
+    if tok.kind == OpToken:
+      if tok.text in ["(", "["]:
+        inc depth
+      elif tok.text in [")", "]"]:
+        dec depth
+        if depth == 0:
+          return false
+      elif depth == 1 and tok.text in ["..", "..<"]:
+        return true
+    elif tok.kind == EofToken:
+      return false
+    inc idx
+  false
+
 proc parseTypeCore(p: var Parser): Typ =
+  if p.atOp("(") and p.parenWrapsRangeType():
+    discard p.next
+    result = p.parseTypeCore()
+    p.expectOp(")")
+    return result
   if p.atOp("$"):
     if not p.allowTypeVar:
       err(p.peek.line, "'$' type variables are only allowed in generic " &
@@ -337,7 +364,24 @@ proc parseAtom(p: var Parser): Expr =
     result = Expr(kind: StrExpr, line: t.line, sval: t.text)
   of IdentToken:
     discard p.next
-    if t.text == "true":
+    if t.text == "if":
+      let cond = p.parseExpr()
+      p.expectOp(":")
+      let thenE = p.parseExpr()
+      var branches = @[(cond: cond, val: thenE, line: t.line)]
+      while p.atIdent("elif"):
+        let el = p.next
+        let c = p.parseExpr()
+        p.expectOp(":")
+        let v = p.parseExpr()
+        branches.add (cond: c, val: v, line: el.line)
+      p.expectKeyword("else")
+      p.expectOp(":")
+      result = p.parseExpr()
+      for i in countdown(branches.high, 0):
+        result = Expr(kind: IfExpr, line: branches[i].line,
+          kids: @[branches[i].cond, branches[i].val, result])
+    elif t.text == "true":
       result = Expr(kind: BoolExpr, line: t.line, bval: true)
     elif t.text == "false":
       result = Expr(kind: BoolExpr, line: t.line, bval: false)
@@ -496,6 +540,14 @@ proc parseSimpleStmt(p: var Parser): Stmt =
   ## One statement that fits on a line. Does not consume the newline.
   let t = p.peek
   case t.text
+  of "const":
+    discard p.next
+    let name = p.expectIdent()
+    p.expectOp("=")
+    let val = p.evalConst(p.parseExpr())
+    p.consts[name] = val
+    Stmt(kind: LetStmt, line: t.line, name: name, typ: intType(val, val),
+      init: Expr(kind: IntExpr, line: t.line, ival: val))
   of "var", "let":
     discard p.next
     let name = p.expectIdent()
@@ -512,7 +564,7 @@ proc parseSimpleStmt(p: var Parser): Stmt =
   of "return":
     discard p.next
     var val: Expr = nil
-    if p.peek.kind notin {NewlineToken, EofToken, DedentToken}:
+    if p.peek.kind notin {NewlineToken, EofToken, DedentToken} and not p.atOp(";"):
       val = p.parseExpr()
     Stmt(kind: ReturnStmt, line: t.line, value: val)
   of "break":
@@ -557,24 +609,51 @@ proc parseSimpleStmt(p: var Parser): Stmt =
         err(e.line, "expression has no effect")
       Stmt(kind: CallStmt, line: t.line, value: e)
 
+proc parseSimpleStmts(p: var Parser): seq[Stmt] =
+  result.add p.parseSimpleStmt()
+  while p.atOp(";"):
+    discard p.next
+    if p.peek.kind in {NewlineToken, EofToken, DedentToken}:
+      break
+    result.add p.parseSimpleStmt()
+
+proc parseStmtInto(p: var Parser, dst: var seq[Stmt])
+
 proc parseBlock(p: var Parser): seq[Stmt] =
+  let savedConsts = p.consts
+  defer: p.consts = savedConsts
   p.expectNewline()
   if p.peek.kind != IndentToken:
     err(p.peek.line, "indented block expected")
   discard p.next
   while p.peek.kind notin {DedentToken, EofToken}:
-    result.add p.parseStmt()
+    p.parseStmtInto(result)
   if p.peek.kind == DedentToken:
     discard p.next
 
 proc parseBody(p: var Parser): seq[Stmt] =
-  ## Either an indented block, or a single simple statement on the same line.
+  ## Either an indented block, or one or more ';'-separated simple statements.
   if p.peek.kind == NewlineToken:
     p.parseBlock()
   else:
-    let s = p.parseSimpleStmt()
+    let savedConsts = p.consts
+    defer: p.consts = savedConsts
+    let stmts = p.parseSimpleStmts()
     p.expectNewline()
-    @[s]
+    stmts
+
+proc parseStmtInto(p: var Parser, dst: var seq[Stmt]) =
+  let t = p.peek
+  if t.kind != IdentToken:
+    err(t.line, "statement expected")
+  if t.text notin ["if", "while", "for", "loop", "block", "with"]:
+    p.enter()
+    defer: p.leave()
+    for s in p.parseSimpleStmts():
+      dst.add s
+    p.expectNewline()
+    return
+  dst.add p.parseStmt()
 
 proc parseStmt(p: var Parser): Stmt =
   let t = p.peek
@@ -611,27 +690,54 @@ proc parseStmt(p: var Parser): Stmt =
     result.body = p.parseBody()
   of "for":
     discard p.next
-    let vname = p.expectIdent()
+    var vname = p.expectIdent()
+    if vname == "_":
+      vname = "__discard_" & $p.synthN
+      inc p.synthN
     var vname2 = ""
     if p.atOp(","):
       discard p.next
       vname2 = p.expectIdent()
+      if vname2 == "_":
+        vname2 = "__discard_" & $p.synthN
+        inc p.synthN
     p.expectKeyword("in")
     let first = p.parseExpr()
+    var desugarArr: Expr = nil
     if p.atOp("..<") or p.atOp(".."):
       result = Stmt(kind: ForStmt, line: t.line, name: vname, lo: first)
       result.inclusive = p.peek.text == ".."
       discard p.next
       result.hi = p.parseExpr()
+    elif p.atIdent("downto"):
+      discard p.next
+      let loExpr = p.parseExpr()
+      result = Stmt(kind: ForStmt, line: t.line, name: vname, lo: loExpr,
+        hi: first, inclusive: true, descending: true)
     elif p.atOp(":"):
-      # for x in s: - iterate a container (for k, v in m: over maps)
-      result = Stmt(kind: ForEachStmt, line: t.line, name: vname,
-        name2: vname2, value: first)
+      if first.kind == CallExpr and first.sval == "countdown" and first.kids.len == 2:
+        result = Stmt(kind: ForStmt, line: t.line, name: vname,
+          lo: first.kids[1], hi: first.kids[0], inclusive: true, descending: true)
+      elif first.kind == ArrayExpr:
+        desugarArr = first
+        let tmpName = "__arrlit_" & $p.synthN
+        inc p.synthN
+        result = Stmt(kind: ForEachStmt, line: t.line, name: vname,
+          name2: vname2, value: Expr(kind: IdentExpr, line: first.line, sval: tmpName))
+      else:
+        # for x in s: - iterate a container (for k, v in m: over maps)
+        result = Stmt(kind: ForEachStmt, line: t.line, name: vname,
+          name2: vname2, value: first)
     else:
-      err(p.peek.line, "expected '..', '..<' (a range) or ':' (iterate a " &
+      err(p.peek.line, "expected '..', '..<', 'downto' (a range) or ':' (iterate a " &
         "seq/string) in for loop")
     p.expectOp(":")
     result.body = p.parseBody()
+    if desugarArr != nil:
+      let tmpName = result.value.sval
+      let letS = Stmt(kind: LetStmt, line: desugarArr.line, name: tmpName,
+        init: desugarArr)
+      result = Stmt(kind: BlockStmt, line: t.line, body: @[letS, result])
   of "loop":
     discard p.next
     result = Stmt(kind: LoopStmt, line: t.line)

@@ -1,0 +1,19 @@
+func sumLocalA(): 0 .. 100 =
+  const K = 4
+  let arr: array[K, 0 .. K] = [1, 2, 3, 4]
+  var acc: 0 .. 100 = 0
+  var i: 0 .. K = 0
+  while i < K max K:
+    if acc <= 100 - arr[i]: acc = acc + arr[i]
+    i = i + 1
+  return acc
+
+func sumLocalB(): 0 .. 100 =
+  const K = 3
+  const M = K * 2
+  let arr: array[K, 0 .. M] = [2, 4, 6]
+  return arr[0] + arr[1] + arr[2]
+
+thread main() =
+  const K = 5
+  echo sumLocalA(), " ", sumLocalB(), " ", K

@@ -1,0 +1,22 @@
+func parsePos(x: -10 .. 100): (0 .. 100)? =
+  if x < 0:
+    return none
+  return x
+
+func halfExclusive(x: 0 .. 10): (0 ..< 10)? =
+  if x == 10:
+    return none
+  return x
+
+thread main() =
+  let a = parsePos(42)
+  let b = parsePos(-5)
+  let c = halfExclusive(9)
+  let d = halfExclusive(10)
+  let e: (1 .. 5)? = none
+  let f: (1 + 2) .. 10 = 7
+  var av: -1 .. 100 = -1
+  var cv: -1 .. 10 = -1
+  if a.ok: av = a
+  if c.ok: cv = c
+  echo av, " ", b.ok, " ", cv, " ", d.ok, " ", e.ok, " ", f

@@ -1,0 +1,9 @@
+func step(x: 0 .. 10): 0 .. 30 =
+  var a: 0 .. 20 = x; var b: 0 .. 10 = 5
+  if a > 3: a = a + 2; b = b + 1
+  return a + b
+
+thread main() =
+  var x: 0 .. 10 = 1; var y: 0 .. 10 = 2;
+  x = x + 3; y = y + 4
+  echo x, " ", y, " ", step(2), " ", step(5)

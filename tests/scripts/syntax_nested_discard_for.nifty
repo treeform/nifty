@@ -1,0 +1,11 @@
+thread main() =
+  var count: 0 .. 100 = 0
+  for _ in 0 ..< 4:
+    for _ in 0 ..< 3:
+      if count < 100: count = count + 1
+  let xs: array[3, 1 .. 5] = [1, 2, 3]
+  var arrCount: 0 .. 100 = 0
+  for _ in xs:
+    for _ in xs:
+      if arrCount < 100: arrCount = arrCount + 1
+  echo count, " ", arrCount
