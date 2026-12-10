@@ -1,0 +1,29 @@
+# Advent Day 296: Two-Phase Channel Barrier Synchronization
+# Two worker threads complete phase 1, signal `readyCh`, wait for `goCh` from
+# `main`, and then send phase-2 results to `outCh`.
+
+var readyCh: channel[4, 0 .. 1]
+var goCh: channel[4, 0 .. 10]
+var outCh: channel[4, 0 .. 1000]
+
+thread workerA() =
+  let phase1 = 15
+  readyCh.send(1)
+  let mult = goCh.recv()
+  outCh.send(phase1 * mult)
+
+thread workerB() =
+  let phase1 = 25
+  readyCh.send(1)
+  let mult = goCh.recv()
+  outCh.send(phase1 * mult)
+
+thread main() =
+  discard readyCh.recv()
+  discard readyCh.recv()
+  goCh.send(4)
+  goCh.send(4)
+  let r1 = outCh.recv()
+  let r2 = outCh.recv()
+  # (15 + 25) * 4 = 160
+  echo "sum=", r1 + r2

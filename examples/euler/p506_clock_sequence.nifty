@@ -1,0 +1,56 @@
+# Project Euler #506: Clock Sequence
+# The infinite digit sequence "123432123432..." is partitioned into v_1, v_2, ...
+# where the digits of v_n sum to n. Find S(10^14) = sum_{n=1..10^14} v_n mod 123454321.
+# Since 6 consecutive digits sum to 15, v_{n+15} = v_n * 10^6 + tail_n; sums
+# each of the 15 affine-geometric progressions via O(log N) binary doubling.
+# Expected answer: 18934502.
+
+const MOD = 123454321
+const N_LIM = 100000000000000
+
+proc sumAffine(a0: 0 .. MOD - 1, r0: 0 .. MOD - 1, c0: 0 .. MOD - 1, cnt0: 1 .. N_LIM): 0 .. MOD - 1 =
+  var a: 0 .. MOD - 1 = r0
+  var b: 0 .. MOD - 1 = c0
+  var sx: 0 .. MOD - 1 = 1
+  var sc: 0 .. MOD - 1 = 0
+  var cur: 0 .. MOD - 1 = a0
+  var cnt: 0 .. N_LIM = cnt0
+  var res: 0 .. MOD - 1 = 0
+
+  while cnt > 0 max 50:
+    if (cnt bitand 1) == 1:
+      let term = (sx * cur + sc) % MOD
+      res = (res + term) % MOD
+      cur = (a * cur + b) % MOD
+    let nSx = (sx * ((1 + a) % MOD)) % MOD
+    let nSc = (2 * sc + sx * b) % MOD
+    let nA = (a * a) % MOD
+    let nB = (a * b + b) % MOD
+    a = nA
+    b = nB
+    sx = nSx
+    sc = nSc
+    cnt = cnt shr 1
+  return res
+
+thread main() =
+  let cyc: array[6, 1 .. 4] = [1, 2, 3, 4, 3, 2]
+  var pos: 0 .. 1000 = 0
+  var total: 0 .. MOD - 1 = 0
+
+  for n in 1 .. 15:
+    var rem: 0 .. 15 = n
+    var val: 0 .. MOD - 1 = 0
+    while rem > 0 max 16:
+      let d = cyc[pos % 6]
+      val = (val * 10 + d) % MOD
+      if rem >= d: rem = rem - d
+      else: break
+      if pos < 1000: pos = pos + 1
+    var tail: 0 .. MOD - 1 = 0
+    for j in 0 .. 5:
+      tail = (tail * 10 + cyc[(pos + j) % 6]) % MOD
+    let cnt = (N_LIM - n) / 15 + 1
+    total = (total + sumAffine(val, 1000000, tail, cnt)) % MOD
+
+  echo "Euler #506 = ", total

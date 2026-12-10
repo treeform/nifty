@@ -1,0 +1,40 @@
+# Project Euler #595: Incremental Random Sort
+# Cards 1..52 are shuffled; maximal consecutive increasing runs are glued into
+# blocks and reshuffled until sorted. Find expected shuffles S(52) rounded to
+# 8 decimal places (scaled by 10^8) via O(n^2) DP using Hertzsprung numbers.
+# Expected answer: 5417529329 (54.17529329).
+
+thread main() =
+  var fact: array[53, float64]
+  fact[0] = 1.0
+  for i in 1 .. 52:
+    fact[i] = fact[i - 1] * float64(i)
+
+  var binom: array[53, array[53, float64]]
+  for n in 0 .. 52:
+    binom[n][0] = 1.0
+    for k in 1 .. 52:
+      if k > n: break
+      binom[n][k] = binom[n - 1][k - 1] + binom[n - 1][k]
+
+  # D[k] = permutations of 1..k with no adjacent pair (i, i+1)
+  var dArr: array[53, float64]
+  dArr[1] = 1.0
+  dArr[2] = 1.0
+  for k in 3 .. 52:
+    dArr[k] = float64(k - 1) * dArr[k - 1] + float64(k - 2) * dArr[k - 2]
+
+  var expArr: array[53, float64]
+  expArr[1] = 0.0
+  for n in 2 .. 52:
+    var sum = 1.0
+    for k in 1 .. 51:
+      if k >= n: break
+      let pnk = binom[n - 1][k - 1] * dArr[k] / fact[n]
+      sum = sum + pnk * expArr[k]
+    let pnn = dArr[n] / fact[n]
+    expArr[n] = sum / (1.0 - pnn)
+
+  let s52 = expArr[52] - 1.0
+  let scaled = (s52 * 100000000.0 + 0.5).toInt()
+  echo "Euler #595 = ", scaled

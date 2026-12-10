@@ -1,0 +1,61 @@
+# Project Euler #760: Sum over Bitwise Operators
+# g(m, n) = (m xor n) + (m or n) + (m and n) = 2 * (m or n).
+# Find G(10^18) = sum_{n=0..10^18} sum_{k=0..n} g(k, n - k) mod 10^9+7
+# via a bottom-up O(log N) halving DP over 61 bit levels (3 states per level).
+# Expected answer: 172747503 (G(10)=754, G(100)=583766).
+
+const MOD = 1000000007
+const INV2 = 500000004
+const MAX_N = 1000000000000000000
+
+proc triMod(m: -2 .. MAX_N): 0 .. MOD - 1 =
+  if m < 0: return 0
+  let a = (m + 1) % MOD
+  let b = (m + 2) % MOD
+  return (((a * b) % MOD) * INV2) % MOD
+
+proc solveG(n: 1 .. MAX_N): 0 .. MOD - 1 =
+  # At level k (from 60 down to 0), base = n >> k.
+  # We compute F(base - off) for off in 0..2 using level k+1 (base' = base >> 1).
+  var dp: array[62, array[3, 0 .. MOD - 1]]
+
+  for step in 0 .. 60:
+    let k = 60 - step
+    let base = n shr k
+    let nextBase = n shr (k + 1)
+    for off in 0 .. 2:
+      if base < off:
+        dp[k][off] = 0
+        continue
+      let cur = base - off
+      if cur == 0:
+        dp[k][off] = 0
+        continue
+      let n0 = cur / 2
+      let n1 = (cur - 1) / 2
+      var n2: -1 .. MAX_N = -1
+      if cur >= 2: n2 = (cur - 2) / 2
+
+      var f0: 0 .. MOD - 1 = 0
+      var f1: 0 .. MOD - 1 = 0
+      var f2: 0 .. MOD - 1 = 0
+      let d0 = nextBase - n0
+      if d0 >= 0 and d0 <= 2:
+        f0 = dp[k + 1][d0]
+      let d1 = nextBase - n1
+      if d1 >= 0 and d1 <= 2:
+        f1 = dp[k + 1][d1]
+      if n2 >= 0:
+        let d2 = nextBase - n2
+        if d2 >= 0 and d2 <= 2:
+          f2 = dp[k + 1][d2]
+
+      let t1 = triMod(n1)
+      let t2 = triMod(n2)
+      let res = (2 * f0 + 4 * f1 + 2 * f2 + 2 * t1 + t2) % MOD
+      dp[k][off] = res
+
+  return (2 * dp[0][0]) % MOD
+
+thread main() =
+  echo "G(10)=", solveG(10), " G(100)=", solveG(100), " Euler #760 = ", solveG(MAX_N)

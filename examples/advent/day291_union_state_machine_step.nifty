@@ -1,0 +1,39 @@
+# Advent Day 291: Mutable 3-Variant Tagged Union State Machine
+# Steps a `var State` (`Idle | Running | Done`) through a bounded loop,
+# mutating between union variants and accumulating work until `Done`.
+
+object Idle =
+  delay: 0 .. 5
+
+object Running =
+  rem: 1 .. 10
+  acc: 0 .. 1000
+
+object Done =
+  total: 0 .. 1000
+
+type State = Idle or Running or Done
+
+thread main() =
+  var st: State = Idle(2)
+  var ticks: 0 .. 30 = 0
+
+  while ticks < 20 max 20:
+    if type(st) == Done:
+      break
+    ticks = ticks + 1
+    if type(st) == Idle:
+      if st.delay > 1:
+        st = Idle(st.delay - 1)
+      else:
+        st = Running(4, 10)
+    elif type(st) == Running:
+      let na = st.acc + st.rem * 5
+      if st.rem <= 1:
+        if na <= 1000: st = Done(na)
+        else: st = Done(1000)
+      else:
+        if na <= 1000: st = Running(st.rem - 1, na)
+
+  if type(st) == Done:
+    echo "ticks=", ticks, " total=", st.total

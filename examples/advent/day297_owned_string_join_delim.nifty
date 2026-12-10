@@ -1,0 +1,26 @@
+# Advent Day 297: Joining Owned `seq[string]` With a Multi-Byte Delimiter
+# Builds a `seq[string]` of fresh owned words and joins them with `"::"` into
+# a single owned `string`, verifying length and exact content equality.
+
+proc makeOwned(lit: string[16]): string =
+  var s: string
+  discard s.copyFrom(lit)
+  return s
+
+proc joinWith(parts: seq[string], sep: string[8]): string =
+  var res: string
+  for i in 0 ..< parts.len:
+    if i > 0:
+      for k in 0 ..< sep.len:
+        discard res.addByte(sep[k])
+    for j in 0 ..< parts[i].len:
+      discard res.addByte(parts[i][j])
+  return res
+
+thread main() =
+  var words: seq[string]
+  discard words.push(makeOwned("std"))
+  discard words.push(makeOwned("sync"))
+  discard words.push(makeOwned("lock"))
+  let joined = joinWith(words, "::")
+  echo "len=", joined.len, " eq=", (joined == "std::sync::lock")

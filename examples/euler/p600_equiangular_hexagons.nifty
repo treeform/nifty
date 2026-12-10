@@ -1,0 +1,65 @@
+# Project Euler #600: Integer Sided Equiangular Hexagons
+# Find H(55106), the number of distinct integer-sided equiangular hexagons
+# with perimeter <= 55106, via Burnside's lemma over the dihedral group D_6.
+# Expected answer: 2668608479740672 (H(6)=1, H(12)=10, H(100)=31248).
+
+const MAX_N = 60000
+const MAX_V = 1000000000000000000
+
+proc c3(m: 0 .. 30000): 0 .. MAX_V =
+  if m < 3: return 0
+  return (m * (m - 1) * (m - 2)) / 6
+
+proc countH(n: 6 .. MAX_N): 0 .. MAX_V =
+  let m2 = n / 2
+  var fixId: 0 .. MAX_V = c3(m2)
+  var d: 1 .. 20000 = 1
+  while 3 * d + 6 <= n max 20000:
+    let half = (n - 3 * d) / 2
+    if half >= 0 and half <= 30000:
+      let add = 2 * c3(half)
+      if fixId <= MAX_V - add:
+        fixId = fixId + add
+    if d < 20000: d = d + 1
+    else: break
+
+  let fix60 = n / 6
+  let m3 = n / 3
+  var fix120: 0 .. MAX_V = 0
+  if m3 >= 2:
+    fix120 = (m3 * (m3 - 1)) / 2
+  let fix180 = c3(m2)
+
+  var fixRefV: 0 .. MAX_V = 0
+  let maxA = m2 / 2
+  var a: 1 .. 20000 = 1
+  while a <= maxA max 20000:
+    let add = m2 - 2 * a
+    if add >= 0 and fixRefV <= MAX_V - add:
+      fixRefV = fixRefV + add
+    if a < 20000: a = a + 1
+    else: break
+
+  var fixRefE: 0 .. MAX_V = fixRefV
+  var d2: 1 .. 20000 = 1
+  while 3 * d2 + 6 <= n max 20000:
+    let rem = (n - 3 * d2) / 2
+    if rem >= 3 and rem <= 30000:
+      let maxB = (rem - 1) / 2
+      let t1 = maxB * rem
+      let t2 = maxB * (maxB + 1)
+      if t1 >= t2:
+        let add = 2 * (t1 - t2)
+        if fixRefE <= MAX_V - add:
+          fixRefE = fixRefE + add
+    if d2 < 20000: d2 = d2 + 1
+    else: break
+
+  let s1 = fixId + 2 * fix60 + 2 * fix120
+  let s2 = fix180 + 3 * fixRefV + 3 * fixRefE
+  if s1 <= MAX_V - s2:
+    return (s1 + s2) / 12
+  return 0
+
+thread main() =
+  echo "H(6)=", countH(6), " H(12)=", countH(12), " H(100)=", countH(100), " Euler #600 = ", countH(55106)

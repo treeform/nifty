@@ -1,0 +1,56 @@
+# Rosetta: Strict IPv4 Address Parser and 32-Bit Packer
+# Parses dotted-quad IPv4 strings (4 octets in 0..255, rejecting leading zeros,
+# extra dots, or out-of-range octets) and packs valid addresses into a 32-bit int.
+
+const U32 = 4294967295
+
+object Ipv4Res =
+  ok: bool
+  packed: 0 .. U32
+
+proc parseIpv4(s: string[32]): Ipv4Res =
+  var octets: array[4, 0 .. 255]
+  var octIdx: 0 .. 4 = 0
+  var pos: 0 .. 32 = 0
+
+  while octIdx < 4 max 4:
+    if pos >= s.len:
+      return Ipv4Res(false, 0)
+    var val: 0 .. 1000 = 0
+    var digits: 0 .. 4 = 0
+    var leadingZero = false
+    while pos < s.len max 4:
+      let ch = s[pos]
+      if ch >= '0' and ch <= '9':
+        if digits == 0 and ch == '0':
+          leadingZero = true
+        elif leadingZero:
+          return Ipv4Res(false, 0)
+        let d = ch - '0'
+        if val <= 99: val = val * 10 + d
+        else: return Ipv4Res(false, 0)
+        digits = digits + 1
+        if pos < 32: pos = pos + 1
+        else: break
+      else:
+        break
+    if digits == 0 or val > 255:
+      return Ipv4Res(false, 0)
+    octets[octIdx] = val
+    octIdx = octIdx + 1
+    if octIdx < 4:
+      if pos >= s.len or s[pos] != '.':
+        return Ipv4Res(false, 0)
+      if pos < 32: pos = pos + 1
+
+  if pos != s.len:
+    return Ipv4Res(false, 0)
+  let packed = (octets[0] shl 24) bitor (octets[1] shl 16) bitor (octets[2] shl 8) bitor octets[3]
+  return Ipv4Res(true, packed)
+
+thread main() =
+  let r1 = parseIpv4("192.168.1.1")    # 3232235777
+  let r2 = parseIpv4("0.0.0.0")        # 0
+  let r3 = parseIpv4("192.168.01.1")   # invalid leading zero
+  let r4 = parseIpv4("256.1.1.1")      # invalid > 255
+  echo "r1=", r1.ok, ":", r1.packed, " r2=", r2.ok, ":", r2.packed, " r3=", r3.ok, " r4=", r4.ok

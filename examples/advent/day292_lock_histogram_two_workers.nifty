@@ -1,0 +1,38 @@
+# Advent Day 292: Lock-Protected Shared Histogram Across Two Workers
+# Two worker threads increment shared `buckets` (mod 5) inside a Lock-protected
+# object; `main` waits on `done` and verifies exact per-bucket counts.
+
+object Hist =
+  bins: array[5, 0 .. 100]
+
+var hist: Hist
+var histLock: Lock
+var done: channel[4, 0 .. 1]
+
+thread worker1() =
+  for i in 0 .. 24:
+    let b = i % 5
+    with histLock:
+      if hist.bins[b] < 100:
+        hist.bins[b] = hist.bins[b] + 1
+  done.send(1)
+
+thread worker2() =
+  for i in 0 .. 24:
+    let b = (i * 2) % 5
+    with histLock:
+      if hist.bins[b] < 100:
+        hist.bins[b] = hist.bins[b] + 1
+  done.send(1)
+
+thread main() =
+  discard done.recv()
+  discard done.recv()
+  var total: 0 .. 500 = 0
+  var b0: 0 .. 100 = 0
+  with histLock:
+    b0 = hist.bins[0]
+    for i in 0 .. 4:
+      if total <= 500 - hist.bins[i]:
+        total = total + hist.bins[i]
+  echo "b0=", b0, " total=", total

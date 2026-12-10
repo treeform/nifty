@@ -1,0 +1,17 @@
+# Rosetta: Rod Cutting Maximum Revenue (Bottom-Up DP)
+# Computes the maximum revenue obtainable by cutting a rod of length N = 8
+# with piece prices [1, 5, 8, 9, 10, 17, 17, 20] (CLRS example, optimal = 22).
+
+thread main() =
+  let price: array[9, 0 .. 100] = [0, 1, 5, 8, 9, 10, 17, 17, 20]
+  var dp: array[9, 0 .. 1000]
+  for n in 1 .. 8:
+    var best: 0 .. 1000 = 0
+    for cut in 1 .. 8:
+      if cut > n: break
+      let cand = price[cut] + dp[n - cut]
+      if cand > best and cand <= 1000:
+        best = cand
+    dp[n] = best
+
+  echo "rev4=", dp[4], " rev7=", dp[7], " rev8=", dp[8]

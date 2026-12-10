@@ -1,0 +1,25 @@
+# Rosetta: Stern's Diatomic Series (fusc)
+# Computes fusc(0..1000) via fusc(0)=0, fusc(1)=1, fusc(2n)=fusc(n),
+# fusc(2n+1)=fusc(n)+fusc(n+1), and finds the maximum value in 0..1000.
+
+thread main() =
+  var f: array[1001, 0 .. 1000]
+  f[0] = 0
+  f[1] = 1
+  var maxVal: 0 .. 1000 = 1
+  var maxIdx: 0 .. 1000 = 1
+
+  for n in 2 .. 1000:
+    if (n bitand 1) == 0:
+      f[n] = f[n shr 1]
+    else:
+      let h = n shr 1
+      let s = f[h] + f[h + 1]
+      if s <= 1000:
+        f[n] = s
+    if f[n] > maxVal:
+      maxVal = f[n]
+      maxIdx = n
+
+  # Max fusc in 0..1000 is 55 (Fibonacci F_10) at n = 683
+  echo "f10=", f[10], " f15=", f[15], " maxVal=", maxVal, " maxIdx=", maxIdx

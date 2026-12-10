@@ -1,0 +1,24 @@
+# Rosetta: Large Schroder Numbers
+# Computes Large Schroder numbers S_0 .. S_10 (lattice paths from (0,0) to (n,n)
+# never rising above y=x using E, N, NE steps) via the recurrence
+#   (n + 1)*S_n = 3*(2*n - 1)*S_{n-1} - (n - 2)*S_{n-2}.
+
+const MAX_S = 100000000
+
+thread main() =
+  var s: array[11, 0 .. MAX_S]
+  s[0] = 1
+  s[1] = 2
+  for n in 2 .. 10:
+    let prev1 = s[n - 1]
+    let prev2 = s[n - 2]
+    if prev1 <= MAX_S / 100 and prev2 <= MAX_S / 20:
+      let t1 = 3 * (2 * n - 1) * prev1
+      let t2 = (n - 2) * prev2
+      if t1 >= t2:
+        let val = (t1 - t2) / (n + 1)
+        if val <= MAX_S:
+          s[n] = val
+
+  # S_3=22, S_5=394, S_8=65588? No: S_0=1, S_1=2, S_2=6, S_3=22, S_4=90, S_5=394, S_6=1806, S_7=8558, S_8=41586, S_10=1037718
+  echo "S3=", s[3], " S5=", s[5], " S8=", s[8], " S10=", s[10]

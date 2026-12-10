@@ -1,0 +1,42 @@
+# Rosetta: O(1) Min-Stack
+# Supports push, pop, and getMin in O(1) time by maintaining a parallel stack
+# of running minima alongside the value stack.
+
+object MinStack =
+  vals: seq[-1000 .. 1000]
+  mins: seq[-1000 .. 1000]
+
+proc msPush(ms: var MinStack, x: -1000 .. 1000) =
+  discard ms.vals.push(x)
+  if ms.mins.len == 0:
+    discard ms.mins.push(x)
+  else:
+    let curMin = ms.mins[ms.mins.len - 1]
+    if x < curMin: discard ms.mins.push(x)
+    else: discard ms.mins.push(curMin)
+
+proc msPop(ms: var MinStack): -1000 .. 1000 =
+  if ms.vals.len > 0 and ms.mins.len > 0:
+    discard ms.mins.pop()
+    return ms.vals.pop()
+  return 0
+
+proc msGetMin(ms: MinStack): -1000 .. 1000 =
+  if ms.mins.len > 0:
+    return ms.mins[ms.mins.len - 1]
+  return 0
+
+thread main() =
+  var ms: MinStack
+  msPush(ms, 15)
+  msPush(ms, 7)
+  msPush(ms, 20)
+  let m1 = msGetMin(ms) # 7
+  msPush(ms, 3)
+  let m2 = msGetMin(ms) # 3
+  discard msPop(ms)     # pops 3
+  let m3 = msGetMin(ms) # 7
+  discard msPop(ms)     # pops 20
+  discard msPop(ms)     # pops 7
+  let m4 = msGetMin(ms) # 15
+  echo "m1=", m1, " m2=", m2, " m3=", m3, " m4=", m4

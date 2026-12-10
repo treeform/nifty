@@ -1,0 +1,33 @@
+# Advent Day 293: Merging Two Dense `map[0 .. 15, 0 .. 500]` Tables
+# Populates two dense range-keyed maps with overlapping keys, merges them into
+# a combined map (summing colliding values), and verifies length and totals.
+
+thread main() =
+  var m1: map[0 .. 15, 0 .. 500]
+  var m2: map[0 .. 15, 0 .. 500]
+  m1[1] = 10
+  m1[3] = 30
+  m1[5] = 50
+  m1[7] = 70
+
+  m2[3] = 100
+  m2[5] = 200
+  m2[9] = 90
+
+  var merged: map[0 .. 15, 0 .. 500]
+  for k, v in m1:
+    merged[k] = v
+  for k, v in m2:
+    if merged.contains(k):
+      let cur = merged[k]
+      if cur <= 500 - v:
+        merged[k] = cur + v
+    else:
+      merged[k] = v
+
+  var sum: 0 .. 5000 = 0
+  for k, v in merged:
+    if sum <= 5000 - v:
+      sum = sum + v
+
+  echo "len=", merged.len, " k3=", merged.get(3, 0), " k5=", merged.get(5, 0), " sum=", sum

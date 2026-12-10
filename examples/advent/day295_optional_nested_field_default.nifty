@@ -1,0 +1,23 @@
+# Advent Day 295: Optional Nested Struct Field (`Outer.inner: Inner?`)
+# Stores an optional `Inner?` struct inside an outer `Config` object,
+# reading it through `.ok` narrowing with a default fallback when `none`.
+
+object Retry =
+  maxTries: 1 .. 10
+  backoffMs: 10 .. 1000
+
+object Endpoint =
+  port: 1 .. 65535
+  retry: Retry?
+
+proc effectiveTimeout(ep: Endpoint): 0 .. 10000 =
+  let r = ep.retry
+  if r.ok:
+    return r.maxTries * r.backoffMs
+  return 500
+
+thread main() =
+  let noRetry: Retry? = none
+  let e1 = Endpoint(8080, Retry(4, 150))
+  let e2 = Endpoint(443, noRetry)
+  echo "t1=", effectiveTimeout(e1), " t2=", effectiveTimeout(e2)

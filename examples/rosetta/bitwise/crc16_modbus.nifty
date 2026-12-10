@@ -1,0 +1,19 @@
+# Rosetta: CRC-16/MODBUS Checksum
+# Computes the reflected CRC-16/MODBUS (poly 0xA001, init 0xFFFF) over the
+# classic test vector "123456789" (expected 0x4B37 = 19255).
+
+proc crc16Modbus(msg: string[16]): 0 .. 65535 =
+  var crc: 0 .. 65535 = 65535
+  for i in 0 ..< msg.len:
+    crc = (crc bitxor msg[i]) bitand 65535
+    for bit in 0 .. 7:
+      if (crc bitand 1) != 0:
+        crc = ((crc shr 1) bitxor 40961) bitand 65535 # 0xA001
+      else:
+        crc = (crc shr 1) bitand 65535
+  return crc
+
+thread main() =
+  let c1 = crc16Modbus("123456789")
+  let c2 = crc16Modbus("nifty")
+  echo "crc123456789=", c1, " ok=", (c1 == 19255), " crcNifty=", c2

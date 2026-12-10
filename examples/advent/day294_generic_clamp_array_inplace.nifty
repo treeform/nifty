@@ -1,0 +1,21 @@
+# Advent Day 294: Generic In-Place `clampAll` Over `array[$N, $T]`
+# Instantiates a generic in-place clamping proc over both bounded integer arrays
+# and `float64` arrays.
+
+proc clampAll(xs: var array[$N, $T], lo: $T, hi: $T) =
+  for i in 0 ..< $N:
+    if xs[i] < lo:
+      xs[i] = lo
+    elif xs[i] > hi:
+      xs[i] = hi
+
+thread main() =
+  var ints: array[5, -50 .. 50] = [-40, -5, 10, 35, 50]
+  let loI: -50 .. 50 = 0
+  let hiI: -50 .. 50 = 25
+  clampAll(ints, loI, hiI)
+
+  var flts: array[4, float64] = [-2.5, 0.25, 0.75, 4.0]
+  clampAll(flts, 0.0, 1.0)
+
+  echo "ints=", ints[0], ",", ints[2], ",", ints[4], " flts=", (flts[0] * 100.0).toInt(), ",", (flts[2] * 100.0).toInt(), ",", (flts[3] * 100.0).toInt()

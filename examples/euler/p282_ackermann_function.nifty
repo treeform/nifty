@@ -1,0 +1,83 @@
+# Project Euler #282: The Ackermann Function
+# Find sum_{n=0..6} A(n, n) mod 14^8 (1475789056).
+# A(0,0)=1, A(1,1)=3, A(2,2)=7, A(3,3)=61, A(4,4)=2^^7-3, and A(5,5), A(6,6)
+# share the stabilized power-tower residue 2^^inf - 3 (mod 14^8), computed
+# iteratively via Euler's totient chain m -> phi(m) -> ... -> 1.
+# Expected answer: 1098988351.
+
+const MOD = 1475789056
+
+proc phi(n0: 1 .. MOD): 1 .. MOD =
+  var n: 1 .. MOD = n0
+  var r: 1 .. MOD = n0
+  var d: 2 .. 40000 = 2
+  while d * d <= n max 40000:
+    if n % d == 0:
+      while n % d == 0 max 32:
+        let q = n / d
+        if q >= 1: n = q
+        else: break
+      let sub = r / d
+      if r > sub: r = r - sub
+    if d < 40000: d = d + 1
+    else: break
+  if n > 1:
+    let sub = r / n
+    if r > sub: r = r - sub
+  return r
+
+proc powMod(a0: 0 .. MOD, e0: 0 .. 3000000000, m: 1 .. MOD): 0 .. MOD - 1 =
+  if m == 1: return 0
+  var a: 0 .. MOD - 1 = a0 % m
+  var e: 0 .. 3000000000 = e0
+  var res: 0 .. MOD - 1 = 1
+  while e > 0 max 34:
+    if (e bitand 1) == 1:
+      res = (res * a) % m
+    a = (a * a) % m
+    e = e shr 1
+  return res
+
+proc tet2(height: 1 .. 25, m0: 1 .. MOD): 0 .. MOD - 1 =
+  # Build totient chain m_0, m_1, ..., m_k (up to depth `height`)
+  var chain: array[30, 1 .. MOD]
+  var depth: 0 .. 25 = 0
+  var cur: 1 .. MOD = m0
+  while depth < height and cur > 1 max 25:
+    chain[depth] = cur
+    cur = phi(cur)
+    depth = depth + 1
+  chain[depth] = cur
+
+  # Evaluate bottom-up from depth down to 0
+  var remH: 0 .. 25 = 0
+  if height >= depth:
+    remH = height - depth
+  var val: 0 .. MOD - 1 = 0
+  if chain[depth] > 1:
+    if remH == 0: val = 1 % chain[depth]
+    elif remH == 1: val = 2 % chain[depth]
+    elif remH == 2: val = 4 % chain[depth]
+    elif remH == 3: val = 16 % chain[depth]
+    else: val = 65536 % chain[depth]
+
+  while depth > 0 max 25:
+    let p = chain[depth]
+    depth = depth - 1
+    let m = chain[depth]
+    if remH < 25: remH = remH + 1
+    if remH <= 4:
+      if remH == 1: val = 2 % m
+      elif remH == 2: val = 4 % m
+      elif remH == 3: val = 16 % m
+      else: val = 65536 % m
+    else:
+      let exp = val + p
+      val = powMod(2, exp, m)
+  return val
+
+thread main() =
+  let a4 = (tet2(7, MOD) + MOD - 3) % MOD
+  let a5 = (tet2(20, MOD) + MOD - 3) % MOD
+  let ans = (1 + 3 + 7 + 61 + a4 + a5 + a5) % MOD
+  echo "Euler #282 = ", ans
