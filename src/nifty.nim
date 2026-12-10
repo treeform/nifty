@@ -13,15 +13,15 @@ export common, scripting
 var lastExternLibs*: seq[string] ## non-libc libs of the last compile
 
 proc checkedModule*(src, moduleName: string, dir = "",
-    portableIo = false): Module =
+    portableIo = false, defines: seq[string] = @[]): Module =
   ## Checks imports and prepares shared semantics before backend selection.
-  result = parse(loadTokens(src, moduleName, dir, portableIo))
+  result = parse(loadTokens(src, moduleName, dir, portableIo, defines = defines))
   check(result)
 
 proc compileToC*(src: string, moduleName: string, dir = "",
-    optimization = SpeedOptimization): string =
+    optimization = SpeedOptimization, defines: seq[string] = @[]): string =
   ## Compile nifty source text (plus its imports) to a C translation unit.
-  var m = checkedModule(src, moduleName, dir)
+  var m = checkedModule(src, moduleName, dir, defines = defines)
   if optimization == SpeedOptimization:
     m = unrollNative(m)
   lastExternLibs = @[]
@@ -31,17 +31,18 @@ proc compileToC*(src: string, moduleName: string, dir = "",
   generate(m, moduleName)
 
 proc reportFor*(src: string, moduleName: string, dir = "",
-    optimization = SpeedOptimization): string =
+    optimization = SpeedOptimization, defines: seq[string] = @[]): string =
   ## Report static storage and distinguish runtime heap and work costs.
-  var m = checkedModule(src, moduleName, dir)
+  var m = checkedModule(src, moduleName, dir, defines = defines)
   if optimization == SpeedOptimization:
     m = unrollNative(m)
   buildReport(m, moduleName)
 
 proc compileToWasm*(src: string, moduleName = "input", dir = "",
-    optimization = SpeedOptimization): string =
+    optimization = SpeedOptimization, defines: seq[string] = @[]): string =
   ## Compiles checked source to a complete memory64 module without tools.
-  var checked = checkedModule(src, moduleName, dir, portableIo = true)
+  var checked = checkedModule(src, moduleName, dir, portableIo = true,
+    defines = defines)
   if optimization == SpeedOptimization:
     checked = unrollNative(checked)
   buildWasmProgram(lowerNative(checked, moduleName, portableIo = true),
@@ -79,6 +80,7 @@ options:
   --update-imports                refresh URL imports and update nifty.lock
   --backend:c|arm64|amd64|wasm64|interp  backend (interpreter aliases interp)
   --opt:none|speed                AST and IR optimization (default: speed)
+  -d:name                         define a compile-time symbol for when defined(name)
   -o path                         output path
   --emit-c                        write reference C from the checked AST
   --emit-ir                       write selected native IR without running
@@ -92,6 +94,7 @@ options:
   var emission = ""
   var backend = when defined(arm64): "arm64" else: "amd64"
   var optimization = SpeedOptimization
+  var defines: seq[string]
   let params = commandLineParams()
   var i = 0
   while i < params.len:
@@ -128,6 +131,14 @@ options:
         of "none": optimization = NoOptimization
         of "speed": optimization = SpeedOptimization
         else: quit("nifty: unknown optimization " & a[6 .. ^1], 1)
+      elif a.startsWith("-d:") or a.startsWith("-d="):
+        let name = a[3 .. ^1]
+        if name.len == 0: quit("nifty: -d requires a symbol name", 1)
+        defines.add name
+      elif a.startsWith("--define:") or a.startsWith("--define="):
+        let name = a[9 .. ^1]
+        if name.len == 0: quit("nifty: --define requires a symbol name", 1)
+        defines.add name
       elif a.startsWith("-"):
         quit("nifty: unknown option " & a, 1)
       else:
@@ -159,10 +170,11 @@ options:
     try:
       let source = readFile(srcPath)
       if backend == "c":
-        stdout.write reportFor(source, modName, srcPath.parentDir, optimization)
+        stdout.write reportFor(source, modName, srcPath.parentDir, optimization,
+          defines = defines)
       else:
         var checked = checkedModule(source, modName, srcPath.parentDir,
-          portableIo = backend == "wasm64")
+          portableIo = backend == "wasm64", defines = defines)
         if optimization == SpeedOptimization:
           checked = unrollNative(checked)
         let plan = lowerNative(checked, modName, portableIo = backend == "wasm64")
@@ -193,7 +205,8 @@ options:
       validateWasmOutput(bin, srcPath)
     var wasmMultiThread = false
     if backend == "c":
-      let cCode = compileToC(source, modName, srcPath.parentDir, optimization)
+      let cCode = compileToC(source, modName, srcPath.parentDir, optimization,
+        defines = defines)
       let cPath = if emission == "--emit-c" and outPath.len > 0:
           outPath
         elif outPath.len > 0:
@@ -207,7 +220,7 @@ options:
         quit("nifty: C compilation failed", 1)
     else:
       var checked = checkedModule(source, modName, srcPath.parentDir,
-        portableIo = backend == "wasm64")
+        portableIo = backend == "wasm64", defines = defines)
       if optimization == SpeedOptimization:
         checked = unrollNative(checked)
       let plan = lowerNative(checked, modName, portableIo = backend == "wasm64")

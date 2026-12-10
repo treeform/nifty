@@ -40,6 +40,7 @@ type
     modules: Table[string, SourceModule]
     order, stack: seq[SourceModule]
     portableIo: bool
+    extraDefines: seq[string]
     root: string
     cache: ImportCache
     lookups: Table[string, ModuleLookup]
@@ -140,7 +141,7 @@ proc importPath(ld: Loader, parent: SourceModule, name: string, bare: bool,
     return $combine(parseUri(parent.path), parseUri(source.replace('\\', '/')))
   err(line, "cannot find import '" & name & "' (" & local & " does not exist)")
 
-proc buildDefines(portableIo: bool): HashSet[string] =
+proc buildDefines(portableIo: bool, extra: seq[string] = @[]): HashSet[string] =
   if portableIo:
     result.incl "wasm"
     result.incl "wasm64"
@@ -154,6 +155,9 @@ proc buildDefines(portableIo: bool): HashSet[string] =
       result.incl "posix"
     elif defined(windows):
       result.incl "windows"
+  for name in extra:
+    if name.len > 0:
+      result.incl name
 
 proc evalWhenExpr(tokens: seq[Token], pos: var int,
     defines: HashSet[string]): bool
@@ -314,7 +318,7 @@ proc load(ld: Loader, source, path: string, main: bool,
     else: readFile(path)
   let rawTokens = tokenize(text, result.index * fileLineBase +
     (if main: ld.mainLineOffset else: 0))
-  let tokens = expandWhen(rawTokens, buildDefines(ld.portableIo))
+  let tokens = expandWhen(rawTokens, buildDefines(ld.portableIo, ld.extraDefines))
   var index = 0
   while index < tokens.len and tokens[index].kind == IdentToken and tokens[index].text == "import":
     let start = index
@@ -803,13 +807,14 @@ proc finish(ld: Loader): seq[Token] =
   if ld.resolver == nil: ld.cache.saveImportLock()
 
 proc loadTokens*(mainSrc, mainName, dir: string, portableIo = false,
-    resolver: ImportResolver = nil, mainLineOffset = 0): seq[Token] =
+    resolver: ImportResolver = nil, mainLineOffset = 0,
+    defines: seq[string] = @[]): seq[Token] =
   srcFiles = @[]
   symbolNames.clear()
   let root = if resolver != nil: ""
     elif dir.len > 0: dir else: getCurrentDir()
-  let ld = Loader(portableIo: portableIo, root: root, resolver: resolver,
-    mainLineOffset: mainLineOffset)
+  let ld = Loader(portableIo: portableIo, extraDefines: defines, root: root,
+    resolver: resolver, mainLineOffset: mainLineOffset)
   if resolver == nil:
     ld.standardDirs = standardLibraryDirs()
     ld.cache = initImportCache(root)
