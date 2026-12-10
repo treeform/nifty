@@ -1,0 +1,29 @@
+# Advent-style Day 211: 3-Producer Fan-In Channel Merge
+# Three producer threads emit distinct arithmetic progressions into a single
+# shared channel; `main` receives all 18 items and verifies exact sum and count.
+
+var fanIn: channel[16, 0 .. 1000]
+
+thread prodA() =
+  for i in 1 .. 6:
+    fanIn.send(i)
+
+thread prodB() =
+  for i in 1 .. 6:
+    fanIn.send(i * 10)
+
+thread prodC() =
+  for i in 1 .. 6:
+    fanIn.send(i * 100)
+
+thread main() =
+  var total: 0 .. 100000 = 0
+  var cnt: 0 .. 30 = 0
+  for _ in 0 ..< 18:
+    let v = fanIn.recv()
+    if cnt < 30: cnt = cnt + 1
+    if total <= 100000 - v:
+      total = total + v
+
+  # sum(1..6) = 21 -> 21 * (1 + 10 + 100) = 2331
+  echo "received=", cnt, " total=", total

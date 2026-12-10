@@ -1,0 +1,42 @@
+# Rosetta Code: Shortest Cycle in an Unweighted Undirected Graph (Girth)
+# Computes the girth (length of shortest cycle) of an 8-vertex graph by running
+# BFS from each vertex using `queue[16, 0 .. 7]`.
+
+const V = 8
+const INF = 100
+
+thread main() =
+  var adj: array[V, set[0 .. 7]]
+  # 4-cycle (0-1-2-3-0) + 5-cycle (3-4-5-6-7-3) -> girth = 4
+  let uE: array[9, 0 .. 7] = [0, 1, 2, 3, 3, 4, 5, 6, 7]
+  let vE: array[9, 0 .. 7] = [1, 2, 3, 0, 4, 5, 6, 7, 3]
+  for e in 0 ..< 9:
+    adj[uE[e]].incl(vE[e])
+    adj[vE[e]].incl(uE[e])
+
+  var girth: 0 .. INF = INF
+  for s in 0 ..< V:
+    var dist: array[V, -1 .. INF]
+    var par: array[V, -1 .. 7]
+    for i in 0 ..< V:
+      dist[i] = -1
+      par[i] = -1
+    var q: queue[16, 0 .. 7]
+    dist[s] = 0
+    discard q.push(s)
+    while q.len > 0 max 32:
+      let u = q.pop()
+      let du = dist[u]
+      for nb in adj[u]:
+        if dist[nb] == -1:
+          if du >= 0 and du < INF:
+            dist[nb] = du + 1
+          par[nb] = u
+          discard q.push(nb)
+        elif par[u] != nb:
+          if du >= 0 and dist[nb] >= 0:
+            let cyc = du + dist[nb] + 1
+            if cyc < girth:
+              girth = cyc
+
+  echo "girth = ", girth

@@ -1,0 +1,33 @@
+# Advent-style Day 206: Custom `with` Protocol (`start`/`end` Hooks on `Scope`)
+# Defines `start(s: var Scope)` and `end(s: var Scope)` to track nesting depth,
+# peak depth, and total scope entries across nested `with scope:` blocks.
+
+object Scope =
+  depth: 0 .. 16
+  maxDepth: 0 .. 16
+  entries: 0 .. 100
+
+proc start(s: var Scope) =
+  if s.depth < 16:
+    s.depth = s.depth + 1
+  if s.depth > s.maxDepth:
+    s.maxDepth = s.depth
+  if s.entries < 100:
+    s.entries = s.entries + 1
+
+proc end(s: var Scope) =
+  if s.depth > 0:
+    s.depth = s.depth - 1
+
+thread main() =
+  var sc: Scope
+  var observedPeak: 0 .. 16 = 0
+  with sc:
+    with sc:
+      with sc:
+        observedPeak = sc.depth
+    with sc:
+      if sc.depth > observedPeak:
+        observedPeak = sc.depth
+
+  echo "finalDepth=", sc.depth, " maxDepth=", sc.maxDepth, " entries=", sc.entries, " observed=", observedPeak

@@ -1,0 +1,30 @@
+# Advent-style Day 210: Signed `int8` Saturating Vector Add & Dot Product
+# Exercises `int8` (-128 .. 127) saturation arithmetic at both extreme ends
+# across C, ARM64, WASM64, and Interpreter.
+
+const N = 6
+
+proc satAddI8(a: int8, b: int8): int8 =
+  let s = a + b
+  if s > 127:
+    return 127
+  if s < -128:
+    return -128
+  return s
+
+thread main() =
+  let a: array[N, int8] = [100, -100, 50, -80, 127, -128]
+  let b: array[N, int8] = [50, -50, -30, 10, 10, -10]
+
+  var sumOut: -1000 .. 1000 = 0
+  var dot: -100000 .. 100000 = 0
+  for i in 0 ..< N:
+    let c = satAddI8(a[i], b[i])
+    let ns = sumOut + c
+    if ns >= -1000 and ns <= 1000:
+      sumOut = ns
+    let nd = dot + a[i] * c
+    if nd >= -100000 and nd <= 100000:
+      dot = nd
+
+  echo "sumSat=", sumOut, " dot=", dot

@@ -1,0 +1,47 @@
+# Rosetta Code: Adaptive Trapezoidal Quadrature
+# Integrates f(x) = exp(-x) = 1 / e^x over [0, 1] (exact: 1 - 1/e = 0.632120559)
+# using an explicit stack of subintervals until local error meets tolerance.
+
+proc expNeg(x: float64): float64 =
+  # Taylor series for exp(-x) on [0, 1]
+  var term: float64 = 1.0
+  var s: float64 = 1.0
+  for k in 1 .. 20:
+    term = -term * x / float64(k)
+    s = s + term
+  return s
+
+object SubInt =
+  a: float64
+  b: float64
+  fa: float64
+  fb: float64
+  tol: float64
+  depth: 0 .. 16
+
+thread main() =
+  var stk: seq[SubInt]
+  discard stk.push(SubInt(0.0, 1.0, expNeg(0.0), expNeg(1.0), 0.0000001, 14))
+
+  var total: float64 = 0.0
+  var splits: 0 .. 10000 = 0
+  while stk.len > 0 max 4000:
+    let s = stk.pop()
+    let m = (s.a + s.b) * 0.5
+    let fm = expNeg(m)
+    let coarse = (s.b - s.a) * 0.5 * (s.fa + s.fb)
+    let fine = (s.b - s.a) * 0.25 * (s.fa + 2.0 * fm + s.fb)
+    let diff = fine - coarse
+    var absDiff = diff
+    if absDiff < 0.0:
+      absDiff = -absDiff
+    if s.depth == 0 or absDiff <= 3.0 * s.tol:
+      total = total + fine + diff / 3.0
+    else:
+      if splits < 10000: splits = splits + 1
+      let nd = s.depth - 1
+      let ht = s.tol * 0.5
+      discard stk.push(SubInt(m, s.b, fm, s.fb, ht, nd))
+      discard stk.push(SubInt(s.a, m, s.fa, fm, ht, nd))
+
+  echo "integral*10^7=", (total * 10000000.0 + 0.5).toInt, " splits=", splits

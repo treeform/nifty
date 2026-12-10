@@ -1,0 +1,50 @@
+# Project Euler #363: Bezier Curves
+# Cubic Bezier curve P0=(1,0), P1=(1,v), P2=(v,1), P3=(0,1) approximating a
+# quarter circle. Choose v so enclosed area == pi/4, then compute percentage
+# difference between the Bezier arc length L and pi/2 via composite Simpson's rule.
+# Area = 1 - (3/20)*(v^2 - 4v + 2) ... exact: A(v) = 1/2 + (3/5)*v - (3/20)*v^2?
+# Let's use exact Green's theorem formula:
+#   A(v) = 1 - (1/2) * (1 - 6*v/5 + 3*v^2/10)? Wait:
+#   At v=0: P0=(1,0), P1=(1,0), P2=(0,1), P3=(0,1) => straight line y=1-x, area=1/2!
+#   At v=1: B(t) = (1 - t^3, 1 - (1-t)^3), area = integral (1-(1-t)^3)*3t^2 dt = 1 - 1/20 = 19/20!
+#   Check A(v) = 1/2 + (3/5)*v - (3/20)*v^2: A(0)=1/2, A(1)=1/2+12/20-3/20=19/20! EXACT!
+# Expected answer: 0.0000372091% (scaled by 10^10 -> 372091).
+
+proc sqrt64(x: float64): float64 =
+  if x <= 0.0:
+    return 0.0
+  var g = x
+  if g < 1.0:
+    g = 1.0
+  for _ in 0 ..< 40:
+    if g > 0.0:
+      g = (g + x / g) * 0.5
+  return g
+
+proc speedAt(t: float64, v: float64): float64 =
+  let u = 1.0 - t
+  # B_x(t) = u^3 + 3*u^2*t + 3*u*t^2*v
+  # B_x'(t) = -3*u^2 + 3*u^2 - 6*u*t + 6*u*t*v - 3*t^2*v = -6*u*t*(1 - v) - 3*t^2*v
+  # B_y'(t) = 3*u^2*v + 6*u*t*(1 - v)
+  let dx = -6.0 * u * t * (1.0 - v) - 3.0 * t * t * v
+  let dy = 3.0 * u * u * v + 6.0 * u * t * (1.0 - v)
+  return sqrt64(dx * dx + dy * dy)
+
+thread main() =
+  let pi: float64 = 3.14159265358979323846
+  # Solve 1/2 + (3/5)*v - (3/20)*v^2 = pi/4  =>  3*v^2 - 12*v + (10 - 5*pi) = 0
+  # Wait: 3*v^2 - 12*v + (5*pi - 10) = 0  =>  v = 2 - sqrt(4 - (5*pi - 10)/3) = 2 - sqrt((22 - 5*pi)/3)
+  let v = 2.0 - sqrt64((22.0 - 5.0 * pi) / 3.0)
+
+  # Composite Simpson's rule with 800 intervals over [0, 1]
+  let h = 1.0 / 800.0
+  var sum = speedAt(0.0, v) + speedAt(1.0, v)
+  for i in 1 ..< 800:
+    let t = float64(i) * h
+    if (i bitand 1) == 1:
+      sum = sum + 4.0 * speedAt(t, v)
+    else:
+      sum = sum + 2.0 * speedAt(t, v)
+  let length = sum * (h / 3.0)
+  let pctDiff = 100.0 * (length - pi * 0.5) / (pi * 0.5)
+  echo "Euler #363 * 10^10 = ", (pctDiff * 10000000000.0 + 0.5).toInt

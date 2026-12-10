@@ -1,0 +1,29 @@
+# Rosetta Code: 16-Bit Parity via Lookup Table vs. XOR Folding
+# Precomputes a 256-entry byte parity table and verifies it matches parallel
+# XOR-folding parity across all 16-bit test values.
+
+proc parityFold16(x: 0 .. 65535): 0 .. 1 =
+  var v: 0 .. 65535 = x
+  v = v bitxor (v shr 8)
+  v = v bitxor (v shr 4)
+  v = v bitxor (v shr 2)
+  v = v bitxor (v shr 1)
+  return v bitand 1
+
+thread main() =
+  var tab: array[256, 0 .. 1]
+  for i in 1 ..< 256:
+    tab[i] = (tab[i shr 1] bitxor (i bitand 1)) bitand 1
+
+  var allMatch = true
+  var oddCount: 0 .. 1000 = 0
+  for k in 0 ..< 500:
+    let x = (k * 131 + 17) bitand 65535
+    let pTab = (tab[x bitand 255] bitxor tab[(x shr 8) bitand 255]) bitand 1
+    let pFold = parityFold16(x)
+    if pTab != pFold:
+      allMatch = false
+    if pTab == 1 and oddCount < 1000:
+      oddCount = oddCount + 1
+
+  echo "allMatch=", allMatch, " oddCount=", oddCount

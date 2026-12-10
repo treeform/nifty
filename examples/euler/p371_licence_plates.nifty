@@ -1,0 +1,36 @@
+# Project Euler #371: Licence Plates
+# Expected number of random 3-digit licence plates (000..999) seen until two
+# plates sum to 1000.
+# Backward DP over k = 499 down to 0 distinct non-zero/non-500 plates seen
+# without a complement, and seen500 in {0, 1}.
+# Expected answer: 40.66368097 (scaled by 10^8 -> 4066368097).
+
+thread main() =
+  # From state (k, 1): (seen 500, and k distinct unmatched plates from 499 pairs)
+  #   - hit 000 or already-seen k plates: prob (k + 1) / 1000 -> stay at (k, 1)
+  #   - hit 500 or any of k complements:  prob (k + 1) / 1000 -> WIN (0 remaining)
+  #   - hit new unmatched plate:          prob (998 - 2k) / 1000 -> go to (k + 1, 1)
+  #   => E1[k] = (1000 + (998 - 2k) * E1[k + 1]) / (999 - k).
+  # From state (k, 0): (not yet seen 500)
+  #   - hit 000 or already-seen k plates: prob (k + 1) / 1000 -> stay at (k, 0)
+  #   - hit 500:                          prob 1 / 1000       -> go to (k, 1)
+  #   - hit any of k complements:         prob k / 1000       -> WIN
+  #   - hit new unmatched plate:          prob (998 - 2k) / 1000 -> go to (k + 1, 0)
+  #   => E0[k] = (1000 + E1[k] + (998 - 2k) * E0[k + 1]) / (999 - k).
+
+  var e1: float64 = 0.0
+  var e0: float64 = 0.0
+
+  var k: 0 .. 499 = 499
+  for _ in 0 ..< 500:
+    let kf = float64(k)
+    let denom = 999.0 - kf
+    let newProb = 998.0 - 2.0 * kf
+    let curE1 = (1000.0 + newProb * e1) / denom
+    let curE0 = (1000.0 + curE1 + newProb * e0) / denom
+    e1 = curE1
+    e0 = curE0
+    if k > 0:
+      k = k - 1
+
+  echo "Euler #371 * 10^8 = ", (e0 * 100000000.0 + 0.5).toInt

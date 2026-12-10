@@ -1,0 +1,70 @@
+# Rosetta Code: Bitwise Binary Trie (Maximum XOR Pair)
+# Inserts 8 non-negative 10-bit integers into an array-backed binary trie
+# and queries the maximum pairwise XOR in O(n * 10), verified against brute force.
+
+const BITS = 10
+const MAX_NODES = 128
+
+object TrieNode =
+  child: array[2, -1 .. 127]
+
+proc insertNum(nodes: var array[MAX_NODES, TrieNode], used: var 1 .. MAX_NODES, x: 0 .. 1023) =
+  var cur: 0 ..< MAX_NODES = 0
+  var b: 0 .. 9 = 9
+  for _ in 0 ..< BITS:
+    let bit = (x shr b) bitand 1
+    var nxt = nodes[cur].child[bit]
+    if nxt < 0:
+      if used < MAX_NODES:
+        nxt = used
+        nodes[nxt] = TrieNode([-1, -1])
+        nodes[cur].child[bit] = nxt
+        used = used + 1
+      else:
+        return
+    if nxt >= 0 and nxt < MAX_NODES:
+      cur = nxt
+    if b > 0: b = b - 1
+
+proc maxXorWith(nodes: array[MAX_NODES, TrieNode], x: 0 .. 1023): 0 .. 1023 =
+  var cur: 0 ..< MAX_NODES = 0
+  var res: 0 .. 1023 = 0
+  var b: 0 .. 9 = 9
+  for _ in 0 ..< BITS:
+    let bit = (x shr b) bitand 1
+    let want = 1 - bit
+    let cWant = nodes[cur].child[want]
+    let cSame = nodes[cur].child[bit]
+    if cWant >= 0 and cWant < MAX_NODES:
+      res = (res bitor (1 shl b)) bitand 1023
+      cur = cWant
+    elif cSame >= 0 and cSame < MAX_NODES:
+      cur = cSame
+    else:
+      break
+    if b > 0: b = b - 1
+  return res
+
+thread main() =
+  var nodes: array[MAX_NODES, TrieNode]
+  nodes[0] = TrieNode([-1, -1])
+  var used: 1 .. MAX_NODES = 1
+
+  let nums: array[8, 0 .. 1023] = [3, 10, 5, 25, 2, 8, 512, 743]
+  for x in nums:
+    insertNum(nodes, used, x)
+
+  var bestTrie: 0 .. 1023 = 0
+  for x in nums:
+    let q = maxXorWith(nodes, x)
+    if q > bestTrie:
+      bestTrie = q
+
+  var bestBrute: 0 .. 1023 = 0
+  for i in 0 ..< 8:
+    for j in i + 1 ..< 8:
+      let xr = (nums[i] bitxor nums[j]) bitand 1023
+      if xr > bestBrute:
+        bestBrute = xr
+
+  echo "maxXor=", bestTrie, " matchBrute=", bestTrie == bestBrute

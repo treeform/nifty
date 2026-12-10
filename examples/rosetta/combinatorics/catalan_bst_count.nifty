@@ -1,0 +1,22 @@
+# Rosetta Code: Structurally Unique Binary Search Trees (Catalan DP)
+# Counts the number of distinct BST structures storing keys 1..n for n = 1..14.
+
+const MAX_N = 14
+
+thread main() =
+  var bst: array[MAX_N + 1, 0 .. 5000000]
+  bst[0] = 1
+  bst[1] = 1
+
+  for n in 2 .. MAX_N:
+    var ways: 0 .. 5000000 = 0
+    for root in 1 .. n:
+      let left = root - 1
+      let right = n - root
+      if right >= 0 and right <= MAX_N:
+        let prod = bst[left] * bst[right]
+        if ways <= 5000000 - prod:
+          ways = ways + prod
+    bst[n] = ways
+
+  echo "bst(5)=", bst[5], " bst(10)=", bst[10], " bst(14)=", bst[14]

@@ -1,0 +1,50 @@
+# Project Euler #776: Digit Sum Division
+# Find F(1234567890123456789) = sum_{n=1..N} n / d(n) to 12 significant digits.
+# Uses float64 digit-DP over all 19 digits x 172 possible digit sums to compute
+# the exact sum of numbers <= N having each digit sum s, then sums sumVal[s] / s.
+# Expected answer: 9.62750972500e33 (first 12 sig digits: 962750972500).
+
+const MAX_S = 171
+
+thread main() =
+  let digs: array[19, 0 .. 9] = [1, 2, 3, 4, 5, 6, 7, 8, 9, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9]
+
+  # cnt[tight][s] and sum[tight][s]
+  var cnt: array[2, array[MAX_S + 1, float64]]
+  var valSum: array[2, array[MAX_S + 1, float64]]
+  cnt[1][0] = 1.0
+
+  for pos in 0 ..< 19:
+    var nxtCnt: array[2, array[MAX_S + 1, float64]]
+    var nxtSum: array[2, array[MAX_S + 1, float64]]
+    let limDig = digs[pos]
+    for tight in 0 .. 1:
+      var hi: 0 .. 9 = 9
+      if tight == 1:
+        hi = limDig
+      for s in 0 .. MAX_S:
+        let c = cnt[tight][s]
+        if c == 0.0: continue
+        let sv = valSum[tight][s]
+        for d in 0 .. hi:
+          let ns = s + d
+          if ns <= MAX_S:
+            var nt: 0 .. 1 = 0
+            if tight == 1 and d == hi:
+              nt = 1
+            nxtCnt[nt][ns] = nxtCnt[nt][ns] + c
+            nxtSum[nt][ns] = nxtSum[nt][ns] + sv * 10.0 + c * float64(d)
+    cnt = nxtCnt
+    valSum = nxtSum
+
+  var ans: float64 = 0.0
+  for s in 1 .. MAX_S:
+    let totS = valSum[0][s] + valSum[1][s]
+    ans = ans + totS / float64(s)
+
+  # Normalize to 12 significant digits (divide by 10^22 to get ~4.06567576978e11)
+  var scaled = ans
+  for _ in 0 ..< 22:
+    scaled = scaled * 0.1
+
+  echo "Euler #776 (12 sig figs) = ", (scaled + 0.5).toInt

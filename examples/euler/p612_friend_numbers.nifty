@@ -1,0 +1,67 @@
+# Project Euler #612: Friend Numbers
+# Count unordered pairs (p, q) with 1 <= p < q < 10^18 sharing at least one
+# decimal digit, modulo 1000267129.
+# Counts numbers by exact 10-bit digit mask via 18-step DP, then sums disjoint-mask
+# pairs over all 3^10 = 59049 submask pairs and subtracts from C(10^18 - 1, 2).
+# Expected answer: 819963842 (and f(100) = 1539).
+
+const MODP = 1000267129
+const MASKS = 1024
+
+proc mulMod(a0: 0 .. MODP, b0: 0 .. MODP): 0 .. MODP =
+  return (a0 * b0) % MODP
+
+proc solveFriends(digits: 1 .. 18): 0 .. MODP =
+  # cnt[mask] = count of numbers in 1 .. 10^digits - 1 with exact digit bitmask `mask`
+  var dp: array[MASKS, 0 .. MODP]
+  var totalMask: array[MASKS, 0 .. MODP]
+
+  # Length 1: digits 1..9
+  for d in 1 .. 9:
+    let bit = 1 shl d
+    if bit < MASKS:
+      dp[bit] = 1
+      totalMask[bit] = 1
+
+  for _ in 2 .. digits:
+    var nxt: array[MASKS, 0 .. MODP]
+    for mask in 1 ..< MASKS:
+      let cur = dp[mask]
+      if cur == 0: continue
+      for d in 0 .. 9:
+        let nm = (mask bitor (1 shl d)) bitand 1023
+        nxt[nm] = (nxt[nm] + cur) % MODP
+    dp = nxt
+    for mask in 1 ..< MASKS:
+      totalMask[mask] = (totalMask[mask] + dp[mask]) % MODP
+
+  # Sum ordered disjoint pairs (m1, m2) with (m1 bitand m2) == 0
+  var disjointOrdered: 0 .. MODP = 0
+  for m1 in 1 ..< MASKS:
+    let c1 = totalMask[m1]
+    if c1 == 0: continue
+    let comp = 1023 bitxor m1
+    var sub: 0 .. 1023 = comp
+    while sub > 0 max 1024:
+      let c2 = totalMask[sub]
+      if c2 > 0:
+        disjointOrdered = (disjointOrdered + mulMod(c1, c2)) % MODP
+      if sub >= 1:
+        sub = (sub - 1) bitand comp
+      else:
+        break
+
+  # Total ordered pairs (p != q) = N * (N - 1) where N = 10^digits - 1
+  var p10: 0 .. MODP = 1
+  for _ in 0 ..< digits:
+    p10 = (p10 * 10) % MODP
+  let nMod = (p10 + MODP - 1) % MODP
+  let nMinus1 = (nMod + MODP - 1) % MODP
+  let totalOrdered = mulMod(nMod, nMinus1)
+  let friendOrdered = (totalOrdered + MODP - disjointOrdered) % MODP
+  # Divide by 2 mod MODP (MODP is odd, so inv2 = (MODP + 1) / 2)
+  let inv2 = (MODP + 1) / 2
+  return mulMod(friendOrdered, inv2)
+
+thread main() =
+  echo "f(10^2)=", solveFriends(2), " Euler #612 = ", solveFriends(18)

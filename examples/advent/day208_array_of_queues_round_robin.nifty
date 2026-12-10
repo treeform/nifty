@@ -1,0 +1,25 @@
+# Advent-style Day 208: Multi-Priority `array[4, queue[8, 0 .. 100]]` Scheduler
+# Enqueues tasks into 4 priority queues (0 = highest) and drains them in strict
+# priority order, verifying weighted completion checksum.
+
+thread main() =
+  var qs: array[4, queue[8, 0 .. 100]]
+  discard qs[2].push(21)
+  discard qs[0].push(1)
+  discard qs[3].push(31)
+  discard qs[0].push(2)
+  discard qs[1].push(11)
+  discard qs[2].push(22)
+  discard qs[1].push(12)
+
+  var step: 0 .. 20 = 0
+  var weightedSum: 0 .. 10000 = 0
+  for prio in 0 ..< 4:
+    while qs[prio].len > 0 max 8:
+      let task = qs[prio].pop()
+      if step < 20: step = step + 1
+      let add = step * task
+      if weightedSum <= 10000 - add:
+        weightedSum = weightedSum + add
+
+  echo "ran=", step, " weightedSum=", weightedSum

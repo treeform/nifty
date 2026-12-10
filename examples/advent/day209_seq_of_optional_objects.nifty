@@ -1,0 +1,28 @@
+# Advent-style Day 209: Dynamic `seq[Job?]` of Optional Structs
+# Pushes both present `Job` structs and `none` sentinels into a `seq[Job?]`,
+# then pops and tallies present vs. absent slots using `.ok` and `.or()`.
+
+object Job =
+  id: 1 .. 100
+  cost: 1 .. 500
+
+thread main() =
+  var items: seq[Job?]
+  let empty: Job? = none
+  discard items.push(Job(1, 50))
+  discard items.push(empty)
+  discard items.push(Job(2, 120))
+  discard items.push(empty)
+  discard items.push(Job(3, 80))
+
+  var present: 0 .. 10 = 0
+  var costSum: 0 .. 5000 = 0
+  while items.len > 0 max 8:
+    let cur = items.pop()
+    if cur.ok:
+      if present < 10: present = present + 1
+    let resolved = cur.or(Job(1, 1))
+    if costSum <= 5000 - resolved.cost:
+      costSum = costSum + resolved.cost
+
+  echo "present=", present, " costSum=", costSum

@@ -1,0 +1,50 @@
+# Project Euler #704: Factors of Two in Binomial Coefficients
+# Find S(10^16) = sum_{n=1..10^16} max_{0<=m<=n} v_2(C(n, m)).
+# By Kummer's theorem, F(n) = floor(log2(n + 1)) - v_2(n + 1).
+# Sums both terms over m = 2 .. N + 1 in O(log N) = 60 iterations.
+# Expected answer: 501985601490518144.
+
+const N = 10000000000000000
+const MAX_V = 9000000000000000000
+
+proc solveS(lim: 1 .. N): 0 .. MAX_V =
+  let mMax = lim + 1
+  # 1. sum_{m=2..mMax} floor(log2(m))
+  var sumLog: 0 .. MAX_V = 0
+  var p2: 1 .. MAX_V = 2
+  var k: 1 .. 60 = 1
+  while p2 <= mMax max 60:
+    var blockEnd: 1 .. MAX_V = mMax
+    if p2 <= MAX_V / 2 and p2 * 2 - 1 < blockEnd:
+      blockEnd = p2 * 2 - 1
+    if blockEnd >= p2:
+      let cnt = blockEnd - p2 + 1
+      if cnt <= MAX_V / 60:
+        let add = cnt * k
+        if sumLog <= MAX_V - add:
+          sumLog = sumLog + add
+    if p2 <= MAX_V / 2:
+      p2 = p2 * 2
+    else:
+      break
+    if k < 60: k = k + 1
+    else: break
+
+  # 2. sum_{m=2..mMax} v_2(m) = sum_{j>=1} floor(mMax / 2^j)
+  var sumV2: 0 .. MAX_V = 0
+  var d: 1 .. MAX_V = 2
+  while d <= mMax max 60:
+    let q = mMax / d
+    if sumV2 <= MAX_V - q:
+      sumV2 = sumV2 + q
+    if d <= MAX_V / 2:
+      d = d * 2
+    else:
+      break
+
+  if sumLog >= sumV2:
+    return sumLog - sumV2
+  return 0
+
+thread main() =
+  echo "S(100)=", solveS(100), " Euler #704 = ", solveS(N)

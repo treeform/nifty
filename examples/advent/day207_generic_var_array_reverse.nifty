@@ -1,0 +1,20 @@
+# Advent-style Day 207: Generic In-Place `reverseInPlace(var array[$N, $T])`
+# Uses built-in `swap` inside a generic procedure instantiated on bounded ints,
+# `float32`, and `string[8]` arrays.
+
+proc reverseInPlace(xs: var array[$N, $T]) =
+  for i in 0 ..< $N / 2:
+    let j = $N - 1 - i
+    if j >= 0 and j < $N:
+      swap(xs[i], xs[j])
+
+thread main() =
+  var ints: array[5, 0 .. 100] = [10, 20, 30, 40, 50]
+  var fs: array[4, float32] = [1.5, 2.5, 3.5, 4.5]
+  var words: array[3, string[8]] = ["first", "mid", "last"]
+
+  reverseInPlace(ints)
+  reverseInPlace(fs)
+  reverseInPlace(words)
+
+  echo "ints=", ints[0], ",", ints[4], " fs*10=", (fs[0] * 10.0).toInt, ",", (fs[3] * 10.0).toInt, " words=", words[0], ",", words[2]

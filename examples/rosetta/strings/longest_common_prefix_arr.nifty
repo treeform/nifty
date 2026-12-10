@@ -1,0 +1,27 @@
+# Rosetta Code: Longest Common Prefix of a String Array
+# Finds the longest common prefix across an array of bounded `string[16]` words
+# and extracts it into a dynamic `string`.
+
+const N = 5
+
+thread main() =
+  let words: array[N, string[16]] = [
+    "interstellar", "internet", "internal", "interval", "interact"
+  ]
+
+  var lcpLen: 0 .. 16 = words[0].len
+  for i in 1 ..< N:
+    var j: 0 .. 16 = 0
+    while j < lcpLen and j < words[0].len and j < words[i].len max 16:
+      if words[0][j] != words[i][j]:
+        break
+      if j < 16: j = j + 1
+      else: break
+    lcpLen = j
+
+  var prefix: string
+  for k in 0 ..< lcpLen:
+    if k < words[0].len:
+      discard prefix.addByte(words[0][k])
+
+  echo "lcpLen=", lcpLen, " prefix=", prefix

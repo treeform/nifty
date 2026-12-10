@@ -1,0 +1,44 @@
+# Advent-style Day 212: Mixed `float64` + `bool` + Owned `string` Union (`JsonLite`)
+# Exercises a 3-variant tagged union combining `float64`, `bool`, and heap-owned
+# `string` fields inside a `seq[JsonLite]`.
+
+object NumVal =
+  x: float64
+
+object FlagVal =
+  b: bool
+
+object TextVal =
+  s: string
+
+type JsonLite = NumVal or FlagVal or TextVal
+
+proc makeText(src: string[16]): TextVal =
+  var s: string
+  discard s.add(src)
+  return TextVal(s)
+
+thread main() =
+  var vals: seq[JsonLite]
+  discard vals.push(NumVal(3.25))
+  discard vals.push(makeText("hello"))
+  discard vals.push(FlagVal(true))
+  discard vals.push(NumVal(4.75))
+  discard vals.push(makeText("nifty"))
+
+  var fSum: float64 = 0.0
+  var strBytes: 0 .. 1000 = 0
+  var trues: 0 .. 10 = 0
+
+  while vals.len > 0 max 8:
+    let v = vals.pop()
+    if type(v) == NumVal:
+      fSum = fSum + v.x
+    elif type(v) == FlagVal:
+      if v.b and trues < 10:
+        trues = trues + 1
+    else:
+      if v.s.len <= 1000 - strBytes:
+        strBytes = strBytes + v.s.len
+
+  echo "fSum*100=", (fSum * 100.0 + 0.5).toInt, " strBytes=", strBytes, " trues=", trues
