@@ -1,0 +1,44 @@
+# Advent-style Day 147: Autokey Vigenere Cipher Encode & Decode Round-Trip
+# Uses the plaintext itself as the running key after the initial primer "KEY",
+# verifying exact decryption back to "ATTACKATDAWN".
+
+func autokeyEnc(plain: string[32], primer: string[16]): string[32] =
+  var key: string[32]
+  for i in 0 ..< primer.len:
+    if key.len < 32: discard key.addByte(primer[i])
+  for i in 0 ..< plain.len:
+    if key.len < 32: discard key.addByte(plain[i])
+
+  var res: string[32]
+  for i in 0 ..< plain.len:
+    if i < key.len and res.len < 32:
+      let p = plain[i] - 65
+      let k = key[i] - 65
+      if p >= 0 and p < 26 and k >= 0 and k < 26:
+        discard res.addByte(65 + (p + k) % 26)
+  return res
+
+func autokeyDec(cipher: string[32], primer: string[16]): string[32] =
+  var key: string[32]
+  for i in 0 ..< primer.len:
+    if key.len < 32: discard key.addByte(primer[i])
+
+  var res: string[32]
+  for i in 0 ..< cipher.len:
+    if i < key.len and res.len < 32:
+      let c = cipher[i] - 65
+      let k = key[i] - 65
+      if c >= 0 and c < 26 and k >= 0 and k < 26:
+        let p = (c - k + 26) % 26
+        let pch = 65 + p
+        discard res.addByte(pch)
+        if key.len < 32:
+          discard key.addByte(pch)
+  return res
+
+thread main() =
+  let msg: string[32] = "ATTACKATDAWN"
+  let key: string[16] = "QUEENLY"
+  let enc = autokeyEnc(msg, key)
+  let dec = autokeyDec(enc, key)
+  echo "enc=", enc, " dec=", dec, " match=", dec == msg

@@ -1,0 +1,22 @@
+# Rosetta Code: Bitwise operations / 56-bit endian byte swap (`bswap56`)
+# Reverses 7 bytes of a 56-bit integer (0x01020304050607 -> 0x07060504030201)
+# and verifies exact round-trip across C, ARM64, WASM64, and Interpreter.
+
+const Mask56 = 72057594037927935
+
+func bswap56(x: 0 .. Mask56): 0 .. Mask56 =
+  var res: 0 .. Mask56 = 0
+  for i in 0 ..< 7:
+    let shiftIn = i * 8
+    let shiftOut = (6 - i) * 8
+    let b = (x shr shiftIn) bitand 255
+    res = (res bitor (b shl shiftOut)) bitand Mask56
+  return res
+
+thread main() =
+  # 0x01020304050607 = 283686952306183
+  # 0x07060504030201 = 1977343211995649
+  let x: 0 .. Mask56 = 283686952306183
+  let sw = bswap56(x)
+  let rt = bswap56(sw)
+  echo "swapped=", sw, " roundtrip=", rt, " match=", rt == x

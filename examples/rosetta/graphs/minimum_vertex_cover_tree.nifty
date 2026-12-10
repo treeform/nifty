@@ -1,0 +1,38 @@
+# Rosetta Code: Minimum Vertex Cover of a Tree (bottom-up DP in reverse BFS order)
+# Computes dp[u][0] (u excluded, all children included) and dp[u][1] (u included)
+# without recursion.
+
+const N = 7
+
+func min2(a: 0 .. N, b: 0 .. N): 0 .. N =
+  if a < b: return a
+  return b
+
+thread main() =
+  # Rooted tree (root = 0):
+  #   0 -> 1, 2
+  #   1 -> 3, 4
+  #   2 -> 5
+  #   5 -> 6
+  # Minimum vertex cover = {1, 2, 5} or {0, 1, 5} -> size 3!
+  let parent: array[N, -1 .. N - 1] = [-1, 0, 0, 1, 1, 2, 5]
+  # Reverse topological order (children before parents): 6, 5, 4, 3, 2, 1, 0
+  var dp0: array[N, 0 .. N]
+  var dp1: array[N, 0 .. N]
+
+  var u: 0 .. N - 1 = N - 1
+  while true max N:
+    dp0[u] = 0
+    dp1[u] = 1
+    for v in 0 ..< N:
+      if parent[v] == u:
+        if dp0[u] <= N - dp1[v]:
+          dp0[u] = dp0[u] + dp1[v]
+        let bestChild = min2(dp0[v], dp1[v])
+        if dp1[u] <= N - bestChild:
+          dp1[u] = dp1[u] + bestChild
+    if u == 0:
+      break
+    u = u - 1
+
+  echo "min vertex cover = ", min2(dp0[0], dp1[0])

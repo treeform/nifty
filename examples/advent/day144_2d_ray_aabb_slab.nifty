@@ -1,0 +1,46 @@
+# Advent-style Day 144: 2D Ray-AABB Slab Intersection (`float64`)
+# Tests three 2D rays against an axis-aligned box [2..6] x [1..5] using the
+# Kay-Kajiya slab method, reporting hit/miss and entry distance tNear.
+
+object HitRes =
+  hit: bool
+  tNear: float64
+
+func minF(a: float64, b: float64): float64 =
+  if a < b: return a
+  return b
+
+func maxF(a: float64, b: float64): float64 =
+  if a > b: return a
+  return b
+
+func rayAabb(ox: float64, oy: float64, dx: float64, dy: float64, x0: float64, y0: float64, x1: float64, y1: float64): HitRes =
+  var tMin: float64 = 0.0
+  var tMax: float64 = 1000000.0
+  if dx == 0.0:
+    if ox < x0 or ox > x1:
+      return HitRes(false, 0.0)
+  else:
+    let tx1 = (x0 - ox) / dx
+    let tx2 = (x1 - ox) / dx
+    tMin = maxF(tMin, minF(tx1, tx2))
+    tMax = minF(tMax, maxF(tx1, tx2))
+  if dy == 0.0:
+    if oy < y0 or oy > y1:
+      return HitRes(false, 0.0)
+  else:
+    let ty1 = (y0 - oy) / dy
+    let ty2 = (y1 - oy) / dy
+    tMin = maxF(tMin, minF(ty1, ty2))
+    tMax = minF(tMax, maxF(ty1, ty2))
+  if tMax >= tMin:
+    return HitRes(true, tMin)
+  return HitRes(false, 0.0)
+
+thread main() =
+  let r1 = rayAabb(0.0, 2.0, 1.0, 0.5, 2.0, 1.0, 6.0, 5.0)
+  let r2 = rayAabb(0.0, 0.0, 1.0, 0.0, 2.0, 1.0, 6.0, 5.0)
+  let r3 = rayAabb(4.0, 3.0, 0.0, 1.0, 2.0, 1.0, 6.0, 5.0)
+  echo "r1=", r1.hit, " t*100=", (r1.tNear * 100.0 + 0.5).toInt
+  echo "r2=", r2.hit
+  echo "r3=", r3.hit, " t*100=", (r3.tNear * 100.0 + 0.5).toInt

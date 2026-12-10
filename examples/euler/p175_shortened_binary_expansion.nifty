@@ -1,0 +1,47 @@
+# Project Euler #175: Fractions Involving the Number of Different Ways a Number
+# Can Be Expressed as a Sum of Powers of 2
+# Find the Shortened Binary Expansion of the smallest n for which
+#   f(n) / f(n - 1) = 123456789 / 987654321.
+# By Stern-Brocot tree correspondence, the run-lengths of the binary expansion
+# are simply the Euclidean algorithm quotients of (p, q) in reverse!
+# Expected answer: 1,13717420,8
+
+thread main() =
+  var p: 0 .. 1000000000 = 123456789
+  var q: 0 .. 1000000000 = 987654321
+
+  var runs: seq[64, 0 .. 1000000000]
+  while p > 0 and q > 0 max 64:
+    if p > q:
+      let k = p / q
+      let r = p % q
+      if r == 0:
+        if k >= 1:
+          discard runs.push(k - 1)
+        discard runs.push(1)
+        break
+      discard runs.push(k)
+      p = r
+    else:
+      let k = q / p
+      let r = q % p
+      if r == 0:
+        discard runs.push(k)
+        break
+      discard runs.push(k)
+      q = r
+
+  # Print in reverse (MSB run first)
+  var outStr: string
+  if runs.len > 0:
+    var i: 0 .. 63 = runs.len - 1
+    while true max 64:
+      if i < runs.len:
+        discard outStr.addNum(runs[i])
+        if i > 0:
+          discard outStr.add(",")
+      if i == 0:
+        break
+      i = i - 1
+
+  echo "Euler #175 = ", outStr

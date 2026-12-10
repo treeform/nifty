@@ -1,0 +1,31 @@
+# Project Euler #286: Scoring Probabilities
+# Barbara takes 50 shots from distances x = 1..50; probability of scoring from
+# distance x is (1 - x / q). Find q (> 50) such that P(exactly 20 hits) = 0.02,
+# rounded to 10 decimal places via bisection + 50-shot DP in `float64`.
+# Expected answer: 52.6494571953
+
+func prob20(q: float64): float64 =
+  var dp: array[22, float64]
+  dp[0] = 1.0
+  for x in 1 .. 50:
+    let pHit = 1.0 - float64(x) / q
+    let pMiss = 1.0 - pHit
+    var nxt: array[22, float64]
+    for h in 0 .. 20:
+      nxt[h] = nxt[h] + dp[h] * pMiss
+      if h < 20:
+        nxt[h + 1] = nxt[h + 1] + dp[h] * pHit
+    dp = nxt
+  return dp[20]
+
+thread main() =
+  var lo: float64 = 50.0
+  var hi: float64 = 60.0
+  for step in 0 ..< 60:
+    let mid = 0.5 * (lo + hi)
+    if prob20(mid) > 0.02:
+      lo = mid
+    else:
+      hi = mid
+  let q = 0.5 * (lo + hi)
+  echo "Euler #286 * 10^10 = ", (q * 10000000000.0 + 0.5).toInt

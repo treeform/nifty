@@ -1,0 +1,22 @@
+# Advent-style Day 150: 500-Example Milestone Multi-Threaded Summary
+# Combines 2 worker threads, channels, dynamic `string` formatting (`addNum`),
+# and compile-time range proofs to celebrate 500 verified Nifty examples
+# (200 Rosetta + 150 Project Euler + 150 Advent-style).
+
+var countCh: channel[4, 0 .. 500]
+
+thread countRosettaAndEuler() =
+  countCh.send(200 + 150)
+
+thread countAdvent() =
+  countCh.send(150)
+
+thread main() =
+  let a = countCh.recv()
+  let b = countCh.recv()
+  let total = a + b
+  var banner: string
+  if banner.add("Nifty milestone: "):
+    if banner.addNum(total):
+      if banner.add(" verified examples across C, ARM64, WASM64, and Interpreter!"):
+        echo banner

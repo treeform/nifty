@@ -1,0 +1,20 @@
+# Rosetta Code: Newton-Raphson cube root (`cbrt`) in `float64`
+# Iterates x_{k+1} = (2*x_k + n / x_k^2) / 3 to compute cbrt(27), cbrt(1000), cbrt(2).
+
+func cbrt(n: float64): float64 =
+  if n == 0.0:
+    return 0.0
+  var x: float64 = n
+  for i in 0 ..< 30:
+    let x2 = x * x
+    if x2 != 0.0:
+      x = (2.0 * x + n / x2) / 3.0
+  return x
+
+thread main() =
+  let c1 = cbrt(27.0)
+  let c2 = cbrt(1000.0)
+  let c3 = cbrt(2.0)
+  echo "cbrt(27)*1000=", (c1 * 1000.0 + 0.5).toInt
+  echo "cbrt(1000)*1000=", (c2 * 1000.0 + 0.5).toInt
+  echo "cbrt(2)*1000000=", (c3 * 1000000.0 + 0.5).toInt

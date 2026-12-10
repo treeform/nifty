@@ -1,0 +1,52 @@
+# Advent-style Day 145: 2-Table Cuckoo Hash Table (O(1) Worst-Case Lookup)
+# Inserts keys into two hash tables with bounded kick-out evictions (`swap`)
+# and verifies O(1) 2-probe lookup for all inserted and absent keys.
+
+const Cap = 16
+
+func h1(k: 1 .. 10000): 0 .. Cap - 1 =
+  return (k * 37 + 11) % Cap
+
+func h2(k: 1 .. 10000): 0 .. Cap - 1 =
+  return ((k * 73 + 5) / 3) % Cap
+
+proc cuckooInsert(t1: var array[Cap, 0 .. 10000], t2: var array[Cap, 0 .. 10000], key: 1 .. 10000): bool =
+  var cur: 1 .. 10000 = key
+  for kick in 0 ..< 32:
+    let p1 = h1(cur)
+    if t1[p1] == 0 or t1[p1] == cur:
+      t1[p1] = cur
+      return true
+    let ev1 = t1[p1]
+    t1[p1] = cur
+    if ev1 >= 1:
+      cur = ev1
+    let p2 = h2(cur)
+    if t2[p2] == 0 or t2[p2] == cur:
+      t2[p2] = cur
+      return true
+    let ev2 = t2[p2]
+    t2[p2] = cur
+    if ev2 >= 1:
+      cur = ev2
+  return false
+
+func cuckooHas(t1: array[Cap, 0 .. 10000], t2: array[Cap, 0 .. 10000], key: 1 .. 10000): bool =
+  return t1[h1(key)] == key or t2[h2(key)] == key
+
+thread main() =
+  var t1: array[Cap, 0 .. 10000]
+  var t2: array[Cap, 0 .. 10000]
+  let keys = [17, 34, 51, 68, 85, 102, 119, 136, 153, 170, 205, 311]
+
+  var okIns: 0 .. 12 = 0
+  for k in keys:
+    if cuckooInsert(t1, t2, k) and okIns < 12:
+      okIns = okIns + 1
+
+  var found: 0 .. 12 = 0
+  for k in keys:
+    if cuckooHas(t1, t2, k) and found < 12:
+      found = found + 1
+
+  echo "inserted=", okIns, " found=", found, " absent(999)=", cuckooHas(t1, t2, 999)

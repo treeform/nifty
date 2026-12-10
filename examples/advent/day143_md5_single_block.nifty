@@ -1,0 +1,72 @@
+# Advent-style Day 143: Full MD5 Digest of "abc" (RFC 1321 Test Vector)
+# Computes the 128-bit MD5 hash of "abc" -> 90015098 3cd24fb0 d6963f7d 28e17f72.
+# Little-endian word 0 = 0x98500190 (2555380112), word 3 = 0x727fe128 (1920983336).
+
+const Mask32 = 4294967295
+
+func rotl32(v: 0 .. Mask32, n: 1 .. 31): 0 .. Mask32 =
+  let hi = (v shl n) bitand Mask32
+  let lo = v shr (32 - n)
+  return (hi bitor lo) bitand Mask32
+
+thread main() =
+  let k: array[64, 0 .. Mask32] = [
+    3614090360, 3905402710, 606105819, 3250441966, 4118548399, 1200080426, 2821735955, 4249261313,
+    1770035416, 2336552879, 4294925233, 2304563134, 1804603682, 4254626195, 2792965006, 1236535329,
+    4129170786, 3225465664, 643717713, 3921069994, 3593408605, 38016083, 3634488961, 3889429448,
+    568446438, 3275163606, 4107603335, 1163531501, 2850285829, 4243563512, 1735328473, 2368359562,
+    4294588738, 2272392833, 1839030562, 4259657740, 2763975236, 1272893353, 4139469664, 3200236656,
+    681279174, 3936430074, 3572445317, 76029189, 3654602809, 3873151461, 530742520, 3299628645,
+    4096336452, 1126891415, 2878612391, 4237533241, 1700485571, 2399980690, 4293915773, 2240044497,
+    1873313359, 4264355552, 2734768916, 1309151649, 4149444226, 3174756917, 718787259, 3951481745
+  ]
+  let s: array[64, 1 .. 31] = [
+    7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22, 7, 12, 17, 22,
+    5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20, 5, 9, 14, 20,
+    4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23, 4, 11, 16, 23,
+    6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21, 6, 10, 15, 21
+  ]
+
+  # Little-endian padded block for "abc" (0x61, 0x62, 0x63, 0x80 => 0x80636261)
+  var m: array[16, 0 .. Mask32]
+  m[0] = 2153996897  # 0x80636261
+  m[14] = 24         # 24 bits
+
+  var a0: 0 .. Mask32 = 1732584193  # 0x67452301
+  var b0: 0 .. Mask32 = 4023233417  # 0xefcdab89
+  var c0: 0 .. Mask32 = 2562383102  # 0x98badcfe
+  var d0: 0 .. Mask32 = 271733878   # 0x10325476
+
+  var a: 0 .. Mask32 = a0
+  var b: 0 .. Mask32 = b0
+  var c: 0 .. Mask32 = c0
+  var d: 0 .. Mask32 = d0
+
+  for i in 0 ..< 64:
+    var f: 0 .. Mask32 = 0
+    var g: 0 .. 15 = 0
+    if i < 16:
+      f = ((b bitand c) bitor ((b bitxor Mask32) bitand d)) bitand Mask32
+      g = i
+    elif i < 32:
+      f = ((d bitand b) bitor ((d bitxor Mask32) bitand c)) bitand Mask32
+      g = (5 * i + 1) % 16
+    elif i < 48:
+      f = ((b bitxor c) bitxor d) bitand Mask32
+      g = (3 * i + 5) % 16
+    else:
+      f = (c bitxor (b bitor (d bitxor Mask32))) bitand Mask32
+      g = (7 * i) % 16
+
+    let tmp = (a + f + k[i] + m[g]) bitand Mask32
+    a = d
+    d = c
+    c = b
+    b = (b + rotl32(tmp, s[i])) bitand Mask32
+
+  a0 = (a0 + a) bitand Mask32
+  b0 = (b0 + b) bitand Mask32
+  c0 = (c0 + c) bitand Mask32
+  d0 = (d0 + d) bitand Mask32
+
+  echo "md5(abc) a0=", a0, " d0=", d0

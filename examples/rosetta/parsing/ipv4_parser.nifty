@@ -1,0 +1,43 @@
+# Rosetta Code: Strict IPv4 Address Parser (Dotted Quad -> 32-bit Int?)
+# Parses "a.b.c.d" into a 32-bit packed IPv4 integer, returning `none` if any
+# octet exceeds 255, is empty, or the dot count is not 3.
+
+const Mask32 = 4294967295
+
+func parseIpv4(s: string[32]): 0 .. Mask32? =
+  var octets: 0 .. 4 = 0
+  var acc: 0 .. Mask32 = 0
+  var cur: 0 .. 1000 = 0
+  var hasDig = false
+
+  for i in 0 ..< s.len:
+    let ch = s[i]
+    if ch == 46:  # '.'
+      if not hasDig or cur > 255 or octets >= 3:
+        return none
+      acc = (((acc bitand 16777215) shl 8) bitor cur) bitand Mask32
+      octets = octets + 1
+      cur = 0
+      hasDig = false
+    elif ch >= 48 and ch <= 57:
+      let d = ch - 48
+      if cur > 99:
+        return none
+      cur = cur * 10 + d
+      hasDig = true
+    else:
+      return none
+
+  if not hasDig or cur > 255 or octets != 3:
+    return none
+  acc = (((acc bitand 16777215) shl 8) bitor cur) bitand Mask32
+  return acc
+
+thread main() =
+  # 192.168.1.42 = (192<<24) | (168<<16) | (1<<8) | 42 = 3232235818
+  let r1 = parseIpv4("192.168.1.42")
+  let r2 = parseIpv4("256.0.0.1")
+  let r3 = parseIpv4("10.0.1")
+  if r1.ok: echo "192.168.1.42 -> ", r1
+  if not r2.ok: echo "256.0.0.1 -> invalid"
+  if not r3.ok: echo "10.0.1 -> invalid"

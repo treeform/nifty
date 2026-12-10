@@ -1,0 +1,41 @@
+# Advent-style Day 146: 4-Thread Fan-Out Pub/Sub Broadcast
+# Publisher broadcasts 10 values to two independent subscribers (`subSum` and
+# `subSq`) over separate channels; both report aggregates to `main`.
+
+var subCh1: channel[8, 0 .. 50]
+var subCh2: channel[8, 0 .. 50]
+var resCh1: channel[2, 0 .. 10000]
+var resCh2: channel[2, 0 .. 10000]
+
+thread publisher() =
+  for i in 1 .. 10:
+    subCh1.send(i)
+    subCh2.send(i)
+  subCh1.send(0)
+  subCh2.send(0)
+
+thread subSum() =
+  var acc: 0 .. 10000 = 0
+  while true max 20:
+    let v = subCh1.recv()
+    if v == 0:
+      break
+    if acc <= 10000 - v:
+      acc = acc + v
+  resCh1.send(acc)
+
+thread subSq() =
+  var acc: 0 .. 10000 = 0
+  while true max 20:
+    let v = subCh2.recv()
+    if v == 0:
+      break
+    let sq = v * v
+    if acc <= 10000 - sq:
+      acc = acc + sq
+  resCh2.send(acc)
+
+thread main() =
+  let s1 = resCh1.recv()
+  let s2 = resCh2.recv()
+  echo "sum=", s1, " sumSq=", s2

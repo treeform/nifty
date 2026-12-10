@@ -1,0 +1,37 @@
+# Rosetta Code: Batcher's odd-even mergesort network (N = 8)
+# Data-oblivious comparator network using `swap` on an 8-element array.
+
+const N = 8
+
+proc cmpSwap(a: var array[N, -100 .. 100], i: 0 .. N - 1, j: 0 .. N - 1) =
+  if a[i] > a[j]:
+    swap(a[i], a[j])
+
+thread main() =
+  var a: array[N, -100 .. 100] = [19, -5, 42, 0, 8, -11, 8, 3]
+
+  # Stage 1: pairs
+  cmpSwap(a, 0, 1)
+  cmpSwap(a, 2, 3)
+  cmpSwap(a, 4, 5)
+  cmpSwap(a, 6, 7)
+  # Stage 2: merge pairs -> 4-blocks
+  cmpSwap(a, 0, 2)
+  cmpSwap(a, 1, 3)
+  cmpSwap(a, 4, 6)
+  cmpSwap(a, 5, 7)
+  cmpSwap(a, 1, 2)
+  cmpSwap(a, 5, 6)
+  # Stage 3: merge 4-blocks -> 8-block
+  cmpSwap(a, 0, 4)
+  cmpSwap(a, 1, 5)
+  cmpSwap(a, 2, 6)
+  cmpSwap(a, 3, 7)
+  cmpSwap(a, 2, 4)
+  cmpSwap(a, 3, 5)
+  cmpSwap(a, 1, 2)
+  cmpSwap(a, 3, 4)
+  cmpSwap(a, 5, 6)
+
+  for i in 0 ..< N:
+    echo a[i]

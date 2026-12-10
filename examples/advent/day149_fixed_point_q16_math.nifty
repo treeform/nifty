@@ -1,0 +1,41 @@
+# Advent-style Day 149: Q16.16 Fixed-Point Integer Math (`mul`, `div`, `sqrt`)
+# Computes sqrt(2) and pi * 3.5^2 using pure Q16.16 fixed-point integers
+# (scale factor 65536 = 1 shl 16) with zero floating-point instructions.
+
+const Shift = 16
+const One = 65536
+const MaxQ = 1000000000
+
+func qMul(a: 0 .. MaxQ, b: 0 .. MaxQ): 0 .. MaxQ =
+  let p = (a * b) shr Shift
+  if p <= MaxQ:
+    return p
+  return MaxQ
+
+func qDiv(a: 0 .. MaxQ, b: 1 .. MaxQ): 0 .. MaxQ =
+  if a <= 100000000000:
+    let q = (a shl Shift) / b
+    if q <= MaxQ:
+      return q
+  return MaxQ
+
+func qSqrt(x: 1 .. MaxQ): 1 .. MaxQ =
+  var g: 1 .. MaxQ = x
+  for i in 0 ..< 20:
+    let q = qDiv(x, g)
+    let nxt = (g + q) shr 1
+    if nxt >= 1 and nxt <= MaxQ:
+      g = nxt
+  return g
+
+thread main() =
+  # sqrt(2.0) in Q16.16: 1.4142135 * 65536 ~= 92682
+  let s2 = qSqrt(2 * One)
+  # pi ~= 205887 / 65536, r = 3.5 = 229376 / 65536 -> pi * r^2 ~= 38.4845
+  let piQ: 0 .. MaxQ = 205887
+  let rQ: 0 .. MaxQ = 3 * One + One / 2
+  let areaQ = qMul(piQ, qMul(rQ, rQ))
+
+  let s2Milli = s2 * 1000 / One
+  let areaCenti = areaQ * 100 / One
+  echo "sqrt2*1000=", s2Milli, " area*100=", areaCenti

@@ -1,0 +1,29 @@
+# Project Euler #267: Billionaire
+# You start with £1 and bet a fixed fraction f on 1000 fair coin flips
+# (win: +2*f, lose: -f). Optimal f minimizes required wins k such that
+#   (1 + 2f)^k * (1 - f)^(1000 - k) >= 10^9  =>  k_min = 432.
+# Compute P(Binomial(1000, 0.5) >= 432) rounded to 12 decimal places in `float64`.
+# Expected answer: 0.999992836187
+
+thread main() =
+  # Compute P(X <= 431) = sum_{k=0..431} C(1000, k) * 2^(-1000) via log-free
+  # peak-normalized recurrence starting from k = 500 downward to avoid underflow!
+  # First compute log-free ratio from k = 500 down to 0, normalizing by sum.
+  var term: float64 = 1.0
+  var sumHalf: float64 = 1.0  # k = 500
+  var sumTail: float64 = 0.0
+
+  # Step downward from k = 499 down to 0: C(1000, k) / C(1000, k+1) = (k+1) / (1000 - k)
+  var k: 0 .. 500 = 499
+  while true max 505:
+    term = term * float64(k + 1) / float64(1000 - k)
+    sumHalf = sumHalf + 2.0 * term
+    if k <= 431:
+      sumTail = sumTail + term
+    if k == 0:
+      break
+    k = k - 1
+
+  let probWin = 1.0 - (sumTail / sumHalf)
+  let scaled12 = (probWin * 1000000000000.0 + 0.5).toInt
+  echo "Euler #267 = 0.", scaled12

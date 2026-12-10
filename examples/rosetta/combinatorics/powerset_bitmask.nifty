@@ -1,0 +1,24 @@
+# Rosetta Code: Power set & subset-sum counter via bitmasks
+# Iterates all 2^7 = 128 subsets of [3, 7, 1, 8, 4, 2, 5] and counts how many
+# subsets sum to exactly 10.
+
+const N = 7
+const Subsets = 128
+
+thread main() =
+  let nums: array[N, 1 .. 20] = [3, 7, 1, 8, 4, 2, 5]
+  var hits: 0 .. Subsets = 0
+  var totalSumAll: 0 .. 10000 = 0
+
+  for mask in 0 ..< Subsets:
+    var s: 0 .. 200 = 0
+    for b in 0 ..< N:
+      if ((mask shr b) bitand 1) == 1:
+        if s <= 200 - nums[b]:
+          s = s + nums[b]
+    if s == 10 and hits < Subsets:
+      hits = hits + 1
+    if totalSumAll <= 10000 - s:
+      totalSumAll = totalSumAll + s
+
+  echo "subsets summing to 10 = ", hits, " totalSumAll = ", totalSumAll

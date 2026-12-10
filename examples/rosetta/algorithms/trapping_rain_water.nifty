@@ -1,0 +1,34 @@
+# Rosetta Code: Trapping rain water (O(N) two-pointer algorithm)
+# Computes total trapped water above an elevation histogram in a single pass.
+
+const N = 12
+
+thread main() =
+  let h: array[N, 0 .. 10] = [0, 1, 0, 2, 1, 0, 1, 3, 2, 1, 2, 1]
+  var lo: 0 .. N - 1 = 0
+  var hi: 0 .. N - 1 = N - 1
+  var leftMax: 0 .. 10 = 0
+  var rightMax: 0 .. 10 = 0
+  var water: 0 .. 200 = 0
+
+  while lo < hi max N:
+    if h[lo] <= h[hi]:
+      if h[lo] >= leftMax:
+        leftMax = h[lo]
+      else:
+        let add = leftMax - h[lo]
+        if water <= 200 - add:
+          water = water + add
+      if lo < N - 1: lo = lo + 1
+      else: break
+    else:
+      if h[hi] >= rightMax:
+        rightMax = h[hi]
+      else:
+        let add = rightMax - h[hi]
+        if water <= 200 - add:
+          water = water + add
+      if hi > 0: hi = hi - 1
+      else: break
+
+  echo "trapped water = ", water

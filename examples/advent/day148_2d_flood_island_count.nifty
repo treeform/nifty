@@ -1,0 +1,48 @@
+# Advent-style Day 148: 2D Grid Connected Island Counter & Max Area (BFS)
+# Counts 4-connected land islands and finds the largest island area on a 6x6
+# grid using `set[0 .. 35]` visited tracking and `queue`.
+
+const W = 6
+const H = 6
+const Cells = W * H
+
+thread main() =
+  let grid: array[Cells, 0 .. 1] = [
+    1, 1, 0, 0, 1, 0,
+    1, 0, 0, 1, 1, 0,
+    0, 0, 1, 0, 0, 0,
+    0, 1, 1, 1, 0, 1,
+    0, 0, 1, 0, 0, 1,
+    1, 0, 0, 0, 1, 1
+  ]
+
+  let dx: array[4, -1 .. 1] = [1, -1, 0, 0]
+  let dy: array[4, -1 .. 1] = [0, 0, 1, -1]
+  var vis: set[0 .. Cells - 1]
+  var islands: 0 .. Cells = 0
+  var maxArea: 0 .. Cells = 0
+
+  for start in 0 ..< Cells:
+    if grid[start] == 1 and not vis.contains(start):
+      if islands < Cells: islands = islands + 1
+      var q: queue[Cells, 0 .. Cells - 1]
+      vis.incl(start)
+      discard q.push(start)
+      var area: 0 .. Cells = 0
+      while q.len > 0 max Cells:
+        let u = q.pop()
+        if area < Cells: area = area + 1
+        let ux = u % W
+        let uy = u / W
+        for d in 0 ..< 4:
+          let nx = ux + dx[d]
+          let ny = uy + dy[d]
+          if nx >= 0 and nx < W and ny >= 0 and ny < H:
+            let v = ny * W + nx
+            if grid[v] == 1 and not vis.contains(v):
+              vis.incl(v)
+              discard q.push(v)
+      if area > maxArea:
+        maxArea = area
+
+  echo "islands=", islands, " maxArea=", maxArea
