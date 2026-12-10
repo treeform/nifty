@@ -210,7 +210,7 @@ type
     files*: seq[string]
     typeIds*: Table[string, int64] # Build-local, collision-free identities.
 
-const mutMethods* = ["add", "push", "pop", "clear", "incl", "excl",
+const mutMethods* = ["add", "push", "pop", "delete", "clear", "incl", "excl",
   "put", "remove", "setLen", "addByte", "addNum", "copyRange",
   "send", "recv", "reserve", "resize", "copyFrom"]
 

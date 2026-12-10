@@ -824,7 +824,7 @@ proc expression(g: var Lower, e: Expr): ValueId =
     result = g.binary(XorOp, g.expression(e.kids[0]),
       g.constant(1, irs.BoolType))
   of BinExpr:
-    if e.sval in ["==", "!="] and e.kids[0].typ != nil and
+    if e.sval in ["==", "!=", "<", "<=", ">", ">="] and e.kids[0].typ != nil and
         e.kids[0].typ.kind in {StringType, StringLitType}:
       proc strAddr(g: var Lower, x: Expr): ValueId =
         if x.kind in {IdentExpr, FieldExpr, IndexExpr}: g.path(x)
@@ -839,37 +839,109 @@ proc expression(g: var Lower, e: Expr): ValueId =
       let aData = strData(g, aAddr, e.kids[0].typ)
       let bData = strData(g, bAddr, e.kids[1].typ)
       let outSlot = g.allocate(1, 1)
-      let equalVal = g.constant(if e.sval == "==": 1 else: 0, irs.BoolType)
-      let diffVal = g.constant(if e.sval == "==": 0 else: 1, irs.BoolType)
-      g.store(outSlot, diffVal)
-      let checkLoop = g.blockId
-      let test = g.blockId
-      let body = g.blockId
-      let step = g.blockId
-      let matched = g.blockId
-      let done = g.blockId
-      g.branch(g.compare(EqualComparison, aLen, bLen), checkLoop, done)
-      g.current = checkLoop
-      let idxSlot = g.allocate(8)
-      g.store(idxSlot, g.constant(0))
-      g.jump(test)
-      g.current = test
-      g.branch(g.compare(LessComparison, g.load(idxSlot), aLen), body, matched)
-      g.current = body
-      let idx = g.load(idxSlot)
-      let aByte = g.load(g.emit(IrInstruction(op: OffsetAddressOp, offset: 0),
-        [aData, idx], AddressType), UInt8Type)
-      let bByte = g.load(g.emit(IrInstruction(op: OffsetAddressOp, offset: 0),
-        [bData, idx], AddressType), UInt8Type)
-      g.branch(g.compare(EqualComparison, aByte, bByte), step, done)
-      g.current = step
-      g.store(idxSlot, g.binary(AddOp, idx, g.constant(1)))
-      g.jump(test)
-      g.current = matched
-      g.store(outSlot, equalVal)
-      g.jump(done)
-      g.current = done
-      return g.load(outSlot, irs.BoolType)
+      if e.sval in ["==", "!="]:
+        let equalVal = g.constant(if e.sval == "==": 1 else: 0, irs.BoolType)
+        let diffVal = g.constant(if e.sval == "==": 0 else: 1, irs.BoolType)
+        g.store(outSlot, diffVal)
+        let checkLoop = g.blockId
+        let test = g.blockId
+        let body = g.blockId
+        let step = g.blockId
+        let matched = g.blockId
+        let done = g.blockId
+        g.branch(g.compare(EqualComparison, aLen, bLen), checkLoop, done)
+        g.current = checkLoop
+        let idxSlot = g.allocate(8)
+        g.store(idxSlot, g.constant(0))
+        g.jump(test)
+        g.current = test
+        g.branch(g.compare(LessComparison, g.load(idxSlot), aLen), body, matched)
+        g.current = body
+        let idx = g.load(idxSlot)
+        let aByte = g.load(g.emit(IrInstruction(op: OffsetAddressOp, offset: 0),
+          [aData, idx], AddressType), UInt8Type)
+        let bByte = g.load(g.emit(IrInstruction(op: OffsetAddressOp, offset: 0),
+          [bData, idx], AddressType), UInt8Type)
+        g.branch(g.compare(EqualComparison, aByte, bByte), step, done)
+        g.current = step
+        g.store(idxSlot, g.binary(AddOp, idx, g.constant(1)))
+        g.jump(test)
+        g.current = matched
+        g.store(outSlot, equalVal)
+        g.jump(done)
+        g.current = done
+        return g.load(outSlot, irs.BoolType)
+      else:
+        let cmpOp =
+          case e.sval
+          of "<": LessComparison
+          of "<=": LessEqualComparison
+          of ">": GreaterComparison
+          else: GreaterEqualComparison
+        let minSlot = g.allocate(8)
+        let useA = g.blockId
+        let useB = g.blockId
+        let loopInit = g.blockId
+        let test = g.blockId
+        let body = g.blockId
+        let diffBlock = g.blockId
+        let step = g.blockId
+        let tieBlock = g.blockId
+        let done = g.blockId
+        g.branch(g.compare(LessComparison, aLen, bLen), useA, useB)
+        g.current = useA
+        g.store(minSlot, aLen)
+        g.jump(loopInit)
+        g.current = useB
+        g.store(minSlot, bLen)
+        g.jump(loopInit)
+        g.current = loopInit
+        let minLen = g.load(minSlot)
+        let idxSlot = g.allocate(8)
+        g.store(idxSlot, g.constant(0))
+        g.jump(test)
+        g.current = test
+        g.branch(g.compare(LessComparison, g.load(idxSlot), minLen), body, tieBlock)
+        g.current = body
+        let idx = g.load(idxSlot)
+        let aByte = g.convert(g.load(g.emit(IrInstruction(op: OffsetAddressOp, offset: 0),
+          [aData, idx], AddressType), UInt8Type), Int64Type)
+        let bByte = g.convert(g.load(g.emit(IrInstruction(op: OffsetAddressOp, offset: 0),
+          [bData, idx], AddressType), UInt8Type), Int64Type)
+        g.branch(g.compare(EqualComparison, aByte, bByte), step, diffBlock)
+        g.current = diffBlock
+        g.store(outSlot, g.compare(cmpOp, aByte, bByte))
+        g.jump(done)
+        g.current = step
+        g.store(idxSlot, g.binary(AddOp, idx, g.constant(1)))
+        g.jump(test)
+        g.current = tieBlock
+        g.store(outSlot, g.compare(cmpOp, aLen, bLen))
+        g.jump(done)
+        g.current = done
+        return g.load(outSlot, irs.BoolType)
+    if e.sval in ["+", "*", "-", "==", "!="] and e.kids[0].typ != nil and
+        e.kids[0].typ.kind == SetType:
+      let st = e.kids[0].typ
+      let aAddr =
+        if e.kids[0].kind in {IdentExpr, FieldExpr, IndexExpr}: g.path(e.kids[0])
+        else: g.expression(e.kids[0])
+      let opName =
+        case e.sval
+        of "+": "union"
+        of "*": "inter"
+        of "-": "diff"
+        else: "eq"
+      var host = NativeHost(kind: ContainerHost, operation: opName,
+        receiverType: g.layout(st),
+        resultType: g.layout(e.typ))
+      let args = g.packed(@[e.kids[1]], host)
+      let output = g.allocType(e.typ)
+      g.hostCall(host, aAddr, args, output)
+      if e.sval == "!=":
+        let eqVal = g.read(output, e.typ)
+        return g.binary(XorOp, eqVal, g.constant(1, irs.BoolType))
+      return if aggregate(e.typ): output else: g.read(output, e.typ)
     let a = g.expression(e.kids[0])
     if e.sval in ["and", "or"]:
       let output = g.allocate(1, 1)

@@ -178,6 +178,15 @@ static bool $N_reserve($N *s, int64_t k) {
         g.put "  memset(&s->m_data[s->m_len], 0, sizeof(out));"
       g.put "  return out;"
       g.put "}"
+    g.put "static void " & n & "_delete(" & n & " *s, int64_t idx) {"
+    if ownsElements:
+      g.put "  ni_drop_" & child & "(&s->m_data[idx]);"
+    g.put "  int64_t tail = s->m_len - idx - 1;"
+    g.put "  if (tail > 0) memmove(&s->m_data[idx], &s->m_data[idx + 1], (size_t)tail * sizeof(" & elem & "));"
+    g.put "  --s->m_len;"
+    if ownsElements:
+      g.put "  memset(&s->m_data[s->m_len], 0, sizeof(" & elem & "));"
+    g.put "}"
     if not ownsElements:
       let optional = cBase(optOf(t.elem))
       if bigRet(optOf(t.elem)):

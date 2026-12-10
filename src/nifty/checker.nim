@@ -733,15 +733,16 @@ proc sumFactKey(a, b: string): string =
 proc mapFactKey(c: Ctx, m: Expr, k: Expr): string =
   ## The containment-predicate key "m@k" for a stable map/key pair, or ""
   ## when either side cannot carry a fact.
-  if m.kind != IdentExpr or not c.factEligibleIdent(m):
+  let mp = c.stablePathName(m)
+  if mp == "":
     return ""
   let kv = c.tryConstEval(k)
   if kv.known:
-    return m.sval & "@=" & $kv.val
+    return mp & "@=" & $kv.val
   if k.kind == StrExpr:
-    return m.sval & "@=s" & k.sval
+    return mp & "@=s" & k.sval
   if k.kind == IdentExpr and c.factEligibleIdent(k):
-    return m.sval & "@" & k.sval
+    return mp & "@" & k.sval
   ""
 
 proc factOrLenName(c: Ctx, e: Expr): string =
@@ -1791,6 +1792,21 @@ proc checkDynamicMethod(c: var Ctx, e: Expr, bt: Typ): Typ =
         markConsumedOwner(e.kids[1])
         e.moveAppend = true
     result = Typ(kind: BoolType)
+  of "delete":
+    arity(1)
+    if bt.kind != SeqType:
+      err(e.line, "delete requires a sequence")
+    integer(1)
+    let idxFact = exprFact(e.kids[1])
+    if idxFact.lo < 0:
+      err(e.kids[1].line, "cannot prove delete index is nonnegative")
+    let indexKey = c.indexFactKey(e.kids[0], e.kids[1])
+    if not (idxFact.hi < length.lo or (indexKey != "" and indexKey in c.facts)):
+      err(e.line, "cannot prove delete index (" & rangeStr(idxFact) &
+        ") is below the length (length is at least " & $length.lo & "); test .len first")
+    if key != "":
+      c.facts[key] = Fact(lo: max(length.lo - 1, 0'i64), hi: max(length.hi - 1, 0'i64))
+    result = nil
   of "pop":
     arity(0)
     if bt.kind != SeqType:
@@ -2186,6 +2202,10 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
         return e.typ
       case e.sval
       of "+", "-", "*", "/", "%":
+        if e.sval in ["+", "-", "*"] and a.kind == SetType and b.kind == SetType and
+            not a.opt and not b.opt and typeEq(a, b):
+          e.typ = a
+          return e.typ
         if a.kind != IntType or b.kind != IntType:
           err(e.line, "'" & e.sval & "' needs int operands, got " & $a & " and " & $b)
         let af = exprFact(e.kids[0])
@@ -2301,14 +2321,20 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
           e.setFact Fact(lo: lo, hi: hi, notZero: lo > 0)
         e.typ = intType()
       of "<", "<=", ">", ">=":
-        if a.kind != IntType or b.kind != IntType:
-          err(e.line, "'" & e.sval & "' needs int operands, got " & $a & " and " & $b)
+        let bothStrings = a.kind in {StringType, StringLitType} and
+          b.kind in {StringType, StringLitType} and not a.opt and not b.opt
+        if not bothStrings and (a.kind != IntType or b.kind != IntType):
+          err(e.line, "'" & e.sval & "' needs int or string operands, got " &
+            $a & " and " & $b)
         e.typ = Typ(kind: BoolType)
       of "==", "!=":
         let bothStrings = a.kind in {StringType, StringLitType} and
           b.kind in {StringType, StringLitType} and not a.opt and not b.opt
-        if not bothStrings and (not typeEq(a, b) or a.kind notin {IntType, BoolType}):
-          err(e.line, "'" & e.sval & "' needs two ints, bools, or strings, got " &
+        let bothSets = a.kind == SetType and b.kind == SetType and
+          not a.opt and not b.opt and typeEq(a, b)
+        if not bothStrings and not bothSets and
+            (not typeEq(a, b) or a.kind notin {IntType, BoolType}):
+          err(e.line, "'" & e.sval & "' needs two ints, bools, strings, or sets, got " &
             $a & " and " & $b)
         e.typ = Typ(kind: BoolType)
       else:
@@ -2623,6 +2649,23 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
           if key != "":
             c.facts[key] = Fact(lo: lf.lo, hi: min(lf.hi + 1, bt.len))
           e.typ = Typ(kind: BoolType)
+      of "delete":
+        if bt.kind != SeqType:
+          err(e.line, $bt & " has no method 'delete'")
+        if nArgs != 1:
+          err(e.line, "delete takes one argument")
+        if c.expectVal(e.kids[1]).kind != IntType:
+          err(e.kids[1].line, "delete index must be an int")
+        let idxFact = exprFact(e.kids[1])
+        if idxFact.lo < 0:
+          err(e.kids[1].line, "cannot prove delete index is nonnegative")
+        let indexKey = c.indexFactKey(e.kids[0], e.kids[1])
+        if not (idxFact.hi < lf.lo or (indexKey != "" and indexKey in c.facts)):
+          err(e.line, "cannot prove delete index (" & rangeStr(idxFact) &
+            ") is below the length (length is at least " & $lf.lo & "); test .len first")
+        if key != "":
+          c.facts[key] = Fact(lo: max(lf.lo - 1, 0'i64), hi: max(lf.hi - 1, 0'i64))
+        e.typ = nil
       of "pop":
         if nArgs != 0:
           err(e.line, "pop takes no arguments")
@@ -3485,10 +3528,11 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
         # m[k] = v: strict insert-or-update. Dense: the key must fit the
         # range (there is a slot for every key). Sparse: prove presence
         # (update) or room (insert). Either way the key is present after.
-        if s.lhs.kids[0].kind != IdentExpr:
-          err(s.lhs.line, "write a map through a plain variable name")
-        if not s.lhs.kids[0].mut:
-          err(s.lhs.line, "cannot mutate immutable '" & s.lhs.kids[0].sval & "'")
+        let mapRoot = s.lhs.kids[0].rootIdent
+        if s.lhs.kids[0].kind notin {IdentExpr, FieldExpr} or mapRoot.kind != IdentExpr:
+          err(s.lhs.line, "write a map through a variable or field path")
+        if not mapRoot.mut:
+          err(s.lhs.line, "cannot mutate immutable '" & mapRoot.sval & "'")
         var kt = c.expectVal(s.lhs.kids[1])
         if bt.kind == SparseMapType and c.coerceStrLit(s.lhs.kids[1], bt.elem):
           kt = bt.elem
@@ -3527,11 +3571,12 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
             ") fits " & $bt.val)
         checkCopyRange(s.rhs, bt.val)
         let mname = s.lhs.kids[0].sval
-        c.markModified(mname)
+        c.markModified(mapRoot.sval)
         let pk = c.mapFactKey(s.lhs.kids[0], s.lhs.kids[1])
         var lkey = ""
-        if c.factEligibleIdent(s.lhs.kids[0]):
-          lkey = mname & ".len"
+        let mp = c.stablePathName(s.lhs.kids[0])
+        if mp != "":
+          lkey = mp & ".len"
         let cap = if bt.kind == DenseMapType: bt.setSize else: bt.len
         var lf = Fact(lo: 0, hi: cap)
         if lkey != "":

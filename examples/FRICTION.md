@@ -42,9 +42,7 @@ Friction points observed while porting Project Euler (`examples/euler/`) and Adv
 
 13. ~~**No countdown / reverse `for` loop (`countdown(hi, lo)`)**~~ *(FIXED: both `for i in countdown(hi, lo):` and `for i in hi downto lo:` implemented across all backends and loop unrolling)*
 
-14. **No `seq.delete(idx)` for ordered removal**
-    - Observed in: `examples/euler/p024_lexicographic_permutations.nifty`
-    - Removing an element at index `pick` while preserving order requires a manual shift loop plus `pop()`.
+14. ~~**No `seq.delete(idx)` for ordered removal**~~ *(FIXED: `seq.delete(idx)` implemented for both fixed `seq[N, T]` and dynamic `seq[T]` — including owner drops — across all backends)*
 
 15. **Binding `let m = s.len` loses the `i < s.len` index predicate in `for i in 0 ..< m:`**
     - Observed in: `examples/rosetta/strings/rabin_karp.nifty`
@@ -132,17 +130,11 @@ Friction points observed while porting Project Euler (`examples/euler/`) and Adv
     - Observed in: `examples/advent/day198_optional_struct_field_chain.nifty`
     - Calling `Config(none, none, none)` where `Config`'s fields are optional (`1 .. 65535?`, `RetryCfg?`) fails with `none needs an optional destination`, requiring pre-declaring typed `let noPort: 1 .. 65535? = none` locals first.
 
-40. **Index-assigning a `map` field inside an object (`m.buckets[k] = v`) is rejected**
-    - Observed in: `examples/advent/day202_nested_map_in_object.nifty`
-    - Writing `m.buckets[k] = v` on a dense `map` field inside a `var` struct fails with `write a map through a plain variable name`, whereas `m.buckets.put(k, v)` works on the same field.
+40. ~~**Index-assigning a `map` field inside an object (`m.buckets[k] = v`) is rejected**~~ *(FIXED: `m.field[k] = v` and `mapFactKey` containment tracking now work on object field paths for both dense and sparse maps)*
 
-41. **Strings (`string[N]` / `string`) do not support lexicographic `<`/`>` ordering operators**
-    - Observed in: `examples/advent/day213_generic_with_swap_sort.nifty`
-    - Instantiating a generic `selectionSort(xs: var array[$N, $T])` that compares `xs[j] < xs[best]` on `string[8]` fails with `'<' needs int operands, got string[8] and string[8]` (even though `==`/`!=` and sorted `map[N, string[K], V]` keys are supported).
+41. ~~**Strings (`string[N]` / `string`) do not support lexicographic `<`/`>` ordering operators**~~ *(FIXED: byte-wise unsigned UTF-8 `<`, `<=`, `>`, `>=` implemented for `string[N]`, `string`, and literals across all backends)*
 
-42. **`set[lo .. hi]` has no binary set operators (`+`, `*`, `-`, `==`) or `in` membership syntax**
-    - Observed in: `examples/advent/day247_set_bitset_algebra_laws.nifty`
-    - Writing `a + b`, `a * b`, `a - b`, or `i in s` on `set[0 .. 63]` is rejected (`'+' needs int operands, got set[0 .. 63] and set[0 .. 63]`, `expected ':'`), requiring `.contains(i)` and manual `for x in a:` loops for union, intersection, difference, and equality.
+42. ~~**`set[lo .. hi]` has no binary set operators (`+`, `*`, `-`, `==`) or `in` membership syntax**~~ *(FIXED: `a + b`, `a * b`, `a - b`, `a == b`, `a != b` implemented for `set[lo .. hi]` across all backends, plus `x in c` / `x notin c` syntax for `set`, `map`, and `string`)*
 
 43. ~~**`const` declarations are only allowed at module top level, not inside `proc`/`func`/`thread` bodies**~~ *(FIXED: block-scoped local `const` declarations are now parsed, evaluated for types/`max` bounds, and emitted as exact-range `let` bindings)*
 

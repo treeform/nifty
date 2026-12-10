@@ -10,6 +10,13 @@ type
       {.cdecl, raises: [].}
     release*: proc(address: pointer) {.cdecl, raises: [].}
 
+proc popcount64(x0: uint64): int64 =
+  var x = x0
+  x = x - ((x shr 1) and 0x5555555555555555'u64)
+  x = (x and 0x3333333333333333'u64) + ((x shr 2) and 0x3333333333333333'u64)
+  x = (x + (x shr 4)) and 0x0F0F0F0F0F0F0F0F'u64
+  int64((x * 0x0101010101010101'u64) shr 56)
+
 proc cRealloc(address: pointer, bytes: csize_t): pointer
     {.importc: "realloc", header: "<stdlib.h>", raises: [].}
 proc cFree(address: pointer)
@@ -659,6 +666,20 @@ proc executeDynamic(host: NativeHost, layouts: seq[NativeLayout],
     copyMem(output, slot, int(elementBytes))
     if layouts[layout.elem].owned:
       zeroMem(slot, int(elementBytes))
+  of "delete":
+    let idx = argumentInteger(0)
+    let n = length(receiver)
+    let slot = at(dataSlot(receiver), idx * elementBytes)
+    if layouts[layout.elem].owned:
+      dropOwned(layouts, layout.elem, slot, memory)
+    let tail = n - idx - 1
+    if tail > 0:
+      moveMem(slot, at(dataSlot(receiver), (idx + 1) * elementBytes),
+        int(tail * elementBytes))
+    dec length(receiver)
+    if layouts[layout.elem].owned:
+      zeroMem(at(dataSlot(receiver), length(receiver) * elementBytes),
+        int(elementBytes))
   of "get":
     zeroMem(output, int(layouts[host.resultType].bytes))
     let index = argumentInteger(0)
@@ -842,6 +863,15 @@ proc executeContainer*(host: NativeHost, layouts: seq[NativeLayout],
         copyMem(output, at(receiver,
           int64(layout.dataOffset) + length(receiver) * elementSize),
           int(elementSize))
+    of "delete":
+      let idx = argumentInteger(0)
+      let n = length(receiver)
+      let tail = n - idx - 1
+      if tail > 0:
+        moveMem(at(receiver, int64(layout.dataOffset) + idx * elementSize),
+          at(receiver, int64(layout.dataOffset) + (idx + 1) * elementSize),
+          int(tail * elementSize))
+      dec length(receiver)
     else:
       discard
   of StringType:
@@ -919,6 +949,35 @@ proc executeContainer*(host: NativeHost, layouts: seq[NativeLayout],
     else:
       discard
   of SetType, DenseMapType:
+    if layout.kind == SetType and host.operation in ["union", "inter", "diff", "eq"]:
+      let
+        other = argument(0)
+        words = (layout.upper - layout.lower + 64) shr 6
+      if host.operation == "eq":
+        var same = length(receiver) == length(other)
+        if same:
+          for i in 0 ..< words:
+            let wa = cast[ptr uint64](at(receiver, int64(layout.dataOffset) + i * 8))[]
+            let wb = cast[ptr uint64](at(other, int64(layout.dataOffset) + i * 8))[]
+            if wa != wb:
+              same = false
+              break
+        boolean(same)
+        return
+      zeroMem(output, int(layout.bytes))
+      var cnt = 0'i64
+      for i in 0 ..< words:
+        let wa = cast[ptr uint64](at(receiver, int64(layout.dataOffset) + i * 8))[]
+        let wb = cast[ptr uint64](at(other, int64(layout.dataOffset) + i * 8))[]
+        let wr =
+          case host.operation
+          of "union": wa or wb
+          of "inter": wa and wb
+          else: wa and (not wb)
+        cast[ptr uint64](at(output, int64(layout.dataOffset) + i * 8))[] = wr
+        cnt += popcount64(wr)
+      length(output) = cnt
+      return
     let
       key = argumentInteger(0)
       inRange = key >= layout.lower and key <= layout.upper

@@ -1,0 +1,22 @@
+object Ledger =
+  counts: map[0 .. 15, 0 .. 100]
+  labels: map[8, string[12], 0 .. 100]
+
+thread main() =
+  var lg: Ledger
+  lg.counts[3] = 40
+  lg.counts[7] = 60
+  discard lg.labels.put("alpha", 11)
+  if "alpha" in lg.labels:
+    lg.labels["alpha"] = 22
+
+  var c3: 0 .. 100 = 0
+  if 3 in lg.counts:
+    c3 = lg.counts[3]
+  let miss9 = 9 notin lg.counts
+  var al: 0 .. 100 = 0
+  if "alpha" in lg.labels:
+    al = lg.labels["alpha"]
+  let noBeta = "beta" notin lg.labels
+
+  echo c3, " ", miss9, " ", al, " ", noBeta

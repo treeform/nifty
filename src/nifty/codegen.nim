@@ -240,8 +240,8 @@ proc genExpr(g: var Gen, e: Expr): string =
   of NotExpr:
     "(!" & g.genExpr(e.kids[0]) & ")"
   of BinExpr:
-    let isStrCmp = e.sval in ["==", "!="] and e.kids[0].typ != nil and
-      e.kids[0].typ.kind in {StringType, StringLitType}
+    let isStrCmp = e.sval in ["==", "!=", "<", "<=", ">", ">="] and
+      e.kids[0].typ != nil and e.kids[0].typ.kind in {StringType, StringLitType}
     if isStrCmp:
       proc strSlice(g: var Gen, x: Expr): string =
         if x.kind == StrExpr and (x.typ == nil or x.typ.kind == StringLitType):
@@ -249,8 +249,23 @@ proc genExpr(g: var Gen, e: Expr): string =
         else:
           let v = g.genExpr(x)
           "(const char *)(" & v & ").m_data, (" & v & ").m_len"
-      let eq = "ni_streq(" & strSlice(g, e.kids[0]) & ", " & strSlice(g, e.kids[1]) & ")"
-      return if e.sval == "==": "(" & eq & ")" else: "(!" & eq & ")"
+      if e.sval in ["==", "!="]:
+        let eq = "ni_streq(" & strSlice(g, e.kids[0]) & ", " & strSlice(g, e.kids[1]) & ")"
+        return if e.sval == "==": "(" & eq & ")" else: "(!" & eq & ")"
+      let cmp = "ni_strcmp(" & strSlice(g, e.kids[0]) & ", " & strSlice(g, e.kids[1]) & ")"
+      return "(" & cmp & " " & e.sval & " 0)"
+    let isSetOp = e.sval in ["+", "*", "-", "==", "!="] and
+      e.kids[0].typ != nil and e.kids[0].typ.kind == SetType
+    if isSetOp:
+      let st = cBase(e.kids[0].typ)
+      let a = g.genExpr(e.kids[0])
+      let b = g.genExpr(e.kids[1])
+      case e.sval
+      of "+": return st & "_union(" & a & ", " & b & ")"
+      of "*": return st & "_inter(" & a & ", " & b & ")"
+      of "-": return st & "_diff(" & a & ", " & b & ")"
+      of "==": return st & "_eq(" & a & ", " & b & ")"
+      else: return "(!" & st & "_eq(" & a & ", " & b & "))"
     let a = g.genExpr(e.kids[0])
     let b = g.genExpr(e.kids[1])
     let isFloat = e.kids[0].typ != nil and e.kids[0].typ.kind == FloatType
@@ -660,7 +675,7 @@ proc genOrdered(g: var Gen, e: Expr): string =
       dec g.ind
       g.put "}"
       t
-    elif e.sval in ["==", "!="] and e.kids[0].typ != nil and
+    elif e.sval in ["==", "!=", "<", "<=", ">", ">="] and e.kids[0].typ != nil and
         e.kids[0].typ.kind in {StringType, StringLitType}:
       proc strSliceOrd(g: var Gen, x: Expr): string =
         if x.kind == StrExpr and (x.typ == nil or x.typ.kind == StringLitType):
@@ -673,8 +688,25 @@ proc genOrdered(g: var Gen, e: Expr): string =
           "(const char *)(" & v & ").m_data, (" & v & ").m_len"
       let a = strSliceOrd(g, e.kids[0])
       let b = strSliceOrd(g, e.kids[1])
-      let eq = "ni_streq(" & a & ", " & b & ")"
-      g.tempFor(e, if e.sval == "==": "(" & eq & ")" else: "(!" & eq & ")")
+      if e.sval in ["==", "!="]:
+        let eq = "ni_streq(" & a & ", " & b & ")"
+        g.tempFor(e, if e.sval == "==": "(" & eq & ")" else: "(!" & eq & ")")
+      else:
+        let cmp = "ni_strcmp(" & a & ", " & b & ")"
+        g.tempFor(e, "(" & cmp & " " & e.sval & " 0)")
+    elif e.sval in ["+", "*", "-", "==", "!="] and e.kids[0].typ != nil and
+        e.kids[0].typ.kind == SetType:
+      let st = cBase(e.kids[0].typ)
+      let a = g.genOrdered(e.kids[0])
+      let b = g.genOrdered(e.kids[1])
+      let expr =
+        case e.sval
+        of "+": st & "_union(" & a & ", " & b & ")"
+        of "*": st & "_inter(" & a & ", " & b & ")"
+        of "-": st & "_diff(" & a & ", " & b & ")"
+        of "==": st & "_eq(" & a & ", " & b & ")"
+        else: "(!" & st & "_eq(" & a & ", " & b & "))"
+      g.tempFor(e, expr)
     else:
       let a = g.genOrdered(e.kids[0])
       let b = g.genOrdered(e.kids[1])
@@ -1319,6 +1351,20 @@ const cPrelude = """
 static bool ni_streq(const char *a, int64_t alen, const char *b, int64_t blen) {
   return alen == blen && (alen == 0 || memcmp(a, b, (size_t)alen) == 0);
 }
+static int ni_strcmp(const char *a, int64_t alen, const char *b, int64_t blen) {
+  int64_t n = alen < blen ? alen : blen;
+  if (n > 0) {
+    int r = memcmp(a, b, (size_t)n);
+    if (r != 0) return r;
+  }
+  return alen < blen ? -1 : (alen > blen ? 1 : 0);
+}
+static int64_t ni_popcount64(uint64_t x) {
+  x = x - ((x >> 1) & 0x5555555555555555ULL);
+  x = (x & 0x3333333333333333ULL) + ((x >> 2) & 0x3333333333333333ULL);
+  x = (x + (x >> 4)) & 0x0F0F0F0F0F0F0F0FULL;
+  return (int64_t)((x * 0x0101010101010101ULL) >> 56);
+}
 #include <pthread.h>
 #include <stdlib.h>
 #ifdef _WIN32
@@ -1553,6 +1599,10 @@ proc emitTypeDefs(g: var Gen, t: Typ) =
       "LL) return false; s->m_data[s->m_len] = v; s->m_len += 1; return true; }"
     g.put "static " & e & " " & n & "_pop(" & n &
       " *s) { s->m_len -= 1; return s->m_data[s->m_len]; }"
+    g.put "static void " & n & "_delete(" & n &
+      " *s, int64_t idx) { int64_t tail = s->m_len - idx - 1; " &
+      "if (tail > 0) memmove(&s->m_data[idx], &s->m_data[idx + 1], (size_t)tail * sizeof(" &
+      e & ")); s->m_len -= 1; }"
     g.put "static void " & n & "_clear(" & n & " *s) { s->m_len = 0; }"
   of StringType:
     let key = mangle(t)
@@ -1855,6 +1905,18 @@ proc emitTypeDefs(g: var Gen, t: Typ) =
       ") & 63)) & 1; }"
     g.put "static void " & n & "_clear(" & n &
       " *s) { memset(s, 0, sizeof(*s)); }"
+    g.put "static " & n & " " & n & "_union(" & n & " a, " & n & " b) {"
+    g.put "  " & n & " r = {0}; for (int64_t i = 0; i < " & $words & "LL; ++i) { " &
+      "r.m_bits[i] = a.m_bits[i] | b.m_bits[i]; r.m_len += ni_popcount64(r.m_bits[i]); } return r; }"
+    g.put "static " & n & " " & n & "_inter(" & n & " a, " & n & " b) {"
+    g.put "  " & n & " r = {0}; for (int64_t i = 0; i < " & $words & "LL; ++i) { " &
+      "r.m_bits[i] = a.m_bits[i] & b.m_bits[i]; r.m_len += ni_popcount64(r.m_bits[i]); } return r; }"
+    g.put "static " & n & " " & n & "_diff(" & n & " a, " & n & " b) {"
+    g.put "  " & n & " r = {0}; for (int64_t i = 0; i < " & $words & "LL; ++i) { " &
+      "r.m_bits[i] = a.m_bits[i] & ~b.m_bits[i]; r.m_len += ni_popcount64(r.m_bits[i]); } return r; }"
+    g.put "static bool " & n & "_eq(" & n & " a, " & n & " b) {"
+    g.put "  if (a.m_len != b.m_len) return false; " &
+      "for (int64_t i = 0; i < " & $words & "LL; ++i) { if (a.m_bits[i] != b.m_bits[i]) return false; } return true; }"
   else:
     discard
 

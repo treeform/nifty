@@ -1,0 +1,23 @@
+proc sortStrs(xs: var array[$N, $T]) =
+  for i in 0 ..< $N:
+    var best: 0 ..< $N = i
+    for j in i + 1 ..< $N:
+      if xs[j] < xs[best]:
+        best = j
+    swap(xs[i], xs[best])
+
+thread main() =
+  var words: array[4, string[8]] = ["pear", "apple", "banana", "apricot"]
+  sortStrs(words)
+
+  var dyn: string
+  discard dyn.copyFrom("café-nifty")
+  let hasCafe = "café" in dyn
+  let noZzz = "zzz" notin dyn
+  let ord1 = "apple" < "apricot"
+  let ord2 = "apricot" <= "apricot"
+  let ord3 = "pear" > "banana"
+  let ord4 = "banana" >= "pear"
+  let ord5 = dyn > "caf"
+
+  echo words[0], " ", words[1], " ", words[2], " ", words[3], " ", hasCafe, " ", noZzz, " ", ord1, " ", ord2, " ", ord3, " ", ord4, " ", ord5

@@ -1,0 +1,19 @@
+thread main() =
+  var a: set[0 .. 127]
+  var b: set[0 .. 127]
+  for x in [1, 5, 64, 100]:
+    a.incl(x)
+  for x in [5, 10, 100, 120]:
+    b.incl(x)
+
+  let u = a + b       # {1, 5, 10, 64, 100, 120} -> len 6
+  let inter = a * b   # {5, 100} -> len 2
+  let diff = a - b    # {1, 64} -> len 2
+  let eq1 = (a + b) == (b + a)
+  let eq2 = a == b
+  let neq = a != b
+  let has64 = 64 in diff
+  let no100 = 100 notin diff
+  let has120 = 120 in u
+
+  echo u.len, " ", inter.len, " ", diff.len, " ", eq1, " ", eq2, " ", neq, " ", has64, " ", no100, " ", has120

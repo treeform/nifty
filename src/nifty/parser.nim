@@ -735,6 +735,17 @@ proc parseCmp(p: var Parser): Expr =
     let op = p.next.text
     result = Expr(kind: BinExpr, line: result.line, sval: op,
       kids: @[result, p.parseBitOr()])
+  elif p.atIdent("in"):
+    let line = p.next.line
+    let rhs = p.parseBitOr()
+    result = Expr(kind: MethodExpr, line: line, sval: "contains",
+      kids: @[rhs, result])
+  elif p.atIdent("notin"):
+    let line = p.next.line
+    let rhs = p.parseBitOr()
+    result = Expr(kind: NotExpr, line: line,
+      kids: @[Expr(kind: MethodExpr, line: line, sval: "contains",
+        kids: @[rhs, result])])
 
 proc parseNot(p: var Parser): Expr =
   if p.atIdent("not"):
