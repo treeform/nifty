@@ -1,9 +1,9 @@
-# Advent Day 272: Sparse `map[4, 0 .. 100000, 0 .. 500]` Full-Capacity & Eviction
+# Advent Day 272: Sparse `table[4, 0 .. 100000, 0 .. 500]` Full-Capacity & Eviction
 # Fills a 4-slot sparse integer-keyed map to capacity, verifies that a 5th `put`
 # returns `false`, removes one key, and confirms re-insertion succeeds.
 
 thread main() =
-  var cache: map[4, 0 .. 100000, 0 .. 500]
+  var cache: table[4, 0 .. 100000, 0 .. 500]
   let p1 = cache.put(1001, 10)
   let p2 = cache.put(2002, 20)
   let p3 = cache.put(3003, 30)

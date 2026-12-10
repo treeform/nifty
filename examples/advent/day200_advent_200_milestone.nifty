@@ -3,7 +3,7 @@
 # 200+ Advent, and 250+ Rosetta examples (660 total).
 
 thread main() =
-  var counts: map[4, string[12], 0 .. 1000]
+  var counts: table[4, string[12], 0 .. 1000]
   discard counts.put("euler", 200)
   discard counts.put("advent", 205)
   discard counts.put("rosetta", 255)

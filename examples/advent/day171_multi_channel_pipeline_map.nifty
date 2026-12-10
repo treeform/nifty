@@ -1,4 +1,4 @@
-# Advent-style Day 171: 3-Stage Channel Pipeline into Dense `map[0 .. 7, 0 .. 10000]`
+# Advent-style Day 171: 3-Stage Channel Pipeline into Dense `table[0 .. 7, 0 .. 10000]`
 # Stage 1 emits keyed samples, Stage 2 transforms values, and `main` aggregates
 # per-bucket sums in a dense map and prints the total and peak bucket.
 
@@ -21,7 +21,7 @@ thread transformer() =
       cookedCh.send(Sample(s.bucket, nv))
 
 thread main() =
-  var totals: map[0 .. 7, 0 .. 10000]
+  var totals: table[0 .. 7, 0 .. 10000]
   for _ in 0 ..< 24:
     let s = cookedCh.recv()
     let prev = totals.get(s.bucket, 0)

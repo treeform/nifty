@@ -35,7 +35,7 @@ thread main() =
   #     S(4k+3) = 6*S(2k+1) - 8*S(k) - 1
   #   Otherwise, peel off individual f(n) until n % 4 == 3!
   var keys: seq[0 .. MAX_N]
-  var seen: map[MEMO_CAP, 0 .. MAX_N, 0 .. MOD9]
+  var seen: table[MEMO_CAP, 0 .. MAX_N, 0 .. MOD9]
   discard seen.put(0, 0)
   discard seen.put(1, 1)
   discard seen.put(2, 2)

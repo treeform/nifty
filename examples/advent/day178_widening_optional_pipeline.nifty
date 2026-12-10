@@ -1,6 +1,6 @@
 # Advent-style Day 178: Widening Optional Ranges (`0 .. 50?` -> `0 .. 500?`) in `seq` & `map`
 # Exercises optional range widening across function returns, `seq[0 .. 500?]`,
-# `map[0 .. 7, 0 .. 500?]`, and `.or(default)` unwrapping.
+# `table[0 .. 7, 0 .. 500?]`, and `.or(default)` unwrapping.
 
 func sensorRead(id: 0 .. 7): 0 .. 50? =
   if id % 2 == 0:
@@ -12,7 +12,7 @@ func widenRead(id: 0 .. 7): 0 .. 500? =
 
 thread main() =
   var buf: seq[0 .. 500?]
-  var table: map[0 .. 7, 0 .. 500?]
+  var table: table[0 .. 7, 0 .. 500?]
 
   for id in 0 .. 7:
     let v = widenRead(id)

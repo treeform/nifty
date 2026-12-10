@@ -21,13 +21,13 @@ thread consumer() =
     show(queue.pop())
   if queue.len > 0:
     show(queue.pop())
-  var dense: map[0 .. 2, U]
+  var dense: table[0 .. 2, U]
   dense.put(0, A(3))
   show(dense.get(0, B(4)))
   show(dense.get(1, B(4)))
   dense[1] = B(5)
   show(dense[1])
-  var sparse: map[2, int, U]
+  var sparse: table[2, int, U]
   echo sparse.put(0, A(6))
   if sparse.contains(0):
     show(sparse[0])

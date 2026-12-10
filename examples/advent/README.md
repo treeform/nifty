@@ -18,7 +18,7 @@ nim r --hints:off examples/advent/run_all.nim --backend:interp
 - `day03_maze_shortest_path.nifty` — 2D grid BFS maze shortest path
 - `day04_stack_vm.nifty` — Tagged-union (`union`) stack bytecode VM
 - `day05_falling_sand.nifty` — 2D cellular falling sand simulation
-- `day06_word_frequency.nifty` — Sparse string-keyed `map[32, string[16], 0 .. 100]`
+- `day06_word_frequency.nifty` — Sparse string-keyed `table[32, string[16], 0 .. 100]`
 - `day07_expression_eval.nifty` — Multi-digit arithmetic expression parser & evaluator
 - `day08_robot_grid.nifty` — 2D robot navigation with visited `set[0 .. 1023]`
 - `day09_parallel_hash_search.nifty` — Two-thread parallel bitwise hash prefix search via `channel`

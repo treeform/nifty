@@ -1,4 +1,4 @@
-# Advent Day 279: Sparse `map[8, string[12], Item]` Storing Struct Values
+# Advent Day 279: Sparse `table[8, string[12], Item]` Storing Struct Values
 # Populates a sparse string-keyed map with `object Item` structs, updates an
 # entry via `.put`, removes one key, and aggregates values in sorted key order.
 
@@ -7,7 +7,7 @@ object Item =
   price: 1 .. 200
 
 thread main() =
-  var inv: map[8, string[12], Item]
+  var inv: table[8, string[12], Item]
   discard inv.put("apple", Item(10, 3))
   discard inv.put("bread", Item(4, 5))
   discard inv.put("cheese", Item(2, 12))

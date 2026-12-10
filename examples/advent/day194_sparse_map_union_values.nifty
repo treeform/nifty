@@ -1,4 +1,4 @@
-# Advent-style Day 194: Sparse `map[16, string[12], Val]` Storing Union Values
+# Advent-style Day 194: Sparse `table[16, string[12], Val]` Storing Union Values
 # Stores 3-variant tagged unions (`IntVal or BoolVal or PairVal`) in a sorted
 # sparse string-keyed map and folds them in ascending key order.
 
@@ -15,7 +15,7 @@ object PairVal =
 type Val = IntVal or BoolVal or PairVal
 
 thread main() =
-  var env: map[16, string[12], Val]
+  var env: table[16, string[12], Val]
   discard env.put("score", IntVal(420))
   discard env.put("active", BoolVal(true))
   discard env.put("pos", PairVal(15, 25))

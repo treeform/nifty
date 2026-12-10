@@ -1,1 +1,1 @@
-map_key_width.nifty:7: argument 1 of 'lookup': expected map[4, int, int], got map[4, uint8, int]
+map_key_width.nifty:7: argument 1 of 'lookup': expected table[4, int, int], got table[4, uint8, int]

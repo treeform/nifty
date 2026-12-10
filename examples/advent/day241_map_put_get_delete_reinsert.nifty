@@ -1,9 +1,9 @@
 # Advent Day 241: Dense Map Put, Overwrite, Remove, and Re-Insert Stress
-# Exercises dense `map[0 .. 31, 0 .. 1000]` through interleaved inserts,
+# Exercises dense `table[0 .. 31, 0 .. 1000]` through interleaved inserts,
 # overwrites, removals, re-insertions, membership checks, and sorted iteration.
 
 thread main() =
-  var m: map[0 .. 31, 0 .. 1000]
+  var m: table[0 .. 31, 0 .. 1000]
   for i in 0 .. 15:
     m[i * 2] = i * 10 + 5
 

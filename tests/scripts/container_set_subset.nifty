@@ -1,0 +1,9 @@
+thread main() =
+  var a: set[0 .. 127]
+  var b: set[0 .. 127]
+  var c: set[0 .. 127]
+  for x in [1, 70]: a.incl(x)
+  for x in [1, 70, 120]: b.incl(x)
+  for x in [1, 70]: c.incl(x)
+
+  echo (a <= b), " ", (a < b), " ", (a <= c), " ", (a < c), " ", (b >= a), " ", (b > a), " ", (b <= a)

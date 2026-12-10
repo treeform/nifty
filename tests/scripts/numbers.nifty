@@ -90,6 +90,6 @@ thread main() =
     total = total + float64(s)
   echo samples[1], " ", total
 
-  var curve: map[0 .. 3, float64]
+  var curve: table[0 .. 3, float64]
   curve[2] = 6.5
   echo curve[2], " ", curve.get(1, 0.0)

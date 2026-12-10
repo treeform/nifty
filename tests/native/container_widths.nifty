@@ -11,12 +11,12 @@ thread main() =
   if ring.len > 0:
     echo ring.pop()
 
-  var dense: map[0 .. 1, int]
+  var dense: table[0 .. 1, int]
   dense.put(0, negative)
   echo dense.get(0, 0)
   echo dense.get(99, negative)
 
-  var sparse: map[2, uint8, int]
+  var sparse: table[2, uint8, int]
   discard sparse.put(0, negative)
   discard sparse.put(255, 77)
   echo sparse.contains(255), " ", sparse.contains(254)

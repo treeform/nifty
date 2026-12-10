@@ -1,4 +1,4 @@
-# Advent-style Day 187: Dense `map[0 .. 7, Op]` Storing Tagged-Union Values
+# Advent-style Day 187: Dense `table[0 .. 7, Op]` Storing Tagged-Union Values
 # Stores 3-variant `Op` tagged unions inside a dense range-keyed map and
 # executes them in ascending key order.
 
@@ -14,7 +14,7 @@ object MulOp =
 type Op = AddOp or SubOp or MulOp
 
 thread main() =
-  var prog: map[0 .. 7, Op]
+  var prog: table[0 .. 7, Op]
   prog[0] = AddOp(15)
   prog[2] = MulOp(3)
   prog[4] = SubOp(7)

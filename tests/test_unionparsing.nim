@@ -47,7 +47,7 @@ rejects("object A =\n  discard\nobject B =\n  discard\ntype U = A or B\ntype May
 
 rejects("object Box =\n  items: seq[Items]\ntype Items = array[2, int]\n",
   "element cannot be a plain array")
-rejects("object Box =\n  items: map[2, Keys, int]\ntype Keys = bool\n",
+rejects("object Box =\n  items: table[2, Keys, int]\ntype Keys = bool\n",
   "map keys must be ints")
 rejects("object Box =\n  items: set[Keys]\ntype Keys = bool\n",
   "set needs a range element type")
@@ -63,7 +63,7 @@ rejects("var items: set[int]\n", "set needs a range element type")
 let aliases = parsed("""
 object Containers =
   bits: set[Keys]
-  table: map[2, Index, int]
+  table: table[2, Index, int]
 type Keys = 0 .. 3
 type Index = int
 """)

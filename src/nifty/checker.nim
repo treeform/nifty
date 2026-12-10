@@ -1794,8 +1794,8 @@ proc checkDynamicMethod(c: var Ctx, e: Expr, bt: Typ): Typ =
     result = Typ(kind: BoolType)
   of "delete":
     arity(1)
-    if bt.kind != SeqType:
-      err(e.line, "delete requires a sequence")
+    if bt.kind notin {SeqType, StringType}:
+      err(e.line, "delete requires a sequence or string")
     integer(1)
     let idxFact = exprFact(e.kids[1])
     if idxFact.lo < 0:
@@ -1807,6 +1807,53 @@ proc checkDynamicMethod(c: var Ctx, e: Expr, bt: Typ): Typ =
     if key != "":
       c.facts[key] = Fact(lo: max(length.lo - 1, 0'i64), hi: max(length.hi - 1, 0'i64))
     result = nil
+  of "popByte":
+    arity(0)
+    if bt.kind != StringType:
+      err(e.line, "popByte requires a string")
+    if length.lo < 1:
+      err(e.line, "cannot prove the string is not empty; test .len first")
+    if key != "":
+      c.facts[key] = Fact(lo: length.lo - 1, hi: length.hi - 1)
+    result = intType(0, 255)
+    e.setFact Fact(lo: 0, hi: 255)
+  of "insert":
+    arity(2)
+    integer(1)
+    let idxFact = exprFact(e.kids[1])
+    if idxFact.lo < 0:
+      err(e.kids[1].line, "cannot prove insert index is nonnegative")
+    let indexKey = c.indexFactKey(e.kids[0], e.kids[1])
+    if not (idxFact.hi <= length.lo or (indexKey != "" and indexKey in c.facts)):
+      err(e.line, "cannot prove insert index (" & rangeStr(idxFact) &
+        ") is <= length (length is at least " & $length.lo & "); test .len first")
+    if bt.kind == StringType:
+      integer(2)
+      let bf = exprFact(e.kids[2])
+      if bf.lo < 0 or bf.hi > 255:
+        err(e.kids[2].line, "cannot prove the byte is 0 .. 255")
+    else:
+      var at: Typ
+      if e.kids[2].kind == NoneExpr:
+        if not bt.elem.opt:
+          err(e.line, "none needs an optional element type")
+        e.kids[2].typ = bt.elem
+        at = bt.elem
+      else:
+        at = c.expectVal(e.kids[2])
+        if c.coerceOpt(e.kids[2], bt.elem) or
+            c.coerceStrLit(e.kids[2], bt.elem) or
+            coerceFloatLit(e.kids[2], bt.elem):
+          at = bt.elem
+      if not typeEq(at, bt.elem) or
+          (bt.elem.kind != IntType and not typeRangeFits(at, bt.elem)):
+        err(e.line, "cannot insert " & $at & " into " & $bt)
+      if bt.elem.kind == IntType and not exprFact(e.kids[2]).fits(bt.elem):
+        err(e.line, "cannot prove value fits element range " & $bt.elem)
+      checkCopyRange(e.kids[2], bt.elem)
+      if hasOwned(bt.elem):
+        err(e.line, "insert on owning seq elements is not supported; use push")
+    result = Typ(kind: BoolType)
   of "pop":
     arity(0)
     if bt.kind != SeqType:
@@ -1844,13 +1891,30 @@ proc checkDynamicMethod(c: var Ctx, e: Expr, bt: Typ): Typ =
     integer(2)
     integer(3)
     result = Typ(kind: BoolType)
-  of "startsWith", "endsWith", "contains", "find":
+  of "startsWith", "endsWith":
     arity(1)
     if bt.kind != StringType:
       err(e.line, e.sval & " requires a string")
     stringArg(1)
-    result = if e.sval == "find": optOf(intType(0, IntHigh - 1))
-      else: Typ(kind: BoolType)
+    result = Typ(kind: BoolType)
+  of "contains", "find":
+    arity(1)
+    if bt.kind == StringType:
+      stringArg(1)
+      result = if e.sval == "find": optOf(intType(0, IntHigh - 1))
+        else: Typ(kind: BoolType)
+    elif bt.kind == SeqType:
+      if bt.elem.opt or bt.elem.kind notin {IntType, BoolType, FloatType, StringType}:
+        err(e.line, e.sval & " requires comparable seq elements (int, bool, float, or string)")
+      var at = c.expectVal(e.kids[1])
+      if c.coerceStrLit(e.kids[1], bt.elem) or coerceFloatLit(e.kids[1], bt.elem):
+        at = bt.elem
+      if not typeEq(at, bt.elem):
+        err(e.kids[1].line, e.sval & " expects " & $bt.elem & ", got " & $at)
+      result = if e.sval == "find": optOf(intType(0, IntHigh - 1))
+        else: Typ(kind: BoolType)
+    else:
+      err(e.line, e.sval & " requires a string or sequence")
   of "findByte":
     arity(1)
     if bt.kind != StringType:
@@ -2323,8 +2387,10 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
       of "<", "<=", ">", ">=":
         let bothStrings = a.kind in {StringType, StringLitType} and
           b.kind in {StringType, StringLitType} and not a.opt and not b.opt
-        if not bothStrings and (a.kind != IntType or b.kind != IntType):
-          err(e.line, "'" & e.sval & "' needs int or string operands, got " &
+        let bothSets = a.kind == SetType and b.kind == SetType and
+          not a.opt and not b.opt and typeEq(a, b)
+        if not bothStrings and not bothSets and (a.kind != IntType or b.kind != IntType):
+          err(e.line, "'" & e.sval & "' needs int, string, or set operands, got " &
             $a & " and " & $b)
         e.typ = Typ(kind: BoolType)
       of "==", "!=":
@@ -2332,9 +2398,19 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
           b.kind in {StringType, StringLitType} and not a.opt and not b.opt
         let bothSets = a.kind == SetType and b.kind == SetType and
           not a.opt and not b.opt and typeEq(a, b)
-        if not bothStrings and not bothSets and
+        let bothSeqs = a.kind == SeqType and b.kind == SeqType and
+          not a.opt and not b.opt and typeEq(a, b) and not a.elem.opt and
+          a.elem.kind in {IntType, BoolType, FloatType, StringType}
+        let bothArrays = a.kind == ArrayType and b.kind == ArrayType and
+          not a.opt and not b.opt and typeEq(a, b) and not a.elem.opt and
+          a.elem.kind in {IntType, BoolType, FloatType, StringType}
+        let bothMaps = a.kind in {DenseMapType, SparseMapType} and
+          b.kind == a.kind and not a.opt and not b.opt and typeEq(a, b) and
+          not a.val.opt and a.val.kind in {IntType, BoolType, FloatType, StringType}
+        if not bothStrings and not bothSets and not bothSeqs and
+            not bothArrays and not bothMaps and
             (not typeEq(a, b) or a.kind notin {IntType, BoolType}):
-          err(e.line, "'" & e.sval & "' needs two ints, bools, strings, or sets, got " &
+          err(e.line, "'" & e.sval & "' needs two ints, bools, strings, sets, seqs, arrays, or tables, got " &
             $a & " and " & $b)
         e.typ = Typ(kind: BoolType)
       else:
@@ -2649,6 +2725,67 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
           if key != "":
             c.facts[key] = Fact(lo: lf.lo, hi: min(lf.hi + 1, bt.len))
           e.typ = Typ(kind: BoolType)
+      of "insert":
+        if bt.kind != SeqType:
+          err(e.line, $bt & " has no method 'insert'")
+        if nArgs != 2:
+          err(e.line, "insert takes an index and a value")
+        if c.expectVal(e.kids[1]).kind != IntType:
+          err(e.kids[1].line, "insert index must be an int")
+        let idxFact = exprFact(e.kids[1])
+        if idxFact.lo < 0:
+          err(e.kids[1].line, "cannot prove insert index is nonnegative")
+        let indexKey = c.indexFactKey(e.kids[0], e.kids[1])
+        if not (idxFact.hi <= lf.lo or (indexKey != "" and indexKey in c.facts)):
+          err(e.line, "cannot prove insert index (" & rangeStr(idxFact) &
+            ") is <= length (length is at least " & $lf.lo & "); test .len first")
+        if lf.hi > bt.len - 1:
+          err(e.line, "cannot prove '" & e.kids[0].sval & "' has room (length is up to " &
+            $lf.hi & " of " & $bt.len & "); guard .len < " & $bt.len & " first")
+        var at: Typ = nil
+        if e.kids[2].kind == NoneExpr:
+          if not bt.elem.opt:
+            err(e.kids[2].line, "none needs an optional destination")
+          e.kids[2].typ = bt.elem
+          at = bt.elem
+        else:
+          at = c.expectVal(e.kids[2])
+          if c.coerceOpt(e.kids[2], bt.elem) or
+              c.coerceStrLit(e.kids[2], bt.elem) or
+              coerceFloatLit(e.kids[2], bt.elem):
+            at = bt.elem
+        if not typeEq(at, bt.elem):
+          err(e.kids[2].line, "cannot insert " & $at & " into " & $bt)
+        if bt.elem.kind == IntType and not exprFact(e.kids[2]).fits(bt.elem):
+          err(e.kids[2].line, "cannot prove value fits element range " & $bt.elem)
+        checkCopyRange(e.kids[2], bt.elem)
+        if key != "":
+          c.facts[key] = Fact(lo: min(lf.lo + 1, bt.len),
+            hi: min(lf.hi + 1, bt.len))
+        e.typ = nil
+      of "contains", "find":
+        if bt.kind != SeqType:
+          err(e.line, $bt & " has no method '" & e.sval & "'")
+        if nArgs != 1:
+          err(e.line, e.sval & " takes one argument")
+        if bt.elem.opt or bt.elem.kind notin {IntType, BoolType, FloatType, StringType}:
+          err(e.line, e.sval & " requires comparable seq elements")
+        var at = c.expectVal(e.kids[1])
+        if c.coerceStrLit(e.kids[1], bt.elem) or coerceFloatLit(e.kids[1], bt.elem):
+          at = bt.elem
+        if not typeEq(at, bt.elem):
+          err(e.kids[1].line, e.sval & " expects " & $bt.elem & ", got " & $at)
+        e.typ = if e.sval == "find": optOf(intType(0, max(bt.len - 1, 0)))
+          else: Typ(kind: BoolType)
+      of "peek":
+        if bt.kind != QueueType:
+          err(e.line, $bt & " has no method 'peek'")
+        if nArgs != 0:
+          err(e.line, "peek takes no arguments")
+        if lf.lo < 1:
+          err(e.line, "cannot prove '" & e.kids[0].sval & "' is not empty; guard .len > 0 first")
+        e.typ = bt.elem
+        e.setFact typeFact(bt.elem)
       of "delete":
         if bt.kind != SeqType:
           err(e.line, $bt & " has no method 'delete'")
@@ -2754,6 +2891,53 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
         if key != "":
           c.facts[key] = Fact(lo: min(satAdd(lf.lo, addLo).v, bt.len),
             hi: min(satAdd(lf.hi, addHi).v, bt.len))
+        e.typ = nil
+      of "popByte":
+        if nArgs != 0:
+          err(e.line, "popByte takes no arguments")
+        if lf.lo < 1:
+          err(e.line, "cannot prove '" & e.kids[0].sval & "' is not empty; test .len > 0 first")
+        if key != "":
+          c.facts[key] = Fact(lo: lf.lo - 1, hi: max(lf.hi - 1, 0'i64))
+        e.typ = intType(0, 255)
+        e.setFact Fact(lo: 0, hi: 255)
+      of "delete":
+        if nArgs != 1:
+          err(e.line, "delete takes one argument")
+        if c.expectVal(e.kids[1]).kind != IntType:
+          err(e.kids[1].line, "delete index must be an int")
+        let idxFact = exprFact(e.kids[1])
+        if idxFact.lo < 0:
+          err(e.kids[1].line, "cannot prove delete index is nonnegative")
+        let indexKey = c.indexFactKey(e.kids[0], e.kids[1])
+        if not (idxFact.hi < lf.lo or (indexKey != "" and indexKey in c.facts)):
+          err(e.line, "cannot prove delete index (" & rangeStr(idxFact) &
+            ") is below the length (length is at least " & $lf.lo & "); test .len first")
+        if key != "":
+          c.facts[key] = Fact(lo: max(lf.lo - 1, 0'i64), hi: max(lf.hi - 1, 0'i64))
+        e.typ = nil
+      of "insert":
+        if nArgs != 2:
+          err(e.line, "insert takes an index and a byte")
+        if c.expectVal(e.kids[1]).kind != IntType:
+          err(e.kids[1].line, "insert index must be an int")
+        let idxFact = exprFact(e.kids[1])
+        if idxFact.lo < 0:
+          err(e.kids[1].line, "cannot prove insert index is nonnegative")
+        let indexKey = c.indexFactKey(e.kids[0], e.kids[1])
+        if not (idxFact.hi <= lf.lo or (indexKey != "" and indexKey in c.facts)):
+          err(e.line, "cannot prove insert index (" & rangeStr(idxFact) &
+            ") is <= length (length is at least " & $lf.lo & "); test .len first")
+        if lf.hi + 1 > bt.len:
+          err(e.line, "cannot prove '" & e.kids[0].sval & "' has room for one more byte; test .len first")
+        let bt2 = c.expectVal(e.kids[2])
+        if bt2.kind != IntType:
+          err(e.kids[2].line, "insert needs a byte (char or 0 .. 255)")
+        let bf = exprFact(e.kids[2])
+        if bf.lo < 0 or bf.hi > 255:
+          err(e.kids[2].line, "cannot prove the byte (" & rangeStr(bf) & ") is 0 .. 255")
+        if key != "":
+          c.facts[key] = Fact(lo: min(lf.lo + 1, bt.len), hi: min(lf.hi + 1, bt.len))
         e.typ = nil
       of "addByte":
         # Append one byte: the char/byte building block.
@@ -2863,6 +3047,22 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
         if nArgs != 0:
           err(e.line, "toInt takes no arguments")
         e.typ = optOf(intType())
+      else:
+        err(e.line, $bt & " has no method '" & e.sval & "'")
+    of ArrayType:
+      case e.sval
+      of "contains", "find":
+        if nArgs != 1:
+          err(e.line, e.sval & " takes one argument")
+        if bt.elem.opt or bt.elem.kind notin {IntType, BoolType, FloatType, StringType}:
+          err(e.line, e.sval & " requires comparable array elements")
+        var at = c.expectVal(e.kids[1])
+        if c.coerceStrLit(e.kids[1], bt.elem) or coerceFloatLit(e.kids[1], bt.elem):
+          at = bt.elem
+        if not typeEq(at, bt.elem):
+          err(e.kids[1].line, e.sval & " expects " & $bt.elem & ", got " & $at)
+        e.typ = if e.sval == "find": optOf(intType(0, max(bt.len - 1, 0)))
+          else: Typ(kind: BoolType)
       else:
         err(e.line, $bt & " has no method '" & e.sval & "'")
     of SetType:

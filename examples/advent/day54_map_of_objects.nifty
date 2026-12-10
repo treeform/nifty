@@ -1,5 +1,5 @@
 # Advent-style Day 54: Sparse String-Keyed Map of Structs
-# Aggregates min/max/sum/count telemetry per service name in `map[16, string[16], Stats]`.
+# Aggregates min/max/sum/count telemetry per service name in `table[16, string[16], Stats]`.
 
 object Stats =
   count: 0 .. 100
@@ -7,7 +7,7 @@ object Stats =
   minVal: 0 .. 1000
   maxVal: 0 .. 1000
 
-proc record(m: var map[16, string[16], Stats], key: string[16], v: 0 .. 1000) =
+proc record(m: var table[16, string[16], Stats], key: string[16], v: 0 .. 1000) =
   if m.contains(key):
     let cur = m[key]
     var nMin = cur.minVal
@@ -23,7 +23,7 @@ proc record(m: var map[16, string[16], Stats], key: string[16], v: 0 .. 1000) =
     discard m.put(key, Stats(1, v, v, v))
 
 thread main() =
-  var metrics: map[16, string[16], Stats]
+  var metrics: table[16, string[16], Stats]
   record(metrics, "auth", 12)
   record(metrics, "db", 45)
   record(metrics, "auth", 8)

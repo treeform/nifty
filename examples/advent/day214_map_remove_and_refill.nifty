@@ -1,9 +1,9 @@
-# Advent-style Day 214: Sparse `map[4, string[12], 0 .. 1000]` Full-Capacity Churn
+# Advent-style Day 214: Sparse `table[4, string[12], 0 .. 1000]` Full-Capacity Churn
 # Fills a capacity-4 sparse map to capacity, tests `put` backpressure (`false`
 # when full-and-absent), updates an existing key while full, removes, and refills.
 
 thread main() =
-  var m: map[4, string[12], 0 .. 1000]
+  var m: table[4, string[12], 0 .. 1000]
   let p1 = m.put("d", 40)
   let p2 = m.put("b", 20)
   let p3 = m.put("a", 10)

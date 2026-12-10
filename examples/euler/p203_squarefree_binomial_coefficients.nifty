@@ -16,7 +16,7 @@ func isSquarefree(v: 1 .. MaxVal): bool =
 
 thread main() =
   var row: array[51, 0 .. MaxVal]
-  var seen: map[2048, 1 .. MaxVal, 0 .. 1]
+  var seen: table[2048, 1 .. MaxVal, 0 .. 1]
   var total: 0 .. 1000000000000000 = 0
 
   for n in 0 .. 50:

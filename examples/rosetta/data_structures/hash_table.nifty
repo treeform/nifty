@@ -2,7 +2,7 @@
 # https://rosettacode.org/wiki/Associative_array/Creation
 #
 # Fixed-capacity linear-probing hash table returning flow-typed optionals.
-# (Nifty also has built-in map[N, K, V]; this shows building a custom hash table.)
+# (Nifty also has built-in table[N, K, V]; this shows building a custom hash table.)
 
 const Buckets = 16
 

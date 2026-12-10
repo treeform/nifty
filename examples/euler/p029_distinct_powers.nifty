@@ -16,7 +16,7 @@ proc appendInt(s: var string[24], n: 0 .. 1000) =
       s.addByte(48 + d)
 
 thread main() =
-  var seen: map[256, string[24], 0 .. 1]
+  var seen: table[256, string[24], 0 .. 1]
   for a in 2 .. 15:
     # Reduce a = root^k where root is smallest possible base
     var root: 2 .. 15 = a

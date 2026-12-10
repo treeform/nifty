@@ -168,7 +168,7 @@ proc validName(name: string) =
       "func", "proc", "thread", "return", "break", "echo", "discard", "if",
       "elif", "else", "while", "for", "in", "loop", "block", "with", "and",
       "or", "not", "true", "false", "none", "host", "import", "as", "int",
-      "bool", "string", "float64", "seq", "array", "map", "set"]:
+      "bool", "string", "float64", "seq", "array", "table", "set"]:
     fail("reserved host name: " & name)
 
 proc ensureFree(host: Host, name: string) =

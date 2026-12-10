@@ -1,9 +1,9 @@
-# Advent-style Day 165: Sparse `map[16, string[12], 0 .. 100]` Word Frequencies
+# Advent-style Day 165: Sparse `table[16, string[12], 0 .. 100]` Word Frequencies
 # Inserts words into a sorted sparse string-keyed map, increments counts on
 # collisions, removes a stopword, and prints entries in ascending key order.
 
 thread main() =
-  var counts: map[16, string[12], 0 .. 100]
+  var counts: table[16, string[12], 0 .. 100]
   let words: array[10, string[12]] = [
     "pear", "apple", "banana", "apple", "cherry",
     "pear", "apple", "date", "banana", "fig"

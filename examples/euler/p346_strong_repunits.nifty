@@ -10,7 +10,7 @@ const Limit = 1000000000000
 thread main() =
   # Collect all repunits of length >= 4 (b^3 + b^2 + b + 1 < 10^12 => b <= 9999)
   # into a map so we don't double-count any number that appears twice or as 1+b+b^2.
-  var seen: map[2048, 1 .. Limit, 0 .. 1]
+  var seen: table[2048, 1 .. Limit, 0 .. 1]
   var total: 0 .. 1000000000000000000 = 1  # 1 is a strong repunit
 
   for b in 2 .. 10000:

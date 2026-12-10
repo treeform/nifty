@@ -254,7 +254,7 @@ proc genExpr(g: var Gen, e: Expr): string =
         return if e.sval == "==": "(" & eq & ")" else: "(!" & eq & ")"
       let cmp = "ni_strcmp(" & strSlice(g, e.kids[0]) & ", " & strSlice(g, e.kids[1]) & ")"
       return "(" & cmp & " " & e.sval & " 0)"
-    let isSetOp = e.sval in ["+", "*", "-", "==", "!="] and
+    let isSetOp = e.sval in ["+", "*", "-", "==", "!=", "<", "<=", ">", ">="] and
       e.kids[0].typ != nil and e.kids[0].typ.kind == SetType
     if isSetOp:
       let st = cBase(e.kids[0].typ)
@@ -265,7 +265,23 @@ proc genExpr(g: var Gen, e: Expr): string =
       of "*": return st & "_inter(" & a & ", " & b & ")"
       of "-": return st & "_diff(" & a & ", " & b & ")"
       of "==": return st & "_eq(" & a & ", " & b & ")"
-      else: return "(!" & st & "_eq(" & a & ", " & b & "))"
+      of "!=": return "(!" & st & "_eq(" & a & ", " & b & "))"
+      of "<=": return st & "_subset(" & a & ", " & b & ")"
+      of "<": return "(" & st & "_subset(" & a & ", " & b & ") && (" & a & ").m_len < (" & b & ").m_len)"
+      of ">=": return st & "_subset(" & b & ", " & a & ")"
+      else: return "(" & st & "_subset(" & b & ", " & a & ") && (" & b & ").m_len < (" & a & ").m_len)"
+    let isContainerEq = e.sval in ["==", "!="] and e.kids[0].typ != nil and
+      e.kids[0].typ.kind in {SeqType, ArrayType, DenseMapType, SparseMapType}
+    if isContainerEq:
+      let ct = e.kids[0].typ
+      let fn = if ct.kind == ArrayType: "NS_" & mangle(ct) & "_eq"
+               else: cBase(ct) & "_eq"
+      let a = g.genExpr(e.kids[0])
+      let b = g.genExpr(e.kids[1])
+      let call =
+        if ct.kind == ArrayType: fn & "(" & a & ", " & b & ")"
+        else: fn & "(&" & a & ", &" & b & ")"
+      return if e.sval == "==": call else: "(!" & call & ")"
     let a = g.genExpr(e.kids[0])
     let b = g.genExpr(e.kids[1])
     let isFloat = e.kids[0].typ != nil and e.kids[0].typ.kind == FloatType
@@ -347,6 +363,9 @@ proc genExpr(g: var Gen, e: Expr): string =
       return "ni_ftoi(" & g.genExpr(e.kids[0]) & ")"
     if bt != nil and bt.kind == StringType:
       return g.genStrMethod(e, false)
+    if bt != nil and bt.kind == ArrayType:
+      let fn = "NS_" & mangle(bt) & "_" & e.sval
+      return fn & "(" & g.genExpr(e.kids[0]) & ", " & g.genExpr(e.kids[1]) & ")"
     let fn = cBase(bt) & "_" & e.sval
     let basePtr = "&" & g.genExpr(e.kids[0])
     if bt.dynamic and bt.kind == SeqType and e.kids.len == 2 and
@@ -403,8 +422,12 @@ proc genStrMethod(g: var Gen, e: Expr, ordered: bool): string =
   of "toCString":
     let base = if ordered: g.genPathOrdered(e.kids[0]) else: g.genExpr(e.kids[0])
     "ni_make_cstring(" & base & ".m_data, " & base & ".m_len)"
-  of "toInt", "clear":
+  of "toInt", "clear", "popByte":
     n & "_" & e.sval & "(" & basePtr & ")"
+  of "insert":
+    let idx = if ordered: g.genOrdered(e.kids[1]) else: g.genExpr(e.kids[1])
+    let val = if ordered: g.genOrdered(e.kids[2]) else: g.genExpr(e.kids[2])
+    n & "_insert(" & basePtr & ", " & idx & ", " & val & ")"
   else:
     let a = if ordered: g.genOrdered(e.kids[1]) else: g.genExpr(e.kids[1])
     n & "_" & e.sval & "(" & basePtr & ", " & a & ")"
@@ -694,8 +717,8 @@ proc genOrdered(g: var Gen, e: Expr): string =
       else:
         let cmp = "ni_strcmp(" & a & ", " & b & ")"
         g.tempFor(e, "(" & cmp & " " & e.sval & " 0)")
-    elif e.sval in ["+", "*", "-", "==", "!="] and e.kids[0].typ != nil and
-        e.kids[0].typ.kind == SetType:
+    elif e.sval in ["+", "*", "-", "==", "!=", "<", "<=", ">", ">="] and
+        e.kids[0].typ != nil and e.kids[0].typ.kind == SetType:
       let st = cBase(e.kids[0].typ)
       let a = g.genOrdered(e.kids[0])
       let b = g.genOrdered(e.kids[1])
@@ -705,8 +728,23 @@ proc genOrdered(g: var Gen, e: Expr): string =
         of "*": st & "_inter(" & a & ", " & b & ")"
         of "-": st & "_diff(" & a & ", " & b & ")"
         of "==": st & "_eq(" & a & ", " & b & ")"
-        else: "(!" & st & "_eq(" & a & ", " & b & "))"
+        of "!=": "(!" & st & "_eq(" & a & ", " & b & "))"
+        of "<=": st & "_subset(" & a & ", " & b & ")"
+        of "<": "(" & st & "_subset(" & a & ", " & b & ") && (" & a & ").m_len < (" & b & ").m_len)"
+        of ">=": st & "_subset(" & b & ", " & a & ")"
+        else: "(" & st & "_subset(" & b & ", " & a & ") && (" & b & ").m_len < (" & a & ").m_len)"
       g.tempFor(e, expr)
+    elif e.sval in ["==", "!="] and e.kids[0].typ != nil and
+        e.kids[0].typ.kind in {SeqType, ArrayType, DenseMapType, SparseMapType}:
+      let ct = e.kids[0].typ
+      let fn = if ct.kind == ArrayType: "NS_" & mangle(ct) & "_eq"
+               else: cBase(ct) & "_eq"
+      let a = g.genOrdered(e.kids[0])
+      let b = g.genOrdered(e.kids[1])
+      let call =
+        if ct.kind == ArrayType: fn & "(" & a & ", " & b & ")"
+        else: fn & "(&" & a & ", &" & b & ")"
+      g.tempFor(e, if e.sval == "==": call else: "(!" & call & ")")
     else:
       let a = g.genOrdered(e.kids[0])
       let b = g.genOrdered(e.kids[1])
@@ -798,6 +836,10 @@ proc genOrdered(g: var Gen, e: Expr): string =
         g.tempDrops.add((e.typ, res))
       return res
     let base = g.genPathOrdered(e.kids[0])
+    if bt != nil and bt.kind == ArrayType:
+      let fn = "NS_" & mangle(bt) & "_" & e.sval
+      let arg = g.genOrdered(e.kids[1])
+      return g.tempFor(e, fn & "(" & base & ", " & arg & ")")
     let fn = cBase(bt) & "_" & e.sval
     if bt.dynamic and bt.kind == SeqType and e.kids.len == 2 and e.moveAppend:
       let moved = g.freshTemp(e.kids[1])
@@ -1526,6 +1568,7 @@ proc emitTypeDefs(g: var Gen, t: Typ) =
       if key in g.emitted:
         return
       g.emitted.incl key
+      g.emitTypeDefs(optOf(intType()))
       if "forward:" & mangle(t) notin g.emitted:
         g.put "typedef struct " & cBase(t) & " " & cBase(t) & ";"
         g.emitted.incl "forward:" & mangle(t)
@@ -1548,6 +1591,30 @@ proc emitTypeDefs(g: var Gen, t: Typ) =
   case t.kind
   of ArrayType:
     g.emitTypeDefs(t.elem)
+    if not t.elem.opt and t.elem.kind in {IntType, BoolType, FloatType, StringType}:
+      let key = mangle(t)
+      if key notin g.emitted:
+        g.emitted.incl key
+        g.emitTypeDefs(optOf(intType()))
+        let n = "NS_" & key
+        let e = cBase(t.elem)
+        let optI = "NS_" & mangle(optOf(intType()))
+        let eqExpr =
+          if t.elem.kind == StringType:
+            "ni_streq((const char *)(a[i]).m_data, (a[i]).m_len, (const char *)(v).m_data, (v).m_len)"
+          else:
+            "a[i] == v"
+        let eqPair =
+          if t.elem.kind == StringType:
+            "ni_streq((const char *)(a[i]).m_data, (a[i]).m_len, (const char *)(b[i]).m_data, (b[i]).m_len)"
+          else:
+            "(a[i] == b[i])"
+        g.put "static bool " & n & "_contains(const " & e & " *a, " & e & " v) {"
+        g.put "  for (int64_t i = 0; i < " & $t.len & "LL; ++i) if (" & eqExpr & ") return true; return false; }"
+        g.put "static " & optI & " " & n & "_find(const " & e & " *a, " & e & " v) {"
+        g.put "  " & optI & " o = {0}; for (int64_t i = 0; i < " & $t.len & "LL; ++i) if (" & eqExpr & ") { o.m_val = i; o.m_ok = true; return o; } return o; }"
+        g.put "static bool " & n & "_eq(const " & e & " *a, const " & e & " *b) {"
+        g.put "  for (int64_t i = 0; i < " & $t.len & "LL; ++i) if (!" & eqPair & ") return false; return true; }"
   of ObjectType:
     let key = mangle(t)
     if key in g.emitted:
@@ -1603,7 +1670,30 @@ proc emitTypeDefs(g: var Gen, t: Typ) =
       " *s, int64_t idx) { int64_t tail = s->m_len - idx - 1; " &
       "if (tail > 0) memmove(&s->m_data[idx], &s->m_data[idx + 1], (size_t)tail * sizeof(" &
       e & ")); s->m_len -= 1; }"
+    g.put "static void " & n & "_insert(" & n &
+      " *s, int64_t idx, " & e & " v) { int64_t tail = s->m_len - idx; " &
+      "if (tail > 0) memmove(&s->m_data[idx + 1], &s->m_data[idx], (size_t)tail * sizeof(" &
+      e & ")); s->m_data[idx] = v; s->m_len += 1; }"
     g.put "static void " & n & "_clear(" & n & " *s) { s->m_len = 0; }"
+    if not t.elem.opt and t.elem.kind in {IntType, BoolType, FloatType, StringType}:
+      g.emitTypeDefs(optOf(intType()))
+      let optI = "NS_" & mangle(optOf(intType()))
+      let eqExpr =
+        if t.elem.kind == StringType:
+          "ni_streq((const char *)(s->m_data[i]).m_data, (s->m_data[i]).m_len, (const char *)(v).m_data, (v).m_len)"
+        else:
+          "s->m_data[i] == v"
+      let eqPair =
+        if t.elem.kind == StringType:
+          "ni_streq((const char *)(a->m_data[i]).m_data, (a->m_data[i]).m_len, (const char *)(b->m_data[i]).m_data, (b->m_data[i]).m_len)"
+        else:
+          "(a->m_data[i] == b->m_data[i])"
+      g.put "static bool " & n & "_contains(const " & n & " *s, " & e & " v) {"
+      g.put "  for (int64_t i = 0; i < s->m_len; ++i) if (" & eqExpr & ") return true; return false; }"
+      g.put "static " & optI & " " & n & "_find(const " & n & " *s, " & e & " v) {"
+      g.put "  " & optI & " o = {0}; for (int64_t i = 0; i < s->m_len; ++i) if (" & eqExpr & ") { o.m_val = i; o.m_ok = true; return o; } return o; }"
+      g.put "static bool " & n & "_eq(const " & n & " *a, const " & n & " *b) {"
+      g.put "  if (a->m_len != b->m_len) return false; for (int64_t i = 0; i < a->m_len; ++i) if (!" & eqPair & ") return false; return true; }"
   of StringType:
     let key = mangle(t)
     if key in g.emitted:
@@ -1628,6 +1718,15 @@ proc emitTypeDefs(g: var Gen, t: Typ) =
       " *s, int64_t k) { s->m_len = k; }"
     g.put "static void " & n & "_addByte(" & n &
       " *s, int64_t b) { s->m_data[s->m_len] = (uint8_t)b; s->m_len += 1; }"
+    g.put "static int64_t " & n & "_popByte(" & n &
+      " *s) { s->m_len -= 1; return (int64_t)s->m_data[s->m_len]; }"
+    g.put "static void " & n & "_delete(" & n &
+      " *s, int64_t idx) { int64_t tail = s->m_len - idx - 1; " &
+      "if (tail > 0) memmove(&s->m_data[idx], &s->m_data[idx + 1], (size_t)tail); s->m_len -= 1; }"
+    g.put "static void " & n & "_insert(" & n &
+      " *s, int64_t idx, int64_t b) { int64_t tail = s->m_len - idx; " &
+      "if (tail > 0) memmove(&s->m_data[idx + 1], &s->m_data[idx], (size_t)tail); " &
+      "s->m_data[idx] = (uint8_t)b; s->m_len += 1; }"
     g.put "static void " & n & "_addNum(" & n & " *s, int64_t v) {"
     g.put "  char t[24]; int k = snprintf(t, sizeof t, \"%lld\", (long long)v);"
     g.put "  if (k < 0) k = 0; if (k > 20) k = 20;"
@@ -1736,6 +1835,8 @@ proc emitTypeDefs(g: var Gen, t: Typ) =
     g.put "static " & e & " " & n & "_pop(" & n & " *s) { " &
       e & " v = s->m_data[s->m_head]; " &
       "s->m_head = (s->m_head + 1) % " & cap & "; s->m_len -= 1; return v; }"
+    g.put "static " & e & " " & n & "_peek(const " & n & " *s) { " &
+      "return s->m_data[s->m_head]; }"
     g.put "static void " & n & "_clear(" & n &
       " *s) { s->m_len = 0; s->m_head = 0; }"
   of ChannelType:
@@ -1817,6 +1918,17 @@ proc emitTypeDefs(g: var Gen, t: Typ) =
       "memset(&s->m_vals[k - " & lo & "], 0, sizeof(" & v & ")); } }"
     g.put "static void " & n & "_clear(" & n &
       " *s) { memset(s, 0, sizeof(*s)); }"
+    if not t.val.opt and t.val.kind in {IntType, BoolType, FloatType, StringType}:
+      let eqVal =
+        if t.val.kind == StringType:
+          "ni_streq((const char *)(a->m_vals[i]).m_data, (a->m_vals[i]).m_len, (const char *)(b->m_vals[i]).m_data, (b->m_vals[i]).m_len)"
+        else:
+          "(a->m_vals[i] == b->m_vals[i])"
+      g.put "static bool " & n & "_eq(const " & n & " *a, const " & n & " *b) {"
+      g.put "  if (a->m_len != b->m_len) return false;"
+      g.put "  for (int64_t w = 0; w < " & $words & "LL; ++w) if (a->m_bits[w] != b->m_bits[w]) return false;"
+      g.put "  for (int64_t i = 0; i < " & $t.setSize & "LL; ++i) if ((a->m_bits[i >> 6] >> (i & 63)) & 1) if (!" & eqVal & ") return false;"
+      g.put "  return true; }"
   of SparseMapType:
     g.emitTypeDefs(t.elem)
     g.emitTypeDefs(t.val)
@@ -1877,6 +1989,21 @@ proc emitTypeDefs(g: var Gen, t: Typ) =
       ")); memset(&s->m_vals[s->m_len], 0, sizeof(" & v & ")); }"
     g.put "static void " & n & "_clear(" & n &
       " *s) { memset(s, 0, sizeof(*s)); }"
+    if not t.val.opt and t.val.kind in {IntType, BoolType, FloatType, StringType}:
+      let eqKey =
+        if t.elem.kind == StringType:
+          "ni_streq((const char *)(a->m_keys[i]).m_data, (a->m_keys[i]).m_len, (const char *)(b->m_keys[i]).m_data, (b->m_keys[i]).m_len)"
+        else:
+          "(a->m_keys[i] == b->m_keys[i])"
+      let eqVal =
+        if t.val.kind == StringType:
+          "ni_streq((const char *)(a->m_vals[i]).m_data, (a->m_vals[i]).m_len, (const char *)(b->m_vals[i]).m_data, (b->m_vals[i]).m_len)"
+        else:
+          "(a->m_vals[i] == b->m_vals[i])"
+      g.put "static bool " & n & "_eq(const " & n & " *a, const " & n & " *b) {"
+      g.put "  if (a->m_len != b->m_len) return false;"
+      g.put "  for (int64_t i = 0; i < a->m_len; ++i) if (!" & eqKey & " || !" & eqVal & ") return false;"
+      g.put "  return true; }"
   of SetType:
     let key = mangle(t)
     if key in g.emitted:
@@ -1917,6 +2044,8 @@ proc emitTypeDefs(g: var Gen, t: Typ) =
     g.put "static bool " & n & "_eq(" & n & " a, " & n & " b) {"
     g.put "  if (a.m_len != b.m_len) return false; " &
       "for (int64_t i = 0; i < " & $words & "LL; ++i) { if (a.m_bits[i] != b.m_bits[i]) return false; } return true; }"
+    g.put "static bool " & n & "_subset(" & n & " a, " & n & " b) {"
+    g.put "  for (int64_t i = 0; i < " & $words & "LL; ++i) { if ((a.m_bits[i] & ~b.m_bits[i]) != 0) return false; } return true; }"
   else:
     discard
 

@@ -30,7 +30,7 @@ thread main() =
   echo dynamic.push(reading(true))
   if dynamic.len > 0:
     echo dynamic.pop().or(0)
-  var values: map[0 .. 1, 0 .. 10?]
+  var values: table[0 .. 1, 0 .. 10?]
   values.put(0, reading(true))
   values[1] = reading(false)
   echo values[0].or(0)

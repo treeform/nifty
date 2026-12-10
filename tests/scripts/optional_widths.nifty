@@ -12,10 +12,10 @@ func wide(present: bool): int? =
 func consume(value: int64?): int =
   return value.or(99)
 
-func lookup(values: map[4, uint8, int]): int =
+func lookup(values: table[4, uint8, int]): int =
   return values.get(1, -1)
 
-func lookupAlias(values: map[4, int64, int64]): int =
+func lookupAlias(values: table[4, int64, int64]): int =
   return values.get(1, -1)
 
 thread main() =
@@ -36,12 +36,12 @@ thread main() =
   echo wrapped.or(0)
   let scalar: int = plain
   echo scalar
-  var mapping: map[4, uint8, int]
+  var mapping: table[4, uint8, int]
   discard mapping.put(1, 42)
   echo lookup(mapping)
   let unsigned: uint64 = 7
   let signed: int64 = unsigned
   echo signed
-  var aliases: map[4, int, int]
+  var aliases: table[4, int, int]
   discard aliases.put(1, 84)
   echo lookupAlias(aliases)

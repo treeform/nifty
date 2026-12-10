@@ -1,0 +1,17 @@
+thread main() =
+  let a1: array[4, 0 .. 100] = [5, 15, 25, 35]
+  let a2: array[4, 0 .. 100] = [5, 15, 25, 35]
+  let a3: array[4, 0 .. 100] = [5, 15, 25, 36]
+  let fi = a1.find(25)
+  let fm = a1.find(99)
+  let fPos = if fi.ok: fi else: -1
+
+  var q: queue[4, 0 .. 100]
+  discard q.push(10)
+  discard q.push(20)
+  discard q.push(30)
+  let pk1 = if q.len > 0: q.peek() else: 0
+  let p1 = if q.len > 0: q.pop() else: 0
+  let pk2 = if q.len > 0: q.peek() else: 0
+
+  echo (a1 == a2), " ", (a1 != a3), " ", (15 in a1), " ", (99 notin a1), " ", fPos, " ", fm.ok, " ", pk1, " ", p1, " ", pk2, " ", q.len

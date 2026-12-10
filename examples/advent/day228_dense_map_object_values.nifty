@@ -1,4 +1,4 @@
-# Advent-style Day 228: Dense `map[0 .. 15, NodeInfo]` Storing Struct Values
+# Advent-style Day 228: Dense `table[0 .. 15, NodeInfo]` Storing Struct Values
 # Populates a dense range-keyed map with `object NodeInfo` entries, removes a
 # node, updates an entry, and folds values in ascending key order.
 
@@ -7,7 +7,7 @@ object NodeInfo =
   active: bool
 
 thread main() =
-  var nodes: map[0 .. 15, NodeInfo]
+  var nodes: table[0 .. 15, NodeInfo]
   nodes[2] = NodeInfo(30, true)
   nodes[7] = NodeInfo(50, false)
   nodes[11] = NodeInfo(25, true)

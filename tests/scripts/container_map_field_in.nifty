@@ -1,6 +1,6 @@
 object Ledger =
-  counts: map[0 .. 15, 0 .. 100]
-  labels: map[8, string[12], 0 .. 100]
+  counts: table[0 .. 15, 0 .. 100]
+  labels: table[8, string[12], 0 .. 100]
 
 thread main() =
   var lg: Ledger

@@ -1,4 +1,4 @@
-var m: map[4, int, int]
+var m: table[4, int, int]
 
 proc w(k: int) =
   m[k] = 1

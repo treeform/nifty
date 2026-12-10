@@ -1,9 +1,9 @@
 # Advent Day 286: Sparse String Map Drain and Reuse
-# Populates a sparse `map[8, string[16], 0 .. 1000]`, verifies `.contains`,
+# Populates a sparse `table[8, string[16], 0 .. 1000]`, verifies `.contains`,
 # removes every key to drain to `len == 0`, then refills and sums new entries.
 
 thread main() =
-  var m: map[8, string[16], 0 .. 1000]
+  var m: table[8, string[16], 0 .. 1000]
   discard m.put("k1", 10)
   discard m.put("k2", 20)
   discard m.put("k3", 30)

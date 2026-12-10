@@ -11,7 +11,7 @@ object Bonus =
 type Entry = SuiteCount or Bonus
 
 thread main() =
-  var suites: map[4, string[12], Entry]
+  var suites: table[4, string[12], Entry]
   discard suites.put("rosetta", SuiteCount(269))
   discard suites.put("euler", SuiteCount(212))
   discard suites.put("advent", SuiteCount(219))

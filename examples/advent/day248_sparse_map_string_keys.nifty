@@ -1,9 +1,9 @@
-# Advent Day 248: Sparse `map[16, string[16], 0 .. 1000]` Operations
+# Advent Day 248: Sparse `table[16, string[16], 0 .. 1000]` Operations
 # Exercises sparse string-keyed map put, overwrite, contains, remove,
 # re-insertion, and ascending-key iteration.
 
 thread main() =
-  var scores: map[16, string[16], 0 .. 1000]
+  var scores: table[16, string[16], 0 .. 1000]
   discard scores.put("alice", 120)
   discard scores.put("bob", 85)
   discard scores.put("carol", 200)

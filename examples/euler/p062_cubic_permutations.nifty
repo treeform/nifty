@@ -23,7 +23,7 @@ object CubeGroup =
 
 thread main() =
   # Cubes with 12 digits: n in 4642 .. 9999 (5358 values)
-  var groups: map[8192, 0 .. 1099511627775, CubeGroup]
+  var groups: table[8192, 0 .. 1099511627775, CubeGroup]
   var answer: 0 .. 1000000000000 = 0
 
   for n in 4642 .. 9999:

@@ -2,7 +2,7 @@
 # Two worker threads aggregate event codes into a lock-protected dense map.
 
 var statsLock: Lock
-var counts: map[0 .. 7, 0 .. 10000]
+var counts: table[0 .. 7, 0 .. 10000]
 var doneCh: channel[4, 0 .. 1]
 
 thread workerA() =

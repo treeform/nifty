@@ -34,7 +34,7 @@ func isSquare(n: 1 .. Limit): bool =
   return false
 
 thread main() =
-  var seen: map[64, 1 .. Limit, 0 .. 1]
+  var seen: table[64, 1 .. Limit, 0 .. 1]
   var total: 0 .. 10000000000000 = 0
 
   for a in 2 .. 10000:

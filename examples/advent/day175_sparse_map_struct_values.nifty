@@ -1,4 +1,4 @@
-# Advent-style Day 175: Sparse `map[16, 0 .. 10000, Record]` with Object Values
+# Advent-style Day 175: Sparse `table[16, 0 .. 10000, Record]` with Object Values
 # Stores `object Record` entries keyed by sparse integer IDs, updates and
 # removes entries, and aggregates values in ascending key order.
 
@@ -7,7 +7,7 @@ object Record =
   price: 1 .. 500
 
 thread main() =
-  var inv: map[16, 0 .. 10000, Record]
+  var inv: table[16, 0 .. 10000, Record]
   discard inv.put(4020, Record(3, 150))
   discard inv.put(105, Record(10, 25))
   discard inv.put(880, Record(2, 400))

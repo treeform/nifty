@@ -1,6 +1,6 @@
 # Advent Day 301: Sparse String Map Word Frequency Counter
 # Counts word occurrences across a 10-word input array using
-# `map[16, string[16], 0 .. 100]` and finds unique count and max frequency.
+# `table[16, string[16], 0 .. 100]` and finds unique count and max frequency.
 
 thread main() =
   let words: array[10, string[16]] = [
@@ -8,7 +8,7 @@ thread main() =
     "cat", "fish", "dog", "cat", "bird"
   ]
 
-  var freq: map[16, string[16], 0 .. 100]
+  var freq: table[16, string[16], 0 .. 100]
   for i in 0 .. 9:
     let w = words[i]
     let cur = freq.get(w, 0)

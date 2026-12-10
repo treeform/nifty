@@ -17,7 +17,7 @@ func isPalindrome(n: 1 .. Limit): bool =
   return rev == orig
 
 thread main() =
-  var seen: map[512, 1 .. Limit, 0 .. 1]
+  var seen: table[512, 1 .. Limit, 0 .. 1]
   var total: 0 .. 10000000000 = 0
 
   for a in 1 .. 10000:

@@ -920,12 +920,32 @@ proc expression(g: var Lower, e: Expr): ValueId =
         g.jump(done)
         g.current = done
         return g.load(outSlot, irs.BoolType)
-    if e.sval in ["+", "*", "-", "==", "!="] and e.kids[0].typ != nil and
-        e.kids[0].typ.kind == SetType:
+    if e.sval in ["+", "*", "-", "==", "!=", "<", "<=", ">", ">="] and
+        e.kids[0].typ != nil and e.kids[0].typ.kind == SetType:
       let st = e.kids[0].typ
       let aAddr =
         if e.kids[0].kind in {IdentExpr, FieldExpr, IndexExpr}: g.path(e.kids[0])
         else: g.expression(e.kids[0])
+      if e.sval in ["<", "<=", ">", ">="]:
+        let swapAB = e.sval in [">", ">="]
+        let lhsE = if swapAB: e.kids[1] else: e.kids[0]
+        let rhsE = if swapAB: e.kids[0] else: e.kids[1]
+        let lhsAddr =
+          if lhsE.kind in {IdentExpr, FieldExpr, IndexExpr}: g.path(lhsE)
+          else: g.expression(lhsE)
+        var host = NativeHost(kind: ContainerHost, operation: "subset",
+          receiverType: g.layout(st), resultType: g.layout(e.typ))
+        let args = g.packed(@[rhsE], host)
+        let output = g.allocType(e.typ)
+        g.hostCall(host, lhsAddr, args, output)
+        let subVal = g.read(output, e.typ)
+        if e.sval in ["<", ">"]:
+          let rhsAddr =
+            if rhsE.kind in {IdentExpr, FieldExpr, IndexExpr}: g.path(rhsE)
+            else: g.expression(rhsE)
+          let strictLen = g.compare(LessComparison, g.load(lhsAddr), g.load(rhsAddr))
+          return g.binary(AndOp, subVal, strictLen)
+        return subVal
       let opName =
         case e.sval
         of "+": "union"
@@ -942,6 +962,21 @@ proc expression(g: var Lower, e: Expr): ValueId =
         let eqVal = g.read(output, e.typ)
         return g.binary(XorOp, eqVal, g.constant(1, irs.BoolType))
       return if aggregate(e.typ): output else: g.read(output, e.typ)
+    if e.sval in ["==", "!="] and e.kids[0].typ != nil and
+        e.kids[0].typ.kind in {SeqType, ArrayType, DenseMapType, SparseMapType}:
+      let ct = e.kids[0].typ
+      let aAddr =
+        if e.kids[0].kind in {IdentExpr, FieldExpr, IndexExpr}: g.path(e.kids[0])
+        else: g.expression(e.kids[0])
+      var host = NativeHost(kind: ContainerHost, operation: "eq",
+        receiverType: g.layout(ct), resultType: g.layout(e.typ))
+      let args = g.packed(@[e.kids[1]], host)
+      let output = g.allocType(e.typ)
+      g.hostCall(host, aAddr, args, output)
+      let eqVal = g.read(output, e.typ)
+      if e.sval == "!=":
+        return g.binary(XorOp, eqVal, g.constant(1, irs.BoolType))
+      return eqVal
     let a = g.expression(e.kids[0])
     if e.sval in ["and", "or"]:
       let output = g.allocate(1, 1)

@@ -6,7 +6,7 @@ const MaxDict = 64
 
 thread main() =
   let input: string[32] = "ABABABAABABABA"
-  var dict: map[MaxDict, string[16], 0 .. 255]
+  var dict: table[MaxDict, string[16], 0 .. 255]
   discard dict.put("A", 0)
   discard dict.put("B", 1)
   var nextCode: 0 .. 255 = 2

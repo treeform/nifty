@@ -3,7 +3,7 @@
 # (235 Rosetta + 180 Project Euler + 185 Advent-style = 600).
 
 thread main() =
-  var suites: map[4, string[12], 0 .. 1000]
+  var suites: table[4, string[12], 0 .. 1000]
   discard suites.put("rosetta", 235)
   discard suites.put("euler", 180)
   discard suites.put("advent", 185)

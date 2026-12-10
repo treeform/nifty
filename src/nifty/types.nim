@@ -210,16 +210,16 @@ type
     files*: seq[string]
     typeIds*: Table[string, int64] # Build-local, collision-free identities.
 
-const mutMethods* = ["add", "push", "pop", "delete", "clear", "incl", "excl",
-  "put", "remove", "setLen", "addByte", "addNum", "copyRange",
-  "send", "recv", "reserve", "resize", "copyFrom"]
+const mutMethods* = ["add", "push", "pop", "popByte", "delete", "insert",
+  "clear", "incl", "excl", "put", "remove", "setLen", "addByte", "addNum",
+  "copyRange", "send", "recv", "reserve", "resize", "copyFrom"]
 
 # Names the container/optional method system owns. A routine with one
 # of these names is still callable the classic way, but never through
 # uniform call syntax - builtins keep their meaning on every type.
 const builtinMethods* = @mutMethods & @["or", "get", "contains",
   "startsWith", "endsWith", "find", "findByte", "toInt",
-  "len", "ok", "lo", "hi", "isNull", "toCString"]
+  "len", "ok", "lo", "hi", "isNull", "toCString", "peek"]
 
 proc instances*(r: Routine): int =
   ## How many OS threads a thread declaration starts (thread 4 w()).
@@ -523,8 +523,8 @@ proc `$`*(t: Typ): string =
   of SetType: "set[" & $t.elem & "]"
   of QueueType: "queue[" & t.sizeStr & ", " & $t.elem & "]"
   of ChannelType: "channel[" & t.sizeStr & ", " & $t.elem & "]"
-  of DenseMapType: "map[" & $t.elem & ", " & $t.val & "]"
-  of SparseMapType: "map[" & $t.len & ", " & $t.elem & ", " & $t.val & "]"
+  of DenseMapType: "table[" & $t.elem & ", " & $t.val & "]"
+  of SparseMapType: "table[" & $t.len & ", " & $t.elem & ", " & $t.val & "]"
   of ObjectType, UnionType, OpaqueType: t.name
   of TypeVarType: "$" & t.gname
 

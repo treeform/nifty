@@ -48,7 +48,7 @@ const keywords = ["const", "var", "let", "type", "opaque", "object",
   "if", "elif", "else", "while", "max", "for", "in", "loop", "block",
   "with", "and", "or", "not", "true", "false", "none", "boundedBy"]
 const builtins = ["type", "int", "bool", "Lock", "array", "seq", "string", "cstring",
-  "set", "queue", "channel", "map", "int8", "uint8", "char", "int16",
+  "set", "queue", "channel", "table", "int8", "uint8", "char", "int16",
   "uint16", "int32", "uint32", "int64", "uint64", "float32", "float64"]
 const methods = ["add", "push", "pop", "clear", "incl", "excl", "put",
   "remove", "setLen", "addByte", "addNum", "copyRange", "send", "recv",

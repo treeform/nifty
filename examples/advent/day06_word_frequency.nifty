@@ -1,9 +1,9 @@
 # Advent-style Day 6: Word Frequency Map
-# Uses a bounded sparse string-keyed map `map[32, string[16], 0 .. 100]`.
+# Uses a bounded sparse string-keyed map `table[32, string[16], 0 .. 100]`.
 
 thread main() =
   let text: string[128] = "red blue red green blue red yellow green red blue"
-  var counts: map[32, string[16], 0 .. 100]
+  var counts: table[32, string[16], 0 .. 100]
   var word: string[16]
 
   for i in 0 ..< text.len:

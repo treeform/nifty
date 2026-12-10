@@ -188,6 +188,31 @@ static bool $N_reserve($N *s, int64_t k) {
       g.put "  memset(&s->m_data[s->m_len], 0, sizeof(" & elem & "));"
     g.put "}"
     if not ownsElements:
+      g.put "static bool " & n & "_insert(" & n & " *s, int64_t idx, " & elem & " v) {"
+      g.put "  if (s->m_len >= INT64_MAX || !" & n & "_reserve(s, s->m_len + 1)) return false;"
+      g.put "  int64_t tail = s->m_len - idx;"
+      g.put "  if (tail > 0) memmove(&s->m_data[idx + 1], &s->m_data[idx], (size_t)tail * sizeof(" & elem & "));"
+      g.put "  s->m_data[idx] = v; ++s->m_len; return true;"
+      g.put "}"
+    if not t.elem.opt and t.elem.kind in {IntType, BoolType, FloatType, StringType}:
+      let optI = cBase(optOf(intType()))
+      let eqExpr =
+        if t.elem.kind == StringType:
+          "ni_streq((const char *)(s->m_data[i]).m_data, (s->m_data[i]).m_len, (const char *)(v).m_data, (v).m_len)"
+        else:
+          "s->m_data[i] == v"
+      let eqPair =
+        if t.elem.kind == StringType:
+          "ni_streq((const char *)(a->m_data[i]).m_data, (a->m_data[i]).m_len, (const char *)(b->m_data[i]).m_data, (b->m_data[i]).m_len)"
+        else:
+          "(a->m_data[i] == b->m_data[i])"
+      g.put "static bool " & n & "_contains(const " & n & " *s, " & elem & " v) {"
+      g.put "  for (int64_t i = 0; i < s->m_len; ++i) if (" & eqExpr & ") return true; return false; }"
+      g.put "static " & optI & " " & n & "_find(const " & n & " *s, " & elem & " v) {"
+      g.put "  " & optI & " o = {0}; for (int64_t i = 0; i < s->m_len; ++i) if (" & eqExpr & ") { o.m_val = i; o.m_ok = true; return o; } return o; }"
+      g.put "static bool " & n & "_eq(const " & n & " *a, const " & n & " *b) {"
+      g.put "  if (a->m_len != b->m_len) return false; for (int64_t i = 0; i < a->m_len; ++i) if (!" & eqPair & ") return false; return true; }"
+    if not ownsElements:
       let optional = cBase(optOf(t.elem))
       if bigRet(optOf(t.elem)):
         g.put "static void " & n & "_getInto(const " & n &
@@ -225,6 +250,21 @@ static bool $N_adds($N *s, const uint8_t *d, int64_t k) {
 static bool $N_addByte($N *s, int64_t b) {
   uint8_t value = (uint8_t)b;
   return $N_adds(s, &value, 1);
+}
+static int64_t $N_popByte($N *s) {
+  --s->m_len;
+  return (int64_t)s->m_data[s->m_len];
+}
+static void $N_delete($N *s, int64_t idx) {
+  int64_t tail = s->m_len - idx - 1;
+  if (tail > 0) memmove(&s->m_data[idx], &s->m_data[idx + 1], (size_t)tail);
+  --s->m_len;
+}
+static bool $N_insert($N *s, int64_t idx, int64_t b) {
+  if (s->m_len >= INT64_MAX || !$N_reserve(s, s->m_len + 1)) return false;
+  int64_t tail = s->m_len - idx;
+  if (tail > 0) memmove(&s->m_data[idx + 1], &s->m_data[idx], (size_t)tail);
+  s->m_data[idx] = (uint8_t)b; ++s->m_len; return true;
 }
 static bool $N_addNum($N *s, int64_t v) {
   char text[24];

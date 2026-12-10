@@ -1,10 +1,10 @@
-# Advent Day 293: Merging Two Dense `map[0 .. 15, 0 .. 500]` Tables
+# Advent Day 293: Merging Two Dense `table[0 .. 15, 0 .. 500]` Tables
 # Populates two dense range-keyed maps with overlapping keys, merges them into
 # a combined map (summing colliding values), and verifies length and totals.
 
 thread main() =
-  var m1: map[0 .. 15, 0 .. 500]
-  var m2: map[0 .. 15, 0 .. 500]
+  var m1: table[0 .. 15, 0 .. 500]
+  var m2: table[0 .. 15, 0 .. 500]
   m1[1] = 10
   m1[3] = 30
   m1[5] = 50
@@ -14,7 +14,7 @@ thread main() =
   m2[5] = 200
   m2[9] = 90
 
-  var merged: map[0 .. 15, 0 .. 500]
+  var merged: table[0 .. 15, 0 .. 500]
   for k, v in m1:
     merged[k] = v
   for k, v in m2:

@@ -379,7 +379,7 @@ proc parseTypeCore(p: var Parser): Typ =
     return p.instantiateGenericObject(def, args, t.line)
   if t.kind == IdentToken and
       (t.text in ["int", "bool", "Lock", "array", "seq", "string", "cstring", "set",
-        "queue", "channel", "map", "int8", "uint8", "char", "int16", "uint16",
+        "queue", "channel", "table", "int8", "uint8", "char", "int16", "uint16",
         "int32", "uint32", "int64", "uint64", "float32", "float64"] or
        t.text in p.types):
     discard p.next
@@ -452,8 +452,8 @@ proc parseTypeCore(p: var Parser): Typ =
         of "queue": QueueType
         of "channel": ChannelType
         else: ArrayType), len: n, lenVar: lv, elem: e, dynamic: dynamic)
-    of "map":
-      # map[lo .. hi, V] (dense) or map[N, K, V] (sorted sparse)
+    of "table":
+      # table[lo .. hi, V] (dense) or table[N, K, V] (sorted sparse)
       p.expectOp("[")
       let n = p.evalConst(p.parseExpr())
       if p.atOp("..") or p.atOp("..<"):
@@ -1405,7 +1405,7 @@ proc predeclare(p: var Parser) =
       continue
     let name = p.toks[i + 1].text
     if name in p.types or name in ["int", "bool", "Lock", "array", "seq",
-        "string", "set", "queue", "channel", "map", "int8", "uint8",
+        "string", "set", "queue", "channel", "table", "int8", "uint8",
         "char", "int16", "uint16", "int32", "uint32", "int64",
         "uint64", "float32", "float64", "opaque", "cstring"]:
       err(token.line, "duplicate or reserved type name: '" & name & "'")

@@ -1,9 +1,9 @@
 # Advent-style Day 69: Hash Map Tombstone Churn (`put` / `remove` / re-insert)
 # Repeatedly inserts, deletes, and re-inserts keys into a small open-addressed
-# `map[16, 0 .. 1000, 0 .. 10000]` to exercise tombstone handling across backends.
+# `table[16, 0 .. 1000, 0 .. 10000]` to exercise tombstone handling across backends.
 
 thread main() =
-  var m: map[16, 0 .. 1000, 0 .. 10000]
+  var m: table[16, 0 .. 1000, 0 .. 10000]
   # Round 1: insert 10 keys
   for k in 1 .. 10:
     discard m.put(k * 7, k * 100)

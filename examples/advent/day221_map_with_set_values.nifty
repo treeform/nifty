@@ -1,9 +1,9 @@
-# Advent-style Day 221: Sparse `map[8, string[12], set[0 .. 15]]` Role Permissions
+# Advent-style Day 221: Sparse `table[8, string[12], set[0 .. 15]]` Role Permissions
 # Maps role names to permission bitsets (`set[0 .. 15]`), then computes the
 # union and intersection of permissions across roles.
 
 thread main() =
-  var roles: map[8, string[12], set[0 .. 15]]
+  var roles: table[8, string[12], set[0 .. 15]]
   var admin: set[0 .. 15]
   admin.incl(0)
   admin.incl(1)

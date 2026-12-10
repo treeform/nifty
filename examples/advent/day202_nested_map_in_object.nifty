@@ -1,10 +1,10 @@
 # Advent-style Day 202: Nested Dense `map` Field Inside `object Metrics`
-# Exercises mutating a `map[0 .. 15, 0 .. 1000]` field inside a struct passed
+# Exercises mutating a `table[0 .. 15, 0 .. 1000]` field inside a struct passed
 # by `var`, accumulating bucketed counters and computing summary stats.
 
 object Metrics =
   name: string[16]
-  buckets: map[0 .. 15, 0 .. 1000]
+  buckets: table[0 .. 15, 0 .. 1000]
 
 proc recordHit(m: var Metrics, bucket: 0 .. 15, weight: 1 .. 100) =
   let prev = m.buckets.get(bucket, 0)

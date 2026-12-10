@@ -1,8 +1,8 @@
 # Advent-style Day 68: Dynamic String Tokenizer & Map Index
 # Splits a dynamic `string` on commas into bounded `string[16]` tokens,
-# counts occurrences in `map[16, string[16], 0 .. 100]`, and queries keys.
+# counts occurrences in `table[16, string[16], 0 .. 100]`, and queries keys.
 
-proc addWord(m: var map[16, string[16], 0 .. 100], w: string[16]) =
+proc addWord(m: var table[16, string[16], 0 .. 100], w: string[16]) =
   if w.len == 0:
     return
   if m.contains(w):
@@ -15,7 +15,7 @@ proc addWord(m: var map[16, string[16], 0 .. 100], w: string[16]) =
 thread main() =
   var line: string
   if line.add("alpha,beta,alpha,gamma,beta,alpha,delta"):
-    var freq: map[16, string[16], 0 .. 100]
+    var freq: table[16, string[16], 0 .. 100]
     var cur: string[16]
     for i in 0 ..< line.len:
       let ch = line[i]

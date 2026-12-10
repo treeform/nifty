@@ -1,4 +1,4 @@
-var m: map[0 .. 7, 1 .. 99]
+var m: table[0 .. 7, 1 .. 99]
 
 func pick(m2: int): int =
   return m2

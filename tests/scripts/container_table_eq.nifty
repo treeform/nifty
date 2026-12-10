@@ -1,0 +1,20 @@
+thread main() =
+  var d1: table[0 .. 15, 0 .. 100]
+  var d2: table[0 .. 15, 0 .. 100]
+  d1[2] = 20; d1[5] = 50
+  d2[5] = 50; d2[2] = 20
+  let deq1 = d1 == d2
+  d2[5] = 51
+  let dneq = d1 != d2
+
+  var s1: table[8, string[12], 0 .. 100]
+  var s2: table[8, string[12], 0 .. 100]
+  discard s1.put("cat", 3)
+  discard s1.put("dog", 7)
+  discard s2.put("dog", 7)
+  discard s2.put("cat", 3)
+  let seq1 = s1 == s2
+  discard s2.put("bird", 1)
+  let sneq = s1 != s2
+
+  echo deq1, " ", dneq, " ", seq1, " ", sneq, " ", ("cat" in s1), " ", ("fox" notin s1)

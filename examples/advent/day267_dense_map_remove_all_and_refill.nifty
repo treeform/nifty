@@ -1,9 +1,9 @@
 # Advent Day 267: Dense Map Drain-to-Empty and Refill Stress Test
-# Fills a dense `map[0 .. 15, 0 .. 500]`, removes every key one by one,
+# Fills a dense `table[0 .. 15, 0 .. 500]`, removes every key one by one,
 # verifies `len == 0` and empty iteration, then refills with new entries.
 
 thread main() =
-  var m: map[0 .. 15, 0 .. 500]
+  var m: table[0 .. 15, 0 .. 500]
   for i in 0 .. 15:
     m[i] = i * 20 + 1
 

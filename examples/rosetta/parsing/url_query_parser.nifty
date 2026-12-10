@@ -1,10 +1,10 @@
 # Rosetta Code: URL Query String Parser (`k1=v1&k2=v2`)
-# Parses an `&`-delimited query string into a `map[16, string[16], string[16]]`
+# Parses an `&`-delimited query string into a `table[16, string[16], string[16]]`
 # and looks up keys in ascending sorted order.
 
 thread main() =
   let qs: string[128] = "page=3&sort=desc&limit=25&lang=nifty"
-  var params: map[16, string[16], string[16]]
+  var params: table[16, string[16], string[16]]
 
   var pos: 0 .. 128 = 0
   while pos < qs.len max 128:

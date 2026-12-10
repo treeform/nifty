@@ -27,11 +27,11 @@ for body in [
     "var values: seq[2, 0 .. 10?]\ndiscard values.push(reading(true))",
     "var values: queue[2, 0 .. 10?]\nvalues.add(reading(true))",
     "var values: seq[0 .. 10?]\ndiscard values.push(reading(true))",
-    "var values: map[0 .. 1, 0 .. 10?]\nvalues.put(0, reading(true))",
-    "var values: map[0 .. 1, 0 .. 10?]\nvalues[0] = reading(true)",
-    "var values: map[2, int, 0 .. 10?]\n" &
+    "var values: table[0 .. 1, 0 .. 10?]\nvalues.put(0, reading(true))",
+    "var values: table[0 .. 1, 0 .. 10?]\nvalues[0] = reading(true)",
+    "var values: table[2, int, 0 .. 10?]\n" &
       "discard values.put(0, reading(true))",
-    "var values: map[0 .. 1, 0 .. 10?]\nvalues.put(0, none)\n" &
+    "var values: table[0 .. 1, 0 .. 10?]\nvalues.put(0, none)\n" &
       "let value = values.get(1, reading(true))\necho value.or(0)"
   ]:
   verify(Reading & "thread main() =\n" & body.indent(2) & "\n")
@@ -89,10 +89,10 @@ const BroadSeq = """func broad(): seq[1, int] =
 
 for body in [
     "var values: seq[2, seq[1, 0 .. 10]]\nvalues.add(broad())",
-    "var values: map[0 .. 1, seq[1, 0 .. 10]]\nvalues[0] = broad()",
-    "var values: map[0 .. 1, seq[1, 0 .. 10]]\n" &
+    "var values: table[0 .. 1, seq[1, 0 .. 10]]\nvalues[0] = broad()",
+    "var values: table[0 .. 1, seq[1, 0 .. 10]]\n" &
       "values.put(0, broad())",
-    "var values: map[0 .. 1, seq[1, 0 .. 10]]\n" &
+    "var values: table[0 .. 1, seq[1, 0 .. 10]]\n" &
       "values.clear()\nlet result = values.get(1, broad())\n" &
       "if result.len > 0:\n  echo result[0]"
   ]:

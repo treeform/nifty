@@ -1,0 +1,21 @@
+thread main() =
+  var fs: string[16] = "abde"
+  if fs.len < 16 and fs.len >= 2:
+    fs.insert(2, 'c') # "abcde"
+  var p1: 0 .. 255 = 0
+  if fs.len > 0:
+    p1 = fs.popByte() # 'e' (101), fs="abcd"
+  if fs.len > 1:
+    fs.delete(1) # "acd"
+
+  var ds: string
+  discard ds.copyFrom("hélo")
+  if ds.len >= 3:
+    discard ds.insert(3, 'l') # "héllo" (UTF-8: h, 0xC3, 0xA9, l, l, o)
+  var p2: 0 .. 255 = 0
+  if ds.len > 0:
+    p2 = ds.popByte() # 'o' (111), ds="héll"
+  if ds.len > 0:
+    ds.delete(0) # "éll"
+
+  echo fs, " ", p1, " ", ds, " ", p2, " ", ds.len

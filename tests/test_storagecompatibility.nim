@@ -56,12 +56,12 @@ thread main() =
 """, "cannot add"),
   ("""
 thread main() =
-  var values: map[2, int, int?]
+  var values: table[2, int, int?]
   discard values.put(1, narrow(true))
 """, "map value must be"),
   ("""
 thread main() =
-  var values: map[2, int, int?]
+  var values: table[2, int, int?]
   echo values.get(1, narrow(true)).or(0)
 """, "fallback must be")
 ]:
@@ -81,9 +81,9 @@ for (sourceType, targetType) in [
   ("array[2, uint64]", "array[2, int64]"),
   ("seq[2, uint64]", "seq[2, int64]"),
   ("queue[2, uint64]", "queue[2, int64]"),
-  ("map[0 .. 1, uint64]", "map[0 .. 1, int64]"),
-  ("map[2, uint64, int]", "map[2, int64, int]"),
-  ("map[2, int, uint64]", "map[2, int, int64]")
+  ("table[0 .. 1, uint64]", "table[0 .. 1, int64]"),
+  ("table[2, uint64, int]", "table[2, int64, int]"),
+  ("table[2, int, uint64]", "table[2, int, int64]")
 ]:
   rejects("""
 func consume(value: $2): int =
