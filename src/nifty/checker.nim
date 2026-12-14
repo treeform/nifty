@@ -2599,7 +2599,6 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
       var kt = c.expectVal(e.kids[1])
       if base.kind == SparseMapType and c.coerceStrLit(e.kids[1], base.elem):
         kt = base.elem
-      let want = if base.kind == DenseMapType: intType() else: base.elem
       if (base.kind == DenseMapType and kt.kind != IntType) or
           (base.kind == SparseMapType and not typeEq(kt, base.elem)):
         err(e.kids[1].line, "map key must be " & $base.elem & ", got " & $kt)

@@ -54,8 +54,8 @@ proc argumentLayout(kinds: openArray[ir.IrType], stackBase = 0,
     if register < 8:
       result.locations.add(copyLocation(kind, register, 0))
     else:
-      let width = int(byteCount(kind, 8))
       when defined(macosx):
+        let width = int(byteCount(kind, 8))
         if host:
           result.stackBytes = aligned(result.stackBytes, width)
       result.locations.add(copyLocation(kind, -1,

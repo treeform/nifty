@@ -272,26 +272,6 @@ proc selectFlags*(function: IrFunction): IrSelectPlan {.raises: [].} =
   else:
     result = selectComparisons(function, {ConstantOp, FrameSizeOp})
 
-proc bitIndex(bits: uint64, kind: IrType): int {.raises: [].} =
-  ## Recognizes one meaningful bit at the operand's declared integer width.
-  let width = case kind
-    of BoolType: 1
-    of CharType, Int8Type, UInt8Type: 8
-    of Int16Type, UInt16Type: 16
-    of Int32Type, UInt32Type: 32
-    of Int64Type, UInt64Type: 64
-    else: 0
-  if width == 0:
-    return -1
-  let mask = if width == 64: bits else: bits and ((1'u64 shl width) - 1)
-  if mask == 0 or (mask and (mask - 1)) != 0:
-    return -1
-  result = 0
-  var value = mask
-  while value > 1:
-    value = value shr 1
-    inc result
-
 proc bitBranches*(function: IrFunction, branches: IrBranchPlan): ArmBitPlan
     {.raises: [].} =
   ## Fuses single-use bit masks with adjacent zero-comparison branches.
@@ -306,6 +286,26 @@ proc bitBranches*(function: IrFunction, branches: IrBranchPlan): ArmBitPlan
     not defined(nimkeyNoArmBitBranches) and
     not defined(nimkeyNoCompareBranches) and
     not defined(nimkeyNoArmCleanup):
+      proc bitIndex(bits: uint64, kind: IrType): int {.raises: [].} =
+        ## Recognizes one meaningful bit at the operand's declared integer width.
+        let width = case kind
+          of BoolType: 1
+          of CharType, Int8Type, UInt8Type: 8
+          of Int16Type, UInt16Type: 16
+          of Int32Type, UInt32Type: 32
+          of Int64Type, UInt64Type: 64
+          else: 0
+        if width == 0:
+          return -1
+        let mask = if width == 64: bits else: bits and ((1'u64 shl width) - 1)
+        if mask == 0 or (mask and (mask - 1)) != 0:
+          return -1
+        result = 0
+        var value = mask
+        while value > 1:
+          value = value shr 1
+          inc result
+
       var
         definitions = newSeq[int](function.values.len)
         uses = newSeq[int](function.values.len)
