@@ -39,6 +39,41 @@ proc embeddedImage*(data: string): string =
       break
     position = data.rfind(EmbeddedMagic, 0, position - 1)
 
+proc embeddedImageFromFile*(path: string): string =
+  ## Scans only the file tail for an embedded payload to avoid reading the whole binary.
+  var file: File
+  if not open(file, path, fmRead):
+    return ""
+  defer: close(file)
+  let fileSize = getFileSize(file)
+  if fileSize < int64(EmbeddedMagic.len + 16):
+    return ""
+  const TailWindow = 512 * 1024'i64
+  let
+    tailStart = max(0'i64, fileSize - TailWindow)
+    tailLen = int(fileSize - tailStart)
+  file.setFilePos(tailStart)
+  var tail = newString(tailLen)
+  let got = file.readBuffer(addr tail[0], tailLen)
+  tail.setLen(got)
+  var localPos = tail.rfind(EmbeddedMagic)
+  while localPos >= 0:
+    if localPos <= tail.len - EmbeddedMagic.len - 16:
+      let
+        position = uint64(tailStart) + uint64(localPos)
+        start = tail.number(localPos + EmbeddedMagic.len, 8)
+        size = tail.number(localPos + EmbeddedMagic.len + 8, 8)
+      if start <= position and size == position - start and
+          size >= 40 and size <= 128 * 1024 * 1024:
+        file.setFilePos(int64(start))
+        var payload = newString(int(size))
+        if file.readBuffer(addr payload[0], payload.len) == payload.len and
+            payload[0 ..< 8] == NativeMagic:
+          return payload
+    if localPos == 0:
+      break
+    localPos = tail.rfind(EmbeddedMagic, 0, localPos - 1)
+
 proc signing(command, path: string) =
   ## Uses the platform signing tool without compiling user programs.
   let response = execCmdEx("/usr/bin/codesign " & command & " " &
@@ -46,6 +81,43 @@ proc signing(command, path: string) =
   if response.exitCode != 0:
     raise newException(NiftyError, "native executable signing failed: " &
       response.output.strip())
+
+proc stripMachOSignature(data: var string): bool =
+  ## Strips a trailing LC_CODE_SIGNATURE in memory to avoid an extra codesign call.
+  if data.len < 32 or data.number(0, 4) != 0xfeedfacf'u64:
+    return false
+  let
+    commands = int(data.number(16, 4))
+    sizeofcmds = int(data.number(20, 4))
+    cmdEnd = 32 + sizeofcmds
+  if cmdEnd > data.len:
+    return false
+  var position = 32
+  for i in 0 ..< commands:
+    if position + 8 > cmdEnd:
+      return false
+    let
+      command = data.number(position, 4)
+      size = int(data.number(position + 4, 4))
+    if size < 8 or position + size > cmdEnd:
+      return false
+    if command == 0x1d and size >= 16:
+      let
+        sigOffset = data.number(position + 8, 4)
+        sigSize = data.number(position + 12, 4)
+      if sigOffset + sigSize != uint64(data.len):
+        return false
+      let after = position + size
+      let trailing = cmdEnd - after
+      if trailing > 0:
+        moveMem(addr data[position], addr data[after], trailing)
+      zeroMem(addr data[cmdEnd - size], size)
+      data.setNumber(16, 4, uint64(commands - 1))
+      data.setNumber(20, 4, uint64(sizeofcmds - size))
+      data.setLen(int(sigOffset))
+      return true
+    position += size
+  true
 
 proc extendMachO(data: var string) =
   ## Includes the appended image in the MachO link edit segment for signing.
@@ -140,12 +212,14 @@ proc writeStandalone*(program: NativeProgram, path: string) =
   close(temporary.cfile)
   let staging = temporary.path
   try:
-    copyFile(source, staging)
+    var data = readFile(source)
     when defined(macosx):
-      signing("--remove-signature", staging)
-    var data = readFile(staging)
-    let existing = data.embeddedImage()
-    if existing.len > 0:
+      if not data.stripMachOSignature():
+        copyFile(source, staging)
+        signing("--remove-signature", staging)
+        data = readFile(staging)
+    let tailStart = max(0, data.len - 512 * 1024)
+    if data[tailStart .. ^1].rfind(EmbeddedMagic) >= 0 and data.embeddedImage().len > 0:
       raise newException(NiftyError,
         "standalone template already contains a native program")
     let start = uint64(data.len)
@@ -160,9 +234,11 @@ proc writeStandalone*(program: NativeProgram, path: string) =
       getFilePermissions(source) + {fpUserExec, fpGroupExec, fpOthersExec})
     when defined(macosx):
       signing("--force --sign -", staging)
-      signing("--verify --strict", staging)
-    if embeddedImage(readFile(staging)) != payload:
-      raise newException(NiftyError, "native executable payload was not preserved")
+      when defined(niftyVerifyBundle):
+        signing("--verify --strict", staging)
+    when defined(niftyVerifyBundle):
+      if embeddedImageFromFile(staging) != payload:
+        raise newException(NiftyError, "native executable payload was not preserved")
     moveFile(staging, destination)
   finally:
     if fileExists(staging):

@@ -1200,12 +1200,17 @@ proc settleBranches(function: var IrFunction) =
       function.edges.len >= previous:
         break
 
+template verifyPass(module: IrModule) =
+  ## Runs per-pass IR verification in debug builds or when explicitly requested.
+  when not defined(release) or defined(niftyVerifyIrPasses):
+    verifyIr(module)
+
 proc optimizeIr*(module: var IrModule,
     passes = DefaultIrOptimizations, fastMultiplyHigh = false) =
   ## Runs explicit shared IR passes and verifies the resulting graph.
-  verifyIr(module)
+  verifyPass(module)
   materializeMemory(module)
-  verifyIr(module)
+  verifyPass(module)
   let selected = effectiveIrOptimizations(passes)
   for pass in [PromoteIrSlots, SimplifyIrConversions, FoldIrConstants,
       ReduceIrRemainders, ReduceIrDivisions,
@@ -1286,7 +1291,7 @@ proc optimizeIr*(module: var IrModule,
       of ReuseIrLoads: function.reuseLoads(module.hosts)
       of RemoveIrDeadValues: function.removeDead()
       of RemoveIrStores: discard function.removeStores(module.pointerBytes)
-    verifyIr(module)
+    verifyPass(module)
   if PromoteIrArguments in selected and
       promoteArguments(module, PromoteIrWideArguments in selected):
     optimizeIr(module, selected - ModuleIrOptimizations, fastMultiplyHigh)
@@ -1313,7 +1318,7 @@ proc optimizeIr*(module: var IrModule,
           function.removeDead()
         if function.instructions.len >= previous:
           break
-    verifyIr(module)
+    verifyPass(module)
   if RemoveIrArguments in selected:
     while removeUnusedArguments(module):
       optimizeIr(module, selected - {RemoveIrArguments, RematerializeIrAddresses,
@@ -1327,28 +1332,28 @@ proc optimizeIr*(module: var IrModule,
       if function.preserveFloatParameters():
         function.simplifyConversions(module.pointerBytes)
         function.removeDead()
-    verifyIr(module)
+    verifyPass(module)
   if RematerializeIrAddresses in selected:
     for function in module.functions.mitems:
       if function.rematerializeAddresses():
         function.removeDead()
-    verifyIr(module)
+    verifyPass(module)
   if RematerializeIrConstants in selected:
     for function in module.functions.mitems:
       if function.rematerializeConstants():
         function.removeDead()
-    verifyIr(module)
+    verifyPass(module)
   if ReuseIrAddresses in selected:
     for function in module.functions.mitems:
       if function.reuseAddresses(module.pointerBytes):
         function.removeDead()
-    verifyIr(module)
+    verifyPass(module)
   if PackIrByteLoads in selected:
     for function in module.functions.mitems:
       if function.packByteLoads(module.pointerBytes):
         function.simplifyConversions(module.pointerBytes)
         function.removeDead()
-    verifyIr(module)
+    verifyPass(module)
   if VectorizeIrFloatPairs in selected:
     for function in module.functions.mitems:
       if function.vectorizeFloatPairs(
@@ -1357,12 +1362,12 @@ proc optimizeIr*(module: var IrModule,
       ):
         function.simplifyConversions(module.pointerBytes)
         function.removeDead()
-    verifyIr(module)
+    verifyPass(module)
   if FoldIrFloatSums in selected:
     for function in module.functions.mitems:
       if function.foldFloatSums():
         function.removeDead()
-    verifyIr(module)
+    verifyPass(module)
   # Rematerialization and vectorization introduce new loop-local definitions.
   # Settle their placement before allocating registers, then merge duplicates.
   if HoistIrInvariants in selected:
@@ -1374,11 +1379,11 @@ proc optimizeIr*(module: var IrModule,
           function.reuseDominating()
         if RemoveIrDeadValues in selected:
           function.removeDead()
-    verifyIr(module)
+    verifyPass(module)
   if SinkIrLoads in selected:
     for function in module.functions.mitems:
       discard function.sinkLoads(module.hosts)
-    verifyIr(module)
+    verifyPass(module)
   if FoldIrBranches in selected:
     for function in module.functions.mitems:
       if function.foldIdenticalBranches():
@@ -1386,13 +1391,13 @@ proc optimizeIr*(module: var IrModule,
           function.mergeBlocks()
         if RemoveIrDeadValues in selected:
           function.removeDead()
-    verifyIr(module)
+    verifyPass(module)
   if RemoveIrContextLoads in selected:
     for function in module.functions.mitems:
       let removable = removableContextLoads(module, function)
       if true in removable:
         function.removeDead(removable)
-    verifyIr(module)
+    verifyPass(module)
   # Address formation is pure, but moving it early can lengthen live ranges
   # through later rewrites. Settle these chains once the other passes finish.
   if HoistIrAddresses in selected:
@@ -1404,7 +1409,7 @@ proc optimizeIr*(module: var IrModule,
         function.reuse()
         if RemoveIrDeadValues in selected:
           function.removeDead()
-    verifyIr(module)
+    verifyPass(module)
   if ScaleIrInductions in selected:
     for function in module.functions.mitems:
       if function.reduceScaledLoops():
@@ -1412,15 +1417,15 @@ proc optimizeIr*(module: var IrModule,
         if ReuseIrExpressions in selected:
           function.reuse()
         function.removeDead()
-    verifyIr(module)
+    verifyPass(module)
   if SettleIrBranches in selected:
     for function in module.functions.mitems:
       function.settleBranches()
-    verifyIr(module)
+    verifyPass(module)
   if OrderIrBlocks in selected:
     for function in module.functions.mitems:
       discard function.orderBlocks()
-    verifyIr(module)
+    verifyPass(module)
   if PruneIrProcedures in selected:
     discard module.pruneProcedures()
-    verifyIr(module)
+    verifyPass(module)

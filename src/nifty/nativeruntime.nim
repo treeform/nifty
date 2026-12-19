@@ -371,7 +371,7 @@ proc runNative*(program: NativeProgram, memory = NativeMemory(),
 
 proc tryRunEmbedded*(): bool =
   ## Runs an embedded native image before processing compiler arguments.
-  let data = embeddedImage(readFile(getAppFilename()))
+  let data = embeddedImageFromFile(getAppFilename())
   if data.len == 0:
     return false
   runNative(decodeNative(data))

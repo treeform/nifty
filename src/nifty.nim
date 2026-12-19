@@ -256,6 +256,12 @@ options:
           writeNativeFile(program, path)
           echo path
           quit(0)
+        let hostNative = when defined(arm64): backend == "arm64"
+          elif defined(amd64): backend == "amd64"
+          else: false
+        if cmd == "run" and hostNative and outPath.len == 0:
+          runNative(program)
+          quit(0)
         writeStandalone(program, bin)
     echo "built ", bin
     if cmd == "run":
