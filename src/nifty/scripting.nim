@@ -6,8 +6,9 @@ import common, lexer, loader, parser, checker, types, lowering, nativefiles,
 import backend/[irs, context, irinterpreters, memories]
 
 when NativeSupported:
-  import backend/engine
+  import backend/[engine, ircache]
   import scriptnativeir, scriptnativechecks
+  export ircache
 
 export ExecutionLimitError, IrType
 
@@ -347,8 +348,101 @@ proc checkSource(source: string, limits: Limits, filename: string): int =
         if expressionDepth > limits.maxSyntaxDepth: fail("script syntax depth limit exceeded")
       elif token.text in [")", "]"]: dec expressionDepth
 
+proc validateLimits*(limits: Limits) = validate(limits)
+proc scriptPrelude*(host: Host): string = host.prelude()
+proc scriptModulePath*(parent, request: string, bare: bool): string =
+  modulePath(parent, request, bare)
+proc validateScriptSource*(source: string, limits: Limits, filename: string): int =
+  checkSource(source, limits, filename)
+proc hostAllowImports*(host: Host): bool = host.allowImports
+proc hostAllowExterns*(host: Host): bool = host.allowExterns
+proc hostModules*(host: Host): Table[string, string] = host.modules
+
+proc getEchoLibrary(): Module =
+  let lib = parse(lexer.tokenize(echoSource &
+    "thread niftyEchoBootstrap() =\n  discard 0\n"))
+  for r in lib.routines:
+    if r.kind != ThreadRoutine:
+      r.hostBinding = true
+      r.externLib = "nifty.host"
+      r.cname = "$" & r.name
+  check(lib)
+  for i in countdown(lib.routines.high, 0):
+    if lib.routines[i].kind == ThreadRoutine: lib.routines.delete(i)
+  lib
+
+proc prepareScriptModule*(m: Module, host: Host, limits: Limits,
+    skipChecked: HashSet[string] = initHashSet[string]()): Table[string, string] =
+  ## Validates script limits, tags host/FFI bindings, adds observer, and runs checker.
+  if not host.allowExterns and m.externLibs.len > 0:
+    fail("externs are disabled for scripts: " & m.externLibs[0])
+  proc fromHost(line: int): bool =
+    line div fileLineBase < m.files.len and
+      m.files[line div fileLineBase] == "host.nifty"
+  var globals, routines, types, consts: int
+  for g in m.globals:
+    if not fromHost(g.line): inc globals
+  for r in m.routines:
+    if not fromHost(r.line) and not r.observer: inc routines
+  for t in m.types:
+    if not fromHost(t.line): inc types
+  for c in m.consts:
+    if not fromHost(c.line): inc consts
+  if globals > limits.maxGlobals: fail("script global limit exceeded")
+  if routines > limits.maxRoutines: fail("script routine limit exceeded")
+  if types > limits.maxTypes: fail("script type limit exceeded")
+  if consts > limits.maxConsts: fail("script const limit exceeded")
+  for r in m.routines:
+    if fromHost(r.line):
+      r.hostBinding = true
+      r.externLib = "nifty.host"
+      r.cname = m.sourceNames.getOrDefault(r.name, r.name)
+    elif r.externLib != "":
+      var allowed = false
+      for f in host.foreign:
+        if f.library == r.externLib and f.symbol == (if r.cname == "": r.name else: r.cname):
+          allowed = true
+      if not allowed: fail("FFI is disabled for scripts: " & r.externLib & "." & r.name)
+  for g in m.globals:
+    if fromHost(g.line):
+      result[g.name] = m.sourceNames.getOrDefault(g.name, g.name)
+  # Ensure exactly one observer routine exists when globals are present.
+  for i in countdown(m.routines.high, 0):
+    if m.routines[i].observer:
+      m.routines.delete(i)
+  if m.globals.len > 0:
+    var observer = "niftyScriptObserve"
+    var occupied: HashSet[string]
+    for r in m.routines: occupied.incl r.name
+    for g in m.globals: occupied.incl g.name
+    while observer in occupied: observer.add "_"
+    var body: seq[Stmt]
+    for g in m.globals:
+      body.add Stmt(kind: DiscardStmt, line: g.line,
+        value: Expr(kind: IdentExpr, sval: g.name, line: g.line))
+    m.routines.add Routine(kind: ProcRoutine, name: observer, line: 1,
+      body: body, observer: true)
+  var roots = 0
+  for r in m.routines:
+    if r.kind == ThreadRoutine:
+      roots += r.instances
+  if roots != 1: fail("scripts require exactly one thread entry (run on the host thread)")
+  check(m, skipChecked)
+  routines = 0
+  for r in m.routines:
+    if not r.hostBinding and not r.observer:
+      inc routines
+  if routines > limits.maxRoutines: fail("script routine limit exceeded")
+
+proc finishScriptProgram*(m: Module, dataNames: Table[string, string],
+    host: Host, limits: Limits, mainName: string,
+    backend = InterpretScript,
+    meterCache: ptr Table[uint64, IrFunction] = nil,
+    codeCache: ptr NativeCodeCache = nil): Program
+
 proc compileSource(source: string, host: Host,
-    limits = defaultLimits(), filename = "script.nifty"): Program =
+    limits = defaultLimits(), filename = "script.nifty",
+    backend = InterpretScript): Program =
   ## Compiles checked source using only the modules and capabilities supplied.
   limits.validate()
   # Host prelude tokens are trusted and do not count against the script.
@@ -376,72 +470,11 @@ proc compileSource(source: string, host: Host,
   let mainName = if filename == "host.nifty": "script.nifty" else: filename
   let m = parse(loadTokens("import host\n" & source, mainName, "",
     resolver = resolver, mainLineOffset = -1))
-  if not host.allowExterns and m.externLibs.len > 0:
-    fail("externs are disabled for scripts: " & m.externLibs[0])
-  proc fromHost(line: int): bool =
-    ## Reports whether a declaration comes from the trusted host prelude.
-    line div fileLineBase < m.files.len and
-      m.files[line div fileLineBase] == "host.nifty"
-  # Count declarations before the checker, which scales with all of them.
-  var globals, routines, types, consts: int
-  for g in m.globals:
-    if not fromHost(g.line):
-      inc globals
-  for r in m.routines:
-    if not fromHost(r.line):
-      inc routines
-  for t in m.types:
-    if not fromHost(t.line):
-      inc types
-  for c in m.consts:
-    if not fromHost(c.line):
-      inc consts
-  if globals > limits.maxGlobals: fail("script global limit exceeded")
-  if routines > limits.maxRoutines: fail("script routine limit exceeded")
-  if types > limits.maxTypes: fail("script type limit exceeded")
-  if consts > limits.maxConsts: fail("script const limit exceeded")
-  var dataNames: Table[string, string]
-  for r in m.routines:
-    if r.line div fileLineBase < m.files.len and m.files[r.line div fileLineBase] == "host.nifty":
-      r.hostBinding = true
-      r.externLib = "nifty.host"
-      r.cname = m.sourceNames.getOrDefault(r.name, r.name)
-    elif r.externLib != "":
-      var allowed = false
-      for f in host.foreign:
-        if f.library == r.externLib and f.symbol == (if r.cname == "": r.name else: r.cname):
-          allowed = true
-      if not allowed: fail("FFI is disabled for scripts: " & r.externLib & "." & r.name)
-  for g in m.globals:
-    if g.line div fileLineBase < m.files.len and m.files[g.line div fileLineBase] == "host.nifty":
-      dataNames[g.name] = m.sourceNames.getOrDefault(g.name, g.name)
-  # Embedding makes globals observable across invocations. A private observer
-  # expresses that additional use to the ordinary smallest-scope checker.
-  var observer = "niftyScriptObserve"
-  var occupied: HashSet[string]
-  for token in lexer.tokenize(source): occupied.incl token.text
-  for r in m.routines: occupied.incl r.name
-  for g in m.globals: occupied.incl g.name
-  while observer in occupied: observer.add "_"
-  var body: seq[Stmt]
-  for g in m.globals:
-    body.add Stmt(kind: DiscardStmt, line: g.line,
-      value: Expr(kind: IdentExpr, sval: g.name, line: g.line))
-  if body.len > 0:
-    m.routines.add Routine(kind: ProcRoutine, name: observer, line: 1,
-      body: body, observer: true)
-  var roots = 0
-  for r in m.routines:
-    if r.kind == ThreadRoutine:
-      roots += r.instances
-  if roots != 1: fail("scripts require exactly one thread entry (run on the host thread)")
-  check(m)
-  # Generic instances are created by the checker, so count routines again.
-  routines = 0
-  for r in m.routines:
-    if not r.hostBinding and not r.observer:
-      inc routines
-  if routines > limits.maxRoutines: fail("script routine limit exceeded")
+  let dataNames = prepareScriptModule(m, host, limits)
+  finishScriptProgram(m, dataNames, host, limits, mainName, backend)
+
+proc buildProgramFromChecked(m: Module, dataNames: Table[string, string],
+    host: Host, limits: Limits, mainName: string, skipIrVerify = false): Program =
   var routineTab: Table[string, Routine]
   for r in m.routines: routineTab[r.name] = r
   proc dataRoot(e: Expr): bool =
@@ -492,16 +525,7 @@ proc compileSource(source: string, host: Host,
     for p in r.params: auditType(p.typ)
     auditType(r.ret)
     auditBody(r.body)
-  let echoLibrary = parse(lexer.tokenize(echoSource &
-    "thread niftyEchoBootstrap() =\n  discard 0\n"))
-  for r in echoLibrary.routines:
-    if r.kind != ThreadRoutine:
-      r.hostBinding = true
-      r.externLib = "nifty.host"
-      r.cname = "$" & r.name
-  check(echoLibrary)
-  for i in countdown(echoLibrary.routines.high, 0):
-    if echoLibrary.routines[i].kind == ThreadRoutine: echoLibrary.routines.delete(i)
+  let echoLibrary = getEchoLibrary()
   # lowerEcho consumes these already-typed callback declarations and generates
   # the same capture/order semantics as the command-line compiler.
   new(result)
@@ -572,13 +596,15 @@ proc compileSource(source: string, host: Host,
     next = offset + bytes
   if next < result.plan.globalBytes:
     result.resetRanges.add((next, result.plan.globalBytes - next))
-  result.interpreter = prepareInterpreter(result.plan.module)
+  result.interpreter = prepareInterpreter(result.plan.module, verify = not skipIrVerify)
 
 when NativeSupported:
   proc scriptHost(context: ptr ScriptNativeContext, binding: int64,
       receiver, args, output: pointer) {.cdecl, raises: [].}
 
-  proc prepareNative(program: Program, requested: ScriptBackend) =
+  proc prepareNative(program: Program, requested: ScriptBackend,
+      meterCache: ptr Table[uint64, IrFunction] = nil,
+      codeCache: ptr NativeCodeCache = nil) =
     const local = when Arm64Supported: Arm64Script else: Amd64Script
     if requested notin {AutoScript, local}:
       fail("the requested scripting backend does not match this host CPU")
@@ -594,8 +620,8 @@ when NativeSupported:
       return
     try:
       const target = when Arm64Supported: Arm64Target else: Amd64Target
-      let metered = meterScriptModule(program.plan.module)
-      let image = emitNative(metered, target)
+      let metered = meterScriptModule(program.plan.module, cache = meterCache)
+      let image = emitNative(metered, target, cache = codeCache)
       if not scriptNativeStackFits(program.plan, image):
         fail("native script stack exceeds limits")
       let entryOffset = image.offsets[program.plan.threads[0].functionIndex]
@@ -609,15 +635,25 @@ when NativeSupported:
     except NiftyError:
       if requested != AutoScript: raise
 
+proc finishScriptProgram*(m: Module, dataNames: Table[string, string],
+    host: Host, limits: Limits, mainName: string,
+    backend = InterpretScript,
+    meterCache: ptr Table[uint64, IrFunction] = nil,
+    codeCache: ptr NativeCodeCache = nil): Program =
+  let skipVerify = when defined(release) and not defined(niftyVerifyIrPasses):
+      codeCache != nil
+    else: false
+  result = buildProgramFromChecked(m, dataNames, host, limits, mainName, skipVerify)
+  if backend != InterpretScript:
+    when NativeSupported: result.prepareNative(backend, meterCache, codeCache)
+    else:
+      if backend != AutoScript: fail("native scripting is unavailable on this platform")
+
 proc compile*(source: string, host: Host = initHost(),
     limits = defaultLimits(), filename = "script.nifty",
     backend = InterpretScript): Program =
   try:
-    result = compileSource(source, host, limits, filename)
-    if backend != InterpretScript:
-      when NativeSupported: result.prepareNative(backend)
-      else:
-        if backend != AutoScript: fail("native scripting is unavailable on this platform")
+    result = compileSource(source, host, limits, filename, backend)
   except ScriptError:
     raise
   except NiftyError as error:
@@ -888,6 +924,90 @@ proc initRuntimeWithHost(program: Program, host: Host): Runtime =
 proc initRuntime*(program: Program): Runtime =
   if program == nil: fail("nil scripting program")
   initRuntimeWithHost(program, program.host)
+
+proc layoutsCompatible(a, b: Program): bool =
+  if a.plan.globalBytes != b.plan.globalBytes: return false
+  if a.globals.len != b.globals.len or a.inputs.len != b.inputs.len: return false
+  for name, ga in a.globals:
+    if name notin b.globals: return false
+    let gb = b.globals[name]
+    if ga.offset != gb.offset or ga.readonly != gb.readonly: return false
+    let la = a.plan.layouts[ga.layout]
+    let lb = b.plan.layouts[gb.layout]
+    if la.kind != lb.kind or la.bytes != lb.bytes or la.dynamic != lb.dynamic or
+        la.capacity != lb.capacity or la.optional != lb.optional or
+        la.lower != lb.lower or la.upper != lb.upper:
+      return false
+  for name, idxA in a.inputs:
+    if name notin b.inputs: return false
+    let idxB = b.inputs[name]
+    let sa = a.inputSlots[idxA].storage
+    let sb = b.inputSlots[idxB].storage
+    if sa.offset != sb.offset: return false
+  true
+
+proc swapProgram*(runtime: Runtime, program: Program): bool =
+  ## Hot-swaps the compiled Program on a live Runtime.
+  ## Returns true when global storage layouts match and live global state was preserved;
+  ## returns false when globals/layouts changed and the runtime was cleanly reinitialized.
+  runtime.idle()
+  if program == nil: fail("nil scripting program")
+  let old = runtime.program
+  if old == program: return true
+  let preserve = not runtime.failed and layoutsCompatible(old, program)
+  runtime.program = program
+  let limits = program.limits
+  let oldFixed = fixedRuntimeBytes(old.plan, old.limits)
+  let newFixed = fixedRuntimeBytes(program.plan, limits)
+  if newFixed > oldFixed:
+    (addr runtime.budget).acquire(newFixed - oldFixed)
+  elif oldFixed > newFixed:
+    (addr runtime.budget).release(oldFixed - newFixed)
+  if program.plan.threads[0].arenaBytes + 16 > runtime.arena.len:
+    runtime.arena = newSeq[byte](program.plan.threads[0].arenaBytes + 16)
+  if not preserve:
+    runtime.globals = newSeq[byte](program.plan.globalBytes + 16)
+    runtime.prefix.globals = alignedAddress(runtime.globals)
+  when NativeSupported:
+    if program.nativeEntry != nil:
+      runtime.nativeContext = ScriptNativeContext(
+        prefix: RuntimeContext(globals: runtime.prefix.globals,
+          hosts: if program.nativeHosts.len > 0: unsafeAddr program.nativeHosts[0] else: nil),
+        work: addr runtime.budget.work, maxWork: limits.maxWork,
+        user: cast[pointer](runtime))
+  runtime.foreign.setLen(0)
+  for i, irHost in program.plan.module.hosts:
+    let h = addr program.plan.hosts[int(irHost.binding)]
+    if h.kind == ExternHost:
+      if runtime.foreign.len == 0:
+        runtime.foreign = newSeq[ForeignCall](program.plan.module.hosts.len)
+      var allowed = false
+      for permission in runtime.host.foreign:
+        if permission.library == h.library and permission.symbol == h.symbol and
+            permission.parameters == irHost.signature.parameters and
+            permission.returns == irHost.signature.returns:
+          runtime.foreign[i] = prepareForeign(irHost.signature, permission.address)
+          allowed = true
+      if not allowed: fail("FFI signature is not enabled by the host: " & h.library & "." & h.symbol)
+  if preserve:
+    runtime.budget.work = 0
+    runtime.budget.peakMemory = runtime.budget.memory
+    runtime.outputBytes = 0
+    runtime.finished = false
+    return true
+  else:
+    runtime.inputStrings = newSeq[string](program.stringInputs.len)
+    for data in runtime.host.data:
+      if data.name in program.inputs:
+        let slot = program.inputSlots[program.inputId(data.name)]
+        if slot.stringSlot >= 0:
+          runtime.inputStrings[slot.stringSlot] = data.value.asString()
+        else:
+          let g = slot.storage
+          runtime.writeValue(at(runtime.prefix.globals, g.offset),
+            program.plan.layouts[g.layout], data.value)
+    runtime.reset()
+    return false
 
 proc initRuntime*(program: Program, host: Host): Runtime =
   ## A compiled program may be shared by independent, schema-compatible hosts.

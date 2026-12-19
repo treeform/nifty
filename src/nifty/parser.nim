@@ -1625,6 +1625,35 @@ proc parse*(toks: seq[Token]): Module =
     routine.groupName = routine.name
     routine.sourceName = result.sourceNames.getOrDefault(routine.name, routine.name)
 
+proc parseWithBase*(toks: seq[Token], base: Module, excludeName = ""): Module =
+  ## Parse a snippet token stream using constants and named types already declared in `base`.
+  var p = Parser(toks: toks, scope: SymbolScope())
+  if base != nil:
+    for c in base.consts:
+      if c.name != excludeName:
+        p.consts[c.name] = c.value
+    for t in base.types:
+      if t.name != excludeName:
+        p.types[t.name] = t.typ
+  p.predeclare()
+  result = p.parseModule()
+  for td in p.instTypeDefs:
+    result.types.add td
+  p.scope.types = p.types
+  p.scope.genericObjects = p.genericObjects
+  p.scope.genericInsts = p.genericInsts
+  p.finishTypes(result)
+  result.files.add(srcFiles)
+  if toks.len > 0:
+    result.moduleLookups = toks[^1].moduleLookups
+  for token in toks:
+    if token.sourceName.len > 0:
+      result.sourceNames[token.text] = token.sourceName
+      symbolNames[token.text] = token.sourceName
+  for routine in result.routines:
+    routine.groupName = routine.name
+    routine.sourceName = result.sourceNames.getOrDefault(routine.name, routine.name)
+
 proc expressionEnd*(toks: seq[Token], start: int): int =
   ## Locate contextual clause keywords without interpreting expression names.
   var p = Parser(toks: toks, pos: start, symbolicExpr: true)

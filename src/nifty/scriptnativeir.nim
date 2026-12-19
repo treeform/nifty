@@ -1,5 +1,8 @@
 ## Inserts embedded-script work accounting before emitting native code.
-import backend/[common, context, irchecks, irs]
+import std/tables
+import backend/[common, context, irs, ircache]
+when not defined(release) or defined(niftyVerifyIrPasses):
+  import backend/irchecks
 
 type
   ScriptNativeContext* = object
@@ -147,11 +150,24 @@ proc meterFunction(source: IrFunction): IrFunction {.raises: [BackendError].} =
   meter.terminate(ReturnTerminator, returns, [])
   move meter.fn
 
-proc meterScriptModule*(input: IrModule): IrModule {.raises: [BackendError].} =
+proc meterScriptModule*(input: IrModule,
+    cache: ptr Table[uint64, IrFunction] = nil): IrModule {.raises: [BackendError].} =
   ## Preserves the original module's function identities and logical work rules.
-  verifyIr(input)
+  when not defined(release) or defined(niftyVerifyIrPasses):
+    verifyIr(input)
   if input.pointerBytes != 8: error("Metered native scripts require 64-bit pointers")
   result = input
-  for i, fn in input.functions:
-    result.functions[i] = meterFunction(fn)
-  verifyIr(result)
+  if cache == nil:
+    for i, fn in input.functions:
+      result.functions[i] = meterFunction(fn)
+  else:
+    for i, fn in input.functions:
+      let h = hashIrFunction(input, i)
+      if h in cache[]:
+        result.functions[i] = cache[].getOrDefault(h)
+      else:
+        let mfn = meterFunction(fn)
+        cache[][h] = mfn
+        result.functions[i] = mfn
+  when not defined(release) or defined(niftyVerifyIrPasses):
+    verifyIr(result)

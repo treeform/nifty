@@ -1,8 +1,9 @@
 ## Emits AMD64 exclusively from verified scalar and memory IR.
 import
+  std/tables,
   common, context, memories, amds,
   irs as ir, irchecks, irallocations, irlifetimes, ircopies, ircontexts, irbranches,
-  irprocedures
+  irprocedures, ircache
 
 const
   IntegerRegisters = [R10, R11, R13, R14, R15, Rsi, Rdi]
@@ -526,11 +527,17 @@ proc quotient(code: var XAssembler, unsigned, remainder: bool) =
 
 proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
     floatColors = DefaultAmdIrFloatColors,
-    unusedCopies = DefaultIrUnusedCopies): IrAmd64Image
+    unusedCopies = DefaultIrUnusedCopies,
+    cache: ptr NativeCodeCache = nil): IrAmd64Image
     {.raises: [BackendError].} =
   ## Allocates and emits the complete module after checking its IR contract.
-  verifyIr(module)
-  verifyReturnAbi(module)
+  when not defined(release) or defined(niftyVerifyIrPasses):
+    verifyIr(module)
+    verifyReturnAbi(module)
+  else:
+    if cache == nil:
+      verifyIr(module)
+      verifyReturnAbi(module)
   if module.pointerBytes != 8:
     error("AMD64 IR requires 64-bit pointers")
   if module.functions.len == 0 or maxBytes < 1 or maxBytes > MaxNativeBytes:
@@ -547,7 +554,6 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
     entries: seq[XLabel]
     privateBanks: seq[bool]
   for index, function in module.functions:
-    entries.add(code.label())
     privateBanks.add(when defined(windows) and
         not defined(nimkeyNoAmdArgumentBanks):
       index > 0 and function.directOnly
@@ -555,14 +561,23 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
   result.frameBytes = newSeq[int](module.functions.len)
   result.wrapperFrameBytes = when defined(nimkeyNoAmdEntryCopies): 160
     else: 16 + aligned(SavedRegisters.len * 8, 16) + 32
-  code.prologue([ir.AddressType, ir.AddressType, ir.AddressType, ir.AddressType])
-  when not defined(nimkeyNoAmdEntryCopies):
-    code.allocateStack(32)
-  for i in 1 ..< 4:
-    code.loadImmediate(Arguments[i], 0)
-  code.call(entries[0])
-  code.epilogue()
-  for index, function in module.functions:
+  proc emitWrapper(code: var XAssembler, target0: XLabel,
+      callDispOffset: ptr int = nil) =
+    code.prologue([ir.AddressType, ir.AddressType, ir.AddressType, ir.AddressType])
+    when not defined(nimkeyNoAmdEntryCopies):
+      code.allocateStack(32)
+    for i in 1 ..< 4:
+      code.loadImmediate(Arguments[i], 0)
+    if callDispOffset == nil:
+      code.call(target0)
+    else:
+      code.emit(0xE8)
+      callDispOffset[] = code.position()
+      code.emit(0'u8, 0'u8, 0'u8, 0'u8)
+    code.epilogue()
+  proc emitOne(code: var XAssembler, index: int, entryLabel: XLabel,
+      callSites: ptr seq[NativeCallSite]): int =
+    let function = module.functions[index]
     let contexts = contextAliases(function, module.pointerBytes)
     var definitions = newSeq[int](function.values.len)
     for definition in definitions.mitems: definition = -1
@@ -572,12 +587,11 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
         if instruction.results.count == 1:
           definitions[instruction.results.first] = position
     if function.trapBody():
-      result.frameBytes[index] = 8
-      code.place(entries[index])
+      code.place(entryLabel)
       code.trap()
       if code.position() > maxBytes:
         error("AMD64 code size exceeds limits")
-      continue
+      return 8
     let branches = branchComparisons(function)
     var usesGlobalBase = false
     for item in function.instructions:
@@ -693,7 +707,7 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
       frameBytes += savedFloats.len * 16
     if frameBytes > MaxFrameBytes:
       error("IR native frame exceeds limits")
-    result.frameBytes[index] = frameBytes + frameOverhead
+    result = frameBytes + frameOverhead
     proc integer(code: var XAssembler, value: ir.ValueId,
         destination = Rax) =
       ## Reads an allocated integer without clobbering another live value.
@@ -853,7 +867,7 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
         code.jumpIf(XCondition(selected.ord xor 1), no)
     while code.position() mod 4 != 0:
       code.emit(0x90)
-    code.place(entries[index])
+    code.place(entryLabel)
     code.prologue(function.signature.parameters, savedIntegers,
       privateBanks[index])
     when defined(nimkeyNoAmdEntryCopies):
@@ -1042,7 +1056,12 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
           code.emitCopies(copies)
           case item.op
           of ir.CallOp:
-            code.call(entries[item.target])
+            if callSites == nil:
+              code.call(entries[item.target])
+            else:
+              code.emit(0xE8)
+              callSites[].add(NativeCallSite(offset: code.position(), target: int(item.target)))
+              code.emit(0'u8, 0'u8, 0'u8, 0'u8)
           of ir.IndirectCallOp:
             code.load(Rax, Rsp, targetArea)
             code.call(Rax)
@@ -1325,7 +1344,63 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
     code.epilogue(savedIntegers)
     if code.position() > maxBytes:
       error("Native code size exceeds limits")
-  code.resolve()
-  for entry in entries:
-    result.offsets.add(code.offsetOf(entry))
-  result.bytes = move(code.code)
+  if cache == nil:
+    for function in module.functions:
+      entries.add(code.label())
+    emitWrapper(code, entries[0])
+    for index in 0 ..< module.functions.len:
+      result.frameBytes[index] = emitOne(code, index, entries[index], nil)
+    code.resolve()
+    for entry in entries:
+      result.offsets.add(code.offsetOf(entry))
+    result.bytes = move(code.code)
+  else:
+    var wrapperCode: XAssembler
+    var wrapperDisp: int
+    emitWrapper(wrapperCode, XLabel(0), addr wrapperDisp)
+    wrapperCode.resolve()
+    var cachedFns = newSeq[CachedAmd64Function](module.functions.len)
+    var totalBytes = wrapperCode.code.len
+    for index in 0 ..< module.functions.len:
+      let h = hashIrFunction(module, index)
+      if h in cache.amd64:
+        inc cache.hits
+        cachedFns[index] = cache.amd64.getOrDefault(h)
+      else:
+        inc cache.misses
+        var fnCode: XAssembler
+        let fnEntry = fnCode.label()
+        var sites: seq[NativeCallSite]
+        let fb = emitOne(fnCode, index, fnEntry, addr sites)
+        fnCode.resolve()
+        let built = CachedAmd64Function(bytes: move(fnCode.code),
+          frameBytes: fb, callSites: move(sites))
+        cache.amd64[h] = built
+        cachedFns[index] = built
+      let pad = (4 - (totalBytes mod 4)) mod 4
+      totalBytes += pad + cachedFns[index].bytes.len
+      if totalBytes > maxBytes:
+        error("Native code size exceeds limits")
+    result.bytes = newSeqOfCap[byte](totalBytes)
+    result.bytes.add(wrapperCode.code)
+    result.offsets = newSeq[int](module.functions.len)
+    for index in 0 ..< module.functions.len:
+      while result.bytes.len mod 4 != 0:
+        result.bytes.add(0x90'u8)
+      result.offsets[index] = result.bytes.len
+      result.frameBytes[index] = cachedFns[index].frameBytes
+      result.bytes.add(cachedFns[index].bytes)
+    proc patchCall32(bytes: var seq[byte], dispAt, targetAt: int) =
+      let delta = int64(targetAt) - int64(dispAt + 4)
+      if delta < int64(int32.low) or delta > int64(int32.high):
+        error("AMD64 call displacement is out of range")
+      let v = cast[uint32](int32(delta))
+      bytes[dispAt] = byte(v and 0xFF'u32)
+      bytes[dispAt + 1] = byte((v shr 8) and 0xFF'u32)
+      bytes[dispAt + 2] = byte((v shr 16) and 0xFF'u32)
+      bytes[dispAt + 3] = byte((v shr 24) and 0xFF'u32)
+    patchCall32(result.bytes, wrapperDisp, result.offsets[0])
+    for index in 0 ..< module.functions.len:
+      let base = result.offsets[index]
+      for s in cachedFns[index].callSites:
+        patchCall32(result.bytes, base + s.offset, result.offsets[s.target])

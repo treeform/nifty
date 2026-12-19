@@ -97,7 +97,7 @@ proc fail(message: string) {.noreturn, raises: [BackendError].} =
   ## Reports a controlled encoding failure.
   raise newException(BackendError, message)
 
-proc emit(assembler: var Assembler, word: uint32) {.inline, raises: [].} =
+proc emit*(assembler: var Assembler, word: uint32) {.inline, raises: [].} =
   ## Appends one encoded instruction.
   assembler.code.add(word)
 

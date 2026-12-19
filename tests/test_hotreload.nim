@@ -1,0 +1,320 @@
+## Tests for incremental compilation and hot-code reload of embedded Nifty scripts.
+import std/[unittest, os, tempfiles, tables, strutils]
+import ../src/nifty/[scripting, hotreload]
+import ../src/nifty/backend/memories
+
+const
+  MathSourceV1 = """
+const SCALE = 10
+
+func doubleVal(x: 0 .. 100): 0 .. 200 =
+  return x * 2
+
+func scaledVal(x: 0 .. 100): 0 .. 10000 =
+  return x * SCALE
+
+func unrelated(x: 0 .. 100): 0 .. 200 =
+  return x + 1
+"""
+
+  MainSourceV1 = """
+import math
+
+var runs: 0 .. 10000
+var lastOut: 0 .. 100000
+
+proc step() =
+  let a = math.doubleVal(7)
+  let b = math.scaledVal(5)
+  let c = math.unrelated(3)
+  if lastOut <= 100000 - (a + b + c):
+    lastOut = a + b + c
+  if runs < 10000:
+    runs = runs + 1
+
+thread main() =
+  step()
+"""
+
+suite "Hot-code reload and incremental script compilation":
+  for backend in [InterpretScript, AutoScript]:
+    let label = $backend
+
+    test "no-op check and comment-only edits recompile zero defs (" & label & ")":
+      let store = newMemoryFileStore()
+      store.setFile("math.nifty", MathSourceV1)
+      store.setFile("main.nifty", MainSourceV1)
+
+      let hot = initHotProgram("main.nifty", store.provider(),
+        host = initHost(allowImports = true), backend = backend)
+      let rt = initRuntime(hot.program)
+      discard rt.run()
+      check rt.getGlobal("lastOut").asInt() == 14 + 50 + 4
+      check rt.getGlobal("runs").asInt() == 1
+
+      # 1. No file changed -> instant no-op.
+      let s0 = hot.checkForChanges()
+      check s0.checkedFiles == 2
+      check s0.changedFiles == 0
+      check s0.recompiledDefs == 0
+      check not s0.fullRecompile
+
+      # 2. Comment & whitespace edit -> 0 defs recompiled!
+      store.setFile("math.nifty", "# header comment\n\n" & MathSourceV1 & "\n# trailing\n")
+      let s1 = hot.checkForChanges()
+      check s1.changedFiles == 1
+      check s1.unchangedDefs == 4
+      check s1.recompiledDefs == 0
+      check not s1.fullRecompile
+
+    test "single-routine body edit recompiles only 1 def and preserves live globals (" & label & ")":
+      let store = newMemoryFileStore()
+      store.setFile("math.nifty", MathSourceV1)
+      store.setFile("main.nifty", MainSourceV1)
+
+      let hot = initHotProgram("main.nifty", store.provider(),
+        host = initHost(allowImports = true), backend = backend)
+      let rt = initRuntime(hot.program)
+      discard rt.run()
+      check rt.getGlobal("runs").asInt() == 1
+      check rt.getGlobal("lastOut").asInt() == 68
+
+      # Edit ONLY doubleVal's body: x * 2 -> x * 2 + 5
+      let mathV2 = """
+const SCALE = 10
+
+func doubleVal(x: 0 .. 100): 0 .. 200 =
+  if x <= 97:
+    return x * 2 + 5
+  return 200
+
+func scaledVal(x: 0 .. 100): 0 .. 10000 =
+  return x * SCALE
+
+func unrelated(x: 0 .. 100): 0 .. 200 =
+  return x + 1
+"""
+      store.setFile("math.nifty", mathV2)
+      let st = hot.checkForChanges()
+      check st.changedFiles == 1
+      check st.unchangedDefs == 3
+      check st.recompiledDefs == 1
+      check not st.fullRecompile
+      when NativeSupported:
+        if backend == AutoScript:
+          check st.nativeCacheHits >= 3
+          check st.nativeCacheMisses == 1
+
+      # Hot-swap into live runtime: `runs` global must be preserved!
+      let preserved = hot.syncRuntime(rt)
+      check preserved
+      discard rt.run()
+      check rt.getGlobal("runs").asInt() == 2
+      check rt.getGlobal("lastOut").asInt() == (14 + 5) + 50 + 4
+
+    test "const change recompiles const and transitive dependents only (" & label & ")":
+      let store = newMemoryFileStore()
+      store.setFile("math.nifty", MathSourceV1)
+      store.setFile("main.nifty", MainSourceV1)
+
+      let hot = initHotProgram("main.nifty", store.provider(),
+        host = initHost(allowImports = true), backend = backend)
+      let rt = initRuntime(hot.program)
+      discard rt.run()
+      check rt.getGlobal("lastOut").asInt() == 68
+
+      # Change SCALE from 10 to 20: only SCALE + scaledVal depend on it (not doubleVal or unrelated!).
+      let mathV2 = MathSourceV1.replace("const SCALE = 10", "const SCALE = 20")
+      store.setFile("math.nifty", mathV2)
+      let st = hot.checkForChanges()
+      check st.changedFiles == 1
+      check st.unchangedDefs == 3
+      check not st.fullRecompile
+      # SCALE + scaledVal (2 defs); doubleVal and unrelated stay untouched!
+      check st.recompiledDefs == 2
+
+      check hot.syncRuntime(rt)
+      discard rt.run()
+      check rt.getGlobal("runs").asInt() == 2
+      check rt.getGlobal("lastOut").asInt() == 14 + 100 + 4
+
+    test "signature change recompiles routine and its transitive callers (" & label & ")":
+      let store = newMemoryFileStore()
+      store.setFile("math.nifty", MathSourceV1)
+      store.setFile("main.nifty", MainSourceV1)
+
+      let hot = initHotProgram("main.nifty", store.provider(),
+        host = initHost(allowImports = true), backend = backend)
+      let rt = initRuntime(hot.program)
+      discard rt.run()
+      check rt.getGlobal("lastOut").asInt() == 68
+
+      # Widen doubleVal's return range from 0 .. 200 to 0 .. 300 and return x * 3.
+      let mathV2 = """
+const SCALE = 10
+
+func doubleVal(x: 0 .. 100): 0 .. 300 =
+  return x * 3
+
+func scaledVal(x: 0 .. 100): 0 .. 10000 =
+  return x * SCALE
+
+func unrelated(x: 0 .. 100): 0 .. 200 =
+  return x + 1
+"""
+      store.setFile("math.nifty", mathV2)
+      let st = hot.checkForChanges()
+      check not st.fullRecompile
+      # doubleVal + direct caller step (2 defs); main, scaledVal, and unrelated stay clean!
+      check st.recompiledDefs == 2
+
+      check hot.syncRuntime(rt)
+      discard rt.run()
+      check rt.getGlobal("runs").asInt() == 2
+      check rt.getGlobal("lastOut").asInt() == 21 + 50 + 4
+
+    test "compile error during reload preserves last good program and recovers (" & label & ")":
+      let store = newMemoryFileStore()
+      store.setFile("math.nifty", MathSourceV1)
+      store.setFile("main.nifty", MainSourceV1)
+
+      let hot = initHotProgram("main.nifty", store.provider(),
+        host = initHost(allowImports = true), backend = backend)
+      let rt = initRuntime(hot.program)
+      discard rt.run()
+      check rt.getGlobal("lastOut").asInt() == 68
+
+      # Introduce a range-proof error in doubleVal.
+      let broken = MathSourceV1.replace("return x * 2", "return x * 5")
+      store.setFile("math.nifty", broken)
+      expect ScriptError:
+        discard hot.checkForChanges()
+
+      # Previous program still works!
+      rt.restart()
+      discard rt.run()
+      check rt.getGlobal("runs").asInt() == 2
+      check rt.getGlobal("lastOut").asInt() == 68
+
+      # Fix the error and reload.
+      let fixed = MathSourceV1.replace("return x * 2", "return x")
+      store.setFile("math.nifty", fixed)
+      let st = hot.checkForChanges()
+      check st.recompiledDefs == 1
+      check not st.fullRecompile
+      check hot.syncRuntime(rt)
+      discard rt.run()
+      check rt.getGlobal("runs").asInt() == 3
+      check rt.getGlobal("lastOut").asInt() == 7 + 50 + 4
+
+  test "filesystem provider detects real edits on disk":
+    let tmpDir = createTempDir("nifty_hotreload_", "")
+    defer: removeDir(tmpDir)
+    writeFile(tmpDir / "math.nifty", MathSourceV1)
+    writeFile(tmpDir / "main.nifty", MainSourceV1)
+
+    let hot = initHotProgram("main.nifty", fsFileProvider(tmpDir),
+      host = initHost(allowImports = true), backend = AutoScript)
+    let rt = initRuntime(hot.program)
+    discard rt.run()
+    check rt.getGlobal("lastOut").asInt() == 68
+
+    # Modify math.nifty on disk (change size + mtime).
+    writeFile(tmpDir / "math.nifty", MathSourceV1.replace("return x + 1", "return x + 10"))
+    let st = hot.checkForChanges()
+    check st.changedFiles == 1
+    check st.recompiledDefs == 1
+    check not st.fullRecompile
+    check hot.syncRuntime(rt)
+    discard rt.run()
+    check rt.getGlobal("lastOut").asInt() == 14 + 50 + 13
+
+  test "custom zip-like archive provider reloads by CRC/size stamp":
+    var archive = {
+      "math.nifty": (crc: 1001'i64, data: MathSourceV1),
+      "main.nifty": (crc: 2001'i64, data: MainSourceV1),
+    }.toTable
+    let zipProvider = customFileProvider(
+      statFile = proc(path: string): tuple[exists: bool, stamp: FileStamp] =
+        if path notin archive: return (false, FileStamp())
+        let e = archive[path]
+        (true, FileStamp(revision: e.crc, size: int64(e.data.len))),
+      readFile = proc(path: string): string =
+        archive[path].data
+    )
+    let hot = initHotProgram("main.nifty", zipProvider,
+      host = initHost(allowImports = true), backend = AutoScript)
+    let rt = initRuntime(hot.program)
+    discard rt.run()
+    check rt.getGlobal("lastOut").asInt() == 68
+
+    # Simulate replacing an entry in the zip archive.
+    archive["math.nifty"] = (crc: 1002'i64, data: MathSourceV1.replace("return x * 2", "return x + 2"))
+    let st = hot.checkForChanges()
+    check st.changedFiles == 1
+    check st.recompiledDefs == 1
+    check hot.syncRuntime(rt)
+    discard rt.run()
+    check rt.getGlobal("lastOut").asInt() == 9 + 50 + 4
+
+  test "const used in routine signature propagates to callers":
+    let store = newMemoryFileStore()
+    store.setFile("cfg.nifty", """
+const LIMIT = 100
+
+func clampVal(x: 0 .. 500): 0 .. LIMIT =
+  if x <= LIMIT:
+    return x
+  return LIMIT
+""")
+    store.setFile("main.nifty", """
+import cfg
+
+var answer: 0 .. 1000
+
+thread main() =
+  answer = cfg.clampVal(150)
+""")
+    let hot = initHotProgram("main.nifty", store.provider(),
+      host = initHost(allowImports = true), backend = AutoScript)
+    let rt = initRuntime(hot.program)
+    discard rt.run()
+    check rt.getGlobal("answer").asInt() == 100
+
+    # Raising LIMIT to 200 changes clampVal's return range AND propagates to main.
+    store.setFile("cfg.nifty", """
+const LIMIT = 200
+
+func clampVal(x: 0 .. 500): 0 .. LIMIT =
+  if x <= LIMIT:
+    return x
+  return LIMIT
+""")
+    let st = hot.checkForChanges()
+    check not st.fullRecompile
+    check st.recompiledDefs == 3 # LIMIT + clampVal + main
+    check hot.syncRuntime(rt)
+    discard rt.run()
+    check rt.getGlobal("answer").asInt() == 150
+
+  test "structural edit (adding a helper proc) succeeds and reuses native code cache":
+    let store = newMemoryFileStore()
+    store.setFile("math.nifty", MathSourceV1)
+    store.setFile("main.nifty", MainSourceV1)
+    let hot = initHotProgram("main.nifty", store.provider(),
+      host = initHost(allowImports = true), backend = AutoScript)
+    let rt = initRuntime(hot.program)
+    discard rt.run()
+    check rt.getGlobal("lastOut").asInt() == 68
+
+    let mathWithHelper = MathSourceV1 & "\nfunc bonus(x: 0 .. 10): 0 .. 20 =\n  return x * 2\n"
+    store.setFile("math.nifty", mathWithHelper)
+    let st = hot.checkForChanges()
+    check st.fullRecompile
+    when NativeSupported:
+      check st.nativeCacheHits >= 3
+    check hot.syncRuntime(rt)
+    discard rt.run()
+    check rt.getGlobal("runs").asInt() == 2
+    check rt.getGlobal("lastOut").asInt() == 68
+

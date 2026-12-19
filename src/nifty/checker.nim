@@ -5303,7 +5303,7 @@ proc orderRoutines(routines: seq[Routine]): seq[Routine] =
     visit(routine.name)
   ordered
 
-proc check*(m: Module) =
+proc check*(m: Module, skipChecked: HashSet[string] = initHashSet[string]()) =
   ## Check the module and publish its shared semantic plan on success.
   m.semantics = nil
   var lockReport: seq[LockProof]
@@ -5680,8 +5680,14 @@ proc check*(m: Module) =
           "one common lock")
       c.sharedProt[g] = lockProt[g]
 
+  for name in skipChecked:
+    if name in c.routineTab:
+      c.checked.incl name
   for r in m.routines:
     if r.generic:
+      c.checked.incl r.name
+      continue
+    if r.name in skipChecked and not r.hostBinding and r.externLib == "":
       c.checked.incl r.name
       continue
     if r.hostBinding:

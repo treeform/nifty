@@ -806,9 +806,14 @@ proc finish(ld: Loader): seq[Token] =
   result.add Token(kind: EofToken, line: 1, moduleLookups: definitions)
   if ld.resolver == nil: ld.cache.saveImportLock()
 
-proc loadTokens*(mainSrc, mainName, dir: string, portableIo = false,
+type
+  LoadedProject* = ref object
+    ld: Loader
+    files*: seq[string]
+
+proc loadProject*(mainSrc, mainName, dir: string, portableIo = false,
     resolver: ImportResolver = nil, mainLineOffset = 0,
-    defines: seq[string] = @[]): seq[Token] =
+    defines: seq[string] = @[]): tuple[tokens: seq[Token], project: LoadedProject] =
   srcFiles = @[]
   symbolNames.clear()
   let root = if resolver != nil: ""
@@ -819,7 +824,79 @@ proc loadTokens*(mainSrc, mainName, dir: string, portableIo = false,
     ld.standardDirs = standardLibraryDirs()
     ld.cache = initImportCache(root)
   discard ld.load(mainSrc, mainName, true, 1)
-  ld.finish()
+  let tokens = ld.finish()
+  result = (tokens, LoadedProject(ld: ld, files: srcFiles))
+
+proc internalName*(lp: LoadedProject, filePath, defName: string): string =
+  ## Returns the loader's mangled internal name for a top-level symbol in `filePath`.
+  if lp == nil or lp.ld == nil or filePath notin lp.ld.modules: return ""
+  let m = lp.ld.modules[filePath]
+  if defName in m.locals:
+    return m.locals[defName].internal
+  ""
+
+proc rewriteDefTokens*(lp: LoadedProject, filePath, defName: string,
+    rawTokens: seq[Token], lineOffset = 0): seq[Token] =
+  ## Rewrites a single top-level definition's raw tokens using the cached module
+  ## namespace, producing parser-ready tokens with identical mangling and line numbers.
+  if lp == nil or lp.ld == nil or filePath notin lp.ld.modules:
+    err(1, "unknown module in loaded project: " & filePath)
+  let orig = lp.ld.modules[filePath]
+  var toks = rawTokens
+  let base = orig.index * fileLineBase
+  for t in toks.mitems:
+    t.line = base + max(1, t.line + lineOffset)
+  if toks.len == 0 or toks[^1].kind != EofToken:
+    toks.add Token(kind: EofToken, line: base + 1)
+  var decls: Table[int, Symbol]
+  if defName in orig.locals:
+    let sym = orig.locals[defName]
+    # Locate the declaration's name token on the first non-newline line.
+    var i = 0
+    while i < toks.len and toks[i].kind in {NewlineToken, IndentToken, DedentToken}:
+      inc i
+    if i < toks.len:
+      let kw = toks[i].text
+      if kw in ["const", "var", "type", "object", "func", "proc"]:
+        if i + 1 < toks.len and toks[i + 1].kind == IdentToken and toks[i + 1].text == defName:
+          decls[i + 1] = sym
+      elif kw == "thread":
+        var p = i + 1
+        if p < toks.len and toks[p].kind == IntToken: inc p
+        if p < toks.len and toks[p].kind == IdentToken and toks[p].text == defName:
+          decls[p] = sym
+  let tmp = SourceModule(
+    path: orig.path,
+    directory: orig.directory,
+    prefix: orig.prefix,
+    index: orig.index,
+    remote: orig.remote,
+    main: orig.main,
+    namesReady: orig.namesReady,
+    hasExplicitExports: orig.hasExplicitExports,
+    tokens: toks,
+    locals: orig.locals,
+    direct: orig.direct,
+    visible: orig.visible,
+    dependencies: orig.dependencies,
+    exportedModules: orig.exportedModules,
+    exportedSymbols: orig.exportedSymbols,
+    names: orig.names,
+    declarations: decls
+  )
+  srcFiles = lp.files
+  result = lp.ld.rewrite(tmp)
+  if result.len > 0 and result[^1].kind == EofToken:
+    result.setLen(result.len - 1)
+  var definitions: seq[ModuleLookup]
+  for definition in lp.ld.lookups.values: definitions.add definition
+  result.add Token(kind: EofToken, line: base + 1, moduleLookups: definitions)
+
+proc loadTokens*(mainSrc, mainName, dir: string, portableIo = false,
+    resolver: ImportResolver = nil, mainLineOffset = 0,
+    defines: seq[string] = @[]): seq[Token] =
+  loadProject(mainSrc, mainName, dir, portableIo, resolver,
+    mainLineOffset, defines).tokens
 
 proc loadStandardTokens*(name: string, portableIo = false): seq[Token] =
   let directories = standardLibraryDirs()

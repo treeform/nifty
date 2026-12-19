@@ -102,9 +102,10 @@ proc storeScalar(address, value: uint64, kind: IrType) {.inline.} =
   of 4: copyMem(cast[pointer](address), addr bits, 4)
   else: copyMem(cast[pointer](address), addr bits, 8)
 
-proc prepareInterpreter*(module: IrModule): IrInterpreterPlan =
+proc prepareInterpreter*(module: IrModule, verify = true): IrInterpreterPlan =
   ## Verifies IR and prepares stable, aligned slot layouts.
-  verifyIr(module)
+  if verify:
+    verifyIr(module)
   if module.pointerBytes != 8:
     error("IR interpreter requires 64-bit pointers")
   result.module = module
