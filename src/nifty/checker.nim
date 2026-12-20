@@ -5830,6 +5830,13 @@ proc check*(m: Module, skipChecked: HashSet[string] = initHashSet[string]()) =
   for routine in m.routines:
     let group = if routine.groupName.len > 0: routine.groupName else: routine.name
     groups.mgetOrPut(group, @[]).add routine.name
+  # Reused routines already have unique internal names. They bypass the
+  # duplicate-name pass above, but a newly parsed caller still needs the
+  # original overload set, even when it imports just one module.
+  if skipChecked.len > 0:
+    for group, names in groups:
+      if names.len > 1 and group notin c.overloads:
+        c.overloads[group] = names
   var definitions: Table[string, ModuleLookup]
   for definition in m.moduleLookups: definitions[definition.name] = definition
   var installing: HashSet[string]

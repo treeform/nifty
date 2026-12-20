@@ -222,6 +222,42 @@ thread main() =
       check rt.getGlobal("a").asInt() == 5
       check rt.getGlobal("b").asInt() == 6
 
+    test "reloading a caller keeps all accessor overloads from one import " & $backend:
+      let store = newMemoryFileStore()
+      store.setFile("scene.nifty", Scalar & """
+
+object Camera =
+  node: Node
+
+func getX(c: Camera): int =
+  return c.node.x
+
+proc setX(c: var Camera, v: 0 .. 10) =
+  c.node.x = v
+""")
+      const caller = """
+import scene
+var observed: int
+proc update() =
+  var camera: Camera
+  camera.x = 2
+  observed = camera.x
+thread main() =
+  update()
+"""
+      store.setFile("main.nifty", caller)
+      let hot = initHotProgram("main.nifty", store.provider(),
+        host = initHost(allowImports = true), backend = backend)
+      let rt = initRuntime(hot.program)
+      for value in 3 .. 5:
+        store.setFile("main.nifty", caller.replace("x = 2", "x = " & $value))
+        let stats = hot.checkForChanges()
+        check stats.recompiledDefs == 1
+        check not stats.fullRecompile
+        check hot.syncRuntime(rt)
+        discard rt.run()
+        check rt.getGlobal("observed").asInt() == value
+
     test "hot reload of an imported setter " & $backend:
       let store = newMemoryFileStore()
       store.setFile("scene.nifty", Scalar)
