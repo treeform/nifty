@@ -946,6 +946,10 @@ proc layoutsCompatible(a, b: Program): bool =
     if sa.offset != sb.offset: return false
   true
 
+proc canPreserveGlobals*(runtime: Runtime, program: Program): bool =
+  ## Check before swapping when incompatible state needs an isolated restart.
+  program != nil and not runtime.failed and layoutsCompatible(runtime.program, program)
+
 proc swapProgram*(runtime: Runtime, program: Program): bool =
   ## Hot-swaps the compiled Program on a live Runtime.
   ## Returns true when global storage layouts match and live global state was preserved;
@@ -954,7 +958,7 @@ proc swapProgram*(runtime: Runtime, program: Program): bool =
   if program == nil: fail("nil scripting program")
   let old = runtime.program
   if old == program: return true
-  let preserve = not runtime.failed and layoutsCompatible(old, program)
+  let preserve = runtime.canPreserveGlobals(program)
   runtime.program = program
   let limits = program.limits
   let oldFixed = fixedRuntimeBytes(old.plan, old.limits)

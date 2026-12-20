@@ -112,6 +112,48 @@ func unrelated(x: 0 .. 100): 0 .. 200 =
       check rt.getGlobal("runs").asInt() == 2
       check rt.getGlobal("lastOut").asInt() == (14 + 5) + 50 + 4
 
+    test "repeated edits reuse generic specializations and imported overloads (" & label & ")":
+      let store = newMemoryFileStore()
+      store.setFile("first.nifty", """
+func choose(v: int): int =
+  return v
+func passthrough(v: $T): $T =
+  return v
+""")
+      store.setFile("second.nifty", """
+func choose(v: bool): int =
+  if v: return 3
+  return 4
+""")
+      const src = """
+import first
+import second
+var answer: int
+proc update() =
+  answer = passthrough(choose(7))
+thread main() =
+  update()
+"""
+      store.setFile("main.nifty", src)
+      let hot = initHotProgram("main.nifty", store.provider(), backend = backend)
+      let runtime = initRuntime(hot.program)
+      for n in 8..11:
+        store.setFile("main.nifty", src.replace("choose(7)", "choose(" & $n & ")"))
+        let edit = hot.checkForChanges()
+        check not edit.fullRecompile
+        check edit.recompiledDefs == 1
+        when NativeSupported:
+          if backend == AutoScript: check edit.nativeCacheMisses == 1
+        check runtime.canPreserveGlobals(hot.program)
+        check hot.syncRuntime(runtime)
+        discard runtime.run()
+        check runtime.getGlobal("answer").asInt == n
+      store.setFile("main.nifty", src.replace("var answer: int", "var answer: 0 .. 50")
+        .replace("passthrough(choose(7))", "17"))
+      check hot.checkForChanges().fullRecompile
+      check not runtime.canPreserveGlobals(hot.program)
+      check runtime.getGlobal("answer").asInt == 11
+
     test "const change recompiles const and transitive dependents only (" & label & ")":
       let store = newMemoryFileStore()
       store.setFile("math.nifty", MathSourceV1)

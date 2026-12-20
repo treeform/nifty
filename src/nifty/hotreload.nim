@@ -62,6 +62,7 @@ type
     program*: Program
     loaded: LoadedProject
     module: Module
+    templates: seq[Routine]
     dataNames: Table[string, string]
     files: OrderedTable[string, FileSnapshot]
     defFile: Table[string, tuple[path: string, sourceName: string]]
@@ -222,6 +223,8 @@ proc splitTopDefs(source: string): tuple[importsHash: uint64, defs: seq[DefUnit]
         unit.name = toks[namePos].text
         if namePos + 1 < firstLineEnd and toks[namePos + 1].text == "[":
           unit.isGeneric = true
+        for j in namePos + 1 ..< firstLineEnd:
+          if toks[j].text == "$": unit.isGeneric = true
       else:
         valid = false
     else:
@@ -465,6 +468,11 @@ proc fullCompile(hot: HotProgram, existingSources: Table[string, string]): int =
   let (tokens, loaded) = loadProject("import host\n" & entrySource, mainName, "",
     resolver = resolver, mainLineOffset = -1)
   let m = parse(tokens)
+  # Checking replaces generic declarations with their concrete instances.
+  # Keep the templates so an edited caller can resolve them again.
+  var templates: seq[Routine]
+  for r in m.routines:
+    if r.generic: templates.add r
   let dataNames = prepareScriptModule(m, hot.host, hot.limits)
   let prog = finishScriptProgram(m, dataNames, hot.host, hot.limits, mainName,
     hot.backend, addr hot.meterCache, addr hot.codeCache)
@@ -472,6 +480,7 @@ proc fullCompile(hot: HotProgram, existingSources: Table[string, string]): int =
   # Commit state atomically only after full compilation succeeds.
   hot.loaded = loaded
   hot.module = m
+  hot.templates = templates
   hot.dataNames = dataNames
   hot.program = prog
   hot.files = newFiles
@@ -517,6 +526,7 @@ proc incrementalRecompile(hot: HotProgram,
   let mainName = if hot.entryPath == "host.nifty": "script.nifty" else: hot.entryPath
   let backupConsts = hot.module.consts
   let backupRoutines = hot.module.routines
+  let backupLookups = hot.module.moduleLookups
   let backupFiles = hot.files
   try:
     # 1. Update changed constants first so dependent routine signatures/ranges see new values.
@@ -549,8 +559,12 @@ proc incrementalRecompile(hot: HotProgram,
       if parsed.routines.len != 1:
         raise newException(ScriptError, "incremental routine parse failed for " & sname)
       hot.module.routines[routineIdx[rname]] = parsed.routines[0]
+      # check() consumes scoped overload views after resolving calls. A
+      # re-parsed caller needs the loader's lookup table on every edit.
+      hot.module.moduleLookups = parsed.moduleLookups
 
     # 3. Run checker skipping every clean routine!
+    hot.module.routines = hot.templates & hot.module.routines
     var skipChecked: HashSet[string]
     for r in hot.module.routines:
       if not r.hostBinding and not r.observer and not r.generic and r.name notin dirtyRoutines:
@@ -573,6 +587,7 @@ proc incrementalRecompile(hot: HotProgram,
   except CatchableError:
     hot.module.consts = backupConsts
     hot.module.routines = backupRoutines
+    hot.module.moduleLookups = backupLookups
     hot.files = backupFiles
     raise
 

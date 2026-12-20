@@ -5643,6 +5643,7 @@ proc instantiate(c: var Ctx, e: Expr, ats: seq[Typ]): string =
     c.movedOwners = savedMoved
     c.iteratingOwners = savedIterating
     c.noInitOwnedVars = savedNoInit
+  inst.instanceKey = key
   c.instCache[key] = mangled
   c.instances.mgetOrPut(gname, @[]).add inst
   e.sval = mangled
@@ -5780,6 +5781,8 @@ proc check*(m: Module, skipChecked: HashSet[string] = initHashSet[string]()) =
       c.generics[r.name] = r
     else:
       c.routineTab[r.name] = r
+      if r.instanceKey.len > 0 and r.name in skipChecked:
+        c.instCache[r.instanceKey] = r.name
     if r.kind == ThreadRoutine:
       anyThread = true
   # Namespace views merge overloads without introducing wrapper procedures.

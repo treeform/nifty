@@ -183,6 +183,7 @@ type
     unionDispatcher*: bool    # Synthesized exhaustive union overload.
     observer*: bool           # Embedding API reader of every global.
     generic*: bool             # has $ variables; body kept as tokens
+    instanceKey*: string       # binding key for an already checked specialization
     toks*: seq[Token]          # generic only: the whole declaration
     scope*: SymbolScope        # generic only: module names, shared
     constCount*: int           # generic only: consts declared before it
