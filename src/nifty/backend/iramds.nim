@@ -1242,6 +1242,27 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
               code.normalize(resultKind, target)
               code.putInteger(resultId, target)
               continue
+            let shiftConstant = if item.op in {ir.ShiftLeftOp,
+                ir.ShiftRightOp, ir.ArithmeticRightOp}:
+                definitions[int32(operand(1))]
+              else: -1
+            if shiftConstant >= 0 and
+                function.instructions[shiftConstant].op == ir.ConstantOp:
+              # Immediate shifts avoid the CL dependency and extra operand copy.
+              # x86 masks both variable and immediate 64-bit counts to six bits.
+              let target = integerResult(resultId)
+              let countMask = if resultKind == ir.BoolType: 1'u64 else: 63'u64
+              code.integer(operand(0), target)
+              if item.op == ir.ShiftRightOp and
+                  resultKind in {ir.Int8Type, ir.Int16Type, ir.Int32Type}:
+                code.extendInteger(target, target, byteCount(resultKind, 8), false)
+              code.shift(target,
+                int(function.instructions[shiftConstant].bits and countMask),
+                arithmetic = item.op == ir.ArithmeticRightOp,
+                left = item.op == ir.ShiftLeftOp)
+              code.normalize(resultKind, target)
+              code.putInteger(resultId, target)
+              continue
             code.integer(operand(0))
             if item.op == ir.ShiftRightOp and
                 resultKind in {ir.Int8Type, ir.Int16Type, ir.Int32Type}:
