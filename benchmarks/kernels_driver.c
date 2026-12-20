@@ -8,10 +8,10 @@
 #include <windows.h>
 #endif
 #ifndef KERNEL_SIZE
-#define KERNEL_SIZE 65536
+#define KERNEL_SIZE 16777216
 #endif
 #ifndef REPETITIONS
-#define REPETITIONS 512
+#define REPETITIONS 1
 #endif
 #ifndef WORKLOAD
 #define WORKLOAD 0

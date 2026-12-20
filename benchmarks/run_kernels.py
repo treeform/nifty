@@ -16,8 +16,9 @@ from run_path_fill import WindowsClock
 
 Root = Path(__file__).resolve().parent.parent
 Workloads = ("dot", "histogram", "chase")
-DefaultSizes = {"dot": 65536, "histogram": 1048576, "chase": 65536}
-DefaultRepetitions = {"dot": 512, "histogram": 8, "chase": 8}
+DefaultSizes = {"dot": 16777216, "histogram": 1048576, "chase": 65536}
+DefaultRepetitions = {"dot": 1, "histogram": 8, "chase": 8}
+MaximumSizes = {"dot": 16777216, "histogram": 1048576, "chase": 1048576}
 TimingScope = {
     "dot": "Mutate a[0], signed int16 dot product into int64, store each result.",
     "histogram": "Mutate data[0], clear 256 int64 bins, count bytes into a separate result row per repetition.",
@@ -32,10 +33,10 @@ def digest(path):
 def reference(workload, size, repeat):
     """Use arbitrary-precision sums, Counter, and permutation positions as oracles."""
     if workload == "dot":
-        a = [(i * 17 + 3) % 63 - 31 for i in range(size)]
-        b = [(i * 29 + 11) % 63 - 31 for i in range(size)]
-        total = sum(x * y for x, y in zip(a[1:], b[1:]))
-        return [[total + (r % 63 - 31) * b[0]] for r in range(repeat)]
+        # Stream the independent exact sum; large inputs need no Python arrays.
+        total = sum(((i * 17 + 3) % 63 - 31) * ((i * 29 + 11) % 63 - 31)
+                    for i in range(1, size))
+        return [[total + (r % 63 - 31) * (11 - 31)] for r in range(repeat)]
     state = 12345
     if workload == "histogram":
         counts = Counter()
@@ -169,8 +170,8 @@ def main(arguments=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--workload", default=",".join(Workloads))
     parser.add_argument("--backend")
-    parser.add_argument("--size", type=int, help="Override fixed sizes: dot/chase=65536, histogram=1048576")
-    parser.add_argument("--repeat", type=int, help="Override fixed counts: dot=512, histogram=8, chase=8")
+    parser.add_argument("--size", type=int, help="Override fixed sizes: dot=16777216, histogram=1048576, chase=65536")
+    parser.add_argument("--repeat", type=int, help="Override fixed counts: dot=1, histogram=8, chase=8")
     parser.add_argument("--samples", type=int, default=100)
     parser.add_argument("--warmups", type=int, default=1)
     parser.add_argument("--opt", choices=("none", "speed"), default="speed")
@@ -180,7 +181,7 @@ def main(arguments=None):
     parser.add_argument("--timeout", type=float, default=300)
     parser.add_argument("--emit-ir", action="store_true")
     options = parser.parse_args(arguments)
-    for name, low, high in (("size", 1, 1048576), ("repeat", 1, 1024), ("samples", 1, 1000), ("warmups", 0, 1000)):
+    for name, low, high in (("size", 1, max(MaximumSizes.values())), ("repeat", 1, 1024), ("samples", 1, 1000), ("warmups", 0, 1000)):
         if name in ("repeat", "size") and getattr(options, name) is None:
             continue
         if not low <= getattr(options, name) <= high:
@@ -195,6 +196,9 @@ def main(arguments=None):
     workloads = list(dict.fromkeys(options.workload.split(",")))
     if any(w not in Workloads for w in workloads):
         parser.error("Unknown workload")
+    for w in workloads:
+        if options.size is not None and options.size > MaximumSizes[w]:
+            parser.error(f"--size for {w} must be at most {MaximumSizes[w]}")
     if any(b not in ("hand-asm", "hand-c", "c", host["physical_architecture"]) for b in backends):
         parser.error("Unknown or non-native backend")
     if "hand-asm" in backends and not assembly_supported(host):

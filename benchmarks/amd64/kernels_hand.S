@@ -1,6 +1,7 @@
 /* Handwritten AMD64, SSE2 only. Win64 and System V leaf functions.
- * Dot inputs are restricted to [-31,31], n <= 1048576: packed int32 sums
- * cannot overflow. Every scalar tail is bounded; no out-of-range loads.
+ * Dot inputs are restricted to [-31,31], n <= 16777216. Reduce chunks of
+ * at most 1048576 elements to int64 before any packed int32 sum can overflow.
+ * Every scalar tail is bounded; no out-of-range loads.
  * Only volatile registers are used on both ABIs, including xmm0..xmm5.
  */
 .intel_syntax noprefix
@@ -26,10 +27,19 @@
 .p2align 4
 .globl DOT
 DOT:
-    pxor xmm0, xmm0
+    xor eax, eax
     xor r9d, r9d
-    mov r10, N
-    and r10, -8
+    mov r11, N
+    and r11, -8
+.Ldot_chunk:
+    mov r10, r11
+    sub r10, r9
+    cmp r10, 1048576
+    jbe .Ldot_chunk_end
+    mov r10d, 1048576
+.Ldot_chunk_end:
+    add r10, r9
+    pxor xmm0, xmm0
 .Ldot_vector:
     cmp r9, r10
     jae .Ldot_reduce
@@ -44,8 +54,11 @@ DOT:
     paddd xmm0, xmm1
     pshufd xmm1, xmm0, 0xb1
     paddd xmm0, xmm1
-    movd eax, xmm0
-    cdqe
+    movd r10d, xmm0
+    movsxd r10, r10d
+    add rax, r10
+    cmp r9, r11
+    jb .Ldot_chunk
 .Ldot_tail:
     cmp r9, N
     jae .Ldot_done

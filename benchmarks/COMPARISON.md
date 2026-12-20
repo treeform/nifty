@@ -1,5 +1,27 @@
 # Benchmark comparison
 
+## Larger dot input, December 20, 2026
+
+Dot now uses **16,777,216 pairs (64 MiB total input)**, 256 times the data in
+the preceding full-suite table. Each timed run computes one dot product;
+the reported value is the minimum of 100 measured runs. All other workload
+defaults remain as recorded in the complete AMD64 table below.
+
+Same Ryzen 9 5900X, Nifty compiler `a392731`, and GCC 11.1.0 `-O2`.
+These four cells were freshly measured; microseconds per operation:
+
+| Workload | AMD64 ASM | Hand C | Nifty C | Native Nifty AMD64 |
+| --- | ---: | ---: | ---: | ---: |
+| Dot product (16,777,216 pairs) | 2724.400 | 6539.000 | 7232.700 | 17764.500 |
+
+Every result passed the independent Python oracle. Assembly now periodically
+widens its partial sums to int64, avoiding overflow on the larger input.
+The four-way dot runner took 34.43 seconds including builds and validation;
+the full suite was not remeasured. This is a larger working set with different
+cache and memory behavior, so it is not a speedup/regression comparison with
+the old small dot row. Details: [kernel contract](KERNELS.md). Raw artifacts:
+`benchmarks/output/dot-16m-fixed/`.
+
 ## Complete AMD64 references, December 20, 2026
 
 Windows AMD64, Ryzen 9 5900X; Nifty rebuilt from `a392731`, MinGW-w64

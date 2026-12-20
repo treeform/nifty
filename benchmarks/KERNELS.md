@@ -30,7 +30,8 @@ python benchmarks/test_kernels.py
 python benchmarks/test_kernels.py --integration
 ```
 
-Defaults: dot product uses 65,536 elements and 512 repetitions; histogram uses
+Defaults: dot product uses 16,777,216 pairs and one repetition (two 32 MiB
+int16 arrays, 64 MiB total); histogram uses
 1,048,576 bytes and 8 repetitions; indexed chain uses 65,536 links and 8
 repetitions. Each implementation gets one warmup and 100 measured processes.
 The headline is the minimum batch time divided by its repetition count, with
@@ -50,7 +51,8 @@ python benchmarks/run_kernels.py --size 4096 --output benchmarks/output/kernels-
 python benchmarks/run_kernels.py --size 1048576 --output benchmarks/output/kernels-1m
 ```
 
-Size is limited to 1..1,048,576 and repetitions to 1..1,024. For tiny sizes use
+Dot size is limited to 1..16,777,216 pairs; histogram and chain remain limited
+to 1..1,048,576 elements. Repetitions are limited to 1..1,024. For tiny sizes use
 at least `--repeat 257`; a zero-duration clock interval is rejected, so extremely
 short batches may require more repetitions. Sizes need not be vector multiples
 or powers of two. The complete suite uses only Python's standard library,
@@ -64,15 +66,19 @@ internal monotonic interval. The timer is QueryPerformanceCounter on Windows
 and clock_gettime(CLOCK_MONOTONIC) elsewhere. Reported time divides the entire
 batch by its repetition count; whole-process wall time and compilation time
 are retained separately. Each fresh process creates the same deterministic
-input. This is single-threaded, repeatedly accessed data, not a cold-memory or
-allocation-throughput measurement.
+input. This is single-threaded with initialized input, not a forced cold-memory
+or allocation-throughput measurement. Dot now scans a 64 MiB working set once
+per process; its cache and memory behavior differs from the old 256 KiB input
+scanned 512 times. The other kernels retain repeated access within a batch.
 
 * **Dot:** two int16 arrays hold values in [-31,31]. Change `a[0]` with the
   repetition number, compute the complete signed dot product, and retain its
-  int64 result. The SIMD reference uses SSE2 `pmaddwd` and packed int32 sums,
-  followed by a signed scalar tail. With this explicit value/size contract,
-  even the largest total magnitude is at most 1,007,681,536; no packed sum
-  overflows. It is not a general full-range int16 dot-product routine.
+  int64 result. The SIMD reference uses SSE2 `pmaddwd` and packed int32 sums
+  in chunks of at most 1,048,576 pairs. Each chunk's total magnitude is at most
+  1,007,681,536, so its packed and horizontal sums cannot overflow. Sign-extend
+  each chunk total into the int64 running sum before processing the next
+  chunk, then handle the bounded scalar tail. The maximum complete sum is
+  16,122,904,576. It is not a general full-range int16 dot-product routine.
 * **Histogram:** use the high byte of a fixed 32-bit linear-congruential
   sequence. Change `data[0]` per repetition, clear all 256 int64 bins, and count
   every byte. Each repetition writes its own result row; all bins are printed
@@ -118,10 +124,36 @@ Source/compiler fingerprint changes during measurement also reject the run.
 The focused tests exercise malformed/missing/wrong outputs, clock failures,
 stale report removal, rotating sample order, and fingerprint rejection. Direct
 C/assembly comparisons cover sizes 1..33 and other vector boundaries, random
-signed operands, the maximum supported accumulation, zero/all-255/random
+signed operands, chunk boundaries and tails, positive/negative totals exceeding
+int32 at the maximum input size, zero/all-255/random
 histograms, destination guard words, and invalid next links. `--integration`
 additionally compiles all available comparison columns at sizes 1, 7, 8, 9,
 and 257, with 257 repetitions to cover all first-byte values and SIMD tails.
+
+## Enlarged dot product, December 20, 2026
+
+The fixed dot workload now contains 16,777,216 pairs, 256 times the former
+65,536 pairs. Each of the two input arrays is 32 MiB. One complete dot product
+is timed per process, with one warmup and 100 measured processes per backend;
+the minimum is reported without division by multiple dot products.
+
+Windows AMD64, Ryzen 9 5900X, Nifty compiler built from `a392731`, GCC 11.1.0
+`-O2`. All four columns were freshly measured. Microseconds per dot product:
+
+| AMD64 assembly | Hand C | Nifty C | Native Nifty AMD64 |
+| ---: | ---: | ---: | ---: |
+| 2724.400 | 6539.000 | 7232.700 | 17764.500 |
+
+Every result matched the independent Python sum. Direct C/assembly tests also
+passed chunk boundaries and positive/negative sums larger than int32. The dot
+runner took 34.43 seconds including all four builds, input preparation,
+validation and 100 samples per backend. The full application suite was not
+remeasured for this input-size change. Reports and source snapshots are in
+`benchmarks/output/dot-16m-fixed/`.
+
+```sh
+python benchmarks/run_kernels.py --workload dot
+```
 
 ## Initial Windows AMD64 baseline
 

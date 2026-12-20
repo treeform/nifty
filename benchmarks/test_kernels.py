@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Protocol rejection, independent oracles, and real C/assembly boundary tests."""
 import ctypes
+from array import array
 import os
 from pathlib import Path
 import random
@@ -150,12 +151,15 @@ class NativeKernels(unittest.TestCase):
                 self.assertEqual(lib.kernel_chase(links, 0, n), -1)
 
     def test_largest_dot_accumulator(self):
-        n = 1048576
-        a = (ctypes.c_int16 * n)(*([31] * n))
-        for sign in (-1, 1):
-            b = (ctypes.c_int16 * n)(*([31 * sign] * n))
-            for lib in self.libs:
-                self.assertEqual(lib.kernel_dot(a, b, n), n * 961 * sign)
+        # Cover chunk transitions, scalar tails, and totals exceeding int32.
+        for n in (1048575, 1048576, 1048577, 8388609, K.MaximumSizes["dot"]):
+            a_data = array("h", [31]) * n
+            a = (ctypes.c_int16 * n).from_buffer(a_data)
+            for sign in (-1, 1):
+                b_data = array("h", [31 * sign]) * n
+                b = (ctypes.c_int16 * n).from_buffer(b_data)
+                for lib in self.libs:
+                    self.assertEqual(lib.kernel_dot(a, b, n), n * 961 * sign)
 
 
 @unittest.skipUnless(Integration, "Pass --integration to compile and run every host backend")

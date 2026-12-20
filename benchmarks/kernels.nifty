@@ -1,6 +1,6 @@
 # Focused memory/arithmetic workloads. See KERNELS.md for timing contracts.
-const Size = 65536
-const Repetitions = 512
+const Size = 16777216
+const Repetitions = 1
 const Workload = 0
 const ClockId = 1
 
