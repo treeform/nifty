@@ -546,7 +546,7 @@ proc statements(g: var Lower, body: seq[Stmt], scope: int)
 
 proc canInlineRoutine(g: Lower, r: Routine): bool =
   ## Selects small loop-free, drop-free routines for native call-site inlining.
-  if not g.optSpeed or r.isNil or g.inlineStack.len >= 2 or
+  if r.isNil or g.inlineStack.len >= 2 or
       (g.routine != nil and r.name == g.routine.name):
     return false
   for fr in g.inlineStack:
@@ -660,7 +660,9 @@ proc routineCall(g: var Lower, e: Expr, dest = NoValue): ValueId =
   ## Captures value and mutable arguments before calling a routine.
   let index = g.routines[e.sval]
   let r = g.source.routines[index - 1]
-  if g.canInlineRoutine(r):
+  # Skip the inline analysis before it captures the growing lowering state.
+  # Embedded scripts keep calls separate for per-function code reuse.
+  if g.optSpeed and g.canInlineRoutine(r):
     var paramBindings = newSeq[Binding](r.params.len)
     for i, a in e.kids:
       let p = r.params[i]
