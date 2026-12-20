@@ -15,6 +15,9 @@ has handwritten span and SSE2 checksum loops. The three smaller kernels
 remain handwritten assembly. Normal runs assemble saved files without
 regenerating or calibrating them.
 
+AMD64 optimization studies: [immediate operands](AMD64_IMMEDIATES.md) and
+[addresses, products, loads, and loop layout](AMD64_ADDRESSES.md).
+
 `raytracer.nifty` renders the fixed scene ported from Nimkey's raytracer.
 The runner uses Python 3 and its standard library. Build the Nifty compiler
 and the runtime templates first using `nim r tools/build.nim` from the repo

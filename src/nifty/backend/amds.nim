@@ -32,6 +32,22 @@ proc immediate*(assembler: var XAssembler, value: uint64, count: int)
   for i in 0 ..< count:
     assembler.code.add(byte((value shr (i * 8)) and 255))
 
+proc alignCode*(assembler: var XAssembler, boundary: int) {.raises: [].} =
+  ## Pads branch targets with baseline multi-byte NOPs, at most nine bytes each.
+  const Nops = [
+    @[0x90'u8], @[0x66'u8, 0x90], @[0x0f'u8, 0x1f, 0x00],
+    @[0x0f'u8, 0x1f, 0x40, 0x00], @[0x0f'u8, 0x1f, 0x44, 0x00, 0x00],
+    @[0x66'u8, 0x0f, 0x1f, 0x44, 0x00, 0x00],
+    @[0x0f'u8, 0x1f, 0x80, 0x00, 0x00, 0x00, 0x00],
+    @[0x0f'u8, 0x1f, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00],
+    @[0x66'u8, 0x0f, 0x1f, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00]]
+  doAssert boundary > 0
+  var padding = (boundary - assembler.code.len mod boundary) mod boundary
+  while padding > 0:
+    let count = min(padding, Nops.len)
+    assembler.code.add(Nops[count - 1])
+    padding -= count
+
 proc rex*(assembler: var XAssembler, wide: bool, reg, base: int)
     {.raises: [].} =
   ## Selects operand width and the high halves of both register fields.
@@ -54,6 +70,30 @@ proc memory*(assembler: var XAssembler, reg: int, base: XRegister,
   assembler.emit(byte(mode or ((reg and 7) shl 3) or (base.ord and 7)))
   if (base.ord and 7) == 4:
     assembler.emit(0x24)
+  assembler.immediate(cast[uint64](offset.int64), count)
+
+proc address*(assembler: var XAssembler, destination, base: XRegister,
+    offset: int) {.raises: [].} =
+  ## Forms a base plus signed displacement without scratch copies or flags.
+  assembler.rex(true, destination.ord, base.ord)
+  assembler.emit(0x8d)
+  assembler.memory(destination.ord, base, offset)
+
+proc indexedAddress*(assembler: var XAssembler,
+    destination, base, index: XRegister, offset: int) {.raises: [].} =
+  ## Forms base + index + displacement, including the extended index bank.
+  doAssert index != Rsp
+  doAssert offset >= int32.low.int and offset <= int32.high.int
+  assembler.emit(byte(0x48 or ((destination.ord shr 3) shl 2) or
+    ((index.ord shr 3) shl 1) or (base.ord shr 3)))
+  assembler.emit(0x8d)
+  let count =
+    if offset == 0 and (base.ord and 7) != 5: 0
+    elif offset in -128 .. 127: 1
+    else: 4
+  let mode = if count == 0: 0 elif count == 1: 0x40 else: 0x80
+  assembler.emit(byte(mode or ((destination.ord and 7) shl 3) or 4))
+  assembler.emit(byte(((index.ord and 7) shl 3) or (base.ord and 7)))
   assembler.immediate(cast[uint64](offset.int64), count)
 
 proc label*(assembler: var XAssembler): XLabel {.raises: [].} =
@@ -335,12 +375,13 @@ proc call*(assembler: var XAssembler, target: XLabel) {.raises: [].} =
   assembler.displacement(target)
 
 proc loadSized*(assembler: var XAssembler, destination, base: XRegister,
-    offset, bytes: int) {.raises: [].} =
-  ## Loads a scalar and zero extends bytes narrower than a machine word.
-  assembler.rex(bytes == 8, destination.ord, base.ord)
+    offset, bytes: int, signed = false) {.raises: [].} =
+  ## Loads exactly the scalar width, with canonical zero or sign extension.
+  assembler.rex(bytes == 8 or signed, destination.ord, base.ord)
   case bytes
-  of 1: assembler.emit(0x0F, 0xB6)
-  of 2: assembler.emit(0x0F, 0xB7)
+  of 1: assembler.emit(0x0F, if signed: 0xBE'u8 else: 0xB6'u8)
+  of 2: assembler.emit(0x0F, if signed: 0xBF'u8 else: 0xB7'u8)
+  of 4: assembler.emit(if signed: 0x63'u8 else: 0x8B'u8)
   else: assembler.emit(0x8B)
   assembler.memory(destination.ord, base, offset)
 

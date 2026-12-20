@@ -6,6 +6,7 @@ import
   irprocedures, ircache
 
 const
+  CodeAlignment = 32 # Keep loop headers aligned after cached-function relocation.
   IntegerRegisters = [R10, R11, R13, R14, R15, Rsi, Rdi]
   PreservedIntegers = when defined(windows): 0b1111100'u64
     else: 0b0011100'u64
@@ -580,6 +581,7 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
     let function = module.functions[index]
     let contexts = contextAliases(function, module.pointerBytes)
     let immediates = integerImmediates(function)
+    code.alignCode(CodeAlignment)
     if function.trapBody():
       code.place(entryLabel)
       code.trap()
@@ -862,8 +864,6 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
         code.jumpIf(selected, yes)
       else:
         code.jumpIf(XCondition(selected.ord xor 1), no)
-    while code.position() mod 4 != 0:
-      code.emit(0x90)
     code.place(entryLabel)
     code.prologue(function.signature.parameters, savedIntegers,
       privateBanks[index])
@@ -890,7 +890,14 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
     code.emitCopies(parameterCopies(function, incoming, locations,
       unusedCopies))
     let finish = code.label()
+    var loopHeaders = newSeq[bool](function.blocks.len)
+    # Padding precedes the label, so a backward branch never executes it.
     for owner, data in function.blocks:
+      for edge in data.terminator.edges.indices:
+        let target = int32(function.edges[edge].target)
+        if target <= owner: loopHeaders[target] = true
+    for owner, data in function.blocks:
+      if loopHeaders[owner]: code.alignCode(CodeAlignment)
       code.place(labels[owner])
       for instructionIndex in data.instructions.indices:
         let
@@ -931,12 +938,35 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
             code.putInteger(resultId, destination)
           continue
         of ir.SlotAddressOp:
-          code.move(Rax, Rsp)
-          code.addImmediate(Rax, int32(slots[item.target]))
+          let target = integerResult(resultId)
+          code.address(target, Rsp, slots[item.target])
+          code.putInteger(resultId, target)
+          continue
         of ir.GlobalAddressOp:
+          let offset = module.globals[item.target].offset
+          if offset >= int32.low and offset <= int32.high:
+            let target = integerResult(resultId)
+            code.address(target, R12, int(offset))
+            code.putInteger(resultId, target)
+            continue
           code.loadImmediate(Rax, module.globals[item.target].offset)
           code.add(Rax, R12)
         of ir.OffsetAddressOp, ir.FieldAddressOp:
+          let displacement = if item.op == ir.FieldAddressOp:
+              cast[int64](cast[uint64](module.fields[item.target].offset) +
+                cast[uint64](item.offset))
+            else: item.offset
+          if displacement >= int32.low and displacement <= int32.high:
+            let
+              base = code.integerOperand(operand(0))
+              target = integerResult(resultId)
+            if item.op == ir.FieldAddressOp:
+              code.address(target, base, int(displacement))
+            else:
+              let index = code.integerOperand(operand(1), Rcx)
+              code.indexedAddress(target, base, index, int(displacement))
+            code.putInteger(resultId, target)
+            continue
           code.integer(operand(0))
           if item.op == ir.FieldAddressOp:
             code.loadImmediate(Rcx, module.fields[item.target].offset)
@@ -979,8 +1009,9 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
               code.putFloat(resultId, register)
           elif item.op == ir.LoadOp:
             let register = integerResult(resultId)
-            code.loadSized(register, base, int(offset), byteCount(kind, 8))
-            code.normalize(kind, register)
+            let signed = kind in {ir.Int8Type, ir.Int16Type, ir.Int32Type}
+            code.loadSized(register, base, int(offset), byteCount(kind, 8), signed)
+            if not signed: code.normalize(kind, register)
             code.putInteger(resultId, register)
           else:
             let register = code.integerOperand(operand(1))
@@ -1232,7 +1263,15 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
                 bits = immediates.bits[instructionIndex]
                 target = integerResult(resultId)
               code.integer(source, target)
-              if item.op in {ir.ShiftLeftOp, ir.ShiftRightOp, ir.ArithmeticRightOp}:
+              if item.op == ir.MultiplyOp:
+                var shift = 0
+                var factor = bits
+                while factor > 1:
+                  factor = factor shr 1
+                  inc shift
+                if shift > 0:
+                  code.shift(target, shift, left = true)
+              elif item.op in {ir.ShiftLeftOp, ir.ShiftRightOp, ir.ArithmeticRightOp}:
                 if item.op == ir.ShiftRightOp and
                     resultKind in {ir.Int8Type, ir.Int16Type, ir.Int32Type}:
                   code.extendInteger(target, target, byteCount(resultKind, 8), false)
@@ -1403,7 +1442,7 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
           frameBytes: fb, callSites: move(sites))
         cache.amd64[h] = built
         cachedFns[index] = built
-      let pad = (4 - (totalBytes mod 4)) mod 4
+      let pad = (CodeAlignment - totalBytes mod CodeAlignment) mod CodeAlignment
       totalBytes += pad + cachedFns[index].bytes.len
       if totalBytes > maxBytes:
         error("Native code size exceeds limits")
@@ -1411,7 +1450,7 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
     result.bytes.add(wrapperCode.code)
     result.offsets = newSeq[int](module.functions.len)
     for index in 0 ..< module.functions.len:
-      while result.bytes.len mod 4 != 0:
+      while result.bytes.len mod CodeAlignment != 0:
         result.bytes.add(0x90'u8)
       result.offsets[index] = result.bytes.len
       result.frameBytes[index] = cachedFns[index].frameBytes

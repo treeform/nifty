@@ -54,16 +54,20 @@ proc integerImmediates*(function: IrFunction): AmdImmediatePlan {.raises: [].} =
   for data in function.blocks:
     for index in data.instructions.indices:
       let item = function.instructions[index]
-      if item.op notin {AddOp, SubtractOp, AndOp, OrOp, XorOp,
+      if item.op notin {AddOp, SubtractOp, MultiplyOp, AndOp, OrOp, XorOp,
           CompareOp, ShiftLeftOp, ShiftRightOp, ArithmeticRightOp}:
         continue
       for side in countdown(1, 0):
-        if side == 0 and item.op notin {AddOp, AndOp, OrOp, XorOp}:
+        if side == 0 and item.op notin {AddOp, MultiplyOp, AndOp, OrOp, XorOp}:
           break
         let value = int32(function.operands[item.arguments.first + side])
         if not known[value]: continue
         let bits = literals[value]
-        if item.op notin {ShiftLeftOp, ShiftRightOp, ArithmeticRightOp} and
+        # A single set bit is a shift factor, even 2^63 under wrapping arithmetic.
+        # Other products retain their register form and constant storage.
+        if item.op == MultiplyOp and (bits == 0 or (bits and (bits - 1)) != 0):
+          continue
+        if item.op notin {MultiplyOp, ShiftLeftOp, ShiftRightOp, ArithmeticRightOp} and
             (cast[int64](bits) < int32.low or cast[int64](bits) > int32.high):
           # The 64-bit ALU sign-extends its imm8/imm32 encoding. For example,
           # uint32 0xffffffff cannot be substituted with the immediate -1.
