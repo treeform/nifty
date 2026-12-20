@@ -232,6 +232,26 @@ def availableBackends(host, compiler, includeWasm=False):
   return result
 
 
+def handAsmSupported(host):
+  """The persisted cores have platform-specific ABIs; never run translated."""
+  architecture = host.get("physical_architecture")
+  return ((host["system"], architecture) in (("Darwin", "arm64"), ("Windows", "amd64"))
+          and host.get("process_architecture", architecture) == architecture
+          and not host.get("runner_translated", False))
+
+
+def handAsmFlags(host):
+  if not handAsmSupported(host):
+    raise BenchmarkError("Assembly references require native macOS ARM64 or Windows AMD64")
+  return ["-arch", "arm64"] if host["system"] == "Darwin" else []
+
+
+def defaultHandAsmSource(name, host=None):
+  host = host or hostInfo()
+  directory = "amd64" if (host["system"], host.get("physical_architecture")) == ("Windows", "amd64") else "arm64"
+  return Root / "benchmarks" / directory / (name + "_hand.S")
+
+
 def backendLabel(backend, host, architecture):
   """Describe native execution and translated AMD64 results explicitly."""
   if backend == "interp":
@@ -239,7 +259,7 @@ def backendLabel(backend, host, architecture):
   if backend == "wasm64":
     return "WASM64 (Wasmtime WASI)"
   if backend == "hand-asm":
-    return "Hand ASM (ARM64)"
+    return "ASM reference (AMD64, GCC -O3)" if architecture == "amd64" else "Hand ASM (ARM64)"
   if backend == "amd64" and host["physical_architecture"] == "arm64":
     return "AMD64 (Rosetta translated)"
   if backend in ("c", "c-straight"):
@@ -426,7 +446,7 @@ def buildBackend(backend, size, repeat, options, env):
       assemblyPath = directory / "raytracer_hand.S"
       assemblyPath.write_bytes(options.hand_asm_source.read_bytes())
       snapshots[assemblyPath.name] = hashlib.sha256(assemblyPath.read_bytes()).hexdigest()
-      command += ["-DRAY_HAND_ASM", "-arch", "arm64", str(assemblyPath)]
+      command += ["-DRAY_HAND_ASM"] + handAsmFlags(options.host) + [str(assemblyPath)]
       manifestPath = options.hand_asm_source.with_name("raytracer_manifest.json")
       if manifestPath.is_file():
         manifestCopy = directory / manifestPath.name
@@ -504,7 +524,7 @@ def benchmark(size, repeat, options, backends, host, env):
     architectures = binaryArchitectures(Path(result["executable"]))
     if len(architectures) != 1 or (
         backend in ("arm64", "amd64", "wasm64", "hand-asm") and
-        architectures != ["arm64" if backend == "hand-asm" else backend]):
+        architectures != [host["physical_architecture"] if backend == "hand-asm" else backend]):
       raise BenchmarkError(f"Wrong executable architecture for {backend}: {architectures}")
     if (backend == "wasm64") != (architectures == ["wasm64"]):
       raise BenchmarkError(f"Wrong module ABI for {backend}: {architectures}")
@@ -569,7 +589,7 @@ def parseArguments(arguments=None):
   parser.add_argument("--hand-c-source", "--straight-c-source", dest="straight_c_source", type=Path,
                       default=Root / "benchmarks" / "raytracer_straight.c")
   parser.add_argument("--hand-asm-source", type=Path,
-                      default=Root / "benchmarks" / "arm64" / "raytracer_hand.S")
+                      default=defaultHandAsmSource("raytracer"))
   parser.add_argument("--cc", default=os.environ.get("CC", "gcc" if os.name == "nt" else "cc"),
                       help="C compiler for standalone and Nifty-generated C")
   parser.add_argument("--timeout", type=float, default=300,
@@ -634,13 +654,13 @@ def main(arguments=None):
   """Publish timing artifacts only after every correctness check succeeds."""
   options = parseArguments(arguments)
   host = hostInfo()
+  options.host = host
   if host["system"] not in ("Darwin", "Linux", "Windows") or (host["system"] != "Windows" and getattr(time, "CLOCK_MONOTONIC", None) is None):
     raise BenchmarkError("Ray timing requires a supported monotonic clock")
   options.cc = shutil.which(options.cc)
-  handAsmSupported = (host["system"] == "Darwin" and
-                      host["physical_architecture"] == "arm64" and options.cc)
-  if "hand-asm" in options.backend and not handAsmSupported:
-    raise BenchmarkError("Hand ASM requires macOS on physical ARM64 and a C compiler")
+  assemblySupported = handAsmSupported(host) and options.cc
+  if "hand-asm" in options.backend and not assemblySupported:
+    raise BenchmarkError("Assembly references require native macOS ARM64 or Windows AMD64 and a C compiler")
   needsNifty = not options.backend or any(
     backend in Backends for backend in options.backend)
   if needsNifty:
@@ -651,7 +671,7 @@ def main(arguments=None):
   available = availableBackends(host, options.compiler, includeWasm=True) if needsNifty else []
   if options.cc:
     available.insert(0, "c-straight")
-    if handAsmSupported:
+    if assemblySupported:
       available.insert(0, "hand-asm")
     if needsNifty and "c" not in available:
       available.append("c")
@@ -723,7 +743,7 @@ def main(arguments=None):
                   "cc": optionalCommand([options.cc, "--version"]) if options.cc else None,
                   "cc_path": options.cc,
                   "straight_c_flags": StraightCFlags if standalone else None,
-                  "hand_asm_flags": StraightCFlags + ["-DRAY_HAND_ASM", "-arch", "arm64"] if "hand-asm" in backends else None,
+                  "hand_asm_flags": StraightCFlags + ["-DRAY_HAND_ASM"] + handAsmFlags(host) if "hand-asm" in backends else None,
                   "nim": optionalCommand(["nim", "--version"]),
                   "wasmtime": engineMetadata(backends)},
     "settings": {"size": options.size, "samples": options.samples,

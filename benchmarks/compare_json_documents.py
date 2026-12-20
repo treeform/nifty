@@ -29,16 +29,14 @@ HandAsmNames = {"document": "json_document", "tree": "json_parser"}
 
 
 def handAsmSupported(host):
-    """Select persisted Mach-O assembly only on native Apple ARM64 hosts."""
-    return (Json.handAsmSupported(host) and
-            not host.get("runner_translated", False))
+    return Ray.handAsmSupported(host)
 
 
-def handAsmSource(options, model):
+def handAsmSource(options, model, host=None):
     """Resolve the document override or the existing tree assembly core."""
     if model == "document":
         return options.hand_asm_source
-    return Root / "benchmarks/arm64/json_parser_hand.S"
+    return Ray.defaultHandAsmSource("json_parser", host)
 
 WindowsClock = Ray.WindowsClock.replace("benchmarkClock", "jsonBenchmarkClock")
 
@@ -113,12 +111,12 @@ def build(options, model, backend, host, env):
         metadata = {}
         if backend == "hand-asm":
             if not handAsmSupported(host):
-                raise Ray.BenchmarkError("Hand ASM requires native macOS ARM64")
+                raise Ray.BenchmarkError("Assembly references require native macOS ARM64 or Windows AMD64")
             name = HandAsmNames[model]
-            original = handAsmSource(options, model)
+            original = handAsmSource(options, model, host)
             assembly = directory / (name + "_hand.S")
             assembly.write_bytes(original.read_bytes())
-            flags += ["-arch", "arm64", "-D" +
+            flags += Ray.handAsmFlags(host) + ["-D" +
                       ("JSON_DOCUMENT_HAND_ASM" if model == "document" else "JSON_HAND_ASM")]
             extra.append(str(assembly))
             metadata = dict(assembly=str(assembly),
@@ -179,7 +177,7 @@ def build(options, model, backend, host, env):
 def artifactArchitecture(executable, backend, host):
     """Reject a wrong CPU or WASM memory ABI before collecting timings."""
     architectures = Ray.binaryArchitectures(executable)
-    expected = ("arm64" if backend == "hand-asm" else
+    expected = (host["physical_architecture"] if backend == "hand-asm" else
                 host["physical_architecture"] if backend in ("hand-c", "c") else backend)
     if architectures != [expected]:
         raise Ray.BenchmarkError(f"Unexpected executable architecture for {backend}: {architectures}")
@@ -247,8 +245,8 @@ def markdown(report):
         lines += ["", "WASM64 uses Wasmtime with memory64 and the WASI monotonic clock. "
                   "Engine compilation and startup are outside the workload timer."]
     if any(result["backend"] == "hand-asm" for result in report["results"]):
-        lines += ["", "Hand ASM uses persisted, compiler-derived ARM64 output linked "
-                  "to the same C timing driver. Assembly and provenance are saved with each build."]
+        lines += ["", "The assembly reference uses persisted compiler-derived output for this host ABI, linked "
+                  "to the same C timing driver. Windows AMD64 cores use GCC -O3. Assembly and provenance are saved with each build."]
     lines += ["", "Allocation traffic from separate, untimed C builds:", "",
               "| Model | Allocation/reallocation calls | Total requested bytes |",
               "| --- | ---: | ---: |"]
@@ -269,8 +267,8 @@ def main(arguments=None):
     parser.add_argument("--backend", default=None,
                         help="comma-separated hand-asm,hand-c,c,arm64,amd64,wasm64,interp")
     parser.add_argument("--hand-asm-source", type=Path,
-                        default=Root / "benchmarks/arm64/json_document_hand.S",
-                        help="alternate JSON document ARM64 listing; tree uses its existing core")
+                        default=Ray.defaultHandAsmSource("json_document"),
+                        help="alternate JSON document listing for this host ABI; tree uses its existing core")
     parser.add_argument("--records", type=int, default=128)
     parser.add_argument("--repeat", type=int, help="Default: 32 for documents, 10 for tree/both")
     parser.add_argument("--samples", type=int, help="Default: 100 for documents, 20 for tree/both")
@@ -311,10 +309,10 @@ def main(arguments=None):
     options.hand_asm_source = options.hand_asm_source.expanduser().resolve()
     if "hand-asm" in backends:
         if not handAsmSupported(host):
-            parser.error("Hand ASM requires native macOS ARM64")
+            parser.error("Assembly references require native macOS ARM64 or Windows AMD64")
         for model in models:
-            if not handAsmSource(options, model).is_file():
-                parser.error("Hand ASM source does not exist: " + str(handAsmSource(options, model)))
+            if not handAsmSource(options, model, host).is_file():
+                parser.error("Hand ASM source does not exist: " + str(handAsmSource(options, model, host)))
     for backend in backends:
         if backend in ("arm64", "amd64") and backend != host["physical_architecture"] and not (
                 backend == "amd64" and host["system"] == "Darwin" and host["rosetta_available"]):
@@ -333,7 +331,7 @@ def main(arguments=None):
         inputs += [Root / "benchmarks/json_parser_straight.c", Root / "benchmarks/json_document_hand.c"]
     if "hand-asm" in backends:
         for model in models:
-            assembly = handAsmSource(options, model)
+            assembly = handAsmSource(options, model, host)
             inputs.append(assembly)
             manifest = assembly.with_name(HandAsmNames[model] + "_manifest.json")
             if manifest.is_file():

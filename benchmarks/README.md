@@ -8,6 +8,13 @@ Run the full suite with `python benchmarks/run_all.py`. The headline is the
 minimum of fixed-count measured batches. Reports show both the total timed
 batch and its per-operation cost. See [fixed scales and timing](TIMING.md).
 
+All workloads have [Windows AMD64 assembly references](AMD64_ASM.md).
+The runners select them automatically on native Windows AMD64. The five
+application cores retain GCC -O3 listings and provenance; path filling also
+has handwritten span and SSE2 checksum loops. The three smaller kernels
+remain handwritten assembly. Normal runs assemble saved files without
+regenerating or calibrating them.
+
 `raytracer.nifty` renders the fixed scene ported from Nimkey's raytracer.
 The runner uses Python 3 and its standard library. Build the Nifty compiler
 and the runtime templates first using `nim r tools/build.nim` from the repo

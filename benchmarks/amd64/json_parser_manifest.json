@@ -1,0 +1,43 @@
+{
+  "name": "ASM reference (AMD64)",
+  "target": "x86_64-w64-mingw32",
+  "platform": "Windows AMD64",
+  "abi": "Win64, PE/COFF, SSE2",
+  "implementation": "Frozen GCC -O3 output; no manual instruction changes",
+  "compiler": "gcc (MinGW-W64 x86_64-posix-seh, built by Brecht Sanders) 11.1.0\nCopyright (C) 2021 Free Software Foundation, Inc.\nThis is free software; see the source for copying conditions.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.",
+  "flags": [
+    "-O3",
+    "-pthread",
+    "-fno-strict-aliasing",
+    "-ffp-contract=off",
+    "-march=x86-64",
+    "-mtune=generic",
+    "-masm=intel",
+    "-DJSON_STRAIGHT_NO_MAIN"
+  ],
+  "source": "benchmarks/json_parser_straight.c",
+  "included_sources_sha256": {
+    "benchmarks/json_parser_straight.c": "47c699689bcaaf5413f73a8b9416fd26841aa79d8c5fac322a2845e82ad289cc"
+  },
+  "command": [
+    "gcc",
+    "-O3",
+    "-pthread",
+    "-fno-strict-aliasing",
+    "-ffp-contract=off",
+    "-march=x86-64",
+    "-mtune=generic",
+    "-masm=intel",
+    "-DJSON_STRAIGHT_NO_MAIN",
+    "-S",
+    "benchmarks/json_parser_straight.c",
+    "-o",
+    "benchmarks/amd64/json_parser_gcc.s"
+  ],
+  "regenerate_command": "python benchmarks/regenerate_amd64_asm.py",
+  "check_command": "python benchmarks/regenerate_amd64_asm.py --check",
+  "baseline_assembly_sha256": "34e612add57da5259be942e6813509fc0699901b0e449c9edb78aaf4531a27a7",
+  "hand_assembly_sha256": "ab11ae4c3f3dae2f4788134f5a057fa22c1b022510a422ecfe6e7e49eb36c134",
+  "changes": [],
+  "license": "LICENSE"
+}

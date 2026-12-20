@@ -1,0 +1,45 @@
+{
+  "name": "ASM reference (AMD64)",
+  "target": "x86_64-w64-mingw32",
+  "platform": "Windows AMD64",
+  "abi": "Win64, PE/COFF, SSE2",
+  "implementation": "Frozen GCC -O3 output; no manual instruction changes",
+  "compiler": "gcc (MinGW-W64 x86_64-posix-seh, built by Brecht Sanders) 11.1.0\nCopyright (C) 2021 Free Software Foundation, Inc.\nThis is free software; see the source for copying conditions.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.",
+  "flags": [
+    "-O3",
+    "-pthread",
+    "-fno-strict-aliasing",
+    "-ffp-contract=off",
+    "-march=x86-64",
+    "-mtune=generic",
+    "-masm=intel"
+  ],
+  "source": "benchmarks/arm64/json_document_nifty_adapter.c",
+  "included_sources_sha256": {
+    "benchmarks/arm64/json_document_nifty_adapter.c": "ccfc8905cb9a12dfb8c4eb27075ff9da059d5b511541b78e86ac978ee552aedd",
+    "benchmarks/arm64/json_document_nifty_core.inc": "2492e97c40cee5cfba87c4087a7516a00ad5fd761a8a5315778037eb745d4dd6",
+    "benchmarks/json_document_hand.c": "a971327b076793c6b2094ee0def7d3fb56820335db7d8b1695cd4ac80200cbca",
+    "benchmarks/json_parser_straight.c": "47c699689bcaaf5413f73a8b9416fd26841aa79d8c5fac322a2845e82ad289cc"
+  },
+  "command": [
+    "gcc",
+    "-O3",
+    "-pthread",
+    "-fno-strict-aliasing",
+    "-ffp-contract=off",
+    "-march=x86-64",
+    "-mtune=generic",
+    "-masm=intel",
+    "-S",
+    "benchmarks/arm64/json_document_nifty_adapter.c",
+    "-o",
+    "benchmarks/amd64/json_document_gcc.s"
+  ],
+  "regenerate_command": "python benchmarks/regenerate_amd64_asm.py",
+  "check_command": "python benchmarks/regenerate_amd64_asm.py --check",
+  "baseline_assembly_sha256": "83557bbec729a9c6beb7ba9438a98edf53e224df2aa167cb25c3bfdb91db259f",
+  "hand_assembly_sha256": "97af2110070cd0b1fa81f68a807e8ed1e16042fd9d7000e3bf603197c40b0636",
+  "changes": [],
+  "license": "LICENSE",
+  "nifty_source_provenance": "benchmarks/arm64/json_document_manifest.json"
+}

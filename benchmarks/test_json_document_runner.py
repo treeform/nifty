@@ -361,9 +361,9 @@ def testComparison():
 def testHandAsmComparison():
     """Check both real assembly parsers against C and the independent oracle."""
     host = Compare.Ray.hostInfo()
-    compiler = Root / "nifty"
-    if not Compare.handAsmSupported(host) or not compiler.is_file() or not shutil.which("cc"):
-        print("SKIP JSON Hand ASM comparison: native ARM64 or toolchain unavailable")
+    compiler = Root / ("nifty.exe" if host["system"] == "Windows" else "nifty")
+    if not Compare.handAsmSupported(host) or not compiler.is_file() or not shutil.which("gcc" if host["system"] == "Windows" else "cc"):
+        print("SKIP JSON assembly comparison: supported native toolchain unavailable")
         return
     with tempfile.TemporaryDirectory(prefix="nifty-json-document-asm-") as temporary:
         report = Compare.main([
@@ -374,7 +374,7 @@ def testHandAsmComparison():
             assert len(result["samples"]) == 5
             assert all(sample["checksums"] == [report["checksum"]] * 2
                        for sample in result["samples"] + result["warmups"])
-        assert str(Root / "benchmarks/arm64/json_document_hand.S") in report["inputs_sha256"]
+        assert str(Compare.Ray.defaultHandAsmSource("json_document", host)) in report["inputs_sha256"]
 
 
 if __name__ == "__main__":

@@ -1,0 +1,43 @@
+{
+  "name": "ASM reference (AMD64)",
+  "target": "x86_64-w64-mingw32",
+  "platform": "Windows AMD64",
+  "abi": "Win64, PE/COFF, SSE2",
+  "implementation": "Frozen GCC -O3 output; no manual instruction changes",
+  "compiler": "gcc (MinGW-W64 x86_64-posix-seh, built by Brecht Sanders) 11.1.0\nCopyright (C) 2021 Free Software Foundation, Inc.\nThis is free software; see the source for copying conditions.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.",
+  "flags": [
+    "-O3",
+    "-pthread",
+    "-fno-strict-aliasing",
+    "-ffp-contract=off",
+    "-march=x86-64",
+    "-mtune=generic",
+    "-masm=intel",
+    "-DSNAPPY_NO_MAIN"
+  ],
+  "source": "benchmarks/snappy_straight.c",
+  "included_sources_sha256": {
+    "benchmarks/snappy_straight.c": "2783cd4e1ecfb930c89dbbdbedb6b30b710dfc001fc1e7aa20a874bbabecb08e"
+  },
+  "command": [
+    "gcc",
+    "-O3",
+    "-pthread",
+    "-fno-strict-aliasing",
+    "-ffp-contract=off",
+    "-march=x86-64",
+    "-mtune=generic",
+    "-masm=intel",
+    "-DSNAPPY_NO_MAIN",
+    "-S",
+    "benchmarks/snappy_straight.c",
+    "-o",
+    "benchmarks/amd64/snappy_gcc.s"
+  ],
+  "regenerate_command": "python benchmarks/regenerate_amd64_asm.py",
+  "check_command": "python benchmarks/regenerate_amd64_asm.py --check",
+  "baseline_assembly_sha256": "dd6c3e415eb6c23ec3be6935f99efc0016453bd4770e16b257032b47c8bf82f0",
+  "hand_assembly_sha256": "137dd162b21ed98a89025eaf1ac8ceb6a9672f49557a789bcc341b5b0897aeac",
+  "changes": [],
+  "license": "LICENSE"
+}

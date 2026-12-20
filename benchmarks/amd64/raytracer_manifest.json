@@ -1,0 +1,43 @@
+{
+  "name": "ASM reference (AMD64)",
+  "target": "x86_64-w64-mingw32",
+  "platform": "Windows AMD64",
+  "abi": "Win64, PE/COFF, SSE2",
+  "implementation": "Frozen GCC -O3 output; no manual instruction changes",
+  "compiler": "gcc (MinGW-W64 x86_64-posix-seh, built by Brecht Sanders) 11.1.0\nCopyright (C) 2021 Free Software Foundation, Inc.\nThis is free software; see the source for copying conditions.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.",
+  "flags": [
+    "-O3",
+    "-pthread",
+    "-fno-strict-aliasing",
+    "-ffp-contract=off",
+    "-march=x86-64",
+    "-mtune=generic",
+    "-masm=intel",
+    "-DRAY_STRAIGHT_NO_MAIN"
+  ],
+  "source": "benchmarks/raytracer_straight.c",
+  "included_sources_sha256": {
+    "benchmarks/raytracer_straight.c": "344dcba4a4db54884748d57dc821e2e79dd7319680d3f80427be35ee3ae74a07"
+  },
+  "command": [
+    "gcc",
+    "-O3",
+    "-pthread",
+    "-fno-strict-aliasing",
+    "-ffp-contract=off",
+    "-march=x86-64",
+    "-mtune=generic",
+    "-masm=intel",
+    "-DRAY_STRAIGHT_NO_MAIN",
+    "-S",
+    "benchmarks/raytracer_straight.c",
+    "-o",
+    "benchmarks/amd64/raytracer_gcc.s"
+  ],
+  "regenerate_command": "python benchmarks/regenerate_amd64_asm.py",
+  "check_command": "python benchmarks/regenerate_amd64_asm.py --check",
+  "baseline_assembly_sha256": "db4c3c00438625ed8bff7903b1678f2bf2d0804bb4485ff5ce9f334a49180846",
+  "hand_assembly_sha256": "8e8ccdd06844796d03840568c670809b81e202ff0f3e040a5f4bed62dcdd2750",
+  "changes": [],
+  "license": "LICENSE"
+}

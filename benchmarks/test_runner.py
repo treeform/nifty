@@ -216,7 +216,7 @@ def testHandAsm():
     manifest.write_bytes(b'{"source": "handwritten"}\n')
     options = SimpleNamespace(output=directory / "output", straight_c_source=source,
                               hand_asm_source=assembly, cc="test-cc", timeout=1,
-                              emit_ir=True)
+                              emit_ir=True, host=dict(system="Darwin", physical_architecture="arm64"))
     commands = []
 
     def build(command, timeout, env):
@@ -252,6 +252,17 @@ def testHandAsm():
     expectError(lambda: run.main(["--backend", "hand-asm", "--compiler", "/missing"]))
   assert run.backendLabel("hand-asm", host, "arm64") == "Hand ASM (ARM64)"
   assert run.backendLabel("c", host, "amd64").startswith("Nifty C backend")
+  windows = dict(system="Windows", physical_architecture="amd64", process_architecture="amd64")
+  assert run.handAsmSupported(windows)
+  assert run.handAsmFlags(windows) == []
+  assert run.defaultHandAsmSource("raytracer", windows).parent.name == "amd64"
+  assert run.backendLabel("hand-asm", windows, "amd64") == "ASM reference (AMD64, GCC -O3)"
+  for changes in (dict(system="Linux"), dict(system="Darwin"),
+                  dict(physical_architecture="arm64"), dict(process_architecture="arm64"),
+                  dict(runner_translated=True)):
+    unsupported = dict(windows, **changes)
+    assert not run.handAsmSupported(unsupported)
+    expectError(lambda: run.handAsmFlags(unsupported))
 
 
 testNiftySnapshot()

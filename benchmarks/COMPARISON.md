@@ -1,5 +1,49 @@
 # Benchmark comparison
 
+## Complete AMD64 references, December 20, 2026
+
+Windows AMD64, Ryzen 9 5900X; Nifty rebuilt from `a392731`, MinGW-w64
+GCC 11.1.0. Microseconds per operation, minimum timed batch divided by its
+fixed repetition count. All columns were measured together in one sequential
+suite, with the sizes and sample counts in [TIMING.md](TIMING.md).
+
+The five new application assembly cores are frozen GCC `-O3` output;
+path filling also has handwritten grouped span and SSE2 digest loops.
+The three small kernels retain their handwritten AMD64 assembly. Hand C
+and Nifty C use `-O2`. See [AMD64 provenance and validation](AMD64_ASM.md).
+
+| Workload | AMD64 ASM | Hand C | Nifty C | Native Nifty AMD64 |
+| --- | ---: | ---: | ---: | ---: |
+| Raytracing (64x64) | 967.775 | 1632.537 | 2303.850 | 969.388 |
+| JSON tree (128 records) | 408.540 | 429.710 | 505.460 | 1337.830 |
+| JSON document (128 records) | 146.331 | 173.850 | 173.084 | 293.597 |
+| Path filling (128x128) | 47.591 | 112.672 | 38.050 | 81.381 |
+| Snappy mixed (256 KiB) | 224.649 | 234.298 | 815.090 | 1317.185 |
+| Snappy repetitive (256 KiB) | 53.589 | 46.930 | 432.163 | 774.212 |
+| Snappy random (256 KiB) | 18.611 | 18.549 | 415.465 | 966.128 |
+| Dot product (65,536 pairs) | 3.629 | 25.499 | 29.176 | 48.174 |
+| Byte histogram (1 MiB) | 253.950 | 467.625 | 464.488 | 978.462 |
+| Indexed chain (65,536 links) | 172.900 | 172.688 | 171.113 | 223.000 |
+
+The complete suite took **83.35 seconds**, including compilation,
+warmups, measured processes, validation, and reports; compiler construction
+is excluded. All exact output checks passed. The separate Windows conformance
+suite also passed guard-page, canary, allocation-failure, and Win64 ABI checks.
+
+Assembly timings are now available for every row on this computer. They are
+references for optimization, not a universal performance ceiling: Nifty C
+still wins path filling, and Hand C wins repetitive Snappy. Snappy rows measure
+paired compression plus decompression. The fixed batches contain 8 ray frames,
+10 tree cycles, 32 document cycles or path fills, 100 Snappy roundtrips,
+512 dot products, or 8 histogram/chain operations. Thus the small per-operation
+numbers are derived from longer timed batches, not separate timers around each
+operation. No calibration or timing-floor filtering occurs during normal runs.
+
+Raw reports, build commands, input/assembly/compiler hashes, samples, PNGs,
+and the combined `comparison.json` are saved locally in
+`benchmarks/output/amd64-reference-final/`. The following historical tables
+retain their original platform, workload sizes, compiler revisions, and statistics.
+
 ## Fixed scales, minimum timing, December 20, 2026
 
 Windows AMD64, Ryzen 9 5900X; Nifty compiler `d02c7e6`, GCC `-O2`.

@@ -157,7 +157,7 @@ def buildBackend(backend, options, env):
     source.write_bytes(options.straight_c_bytes)
     flags = Ray.StraightCFlags.copy()
     if backend == "hand-asm":
-      flags += ["-arch", "arm64", "-DSNAPPY_HAND_ASM"]
+      flags += Ray.handAsmFlags(options.host) + ["-DSNAPPY_HAND_ASM"]
       assembly = directory / "snappy_hand.S"
       assembly.write_bytes(options.hand_asm_bytes)
       provenance = directory / "snappy_manifest.json"
@@ -187,7 +187,7 @@ def buildBackend(backend, options, env):
   (directory / "build.stderr").write_bytes(response.stderr)
   architectures = Ray.binaryArchitectures(executable)
   if len(architectures) != 1 or (backend in ("arm64", "amd64", "wasm64", "hand-asm") and
-      architectures != ["arm64" if backend == "hand-asm" else backend]):
+      architectures != [options.host["physical_architecture"] if backend == "hand-asm" else backend]):
     raise BenchmarkError("Unexpected Snappy executable architecture")
   if (backend == "wasm64") != (architectures == ["wasm64"]):
     raise BenchmarkError(f"Wrong module ABI for {backend}: {architectures}")
@@ -256,7 +256,7 @@ def parseArguments(arguments=None):
   parser.add_argument("--compiler", type=Path, default=Root / ("nifty.exe" if os.name == "nt" else "nifty"))
   parser.add_argument("--source", type=Path, default=Root / "benchmarks/snappy.nifty")
   parser.add_argument("--hand-c-source", "--straight-c-source", dest="straight_c_source", type=Path, default=Root / "benchmarks/snappy_straight.c")
-  parser.add_argument("--hand-asm-source", type=Path, default=Root / "benchmarks/arm64/snappy_hand.S")
+  parser.add_argument("--hand-asm-source", type=Path, default=Ray.defaultHandAsmSource("snappy"))
   parser.add_argument("--output", type=Path, default=Root / "benchmarks/output/snappy")
   parser.add_argument("--cc", default=os.environ.get("CC", "gcc" if os.name == "nt" else "cc"))
   parser.add_argument("--timeout", type=float, default=300)
@@ -303,8 +303,7 @@ def markdownReport(report, wall=False):
 
 
 def handAsmSupported(host):
-  """Restrict frozen Mach-O assembly to physical Apple ARM64 hosts."""
-  return host["system"] == "Darwin" and host.get("physical_architecture") == "arm64"
+  return Ray.handAsmSupported(host)
 
 
 def availableBackends(host, compiler, cc, needsNifty=True):
@@ -331,7 +330,7 @@ def main(arguments=None):
   if host["system"] not in ("Darwin", "Linux", "Windows") or (host["system"] != "Windows" and getattr(time, "CLOCK_MONOTONIC", None) is None):
     raise BenchmarkError("Snappy timing requires a supported monotonic clock")
   if "hand-asm" in options.backend and not handAsmSupported(host):
-    raise BenchmarkError("Hand ASM requires macOS on physical ARM64")
+    raise BenchmarkError("Assembly references require native macOS ARM64 or Windows AMD64")
   needsNifty = not options.backend or any(backend not in StandaloneBackends for backend in options.backend)
   options.source_text = None
   options.library_files = {}

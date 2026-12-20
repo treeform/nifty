@@ -170,10 +170,10 @@ def testReports():
 def testStandalone():
     """Check complete C and ASM masks at an odd size without a Nifty compiler."""
     host = Run.Bench.hostInfo()
-    cc = shutil.which("cc")
-    assembly = Run.Root / "benchmarks/arm64/path_fill_hand.S"
+    cc = shutil.which("gcc" if host["system"] == "Windows" else "cc")
+    assembly = Run.Bench.defaultHandAsmSource("path_fill", host)
     if not Run.handAsmSupported(host) or not cc or not assembly.is_file():
-        print("SKIP real path assembly: native macOS ARM64 toolchain unavailable")
+        print("SKIP real path assembly: supported native toolchain unavailable")
         return
     with tempfile.TemporaryDirectory(prefix="nifty-path-runner-") as temporary:
         report = Run.main(["--backend", "hand-asm,hand-c", "--size", "17",
@@ -181,7 +181,7 @@ def testStandalone():
                            "--compiler", str(Path(temporary) / "missing"),
                            "--cc", cc, "--output", temporary])
         assert len(report["results"]) == 2
-        assert all(result["execution_architecture"] == "arm64" for result in report["results"])
+        assert all(result["execution_architecture"] == host["physical_architecture"] for result in report["results"])
         assert len(report["coverage_sha256"]) == 16
 
 

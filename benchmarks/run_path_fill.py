@@ -110,7 +110,7 @@ def build(backend, options, host, env):
         if backend == "hand-asm":
             assembly = directory / "path_fill_hand.S"
             assembly.write_bytes(options.hand_asm_bytes)
-            command += ["-arch", "arm64", "-DPATH_FILL_HAND_ASM", str(assembly)]
+            command += Bench.handAsmFlags(host) + ["-DPATH_FILL_HAND_ASM", str(assembly)]
             result.update(assembly=str(assembly),
                           assembly_sha256=hashlib.sha256(options.hand_asm_bytes).hexdigest())
             if options.hand_asm_manifest_bytes is not None:
@@ -128,7 +128,7 @@ def build(backend, options, host, env):
     (directory / "build.stdout").write_bytes(response.stdout)
     (directory / "build.stderr").write_bytes(response.stderr)
     print(f"Built {backend} in {elapsed / 1e9:.3f}s", flush=True)
-    execution_backend = ("arm64" if backend == "hand-asm" else
+    execution_backend = (host["physical_architecture"] if backend == "hand-asm" else
                          host["physical_architecture"] if backend in ("hand-c", "c") else backend)
     architectures = Bench.binaryArchitectures(executable)
     if architectures != [execution_backend]:
@@ -180,7 +180,9 @@ def markdown(report):
     for result in report["results"]:
         timing = result["timing"]
         backend = result["backend"]
-        label = {"hand-asm": "Hand ASM (ARM64)", "hand-c": "Hand C", "c": "Nifty C", "interp": "Interpreter", "wasm64": "WASM64"}.get(backend, backend.upper())
+        label = {"hand-c": "Hand C", "c": "Nifty C", "interp": "Interpreter", "wasm64": "WASM64"}.get(backend, backend.upper())
+        if backend == "hand-asm":
+            label = Bench.backendLabel(backend, report["machine"], report["machine"]["physical_architecture"])
         if backend == "amd64" and report["machine"]["physical_architecture"] == "arm64":
             label += " (Rosetta translated)"
         lines.append(f"| {label} | {Bench.compileMilliseconds(result['compile_wall_ns'])} | "
@@ -193,11 +195,7 @@ def markdown(report):
 
 
 def handAsmSupported(host):
-    """Only run the persisted assembly on native macOS ARM64 hosts."""
-    return (host["system"] == "Darwin" and
-            host["physical_architecture"] == "arm64" and
-            host.get("process_architecture", "arm64") == "arm64" and
-            not host.get("runner_translated", False))
+    return Bench.handAsmSupported(host)
 
 
 def main(arguments=None):
@@ -212,7 +210,7 @@ def main(arguments=None):
     parser.add_argument("--compiler", type=Path, default=Root / ("nifty.exe" if os.name == "nt" else "nifty"))
     parser.add_argument("--cc", default=os.environ.get("CC", "gcc" if os.name == "nt" else "cc"))
     parser.add_argument("--hand-asm-source", type=Path,
-                        default=Root / "benchmarks/arm64/path_fill_hand.S")
+                        default=Bench.defaultHandAsmSource("path_fill"))
     parser.add_argument("--output", type=Path, default=Root / "benchmarks/output/path-fill")
     parser.add_argument("--timeout", type=float, default=300)
     options = parser.parse_args(arguments)
@@ -235,7 +233,7 @@ def main(arguments=None):
     if any(backend not in StandaloneBackends + Bench.Backends for backend in backends):
         parser.error("Unknown backend")
     if "hand-asm" in backends and not handAsmSupported(host):
-        parser.error("Hand ASM requires native macOS ARM64")
+        parser.error("Assembly references require native macOS ARM64 or Windows AMD64")
     for backend in backends:
         if backend in ("arm64", "amd64") and backend != host["physical_architecture"] and not (
                 backend == "amd64" and host["rosetta_available"]):
