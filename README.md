@@ -13,7 +13,7 @@ can concentrate on whether it does what they intended.
 
 [Presentation](https://games.polyworld.gg/nifty/prez.html) ·
 [Language specification](spec.md) · [Examples](examples/) ·
-[Backend guide](BACKENDS.md)
+[Backend guide](BACKENDS.md) · [Embedded GLSL shaders](docs/shaders.md)
 
 ## A small program
 

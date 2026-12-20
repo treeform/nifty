@@ -1,0 +1,398 @@
+## Compile a shader block with the Nifty parser and shader-specific type rules.
+## Only data types and pure operations mapped here can reach GLSL.
+import std/[sets, tables, strutils, sequtils, math]
+import common, lexer, parser, types, glsltypes
+export ShaderStage, ShaderSource
+
+type
+  Binding = object
+    value: GValue
+    writable: bool
+  Stage = ref object
+    kind: ShaderStage
+    entry: Routine
+    helpers: Table[string, Routine]
+    visiting, emitted: HashSet[string]
+    constants: Table[string, int64]
+    inputs, outputs, uniforms: Table[string, GType]
+    macros: HashSet[string]
+    header, functions: string
+  Body = ref object
+    stage: Stage
+    locals: Table[string, Binding]
+    written: HashSet[string]
+    returns: GType
+    depth, loops: int
+    code: string
+  ExpandShader* = proc(tokens: seq[Token], defines: HashSet[string]): seq[Token] {.closure.}
+
+const
+  # Use Nifty's generic-object parser for the declaration-only wrappers.
+  Prelude = """
+object Uniform[$T] =
+  value: $T
+object Attribute[$T] =
+  value: $T
+"""
+  Reserved = """
+attribute const uniform varying buffer shared coherent volatile restrict readonly
+writeonly atomic_uint layout centroid flat smooth noperspective patch sample
+break continue do for while switch case default if else subroutine in out inout
+float double int void bool true false invariant precise discard return struct
+lowp mediump highp precision main common partition active asm class union enum
+typedef template this resource goto inline noinline public static extern external
+interface long short half fixed unsigned superp input output filter sizeof cast
+namespace using sampler2DArray sampler3D sampler2DShadow
+""".splitWhitespace
+
+proc validName(name: string, line: int) =
+  if name.len == 0 or not (name[0].isAlphaAscii or name[0] == '_') or
+      not name.allCharsInSet(IdentChars) or "__" in name or
+      name.startsWith("gl_") or name.startsWith("GL_") or
+      name.startsWith("nifty_") or name in Reserved:
+    err(line, "reserved or invalid GLSL name '" & name & "'")
+  for typ in GType:
+    if name == $typ: err(line, "reserved GLSL name '" & name & "'")
+
+proc addLocal(b: Body, name: string, t: GType, line: int, writable = false,
+    public = false) =
+  if name in b.locals or name in b.stage.constants or name in b.stage.macros:
+    err(line, "duplicate shader name '" & name & "'")
+  if "__" in name or name.startsWith("gl_"):
+    err(line, "reserved shader name '" & name & "'")
+  let code = if public: name else: "nifty_v" & name
+  b.locals[name] = Binding(value: GValue(typ: t, code: code), writable: writable)
+
+proc builtin(s: Stage, name: string): Binding =
+  template built(t: GType, mutable = false): Binding =
+    Binding(value: GValue(typ: t, code: name), writable: mutable)
+  case s.kind
+  of shaderVertex:
+    case name
+    of "gl_Position": return built(gVec4, true)
+    of "gl_PointSize": return built(gFloat, true)
+    of "gl_VertexID", "gl_InstanceID": return built(gInt)
+    else: discard
+  of shaderFragment:
+    case name
+    of "gl_FragCoord": return built(gVec4)
+    of "gl_FragDepth": return built(gFloat, true)
+    of "gl_FrontFacing": return built(gBool)
+    of "gl_PointCoord": return built(gVec2)
+    else: discard
+
+proc intLiteral(value: int64, line: int): string =
+  if value < low(int32) or value > high(int32): err(line, "shader int outside int32")
+  if value == low(int32): "(-2147483647 - 1)" else: $value
+
+proc emitHelper(s: Stage, r: Routine)
+proc expr(b: Body, e: Expr, write = false): GValue
+
+proc call(b: Body, e: Expr): GValue =
+  let args = e.kids.mapIt(b.expr(it))
+  if e.sval notin b.stage.helpers:
+    return intrinsic(e.sval, args, b.stage.kind, e.line)
+  let r = b.stage.helpers[e.sval]
+  if args.len != r.params.len: err(e.line, "wrong argument count for " & r.name)
+  for i, arg in args: arg.require(shaderType(r.params[i].typ, r.line), e.line)
+  b.stage.emitHelper(r)
+  GValue(typ: shaderType(r.ret, r.line),
+    code: "nifty_f" & r.name & "(" & args.mapIt(it.code).join(", ") & ")")
+
+proc constInt(b: Body, e: Expr): int64 =
+  case e.kind
+  of IntExpr: return e.ival
+  of IdentExpr:
+    if e.sval in b.stage.constants: return b.stage.constants[e.sval]
+  of NegExpr:
+    let n = b.constInt(e.kids[0])
+    if n != low(int64): return -n
+  else: discard
+  err(e.line, "shader loop bounds and indices require integer constants")
+
+proc expr(b: Body, e: Expr, write = false): GValue =
+  if write and e.kind notin {IdentExpr, FieldExpr, IndexExpr}:
+    err(e.line, "invalid shader assignment target")
+  case e.kind
+  of IntExpr:
+    result = GValue(typ: gInt, code: intLiteral(e.ival, e.line))
+  of FloatExpr:
+    if abs(e.fval) > 3.4028234663852886e38 or classify(e.fval) in {fcInf, fcNegInf, fcNan}:
+      err(e.line, "shader literal outside float32")
+    result = GValue(typ: gFloat, code: $e.fval)
+  of BoolExpr:
+    result = GValue(typ: gBool, code: $e.bval)
+  of IdentExpr:
+    if not write and e.sval in b.stage.constants:
+      return GValue(typ: gInt, code: intLiteral(b.stage.constants[e.sval], e.line))
+    var binding = b.locals.getOrDefault(e.sval)
+    if binding.value.typ == gVoid and b.returns == gVoid:
+      binding = b.stage.builtin(e.sval)
+    if binding.value.typ == gVoid: err(e.line, "unknown shader identifier '" & e.sval & "'")
+    if write and not binding.writable: err(e.line, "read-only shader value '" & e.sval & "'")
+    if write: b.written.incl e.sval
+    result = binding.value
+  of IndexExpr:
+    result = indexValue(b.expr(e.kids[0], write), b.constInt(e.kids[1]), e.line)
+  of FieldExpr:
+    if not write and e.sval in ["length", "normalize", "float32", "int32", "uint32",
+        "toRadians", "toDegrees", "inverse", "transpose"]:
+      return b.call(e)
+    result = swizzle(b.expr(e.kids[0], write), e.sval, e.line, write)
+  of MethodExpr, CallExpr:
+    result = b.call(e)
+  of NegExpr, NotExpr:
+    let a = b.expr(e.kids[0])
+    if e.kind == NotExpr: a.require(gBool, e.line)
+    elif a.typ notin Floats + Integers + Matrices: err(e.line, "cannot negate " & $a.typ)
+    result = GValue(typ: a.typ, code: (if e.kind == NotExpr: "(!" else: "(-") & a.code & ")")
+  of BinExpr:
+    var a = b.expr(e.kids[0])
+    var c = b.expr(e.kids[1])
+    # vmath accepts integer literals in float/vector arithmetic. Make the
+    # conversion explicit for GLSL ES, which has no implicit numeric casts.
+    if e.kids[0].kind == IntExpr and c.typ in Floats + Matrices:
+      a = GValue(typ: gFloat, code: a.code & ".0")
+    if e.kids[1].kind == IntExpr and a.typ in Floats + Matrices:
+      c = GValue(typ: gFloat, code: c.code & ".0")
+    result = binary(e.sval, a, c, e.line)
+  of IfExpr:
+    let c = b.expr(e.kids[0])
+    c.require(gBool, e.line)
+    let a = b.expr(e.kids[1])
+    let d = b.expr(e.kids[2])
+    d.require(a.typ, e.line)
+    if a.typ in Samplers: err(e.line, "cannot select a sampler")
+    result = GValue(typ: a.typ, code: "(" & c.code & " ? " & a.code & " : " & d.code & ")")
+  else: err(e.line, "unsupported shader expression " & $e.kind)
+
+proc emit(b: Body, code: string) =
+  b.code.add repeat("  ", b.depth) & code & "\n"
+
+proc statements(b: Body, body: seq[Stmt]): bool {.discardable.} =
+  ## Check lexical scope and report whether all paths return.
+  inc b.depth
+  var locals: seq[string]
+  for st in body:
+    if result: err(st.line, "unreachable shader statement")
+    case st.kind
+    of LetStmt, VarStmt:
+      var t = shaderType(st.typ, st.line)
+      if t in Samplers: err(st.line, "samplers must be uniforms")
+      var init: string
+      if st.init == nil:
+        if t == gVoid or st.kind == LetStmt: err(st.line, "expected shader initializer")
+        init = zero(t)
+      else:
+        let value = b.expr(st.init)
+        if t == gVoid: t = value.typ
+        if t in Samplers: err(st.line, "samplers must be uniforms")
+        value.require(t, st.line)
+        init = value.code
+      b.addLocal(st.name, t, st.line, st.kind == VarStmt)
+      locals.add st.name
+      b.emit $t & " " & b.locals[st.name].value.code & " = " & init & ";"
+    of AssignStmt:
+      let lhs = b.expr(st.lhs, true)
+      let rhs = b.expr(st.rhs)
+      rhs.require(lhs.typ, st.line)
+      b.emit lhs.code & " = " & rhs.code & ";"
+    of ReturnStmt:
+      if st.value == nil:
+        if b.returns != gVoid: err(st.line, "shader function needs a return value")
+        b.emit "return;"
+      else:
+        let v = b.expr(st.value)
+        v.require(b.returns, st.line)
+        b.emit "return " & v.code & ";"
+      result = true
+    of IfStmt:
+      var complete = st.elseBody.len > 0
+      for i, branch in st.elifs:
+        let c = b.expr(branch.cond)
+        c.require(gBool, st.line)
+        b.emit (if i == 0: "if (" else: "} else if (") & c.code & ") {"
+        if not b.statements(branch.body): complete = false
+      if st.elseBody.len > 0:
+        b.emit "} else {"
+        if not b.statements(st.elseBody): complete = false
+      b.emit "}"
+      result = complete
+    of ForStmt:
+      let lo = b.constInt(st.lo)
+      let hi = b.constInt(st.hi)
+      let lowText = intLiteral(lo, st.line)
+      let highText = intLiteral(hi, st.line)
+      if (st.descending and lo == low(int32)) or
+          (not st.descending and st.inclusive and hi == high(int32)):
+        err(st.line, "shader loop counter would overflow")
+      if st.name2.len > 0: err(st.line, "shader range needs one counter")
+      let name = if st.name.startsWith("__discard_"): "niftyLoop" & $b.depth else: st.name
+      b.addLocal(name, gInt, st.line)
+      let v = b.locals[name].value.code
+      let start = if st.descending: highText else: lowText
+      let stop = if st.descending: " >= " & lowText
+        elif st.inclusive: " <= " & highText else: " < " & highText
+      b.emit "for (int " & v & " = " & start & "; " & v & stop & "; " &
+        (if st.descending: "--" else: "++") & v & ") {"
+      inc b.loops
+      b.statements(st.body)
+      dec b.loops
+      b.emit "}"
+      b.locals.del(name)
+    of BreakStmt, ContinueStmt:
+      if b.loops == 0: err(st.line, "expected an enclosing shader loop")
+      b.emit (if st.kind == BreakStmt: "break;" else: "continue;")
+    of CallStmt:
+      if b.stage.kind != shaderFragment or b.returns != gVoid or
+          st.value.sval != "discardFragment" or st.value.kids.len != 0:
+        err(st.line, "unsupported shader statement call '" & st.value.sval & "'")
+      b.emit "discard;"
+      result = true
+    else: err(st.line, "unsupported shader statement " & $st.kind)
+  for name in locals: b.locals.del(name)
+  dec b.depth
+
+proc emitHelper(s: Stage, r: Routine) =
+  if r.name in s.emitted: return
+  if r.name in s.visiting: err(r.line, "recursive shader function '" & r.name & "'")
+  if s.visiting.len >= 64: err(r.line, "shader helper nesting exceeds 64")
+  s.visiting.incl r.name
+  let b = Body(stage: s, returns: shaderType(r.ret, r.line))
+  if b.returns in Samplers + {gVoid}: err(r.line, "invalid shader function return type")
+  var parameters: seq[string]
+  for p in r.params:
+    if p.isVar: err(r.line, "shader functions require value parameters")
+    let t = shaderType(p.typ, r.line)
+    b.addLocal(p.name, t, r.line)
+    parameters.add $t & " " & b.locals[p.name].value.code
+  if not b.statements(r.body): err(r.line, "missing return in shader function " & r.name)
+  s.functions.add $b.returns & " nifty_f" & r.name & "(" & parameters.join(", ") &
+    ") {\n" & b.code & "}\n\n"
+  s.visiting.excl r.name
+  s.emitted.incl r.name
+
+proc emitInterface(b: Body) =
+  let s = b.stage
+  let r = s.entry
+  var names: HashSet[string]
+  var location = 0
+  for p in r.params:
+    if p.name in names: err(r.line, "duplicate shader parameter " & p.name)
+    names.incl p.name
+    let wrapper = p.typ.genericName
+    let uniform = wrapper == "Uniform"
+    if p.typ.opt or (wrapper == "Attribute" and s.kind != shaderVertex) or
+        (wrapper != "" and (p.isVar or wrapper notin ["Uniform", "Attribute"])):
+      err(r.line, "invalid shader parameter " & p.name)
+    let t = shaderType(if wrapper == "": p.typ else: p.typ.genericArgs[0].typ, r.line)
+    if p.name.startsWith("gl_"):
+      let built = s.builtin(p.name)
+      if built.value.typ != t or built.writable != p.isVar or wrapper != "":
+        err(r.line, "invalid shader builtin " & p.name)
+      continue
+    validName(p.name, r.line)
+    b.addLocal(p.name, t, r.line, p.isVar, public = true)
+    var prefix = ""
+    if uniform:
+      prefix = "uniform "
+      s.uniforms[p.name] = t
+    else:
+      if t in Samplers or t.scalar == gBool:
+        err(r.line, $t & " requires a uniform")
+      if p.isVar: s.outputs[p.name] = t
+      else: s.inputs[p.name] = t
+      if (s.kind == shaderVertex and not p.isVar) or
+          (s.kind == shaderFragment and p.isVar):
+        if s.kind == shaderFragment and t in Matrices:
+          err(r.line, "fragment output cannot be a matrix")
+        prefix = "layout(location = " & $location & ") "
+        location += (if t in Matrices: t.width else: 1)
+      elif t in Integers:
+        prefix = "flat "
+      prefix.add(if p.isVar: "out " else: "in ")
+    s.header.add prefix & $t & " " & p.name & ";\n"
+
+proc parseStage(s: Stage, body: seq[Token], line: int) =
+  # Shader scopes are intentionally independent of CPU objects named Vec3, etc.
+  var base = Module()
+  for name in ShaderNames:
+    base.types.add TypeDef(name: name, typ: Typ(kind: ObjectType, name: name))
+  var toks = tokenize(Prelude)
+  toks.setLen(toks.len - 1)
+  toks.add body
+  toks.add Token(kind: EofToken, line: line)
+  let m = parseWithBase(toks, base)
+  if m.globals.len > 0: err(m.globals[0].line, "use shader parameters instead of globals")
+  for td in m.types:
+    if td.typ.genericName notin ["Uniform", "Attribute"]:
+      err(td.line, "unsupported shader declaration " & td.name)
+  for c in m.consts:
+    discard intLiteral(c.value, c.line)
+    s.constants[c.name] = c.value
+  var names: HashSet[string]
+  for r in m.routines:
+    if r.generic or r.externLib.len > 0 or r.name in names or "__" in r.name:
+      err(r.line, "invalid or duplicate shader routine '" & r.name & "'")
+    names.incl r.name
+    if r.kind == FuncRoutine and r.ret != nil:
+      s.helpers[r.name] = r
+    elif r.kind == ProcRoutine and r.name in ["vertex", "fragment"] and r.ret == nil:
+      if r.name == $s.kind: s.entry = r
+    else:
+      err(r.line, "expected a shader func or proc vertex/fragment")
+
+proc generate(s: Stage): string =
+  let b = Body(stage: s)
+  b.emitInterface()
+  b.statements(s.entry.body)
+  if s.kind == shaderVertex and "gl_Position" notin b.written:
+    err(s.entry.line, "vertex shader must write gl_Position")
+  for name in s.outputs.keys:
+    if name notin b.written: err(s.entry.line, "shader output '" & name & "' is never written")
+  s.header & "\n" & s.functions & "void main() {\n" & b.code & "}\n"
+
+proc link(vertex, fragment: Stage) =
+  if vertex.entry == nil or fragment.entry == nil: return
+  for name, t in fragment.inputs:
+    if vertex.outputs.getOrDefault(name) != t:
+      err(fragment.entry.line, "missing or mismatched vertex output '" & name & "'")
+  for name, t in fragment.uniforms:
+    if name in vertex.uniforms and vertex.uniforms[name] != t:
+      err(fragment.entry.line, "mismatched shader uniform '" & name & "'")
+
+proc compileShaderBlock*(name, file: string, line: int, body: seq[Token],
+    defines: seq[string], expand: ExpandShader): seq[ShaderSource] =
+  ## Resolve when-defined separately in each shader stage, independent of host OS.
+  var stages: array[ShaderStage, Stage]
+  let target = if "glslES" in defines: "glslES"
+    elif "glsl330" in defines: "glsl330" else: "glsl410"
+  if ["glsl330", "glsl410", "glslES"].countIt(it in defines) > 1:
+    err(line, "choose only one GLSL target")
+  for kind in ShaderStage:
+    let s = Stage(kind: kind)
+    stages[kind] = s
+    s.header = case target
+      of "glslES": "#version 300 es\n"
+      of "glsl330": "#version 330 core\n"
+      else: "#version 410 core\n"
+    s.header.add "#define NIFTY_GLSL 1\n#define NIFTY_" & ($kind).toUpperAscii & " 1\n"
+    var symbols = ["glsl", "shader", $kind, target].toHashSet
+    for d in defines:
+      if d in ["vertex", "fragment"]: err(line, "shader stage define is automatic: " & d)
+      if d in symbols: continue
+      validName(d, line)
+      symbols.incl d
+      # Keep lower-case feature switches from replacing GLSL keywords or swizzles.
+      let macroName = if d == d.toUpperAscii: d else: "NIFTY_DEFINE_" & d
+      if macroName in s.macros or macroName in ["NIFTY_GLSL", "NIFTY_VERTEX", "NIFTY_FRAGMENT"]:
+        err(line, "duplicate shader define " & d)
+      s.macros.incl macroName
+      s.header.add "#define " & macroName & " 1\n"
+    if target == "glslES":
+      s.header.add "precision highp float;\nprecision highp int;\n"
+    s.parseStage(expand(body, symbols), line)
+    if s.entry != nil:
+      result.add ShaderSource(file: file, name: name, stage: kind, source: s.generate())
+  if result.len == 0: err(line, "shader requires proc vertex or proc fragment")
+  link(stages[shaderVertex], stages[shaderFragment])

@@ -11,6 +11,7 @@ when NativeSupported:
   export ircache
 
 export ExecutionLimitError, IrType
+export ShaderSource, ShaderStage
 
 type
   ScriptError* = object of NiftyError
@@ -56,6 +57,7 @@ type
     modules: Table[string, string]
     foreign: seq[UnsafeFfi]
     allowImports, allowExterns: bool
+    defines: seq[string]
   Global = object
     offset, layout: int
     readonly: bool
@@ -63,6 +65,7 @@ type
     storage: Global
     stringSlot: int
   Program* = ref object
+    shaders*: seq[ShaderSource]
     plan: NativePlan
     interpreter: IrInterpreterPlan
     host: Host
@@ -179,9 +182,11 @@ proc ensureFree(host: Host, name: string) =
   for d in host.data:
     if d.name == name: fail("duplicate host name: " & name)
 
-proc initHost*(allowImports = false, allowExterns = false): Host =
+proc initHost*(allowImports = false, allowExterns = false, defines: seq[string] = @[]): Host =
   ## Creates an isolated host. Imports and externs are off by default.
-  Host(allowImports: allowImports, allowExterns: allowExterns)
+  Host(allowImports: allowImports, allowExterns: allowExterns, defines: defines)
+
+proc hostDefines*(host: Host): seq[string] = host.defines
 
 proc addData*(host: var Host, name: string, v: Value) =
   host.ensureFree(name)
@@ -468,10 +473,12 @@ proc compileSource(source: string, host: Host,
       if seen.len > 128: fail("script module limit exceeded")
     ImportSource(identity: path, source: host.modules[path])
   let mainName = if filename == "host.nifty": "script.nifty" else: filename
-  let m = parse(loadTokens("import host\n" & source, mainName, "",
-    resolver = resolver, mainLineOffset = -1))
+  let (tokens, loaded) = loadProject("import host\n" & source, mainName, "",
+    resolver = resolver, mainLineOffset = -1, defines = host.defines)
+  let m = parse(tokens)
   let dataNames = prepareScriptModule(m, host, limits)
-  finishScriptProgram(m, dataNames, host, limits, mainName, backend)
+  result = finishScriptProgram(m, dataNames, host, limits, mainName, backend)
+  result.shaders = loaded.shaders
 
 proc buildProgramFromChecked(m: Module, dataNames: Table[string, string],
     host: Host, limits: Limits, mainName: string, skipIrVerify = false): Program =
