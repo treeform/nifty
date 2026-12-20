@@ -19,7 +19,7 @@ remain available in the individual runners.
 | JSON tree | 128 records / 26,753 bytes | 10 parse/consume/cleanup cycles | 20 |
 | Path filling | 128 x 128 pixels | 32 fills, cycling 16 positions | 100 |
 | Snappy | 256 KiB, each of three input distributions | 100 compressions, separately 100 decompressions | 10 |
-| Dot product | 16,777,216 signed int16 pairs / 64 MiB total | 1 dot product | 100 |
+| Dot product | 1,048,576 signed int16 pairs / 4 MiB total | 1 dot product | 100 |
 | Byte histogram | 1,048,576 bytes / 256 counters | 8 histograms | 100 |
 | Indexed chain | 65,536 uint32 links | 8 traversals of 65,553 links | 100 |
 
@@ -57,19 +57,23 @@ the sum of compression and decompression minima from different samples.
 
 ## Scale selection
 
-These choices were made once while writing the benchmarks. The initial AMD64
-assembly measurements put the small dot and histogram batches near 2 ms and
-the indexed chain near 1.5 ms. Dot was subsequently enlarged 256-fold to
-16,777,216 pairs, with one complete operation per batch, to measure substantial
-data processing directly. Its 64 MiB working set also exposes more cache and
-memory traffic than the former 256 KiB input. Histogram uses a larger input and fewer repetitions
-to avoid spending most of the suite printing counter tables outside the timer.
+The initial AMD64 assembly measurements put the small dot and histogram
+batches near 2 ms and
+the indexed chain near 1.5 ms. Dot was subsequently enlarged to 16,777,216
+pairs, then reduced at the user's request to 1,048,576 pairs. It retains one
+complete operation per batch and 100 measured batches. The current 4 MiB
+working set has different cache and memory behavior from both the former
+64 MiB input and the initial 256 KiB input. Histogram uses a larger input and
+fewer repetitions to avoid spending most of the suite printing counter tables
+outside the timer.
 Historical Apple ARM64 measurements suggest about 2.1 ms for 32 JSON document
 cycles and 1.2 ms for 32 path fills. Those are estimates for that machine, not
 new ARM64 measurements. Run duration will naturally vary with backend and CPU.
 
 The dot and histogram inputs are larger than the initial `KERNELS.md` baseline,
 so their new times must not be compared directly with those older workloads.
+The 1M dot timings also must not be treated as compiler speedups over the
+historical 16M measurements.
 
 `run_all.py` writes `benchmarks/output/suite/suite.json` with the actual elapsed
 time of each runner and the entire suite. This includes benchmark compilation,

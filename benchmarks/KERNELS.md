@@ -30,8 +30,8 @@ python benchmarks/test_kernels.py
 python benchmarks/test_kernels.py --integration
 ```
 
-Defaults: dot product uses 16,777,216 pairs and one repetition (two 32 MiB
-int16 arrays, 64 MiB total); histogram uses
+Defaults: dot product uses 1,048,576 pairs and one repetition (two 2 MiB
+int16 arrays, 4 MiB total); histogram uses
 1,048,576 bytes and 8 repetitions; indexed chain uses 65,536 links and 8
 repetitions. Each implementation gets one warmup and 100 measured processes.
 The headline is the minimum batch time divided by its repetition count, with
@@ -67,9 +67,10 @@ and clock_gettime(CLOCK_MONOTONIC) elsewhere. Reported time divides the entire
 batch by its repetition count; whole-process wall time and compilation time
 are retained separately. Each fresh process creates the same deterministic
 input. This is single-threaded with initialized input, not a forced cold-memory
-or allocation-throughput measurement. Dot now scans a 64 MiB working set once
-per process; its cache and memory behavior differs from the old 256 KiB input
-scanned 512 times. The other kernels retain repeated access within a batch.
+or allocation-throughput measurement. Dot scans a 4 MiB working set once
+per process; its cache and memory behavior differs from both the earlier
+64 MiB input and the old 256 KiB input scanned 512 times. The other kernels
+retain repeated access within a batch.
 
 * **Dot:** two int16 arrays hold values in [-31,31]. Change `a[0]` with the
   repetition number, compute the complete signed dot product, and retain its
@@ -130,9 +131,39 @@ histograms, destination guard words, and invalid next links. `--integration`
 additionally compiles all available comparison columns at sizes 1, 7, 8, 9,
 and 257, with 257 repetitions to cover all first-byte values and SIMD tails.
 
-## Enlarged dot product, December 20, 2026
+## Current 1M dot product, December 20, 2026
 
-The fixed dot workload now contains 16,777,216 pairs, 256 times the former
+The default is now **1,048,576 pairs**, reduced from 16,777,216 at the user's
+request. The two int16 arrays occupy 2 MiB each, 4 MiB total. Each timed batch
+still computes one complete dot product, with one discarded warmup and 100
+measured processes per implementation. Histogram and chain defaults are
+unchanged, and explicit larger dot sizes remain supported.
+
+Windows AMD64, Ryzen 9 5900X, Nifty compiler `87f1319` with `--opt:speed`,
+GCC 11.1.0 `-O2`. All four implementations were rebuilt and measured with
+rotating execution order. Minimum microseconds per dot product:
+
+| Name | Assembly | Hand C | Nifty C | Nifty native | Native slower than assembly |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Dot product, 1,048,576 pairs | 101.800 | 416.000 | 466.100 | 596.700 | 486.1% |
+
+Slowdown is `(native / assembly - 1) * 100%`. Every warmup and measured result
+matched the independent Python sum. Existing protocol/oracle and direct
+C/assembly boundary tests passed, including chunk boundaries and large signed
+accumulators. The full application suite was not remeasured. This changes the
+amount of work and cache behavior, so these times are not compiler speedups
+relative to the historical 16M or 65K results below.
+
+Raw samples, source snapshots, hashes, and build commands are preserved in
+`benchmarks/output/dot-1m-fixed/`. Reproduce the current default with:
+
+```sh
+python benchmarks/run_kernels.py --workload dot
+```
+
+## Historical 16M dot product, December 20, 2026
+
+This earlier dot workload contained 16,777,216 pairs, 256 times the former
 65,536 pairs. Each of the two input arrays is 32 MiB. One complete dot product
 is timed per process, with one warmup and 100 measured processes per backend;
 the minimum is reported without division by multiple dot products.
@@ -152,7 +183,7 @@ remeasured for this input-size change. Reports and source snapshots are in
 `benchmarks/output/dot-16m-fixed/`.
 
 ```sh
-python benchmarks/run_kernels.py --workload dot
+python benchmarks/run_kernels.py --workload dot --size 16777216
 ```
 
 ## Initial Windows AMD64 baseline

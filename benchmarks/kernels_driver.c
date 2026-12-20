@@ -8,7 +8,7 @@
 #include <windows.h>
 #endif
 #ifndef KERNEL_SIZE
-#define KERNEL_SIZE 16777216
+#define KERNEL_SIZE 1048576
 #endif
 #ifndef REPETITIONS
 #define REPETITIONS 1

@@ -1,8 +1,12 @@
 # Benchmark comparison
 
-## Larger dot input, December 20, 2026
+The current dot default is **1,048,576 pairs (4 MiB total input)**. See the
+[current kernel measurements](KERNELS.md) and [timing contract](TIMING.md).
+The tables below preserve their original input sizes and compiler revisions.
 
-Dot now uses **16,777,216 pairs (64 MiB total input)**, 256 times the data in
+## Historical larger dot input, December 20, 2026
+
+This run used **16,777,216 pairs (64 MiB total input)**, 256 times the data in
 the preceding full-suite table. Each timed run computes one dot product;
 the reported value is the minimum of 100 measured runs. All other workload
 defaults remain as recorded in the complete AMD64 table below.

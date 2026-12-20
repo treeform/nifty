@@ -4,6 +4,9 @@ Inspection and measurements on December 20, 2026, starting from compiler
 `1a4f3b2` and benchmark sources `0435719`. The comparison examines the actual
 timed, inlined native loops, rather than just unused standalone functions.
 
+These measurements retain the then-current 16M-pair dot workload. The default
+has since changed to 1,048,576 pairs; see [current kernel results](KERNELS.md).
+
 The `hand-asm` column contains two kinds of reference. The three kernels are
 handwritten SSE2 assembly. The application cores are mostly frozen GCC -O3
 output, with manual path-fill span and checksum loops. Hand C and Nifty C

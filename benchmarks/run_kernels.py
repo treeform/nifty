@@ -16,7 +16,7 @@ from run_path_fill import WindowsClock
 
 Root = Path(__file__).resolve().parent.parent
 Workloads = ("dot", "histogram", "chase")
-DefaultSizes = {"dot": 16777216, "histogram": 1048576, "chase": 65536}
+DefaultSizes = {"dot": 1048576, "histogram": 1048576, "chase": 65536}
 DefaultRepetitions = {"dot": 1, "histogram": 8, "chase": 8}
 MaximumSizes = {"dot": 16777216, "histogram": 1048576, "chase": 1048576}
 TimingScope = {
@@ -170,7 +170,7 @@ def main(arguments=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--workload", default=",".join(Workloads))
     parser.add_argument("--backend")
-    parser.add_argument("--size", type=int, help="Override fixed sizes: dot=16777216, histogram=1048576, chase=65536")
+    parser.add_argument("--size", type=int, help="Override fixed sizes: dot=1048576, histogram=1048576, chase=65536")
     parser.add_argument("--repeat", type=int, help="Override fixed counts: dot=1, histogram=8, chase=8")
     parser.add_argument("--samples", type=int, default=100)
     parser.add_argument("--warmups", type=int, default=1)

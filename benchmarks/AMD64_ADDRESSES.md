@@ -4,6 +4,9 @@ Follow-up to [immediate operands](AMD64_IMMEDIATES.md), using compiler
 `26fac1d` as the baseline. All changes are general AMD64 code generation;
 there are no benchmark-name, input-size, or algorithm special cases.
 
+These measurements retain their original dot sizes. The default has since
+changed to 1,048,576 pairs; see [current kernel results](KERNELS.md).
+
 ## Current fixed-scale measurements, December 20, 2026
 
 These final runs use benchmark revision `0435719`, including the 16,777,216-pair
