@@ -19,6 +19,7 @@ import sys
 import time
 
 Root = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Root / "benchmarks"))
 Spec = importlib.util.spec_from_file_location("ray_benchmark", Root / "benchmarks/run.py")
 Ray = importlib.util.module_from_spec(Spec)
 Spec.loader.exec_module(Ray)

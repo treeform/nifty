@@ -7,6 +7,8 @@ with Hand C, handwritten AMD64 assembly, Nifty C, and native Nifty.
 Run the full suite with `python benchmarks/run_all.py`. The headline is the
 minimum of fixed-count measured batches. Reports show both the total timed
 batch and its per-operation cost. See [fixed scales and timing](TIMING.md).
+The runners use a [shared benchmark lock](LOCKING.md) to serialize builds and
+measurements across worktrees while releasing between individual processes.
 
 All workloads have [Windows AMD64 assembly references](AMD64_ASM.md).
 The runners select them automatically on native Windows AMD64. The five

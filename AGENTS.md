@@ -15,3 +15,18 @@ out of those commits.
 Use this computer for benchmark measurements and relevant correctness checks.
 Do not wait for or monitor CI as part of this work; the user prefers local
 validation.
+
+# Shared benchmark lock
+
+On this computer, every project/worktree shares `C:\p\benchmark`. Atomically
+create that directory before benchmarking; if it already exists, wait. Only
+the owner removes it, immediately after its command has finished. Keep holds
+short and release between processes so other worktrees can take turns.
+
+The Python benchmark runners acquire this lock automatically around each
+build, warmup, and measured process. Do not wrap a lock-aware runner in a
+second lock. For ad hoc benchmark commands or competing builds/tests, use
+`python benchmarks/benchmark_lock.py -- COMMAND ...`, one command at a time.
+Never clear an existing lock merely because it is old; inspect `owner.json`
+and confirm that its owner and child processes have stopped before recovery.
+See `benchmarks/LOCKING.md` for the shared protocol and configuration.
