@@ -273,6 +273,39 @@ jsonVisit:
 	movabs	r10, -8543223828751151131
 	mov	r8, QWORD PTR 8[r8]
 	add	r9, r8
+	sub	r9, 4
+	cmp	r8, r9
+	ja	.L39_tail_prep
+	.p2align 4,,10
+	.p2align 3
+.L39_vec4:
+	imul	rdx, rdx, 362470373
+	mov	eax, DWORD PTR [r8]
+	add	r8, 4
+	movzx	ecx, al
+	imul	rcx, rcx, 16974593
+	add	rdx, rcx
+	movzx	ecx, ah
+	imul	ecx, ecx, 66049
+	shr	eax, 16
+	add	rdx, rcx
+	movzx	ecx, al
+	shr	eax, 8
+	imul	ecx, ecx, 257
+	add	eax, ecx
+	lea	rcx, [rdx+rax]
+	mov	rax, rcx
+	mul	r10
+	shr	rdx, 29
+	imul	rax, rdx, 1000000007
+	sub	rcx, rax
+	mov	rdx, rcx
+	cmp	r8, r9
+	jbe	.L39_vec4
+.L39_tail_prep:
+	add	r9, 4
+	cmp	r9, r8
+	je	.L38
 	.p2align 4,,10
 	.p2align 3
 .L39:
@@ -311,6 +344,39 @@ jsonVisit:
 	je	.L41
 	mov	r8, QWORD PTR -16[rbp]
 	add	r9, r8
+	sub	r9, 4
+	cmp	r8, r9
+	ja	.L42_tail_prep
+	.p2align 4,,10
+	.p2align 3
+.L42_vec4:
+	imul	rdx, rdx, 362470373
+	mov	eax, DWORD PTR [r8]
+	add	r8, 4
+	movzx	ecx, al
+	imul	rcx, rcx, 16974593
+	add	rdx, rcx
+	movzx	ecx, ah
+	imul	ecx, ecx, 66049
+	shr	eax, 16
+	add	rdx, rcx
+	movzx	ecx, al
+	shr	eax, 8
+	imul	ecx, ecx, 257
+	add	eax, ecx
+	lea	rcx, [rdx+rax]
+	mov	rax, rcx
+	mul	rsi
+	shr	rdx, 29
+	imul	rax, rdx, 1000000007
+	sub	rcx, rax
+	mov	rdx, rcx
+	cmp	r8, r9
+	jbe	.L42_vec4
+.L42_tail_prep:
+	add	r9, 4
+	cmp	r9, r8
+	je	.L41
 	.p2align 4,,10
 	.p2align 3
 .L42:
@@ -658,6 +724,13 @@ jsonBytes:
 	.ascii "Invalid UTF-8 scalar\0"
 .LC15:
 	.ascii "Unterminated string\0"
+	.p2align 4
+.Ljs_ctrl:
+	.byte 32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32
+.Ljs_quote:
+	.byte 34,34,34,34,34,34,34,34,34,34,34,34,34,34,34,34
+.Ljs_slash:
+	.byte 92,92,92,92,92,92,92,92,92,92,92,92,92,92,92,92
 	.text
 	.p2align 4
 	.def	jsonString;	.scl	3;	.type	32;	.endef
@@ -696,9 +769,77 @@ jsonString:
 	movabs	rdi, 288230376151719937
 .L154:
 	mov	r10, QWORD PTR [r12]
+	lea	r9, [r10+rdx]
+	mov	r11, rdx
+	mov	rax, r8
+	sub	rax, r11
+	cmp	rax, 16
+	jb	.Ljs_ascii_tail
+	movdqu	xmm3, XMMWORD PTR .Ljs_ctrl[rip]
+	movdqu	xmm4, XMMWORD PTR .Ljs_quote[rip]
+	movdqu	xmm5, XMMWORD PTR .Ljs_slash[rip]
+.Ljs_ascii_vec:
+	movdqu	xmm0, XMMWORD PTR [r10+r11]
+	movdqa	xmm1, xmm3
+	pcmpgtb	xmm1, xmm0
+	movdqa	xmm2, xmm0
+	pcmpeqb	xmm2, xmm4
+	por	xmm1, xmm2
+	movdqa	xmm2, xmm0
+	pcmpeqb	xmm2, xmm5
+	por	xmm1, xmm2
+	pmovmskb	ecx, xmm1
+	test	ecx, ecx
+	jnz	.Ljs_ascii_hit
+	add	r11, 16
+	mov	rax, r8
+	sub	rax, r11
+	cmp	rax, 16
+	jae	.Ljs_ascii_vec
+.Ljs_ascii_tail:
+	cmp	r11, r8
+	jae	.Ljs_ascii_flush
+	movzx	eax, BYTE PTR [r10+r11]
+	cmp	al, 34
+	je	.Ljs_ascii_flush
+	cmp	al, 92
+	je	.Ljs_ascii_flush
+	sub	eax, 32
+	cmp	al, 95
+	ja	.Ljs_ascii_flush
+	add	r11, 1
+	jmp	.Ljs_ascii_tail
+.Ljs_ascii_hit:
+	bsf	ecx, ecx
+	add	r11, rcx
+.Ljs_ascii_flush:
+	sub	r11, rdx
+	jz	.Ljs_single_char
+	add	rdx, r11
+	mov	QWORD PTR 16[r12], rdx
+	mov	QWORD PTR 32[rsp], r11
+	lea	r8, 72[rsp]
+	mov	rdx, r13
+	mov	rcx, r12
+	call	jsonBytes
+	test	al, al
+	je	.L208
+	mov	rdx, QWORD PTR 16[r12]
+	mov	r8, QWORD PTR 8[r12]
+	cmp	rdx, r8
+	jnb	.L110
+	mov	r10, QWORD PTR [r12]
+	cmp	BYTE PTR [r10+rdx], 34
+	jne	.Ljs_after_run
+	add	rdx, 1
+	mov	QWORD PTR 16[r12], rdx
+	mov	eax, 1
+	jmp	.L109
+.Ljs_after_run:
+	lea	r9, [r10+rdx]
+.Ljs_single_char:
 	lea	rcx, 1[rdx]
 	mov	QWORD PTR 16[r12], rcx
-	lea	r9, [r10+rdx]
 	movzx	eax, BYTE PTR [r9]
 	mov	BYTE PTR 63[rsp], al
 	cmp	al, 34
@@ -2172,6 +2313,39 @@ jsonDigest:
 	movabs	r10, -8543223828751151131
 	mov	r8, QWORD PTR 8[r8]
 	add	r9, r8
+	sub	r9, 4
+	cmp	r8, r9
+	ja	.L419_tail_prep
+	.p2align 4,,10
+	.p2align 3
+.L419_vec4:
+	imul	rdx, rdx, 362470373
+	mov	eax, DWORD PTR [r8]
+	add	r8, 4
+	movzx	ecx, al
+	imul	rcx, rcx, 16974593
+	add	rdx, rcx
+	movzx	ecx, ah
+	imul	ecx, ecx, 66049
+	shr	eax, 16
+	add	rdx, rcx
+	movzx	ecx, al
+	shr	eax, 8
+	imul	ecx, ecx, 257
+	add	eax, ecx
+	lea	rcx, [rdx+rax]
+	mov	rax, rcx
+	mul	r10
+	shr	rdx, 29
+	imul	rax, rdx, 1000000007
+	sub	rcx, rax
+	mov	rdx, rcx
+	cmp	r8, r9
+	jbe	.L419_vec4
+.L419_tail_prep:
+	add	r9, 4
+	cmp	r9, r8
+	je	.L418
 	.p2align 4,,10
 	.p2align 3
 .L419:
@@ -2210,6 +2384,39 @@ jsonDigest:
 	je	.L421
 	mov	r8, QWORD PTR -16[rdi]
 	add	r9, r8
+	sub	r9, 4
+	cmp	r8, r9
+	ja	.L422_tail_prep
+	.p2align 4,,10
+	.p2align 3
+.L422_vec4:
+	imul	rdx, rdx, 362470373
+	mov	eax, DWORD PTR [r8]
+	add	r8, 4
+	movzx	ecx, al
+	imul	rcx, rcx, 16974593
+	add	rdx, rcx
+	movzx	ecx, ah
+	imul	ecx, ecx, 66049
+	shr	eax, 16
+	add	rdx, rcx
+	movzx	ecx, al
+	shr	eax, 8
+	imul	ecx, ecx, 257
+	add	eax, ecx
+	lea	rcx, [rdx+rax]
+	mov	rax, rcx
+	mul	rbx
+	shr	rdx, 29
+	imul	rax, rdx, 1000000007
+	sub	rcx, rax
+	mov	rdx, rcx
+	cmp	r8, r9
+	jbe	.L422_vec4
+.L422_tail_prep:
+	add	r9, 4
+	cmp	r9, r8
+	je	.L421
 	.p2align 4,,10
 	.p2align 3
 .L422:
