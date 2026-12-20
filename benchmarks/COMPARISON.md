@@ -1,5 +1,10 @@
 # Benchmark comparison
 
+New workload rows: [arithmetic and memory kernels](KERNELS.md) add dot product,
+byte histogram, and indexed-chain comparisons. Their fresh Windows AMD64
+four-way baseline is documented separately from the historical ARM64 tables
+below; timings from different machines must not be pooled.
+
 ## Nifty C and ARM64 refresh, November 30, 2026
 
 Rebuilt Nifty from `c15e30f` and reran both Nifty columns on the Apple M4 Pro

@@ -1,6 +1,8 @@
 # Raytracer benchmark
 
 Other workloads: [JSON documents](JSON.md) and [line-only path filling](PATH_FILL.md).
+Focused comparisons: [dot product, byte histogram, and indexed chain](KERNELS.md)
+with Hand C, handwritten AMD64 assembly, Nifty C, and native Nifty.
 
 `raytracer.nifty` renders the fixed scene ported from Nimkey's raytracer.
 The runner uses Python 3 and its standard library. Build the Nifty compiler
