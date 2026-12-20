@@ -11,7 +11,7 @@
 #define KERNEL_SIZE 65536
 #endif
 #ifndef REPETITIONS
-#define REPETITIONS 128
+#define REPETITIONS 512
 #endif
 #ifndef WORKLOAD
 #define WORKLOAD 0

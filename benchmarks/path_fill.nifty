@@ -1,7 +1,7 @@
 # An original line-only A: eight outer edges and a triangular counter.
 # Coordinates use a 64 by 64 design grid; no fonts, curves, or asset loading.
 const ImageSize = 128
-const Repetitions = 256
+const Repetitions = 32
 const ClockId = 1
 const EdgeCount = 11
 const SubSize = ImageSize * 4

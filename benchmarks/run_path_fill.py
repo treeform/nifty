@@ -24,26 +24,7 @@ Contours = (
     ((4, 60), (25, 4), (39, 4), (60, 60), (47, 60), (42, 46), (22, 46), (17, 60)),
     ((26, 35), (32, 17), (38, 35)),
 )
-WindowsClock = '''extern "kernel32":
-  proc QueryPerformanceCounter(value: var int64): int32
-  proc QueryPerformanceFrequency(value: var int64): int32
-
-proc pathBenchmarkClock(value: var Timespec): int32 =
-  var frequency: int64
-  var counter: int64
-  if QueryPerformanceFrequency(frequency) == 0:
-    return -1
-  if QueryPerformanceCounter(counter) == 0:
-    return -1
-  if frequency <= 0 or counter < 0:
-    return -1
-  let remainder = counter % frequency
-  if remainder < 0 or remainder > 9223372036:
-    return -1
-  value.sec = counter / frequency
-  value.nsec = (remainder * 1000000000) / frequency
-  return 0
-'''
+WindowsClock = Bench.WindowsClock.replace("benchmarkClock", "pathBenchmarkClock")
 
 
 def reference(size):
@@ -194,8 +175,8 @@ def markdown(report):
              TimingScope, "",
              f"{report['samples']} samples, {report['warmups']} warmups, {report['repeat']} fills per process. "
              f"Native optimization: {report['opt']}; C: -O2.", "",
-             "| Backend | Build (ms) | Median (us/fill) | Min (us) | Max (us) | Fills/s |",
-             "| --- | ---: | ---: | ---: | ---: | ---: |"]
+             "| Backend | Build (ms) | Best (us/fill) | Best batch (ms) | Median (us) | Max (us) | Fills/s |",
+             "| --- | ---: | ---: | ---: | ---: | ---: | ---: |"]
     for result in report["results"]:
         timing = result["timing"]
         backend = result["backend"]
@@ -203,8 +184,8 @@ def markdown(report):
         if backend == "amd64" and report["machine"]["physical_architecture"] == "arm64":
             label += " (Rosetta translated)"
         lines.append(f"| {label} | {Bench.compileMilliseconds(result['compile_wall_ns'])} | "
-                     f"{timing['median']/1000:.3f} | {timing['min']/1000:.3f} | "
-                     f"{timing['max']/1000:.3f} | {1e9/timing['median']:.0f} |")
+                     f"{timing['min']/1000:.3f} | {timing['min']*report['repeat']/1e6:.3f} | {timing['median']/1000:.3f} | "
+                     f"{timing['max']/1000:.3f} | {1e9/timing['min']:.0f} |")
     lines += ["", "Every coverage value in all 16 phases matches an independent integer point-in-polygon oracle; "
               "every timed fill matches its phase checksum.",
               "This measures one small fixed outline, not curves, font loading, shaping, stroking, or GPU rendering.", ""]
@@ -224,8 +205,8 @@ def main(arguments=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--backend", help="comma-separated hand-asm,hand-c,c,amd64,arm64,wasm64,interp")
     parser.add_argument("--size", type=int, default=128)
-    parser.add_argument("--repeat", type=int, default=256)
-    parser.add_argument("--samples", type=int, default=5)
+    parser.add_argument("--repeat", type=int, default=32)
+    parser.add_argument("--samples", type=int, default=100)
     parser.add_argument("--warmups", type=int, default=1)
     parser.add_argument("--opt", choices=("none", "speed"), default="speed")
     parser.add_argument("--compiler", type=Path, default=Root / ("nifty.exe" if os.name == "nt" else "nifty"))

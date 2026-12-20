@@ -4,10 +4,14 @@ Other workloads: [JSON documents](JSON.md) and [line-only path filling](PATH_FIL
 Focused comparisons: [dot product, byte histogram, and indexed chain](KERNELS.md)
 with Hand C, handwritten AMD64 assembly, Nifty C, and native Nifty.
 
+Run the full suite with `python benchmarks/run_all.py`. The headline is the
+minimum of fixed-count measured batches. Reports show both the total timed
+batch and its per-operation cost. See [fixed scales and timing](TIMING.md).
+
 `raytracer.nifty` renders the fixed scene ported from Nimkey's raytracer.
 The runner uses Python 3 and its standard library. Build the Nifty compiler
 and the runtime templates first using `nim r tools/build.nim` from the repo
-root. The C backend additionally requires `cc` in `PATH`.
+root. The C backend additionally requires GCC or Clang in `PATH`.
 
 ```sh
 python3 benchmarks/run.py
@@ -27,15 +31,16 @@ hardware measurements. C compilation uses Nifty's `cc -O2` flags.
 
 The default image is 64 by 64 pixels. Each backend compiles once for the
 requested image size and repeat count. The runner executes one untimed
-warmup process per backend and then five measured processes per backend.
-Each process renders `--repeat` frames. Backend order rotates each round
+warmup process per backend and then twenty measured processes per backend.
+Each process renders eight frames by default (`--repeat`). Backend order rotates each round
 to reduce bias from changing machine load or temperature. Compile wall
 time appears separately from render samples. `--check` also builds and
 validates the 4 and 16 pixel reference configurations when different from
 the requested size. These configurations have their own compile measurements
 in JSON and are not pooled with the requested benchmark.
 
-Renderer timestamps come from `clock_gettime(CLOCK_MONOTONIC)` immediately
+Renderer timestamps come from `clock_gettime(CLOCK_MONOTONIC)` (or
+QueryPerformanceCounter on Windows) immediately
 around the repeated rendering loop. Python subtracts the integer seconds and
 nanoseconds. The timed loop includes an RGB byte sum after each frame so
 every repetition affects an observable batch checksum. Reported per-frame

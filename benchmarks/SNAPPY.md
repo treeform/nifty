@@ -104,10 +104,12 @@ By default, each backend processes three deterministic 256 KiB workloads:
 
 Each workload crosses four compressor fragments. The benchmark reports
 compressed size and one combined compression-plus-decompression time.
-Both codec calls are timed separately with
-`clock_gettime(CLOCK_MONOTONIC)`. Setup, hex formatting, checksums, and
-byte-for-byte verification are outside the intervals. Clock-call overhead
-is included.
+Each timer surrounds a fixed batch of 100 codec calls: compression and
+decompression are timed separately with `clock_gettime(CLOCK_MONOTONIC)`
+or QueryPerformanceCounter on Windows. Setup, hex formatting, checksums,
+and byte-for-byte verification are outside the intervals. Clock-call overhead
+is included once per batch. Each call's success is checked; the final bytes
+of every batch are verified. `--batch-repeat` explicitly overrides the count.
 
 The program first exercises both operations, then reuses their output
 capacities. Consequently, steady-state output allocation is normally
@@ -117,16 +119,18 @@ the cost of allocating and freeing fresh buffers on every operation.
 
 The runner builds each backend once and rotates execution order across
 warmup and measured rounds. Each sample starts a fresh process, with its
-own capacity warmup. The reported median is taken over process samples;
-each sample averages the sum of its paired compression and decompression
-calls. It does not add independently calculated medians. Separate codec
+own capacity warmup. There are ten measured processes by default, each with
+one compression batch and one decompression batch per input distribution.
+The headline is the minimum paired roundtrip batch divided by 100.
+It does not add independently selected minima. Separate codec
 times and throughput remain available in the JSON results. Native optimization
 defaults to `speed`; `--opt none` selects the unoptimized native pipeline.
 The C backend uses its normal `-O2` flags. AMD64 on Apple Silicon is
 explicitly labeled as Rosetta execution.
 
-The timing runner requires macOS or Linux and Python's standard library.
+The timing runner supports Windows, macOS, and Linux using Python's standard library.
 Nifty rows require the Nifty compiler and matching runtime templates.
+Interpretation and WASM are opt-in, excluded from the default compiled comparison.
 Hand C and the C backend require a C compiler, selected with `--cc` or `CC`.
 Hand ASM requires macOS on ARM64. Selecting only Hand C or Hand ASM does
 not require the Nifty compiler.

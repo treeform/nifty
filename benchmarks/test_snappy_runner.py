@@ -109,7 +109,7 @@ def testSnapshot():
                               source_text=source, compiler=Path("test-nifty"),
                               opt="none", timeout=1,
                               host={"physical_architecture": "arm64"})
-    stale = output / "build/n100-r2/amd64/snappy"
+    stale = output / "build/n100-r2/amd64" / ("snappy.exe" if run.os.name == "nt" else "snappy")
     stale.parent.mkdir(parents=True)
     stale.write_bytes(b"stale")
     calls = []
@@ -178,7 +178,7 @@ def testUnavailableAndStaleReports():
     output = Path(temporary)
     for name in ("results.json", "results.md"):
       (output / name).write_bytes(b"stale")
-    with patch.object(run.Ray, "hostInfo", return_value={"system": "Windows"}):
+    with patch.object(run.Ray, "hostInfo", return_value={"system": "unsupported"}):
       rejects(lambda: run.main(["--output", temporary]))
     assert not (output / "results.json").exists() and not (output / "results.md").exists()
     with patch.object(run.Ray, "hostInfo", return_value={"system": "Darwin"}), \
@@ -258,7 +258,7 @@ def testStandaloneMain():
 
 
 def testCombined():
-  """Sum paired iterations before means and medians across processes."""
+  """Select the best paired batch, not a sum of unrelated operation minima."""
   valid, expected = response()
   baseline = run.parseOutput(valid, 100, 2, expected)
   datasets = []
@@ -279,11 +279,28 @@ def testCombined():
     assert workload["compress_ns"]["median"] == 50
     assert workload["decompress_ns"]["median"] == 50
     assert workload["roundtrip_ns"]["median"] == 101
+    assert workload["roundtrip_ns"]["min"] == 100
+    assert workload["roundtrip_ns"]["min"] != workload["compress_ns"]["min"] + workload["decompress_ns"]["min"]
+
+
+def testBatchedProtocol():
+  """Divide one timed batch by its fixed count and reject a different count."""
+  valid, expected = response()
+  batched = valid.replace(b"NIFTY_SNAPPY_V1", b"NIFTY_SNAPPY_V2").replace(
+      b"repeat 2\n", b"repeat 2\nbatch_repeat 4\n")
+  parsed = run.parseOutput(batched, 100, 2, expected, 4)
+  for workload in parsed:
+    for row in workload["iterations"]:
+      assert row["compress_batch_ns"] == 40 and row["compress_ns"] == 10
+      assert row["decompress_batch_ns"] == 50 and row["decompress_ns"] == 12.5
+  rejects(lambda: run.parseOutput(batched, 100, 2, expected, 3))
+  rejects(lambda: run.parseOutput(valid, 100, 2, expected, 4))
 
 
 testStandalone()
 testStandaloneMain()
 testCombined()
+testBatchedProtocol()
 
 testOracle()
 testProtocol()

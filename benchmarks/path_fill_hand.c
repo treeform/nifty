@@ -11,7 +11,7 @@
 #define IMAGE_SIZE 128
 #endif
 #ifndef REPETITIONS
-#define REPETITIONS 256
+#define REPETITIONS 32
 #endif
 #ifndef CLOCK_ID
 #define CLOCK_ID CLOCK_MONOTONIC

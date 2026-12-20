@@ -27,12 +27,14 @@ LibraryNames = ("snappy.nifty", "snappytypes.nifty", "snappycompress.nifty", "sn
 StandaloneBackends = ("hand-asm", "c-straight")
 Backends = StandaloneBackends + Ray.Backends
 Kinds = ("repetitive", "mixed", "random")
-TimingScope = ("Compression and decompression calls are timed separately with monotonic clocks. "
+TimingScope = ("Compression and decompression batches are timed separately with monotonic clocks. "
                "Input generation, hex output, checksums and exact roundtrip comparisons are untimed. "
                "Each process prewarms both output buffers and reuses their capacities; any codec "
                "internal allocation remains timed. Clock-call overhead remains included. "
-               "Every sample is a fresh process. Snappy timing sums compression and decompression "
-               "within each iteration, averages those sums per process, then reports their median. "
+               "Every call's success is checked; the final bytes of each batch are validated. "
+               "Every sample is a fresh process. Each interval is divided by batch_repeat; "
+               "Snappy timing sums the per-call compression and decompression costs, "
+               "reports the minimum paired roundtrip across all measured batches. "
                "MiB/s uses uncompressed input bytes once per roundtrip.")
 
 
@@ -61,7 +63,7 @@ def expectedWorkloads(size):
           for kind, value in zip(Kinds, data)]
 
 
-def parseOutput(output, size, repeat, expected):
+def parseOutput(output, size, repeat, expected, batchRepeat=1):
   """Validate strict framing, independent decoding, and every operation clock."""
   if len(output) > 12 * size + 2048 + repeat * 1200 or not output.endswith(b"\n") or b"\r" in output:
     raise BenchmarkError("Invalid Snappy output framing or excessive length")
@@ -69,15 +71,19 @@ def parseOutput(output, size, repeat, expected):
     lines = output.decode("ascii").splitlines()
   except UnicodeDecodeError as error:
     raise BenchmarkError("Non-ASCII Snappy protocol") from error
-  if len(lines) != 3 * (5 + repeat):
+  batched = lines and lines[0] == "NIFTY_SNAPPY_V2"
+  header = 6 if batched else 5
+  if len(lines) != 3 * (header + repeat):
     raise BenchmarkError("Incomplete Snappy protocol")
   oracle = load("snappy_reference", Root / "tests/snappy_reference.py")
   parsed = []
   for kind, fixture in enumerate(expected):
-    block = lines[kind * (5 + repeat):(kind + 1) * (5 + repeat)]
-    if block[:4] != ["NIFTY_SNAPPY_V1", f"kind {kind}", f"size {size}", f"repeat {repeat}"]:
+    block = lines[kind * (header + repeat):(kind + 1) * (header + repeat)]
+    if block[:4] != ["NIFTY_SNAPPY_V2" if batched else "NIFTY_SNAPPY_V1", f"kind {kind}", f"size {size}", f"repeat {repeat}"]:
       raise BenchmarkError("Snappy workload header mismatch")
-    match = re.fullmatch(r"compressed_hex ((?:[0-9a-f]{2})+)", block[4])
+    if (batched and block[4] != f"batch_repeat {batchRepeat}") or (not batched and batchRepeat != 1):
+      raise BenchmarkError("Snappy batch count mismatch")
+    match = re.fullmatch(r"compressed_hex ((?:[0-9a-f]{2})+)", block[header - 1])
     if not match:
       raise BenchmarkError("Invalid compressed hex")
     compressed = bytes.fromhex(match[1])
@@ -89,7 +95,7 @@ def parseOutput(output, size, repeat, expected):
       raise BenchmarkError("Independent Snappy payload mismatch")
     compressedChecksum = digest(compressed)
     samples = []
-    for index, line in enumerate(block[5:]):
+    for index, line in enumerate(block[header:]):
       if not re.fullmatch(r"iteration (?:0|[1-9][0-9]{0,18})(?: (?:0|[1-9][0-9]{0,18})){15}", line):
         raise BenchmarkError("Malformed Snappy iteration")
       values = list(map(int, line.split()[1:]))
@@ -104,8 +110,9 @@ def parseOutput(output, size, repeat, expected):
         if startNs >= 1000000000 or endNs >= 1000000000 or duration <= 0:
           raise BenchmarkError("Invalid Snappy monotonic interval")
         elapsed.append(duration)
-      samples.append({"compress_ns": elapsed[0], "decompress_ns": elapsed[1],
-                      "roundtrip_ns": sum(elapsed),
+      samples.append({"compress_ns": elapsed[0] / batchRepeat, "decompress_ns": elapsed[1] / batchRepeat,
+                      "roundtrip_ns": sum(elapsed) / batchRepeat,
+                      "compress_batch_ns": elapsed[0], "decompress_batch_ns": elapsed[1],
                       "clock_fields": values[1:13], "compressed_bytes": values[13],
                       "compressed_checksum": values[14], "decoded_checksum": values[15]})
     parsed.append({"kind": fixture["kind"], "compressed_bytes": len(compressed),
@@ -113,15 +120,27 @@ def parseOutput(output, size, repeat, expected):
   return parsed
 
 
-def configuredSource(source, size, repeat, backend=None):
+def configuredSource(source, size, repeat, backend=None, batchRepeat=1):
   """Substitute exactly one occurrence of each build configuration constant."""
-  for name, value in (("Size", size), ("Repetitions", repeat), ("ClockId", 1 if backend == "wasm64" else time.CLOCK_MONOTONIC)):
+  for name, value in (("Size", size), ("Repetitions", repeat), ("ClockId", 1 if backend == "wasm64" else getattr(time, "CLOCK_MONOTONIC", 1))):
     source, count = re.subn(rf"(?m)^(const {name} = )[0-9]+$", lambda match: match[1] + str(value), source)
     if count != 1:
       raise BenchmarkError(f"Expected unique constant {name}")
+  if "const BatchRepetitions = " in source:
+    source, count = re.subn(r"(?m)^const BatchRepetitions = [0-9]+$", f"const BatchRepetitions = {batchRepeat}", source)
+    if count != 1:
+      raise BenchmarkError("Expected unique BatchRepetitions constant")
+  elif batchRepeat != 1:
+    raise BenchmarkError("Batched timing requires a BatchRepetitions source constant")
   source, count = re.subn(r'(?m)^import "\.\./lib/snappy"$', 'import "lib/snappy"', source)
   if count != 1:
     raise BenchmarkError("Expected unique Snappy import")
+  if os.name == "nt" and backend != "wasm64" and "proc clock_gettime" in source:
+    old = 'extern "libc":\n  proc clock_gettime(clock: int32, value: var Timespec): int32'
+    if source.count(old) != 1:
+      raise BenchmarkError("Expected unique POSIX clock declaration")
+    source = source.replace(old, Ray.WindowsClock)
+    source = source.replace("clock_gettime(ClockId,", "benchmarkClock(")
   return source
 
 
@@ -129,7 +148,7 @@ def buildBackend(backend, options, env):
   """Compile deterministic source snapshots once and preserve diagnostics."""
   directory = options.output / "build" / f"n{options.size}-r{options.repeat}" / backend
   directory.mkdir(parents=True, exist_ok=True)
-  executable = directory / ("snappy.wasm" if backend == "wasm64" else "snappy")
+  executable = directory / ("snappy.wasm" if backend == "wasm64" else "snappy.exe" if os.name == "nt" else "snappy")
   executable.unlink(missing_ok=True)
   assembly = None
   provenance = None
@@ -146,16 +165,19 @@ def buildBackend(backend, options, env):
     command = [options.cc] + flags + [
       f"-DSNAPPY_SIZE={options.size}",
       f"-DSNAPPY_REPETITIONS={options.repeat}",
-      f"-DSNAPPY_CLOCK_ID={time.CLOCK_MONOTONIC}", str(source)]
+      f"-DSNAPPY_BATCH_REPETITIONS={getattr(options, 'batch_repeat', 1)}",
+      f"-DSNAPPY_CLOCK_ID={getattr(time, 'CLOCK_MONOTONIC', 1)}", str(source)]
     if assembly is not None:
       command.append(str(assembly))
+    if os.name == "nt":
+      command += ["-static"]
     command += ["-o", str(executable)]
   else:
     (directory / "lib").mkdir(parents=True, exist_ok=True)
     for name, data in options.library_files.items():
       (directory / "lib" / name).write_bytes(data)
     source = directory / "snappy.nifty"
-    source.write_bytes(configuredSource(options.source_text, options.size, options.repeat, backend).encode("utf-8"))
+    source.write_bytes(configuredSource(options.source_text, options.size, options.repeat, backend, getattr(options, "batch_repeat", 1)).encode("utf-8"))
     if backend == "interp":
       return Ray.interpreterResult(source, options.compiler, options.host, env,
                                    options.opt)
@@ -184,6 +206,7 @@ def benchmark(options, backends, host, env):
   """Rotate fresh process samples after compiling each backend exactly once."""
   options.host = host
   expected = expectedWorkloads(options.size)
+  options.batch_repeat = getattr(options, "batch_repeat", 1)
   results = [buildBackend(backend, options, env) for backend in backends]
   orders = []
   compressedIdentity = {}
@@ -195,7 +218,7 @@ def benchmark(options, backends, host, env):
       response, wall = Ray.runCommand(result["execution_command"], options.timeout, env)
       if response.stderr:
         raise BenchmarkError("Unexpected Snappy stderr: " + response.stderr.decode("utf-8", "replace")[:2000])
-      parsed = parseOutput(response.stdout, options.size, options.repeat, expected)
+      parsed = parseOutput(response.stdout.replace(b"\r\n", b"\n"), options.size, options.repeat, expected, options.batch_repeat)
       for workload in parsed:
         identity = (workload["compressed_bytes"], workload["compressed_sha256"])
         previous = compressedIdentity.setdefault(workload["kind"], identity)
@@ -212,32 +235,35 @@ def benchmark(options, backends, host, env):
       summary = {key: value for key, value in fixture.items() if key != "input"}
       summary["compressed_bytes"] = result["raw_samples"][0]["workloads"][kind]["compressed_bytes"]
       for operation in ("compress", "decompress", "roundtrip"):
-        values = [sum(row[operation + "_ns"] for row in sample["workloads"][kind]["iterations"]) / options.repeat for sample in result["raw_samples"]]
+        values = [row[operation + "_ns"] for sample in result["raw_samples"] for row in sample["workloads"][kind]["iterations"]]
         summary[operation + "_ns"] = Ray.summarize(values)
-        summary[operation + "_mib_per_second"] = options.size * 1e9 / 1048576 / summary[operation + "_ns"]["median"]
+        summary[operation + "_mib_per_second"] = options.size * 1e9 / 1048576 / summary[operation + "_ns"]["min"]
       result["workloads"].append(summary)
   for fixture in expected:
     (options.output / (fixture["kind"] + ".bin")).write_bytes(fixture["input"])
   return {"sample_order": orders, "backends": results,
-          "correctness": "Every baseline decoded independently in Python; every timed roundtrip compared byte for byte by each codec; every iteration checksum and length validated in Python"}
+          "correctness": "Every baseline decoded independently in Python; final output of every timed batch compared byte for byte by each codec; every iteration checksum and length validated in Python"}
 
 
 def parseArguments(arguments=None):
   """Bound workload parameters and reject unsupported backend selections."""
   parser = argparse.ArgumentParser(description=__doc__)
+  parser.add_argument("--batch-repeat", type=int, default=100, help="Fixed calls per compression/decompression clock interval")
   parser.add_argument("--backend", action="append", default=[])
-  for name, default in (("size", 262144), ("repeat", 10), ("samples", 5), ("warmups", 1)):
+  for name, default in (("size", 262144), ("repeat", 1), ("samples", 10), ("warmups", 1)):
     parser.add_argument("--" + name, type=int, default=default)
   parser.add_argument("--opt", choices=("none", "speed"), default="speed")
-  parser.add_argument("--compiler", type=Path, default=Root / "nifty")
+  parser.add_argument("--compiler", type=Path, default=Root / ("nifty.exe" if os.name == "nt" else "nifty"))
   parser.add_argument("--source", type=Path, default=Root / "benchmarks/snappy.nifty")
   parser.add_argument("--hand-c-source", "--straight-c-source", dest="straight_c_source", type=Path, default=Root / "benchmarks/snappy_straight.c")
   parser.add_argument("--hand-asm-source", type=Path, default=Root / "benchmarks/arm64/snappy_hand.S")
   parser.add_argument("--output", type=Path, default=Root / "benchmarks/output/snappy")
-  parser.add_argument("--cc", default=os.environ.get("CC", "cc"))
+  parser.add_argument("--cc", default=os.environ.get("CC", "gcc" if os.name == "nt" else "cc"))
   parser.add_argument("--timeout", type=float, default=300)
   parser.add_argument("--wall", action="store_true")
   options = parser.parse_args(arguments)
+  if not 1 <= options.batch_repeat <= 10000:
+    parser.error("--batch-repeat must be in 1..10000")
   for name, low, high in (("size", 1, 4194304), ("repeat", 1, 1000), ("samples", 5, 1000), ("warmups", 1, 1000)):
     if not low <= getattr(options, name) <= high:
       parser.error(f"--{name} must be in {low}..{high}")
@@ -261,12 +287,12 @@ def parseArguments(arguments=None):
 def markdownReport(report, wall=False):
   """Present paired roundtrip timing and explicit timing boundaries."""
   settings = report["settings"]
-  lines = [f"Nifty raw Snappy benchmark: {settings['size']} bytes per workload, {settings['repeat']} repetitions, {settings['samples']} samples, {settings['warmups']} warmups.", "", f"Native optimization: {settings['opt']}. C uses -O2.", "", TimingScope, "", report["benchmark"]["correctness"] + ".", "",
-           "| Backend | Compile ms | Workload | Compressed bytes | Snappy ms | Snappy MiB/s |",
-           "| --- | ---: | --- | ---: | ---: | ---: |"]
+  lines = [f"Nifty raw Snappy benchmark: {settings['size']} bytes per workload, {settings['repeat']} repetitions, {settings['samples']} samples, {settings['warmups']} warmups.", "", f"Native optimization: {settings['opt']}. C uses -O2.", "", f"Each timer surrounds {settings.get('batch_repeat', 1)} codec calls; per-call costs divide by that fixed count.", "", TimingScope, "", report["benchmark"]["correctness"] + ".", "",
+           "| Backend | Compile ms | Workload | Compressed bytes | Best roundtrip (ms) | Best compress batch (ms) | Best decompress batch (ms) | MiB/s |",
+           "| --- | ---: | --- | ---: | ---: | ---: | ---: | ---: |"]
   for backend in report["benchmark"]["backends"]:
     for workload in backend["workloads"]:
-      lines.append(f"| {backend['label']} | {Ray.compileMilliseconds(backend['compile_wall_ns'])} | {workload['kind']} | {workload['compressed_bytes']} | {workload['roundtrip_ns']['median']/1e6:.3f} | {workload['roundtrip_mib_per_second']:.3f} |")
+      lines.append(f"| {backend['label']} | {Ray.compileMilliseconds(backend['compile_wall_ns'])} | {workload['kind']} | {workload['compressed_bytes']} | {workload['roundtrip_ns']['min']/1e6:.3f} | {workload['compress_ns']['min']*settings.get('batch_repeat', 1)/1e6:.3f} | {workload['decompress_ns']['min']*settings.get('batch_repeat', 1)/1e6:.3f} | {workload['roundtrip_mib_per_second']:.3f} |")
   if wall:
     lines += ["", "Whole-process wall medians include input generation, validation and output:"]
     for backend in report["benchmark"]["backends"]:
@@ -302,8 +328,8 @@ def main(arguments=None):
   for name in ("results.json", "results.md"):
     (options.output / name).unlink(missing_ok=True)
   host = Ray.hostInfo()
-  if host["system"] not in ("Darwin", "Linux") or getattr(time, "CLOCK_MONOTONIC", None) is None:
-    raise BenchmarkError("Snappy timing requires POSIX clock_gettime")
+  if host["system"] not in ("Darwin", "Linux", "Windows") or (host["system"] != "Windows" and getattr(time, "CLOCK_MONOTONIC", None) is None):
+    raise BenchmarkError("Snappy timing requires a supported monotonic clock")
   if "hand-asm" in options.backend and not handAsmSupported(host):
     raise BenchmarkError("Hand ASM requires macOS on physical ARM64")
   needsNifty = not options.backend or any(backend not in StandaloneBackends for backend in options.backend)
@@ -316,7 +342,7 @@ def main(arguments=None):
     options.library_files = {name: (Root / "lib" / name).read_bytes() for name in LibraryNames}
   options.cc = shutil.which(options.cc)
   available = availableBackends(host, options.compiler, options.cc, needsNifty)
-  backends = options.backend or available
+  backends = options.backend or [backend for backend in available if backend not in ("interp", "wasm64")]
   if not backends or any(backend not in available for backend in backends):
     raise BenchmarkError("Requested backend unavailable; available: " + ", ".join(available))
   standalone = any(backend in StandaloneBackends for backend in backends)
@@ -344,12 +370,12 @@ def main(arguments=None):
   result = benchmark(options, backends, host, env)
   if any(hashlib.sha256(Path(path).read_bytes()).hexdigest() != digest for path, digest in hashes.items()):
     raise BenchmarkError("Compiler changed during benchmark")
-  report = {"schema": "nifty-snappy-benchmark-v1", "machine": host, "timing_scope": TimingScope,
+  report = {"schema": "nifty-snappy-benchmark-v2", "machine": host, "timing_scope": TimingScope,
             "inputs_sha256": hashes, "toolchain": {"wasmtime": Ray.engineMetadata(backends), "compiler": str(options.compiler) if needsNifty else None, "cc": options.cc,
             "compiler_help": Ray.optionalCommand([str(options.compiler), "--help"]) if needsNifty else None,
             "cc_version": Ray.optionalCommand([options.cc, "--version"]) if options.cc else None},
             "settings": {"size": options.size, "repeat": options.repeat, "samples": options.samples,
-            "warmups": options.warmups, "opt": options.opt, "backends": backends,
+            "warmups": options.warmups, "batch_repeat": options.batch_repeat, "opt": options.opt, "backends": backends,
             "source_sha256": hashlib.sha256(options.source_text.encode("utf-8")).hexdigest() if needsNifty else None,
             "straight_c_sha256": hashlib.sha256(options.straight_c_bytes).hexdigest() if standalone else None,
             "hand_asm_sha256": hashlib.sha256(options.hand_asm_bytes).hexdigest() if options.hand_asm_bytes is not None else None,

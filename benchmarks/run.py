@@ -310,15 +310,43 @@ def parseOutput(output, size, repeat):
           "pixels": bytes(pixels), "clock_fields": fields}
 
 
+WindowsClock = """extern "kernel32":
+  proc QueryPerformanceCounter(value: var int64): int32
+  proc QueryPerformanceFrequency(value: var int64): int32
+
+proc benchmarkClock(value: var Timespec): int32 =
+  var frequency: int64
+  var counter: int64
+  if QueryPerformanceFrequency(frequency) == 0:
+    return -1
+  if QueryPerformanceCounter(counter) == 0:
+    return -1
+  if frequency <= 0 or counter < 0:
+    return -1
+  let remainder = counter % frequency
+  if remainder < 0 or remainder > 9223372036:
+    return -1
+  value.sec = counter / frequency
+  value.nsec = (remainder * 1000000000) / frequency
+  return 0
+"""
+
+
 def configuredSource(source, size, repeat, backend=None):
   """Substitute only exact configuration constants in a generated copy."""
-  clockId = 1 if backend == "wasm64" else time.CLOCK_MONOTONIC
+  clockId = 1 if backend == "wasm64" else getattr(time, "CLOCK_MONOTONIC", 1)
   for name, value in (("ImageSize", size), ("Repetitions", repeat),
                       ("EmitPixels", 1), ("ClockId", clockId)):
     pattern = rf"(?m)^(const {name} = )[0-9]+$"
     source, count = re.subn(pattern, lambda match: match[1] + str(value), source)
     if count != 1:
       raise BenchmarkError(f"Expected exactly one source constant: {name}")
+  if os.name == "nt" and backend != "wasm64" and "proc clock_gettime" in source:
+    old = 'extern "libc":\n  proc clock_gettime(clock: int32, value: var Timespec): int32'
+    if source.count(old) != 1:
+      raise BenchmarkError("Expected unique POSIX clock declaration")
+    source = source.replace(old, WindowsClock)
+    source = source.replace("clock_gettime(ClockId,", "benchmarkClock(")
   return source
 
 
@@ -381,7 +409,7 @@ def buildBackend(backend, size, repeat, options, env):
   """Build once per backend and configuration, preserving all artifacts."""
   directory = options.output / "build" / f"{size}x{size}-r{repeat}" / backend
   directory.mkdir(parents=True, exist_ok=True)
-  executable = directory / ("raytracer.wasm" if backend == "wasm64" else "raytracer")
+  executable = directory / ("raytracer.wasm" if backend == "wasm64" else "raytracer.exe" if os.name == "nt" else "raytracer")
   executable.unlink(missing_ok=True)
   snapshots = {}
   if backend in ("c-straight", "hand-asm"):
@@ -390,8 +418,10 @@ def buildBackend(backend, size, repeat, options, env):
     snapshots[sourcePath.name] = hashlib.sha256(sourcePath.read_bytes()).hexdigest()
     command = [options.cc] + StraightCFlags + [
       f"-DIMAGE_SIZE={size}", f"-DREPETITIONS={repeat}",
-      f"-DCLOCK_ID={time.CLOCK_MONOTONIC}", "-DEMIT_PIXELS=1",
+      f"-DCLOCK_ID={getattr(time, 'CLOCK_MONOTONIC', 1)}", "-DEMIT_PIXELS=1",
       "-o", str(executable), str(sourcePath), "-lm"]
+    if os.name == "nt":
+      command.append("-static")
     if backend == "hand-asm":
       assemblyPath = directory / "raytracer_hand.S"
       assemblyPath.write_bytes(options.hand_asm_source.read_bytes())
@@ -491,7 +521,7 @@ def benchmark(size, repeat, options, backends, host, env):
     for backend in order:
       result = results[backend]
       response, wallNs = runCommand(result["execution_command"], options.timeout, env)
-      parsed = parseOutput(response.stdout, size, repeat)
+      parsed = parseOutput(response.stdout.replace(b"\r\n", b"\n"), size, repeat)
       if response.stderr:
         raise BenchmarkError(f"Unexpected renderer stderr ({backend}): " +
                              response.stderr.decode("utf-8", "replace")[:2000])
@@ -528,19 +558,19 @@ def parseArguments(arguments=None):
   parser.add_argument("--backend", action="append", default=[],
                       help="Repeat or use comma-separated hand-asm,hand-c,c,arm64,amd64,wasm64,interp (aliases c-straight and wasm)")
   parser.add_argument("--size", type=int, default=64)
-  parser.add_argument("--samples", type=int, default=5)
+  parser.add_argument("--samples", type=int, default=20)
   parser.add_argument("--warmups", type=int, default=1)
-  parser.add_argument("--repeat", type=int, default=1,
+  parser.add_argument("--repeat", type=int, default=8,
                       help="Frames rendered per timed process invocation")
   parser.add_argument("--output", type=Path, default=Root / "benchmarks" / "output")
-  parser.add_argument("--compiler", type=Path, default=Root / "nifty")
+  parser.add_argument("--compiler", type=Path, default=Root / ("nifty.exe" if os.name == "nt" else "nifty"))
   parser.add_argument("--source", type=Path,
                       default=Root / "benchmarks" / "raytracer.nifty")
   parser.add_argument("--hand-c-source", "--straight-c-source", dest="straight_c_source", type=Path,
                       default=Root / "benchmarks" / "raytracer_straight.c")
   parser.add_argument("--hand-asm-source", type=Path,
                       default=Root / "benchmarks" / "arm64" / "raytracer_hand.S")
-  parser.add_argument("--cc", default=os.environ.get("CC", "cc"),
+  parser.add_argument("--cc", default=os.environ.get("CC", "gcc" if os.name == "nt" else "cc"),
                       help="C compiler for standalone and Nifty-generated C")
   parser.add_argument("--timeout", type=float, default=300,
                       help="Seconds allowed for each build or process")
@@ -577,16 +607,16 @@ def markdownReport(report, wall):
   lines = [f"Nifty raytracer: {benchmarkResult['size']} x {benchmarkResult['size']}",
            "", f"Correctness: {benchmarkResult['correctness']}.", "",
            "Render times use the renderer's monotonic clock and exclude startup, "
-           "final checksum, RGB formatting, and PNG writing. Values are per frame. "
+           "final checksum, RGB formatting, and PNG writing. Per-frame values divide the timed batch by its fixed repetition count. "
            "Each timed frame includes an RGB checksum reduction to keep every "
            "repetition observable. Each sample starts a fresh process; first-use "
            "execution and translation within the loop remain timed.", "",
-           "| Backend | Compile (ms) | Render median (ms) | Min (ms) | Max (ms) |",
-           "| --- | ---: | ---: | ---: | ---: |"]
+           "| Backend | Compile (ms) | Best (ms/frame) | Best batch (ms) | Median (ms) | Max (ms) |",
+           "| --- | ---: | ---: | ---: | ---: | ---: |"]
   for result in benchmarkResult["backends"]:
     times = result["render_ns_per_frame"]
     lines.append(f"| {result['label']} | {compileMilliseconds(result['compile_wall_ns'])} | "
-                 f"{times['median'] / 1e6:.3f} | {times['min'] / 1e6:.3f} | "
+                 f"{times['min'] / 1e6:.3f} | {times['min'] * benchmarkResult['repeat'] / 1e6:.3f} | {times['median'] / 1e6:.3f} | "
                  f"{times['max'] / 1e6:.3f} |")
   if any(result["backend"] == "interp" for result in benchmarkResult["backends"]):
     lines += ["Interpreter compilation is N/A: source snapshots are prepared outside processes; parsing and optimization precede guest timers in each fresh process.", ""]
@@ -604,8 +634,8 @@ def main(arguments=None):
   """Publish timing artifacts only after every correctness check succeeds."""
   options = parseArguments(arguments)
   host = hostInfo()
-  if host["system"] not in ("Darwin", "Linux") or getattr(time, "CLOCK_MONOTONIC", None) is None:
-    raise BenchmarkError("Ray timing requires POSIX clock_gettime on macOS or Linux")
+  if host["system"] not in ("Darwin", "Linux", "Windows") or (host["system"] != "Windows" and getattr(time, "CLOCK_MONOTONIC", None) is None):
+    raise BenchmarkError("Ray timing requires a supported monotonic clock")
   options.cc = shutil.which(options.cc)
   handAsmSupported = (host["system"] == "Darwin" and
                       host["physical_architecture"] == "arm64" and options.cc)
@@ -627,7 +657,8 @@ def main(arguments=None):
       available.append("c")
   else:
     available = [backend for backend in available if backend != "c"]
-  backends = options.backend or [backend for backend in RayBackends if backend in available]
+  backends = options.backend or [backend for backend in RayBackends
+                                if backend in available and backend not in ("interp", "wasm64")]
   if not backends:
     raise BenchmarkError("No executable backend is available on this host")
   for backend in backends:

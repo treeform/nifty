@@ -40,26 +40,8 @@ def handAsmSource(options, model):
         return options.hand_asm_source
     return Root / "benchmarks/arm64/json_parser_hand.S"
 
-WindowsClock = """extern "kernel32":
-  proc QueryPerformanceCounter(value: var int64): int32
-  proc QueryPerformanceFrequency(value: var int64): int32
+WindowsClock = Ray.WindowsClock.replace("benchmarkClock", "jsonBenchmarkClock")
 
-proc jsonBenchmarkClock(value: var Timespec): int32 =
-  var frequency: int64
-  var counter: int64
-  if QueryPerformanceFrequency(frequency) == 0:
-    return -1
-  if QueryPerformanceCounter(counter) == 0:
-    return -1
-  if frequency <= 0 or counter < 0:
-    return -1
-  let remainder = counter % frequency
-  if remainder < 0 or remainder > 9223372036:
-    return -1
-  value.sec = counter / frequency
-  value.nsec = (remainder * 1000000000) / frequency
-  return 0
-"""
 
 AllocationHooks = r"""
 #include <stdint.h>
@@ -235,7 +217,7 @@ def allocations(options, model, host, env, expected):
 
 
 def markdown(report):
-    """Render medians while distinguishing interpretation from compilation."""
+    """Render best observed batches while distinguishing interpretation from compilation."""
     models = list(dict.fromkeys(result["model"] for result in report["results"]))
     comparison = len(models) > 1
     title = "JSON tree versus document" if comparison else "JSON " + models[0]
@@ -246,18 +228,18 @@ def markdown(report):
              f"{report['samples']} measured samples and {report['warmups']} warmups per variant; "
              f"{report['repeat']} fresh parses per process. Variants rotate within each round.", "",
              f"Nifty optimization: {report['opt']}. C: -O2. Build time is one observed build, not a median.", ""]
-    lines += (["| Model | Backend | Build (s) | Median cycle (ms) | Min (ms) | Max (ms) | MiB/s |",
-               "| --- | --- | ---: | ---: | ---: | ---: | ---: |"] if comparison else
-              ["| Backend | Build (s) | Median cycle (ms) | Min (ms) | Max (ms) | MiB/s |",
-               "| --- | ---: | ---: | ---: | ---: | ---: |"])
+    lines += (["| Model | Backend | Build (s) | Best cycle (ms) | Best batch (ms) | Median (ms) | Max (ms) | MiB/s |",
+               "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |"] if comparison else
+              ["| Backend | Build (s) | Best cycle (ms) | Best batch (ms) | Median (ms) | Max (ms) | MiB/s |",
+               "| --- | ---: | ---: | ---: | ---: | ---: | ---: |"])
     for result in report["results"]:
         timing = result["timing"]
         label = result.get("label", result["backend"])
         prefix = f"| {result['model']} | {label}" if comparison else f"| {label}"
         build_time = "N/A" if result["compile_wall_ns"] is None else f"{result['compile_wall_ns']/1e9:.3f}"
         lines.append(f"{prefix} | {build_time} | "
-                     f"{timing['median']/1e6:.3f} | {timing['min']/1e6:.3f} | {timing['max']/1e6:.3f} | "
-                     f"{report['input_bytes']*1e9/1048576/timing['median']:.3f} |")
+                     f"{timing['min']/1e6:.3f} | {timing['min']*report['repeat']/1e6:.3f} | {timing['median']/1e6:.3f} | {timing['max']/1e6:.3f} | "
+                     f"{report['input_bytes']*1e9/1048576/timing['min']:.3f} |")
     if any(result["backend"] == "interp" for result in report["results"]):
         lines += ["", "Interpreter compilation is N/A. Parsing, optimization, and IR preparation "
                   "occur before the workload timer in each fresh process."]
@@ -290,14 +272,18 @@ def main(arguments=None):
                         default=Root / "benchmarks/arm64/json_document_hand.S",
                         help="alternate JSON document ARM64 listing; tree uses its existing core")
     parser.add_argument("--records", type=int, default=128)
-    parser.add_argument("--repeat", type=int, default=50)
-    parser.add_argument("--samples", type=int, default=7)
+    parser.add_argument("--repeat", type=int, help="Default: 32 for documents, 10 for tree/both")
+    parser.add_argument("--samples", type=int, help="Default: 100 for documents, 20 for tree/both")
     parser.add_argument("--warmups", type=int, default=1)
     parser.add_argument("--opt", choices=("none", "speed"), default="speed")
     parser.add_argument("--cc", default=os.environ.get("CC", "gcc" if os.name == "nt" else "cc"))
     parser.add_argument("--timeout", type=float, default=900)
     parser.add_argument("--output", type=Path)
     options = parser.parse_args(arguments)
+    if options.repeat is None:
+        options.repeat = 32 if options.model == "document" else 10
+    if options.samples is None:
+        options.samples = 100 if options.model == "document" else 20
     models = ("tree", "document") if options.model == "both" else (options.model,)
     libraries = tuple(dict.fromkeys(name for model in models for name in ModelLibraries[model]))
     for name, low, high in (("records", 1, 4096), ("repeat", 1, 1000),

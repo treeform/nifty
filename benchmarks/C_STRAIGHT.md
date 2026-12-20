@@ -64,8 +64,8 @@ cc -O2 -pthread -fno-strict-aliasing -ffp-contract=off \
 The executable writes the existing `NIFTY_RAY_V1` timing and RGB protocol.
 The runner validates that output and saves `results.json`, `results.md`,
 and `raytracer.png` under `benchmarks/output` by default. Use `--output` to
-keep separate comparisons. The timed workload requires POSIX
-`clock_gettime`; Python protocol and routing tests also run on Windows.
+keep separate comparisons. The timed workload uses POSIX `clock_gettime`
+on macOS/Linux and QueryPerformanceCounter on Windows.
 
 `tools/compare_backends.py` also includes a standalone C entry for every
 selected C architecture. On macOS it passes `-arch` to both C builds, so

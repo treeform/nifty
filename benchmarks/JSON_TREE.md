@@ -79,9 +79,10 @@ isolate a backend-only performance difference. This C implementation is a
 benchmark baseline, not a claim about the fastest available C JSON parser.
 
 Each process performs 10 cycles by default. The runner compiles each
-backend once, runs one warmup process, then collects five measured
+backend once, runs one warmup process, then collects twenty measured
 processes per backend. It rotates backend order every round. The report
-shows median, minimum, and maximum time per cycle, throughput, and separate
+shows the minimum as its headline, plus median and maximum time per cycle,
+total batch time, throughput, and separate
 compile wall time. Cycle times divide each batch interval by its repetition
 count. Samples start fresh processes, so first-use execution and Rosetta
 translation within the timed loop remain included. `--wall` adds

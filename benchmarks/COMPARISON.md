@@ -1,5 +1,31 @@
 # Benchmark comparison
 
+## Fixed scales, minimum timing, December 20, 2026
+
+Windows AMD64, Ryzen 9 5900X; Nifty compiler `d02c7e6`, GCC `-O2`.
+Microseconds per operation, using the minimum observed timed batch divided
+by its fixed repetition count. Short workloads use 100 measured batches;
+raytracing and JSON tree use 20; Snappy uses 10. See [fixed scales](TIMING.md).
+
+| Workload | Hand ASM | Hand C | Nifty C | Nifty AMD64 |
+| --- | ---: | ---: | ---: | ---: |
+| Raytracing (64x64) | Unavailable | 1605.162 | 2261.338 | 1003.163 |
+| JSON tree (128 records) | Unavailable | 416.260 | 492.680 | 1336.620 |
+| Snappy mixed (256 KiB) | Unavailable | 233.290 | 798.675 | 1337.905 |
+| JSON document (128 records) | Unavailable | 168.731 | 171.916 | 301.156 |
+| Path filling (128x128) | Unavailable | 112.031 | 37.847 | 99.434 |
+| Dot product (65,536 pairs) | 3.612 | 25.537 | 29.191 | 51.804 |
+| Byte histogram (1 MiB) | 253.912 | 467.450 | 464.525 | 3007.875 |
+| Indexed chain (65,536 links) | 173.450 | 174.088 | 173.375 | 223.900 |
+
+All correctness checks passed. The application assembly references require
+Apple ARM64, so their timings are absent here. The histogram input is now
+1 MiB; it is not the same workload size as the initial 65,536-byte baseline.
+The complete local suite, including all three Snappy inputs, took 76.95 seconds
+including compilation and validation. Raw reports are saved locally under
+`benchmarks/output/fixed-minimum-suite/`. Older tables below retain their
+original median statistics, sizes, and platforms.
+
 New workload rows: [arithmetic and memory kernels](KERNELS.md) add dot product,
 byte histogram, and indexed-chain comparisons. Their fresh Windows AMD64
 four-way baseline is documented separately from the historical ARM64 tables

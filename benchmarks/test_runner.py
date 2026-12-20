@@ -68,7 +68,7 @@ def testConfiguration():
     expectError(lambda: run.configuredSource("const ImageSize = 64\n", 4, 3))
   options = run.parseArguments(["--backend", "c,amd64", "--backend", "c"])
   assert options.backend == ["c", "amd64"]
-  assert options.samples == 5 and options.warmups == 1 and options.size == 64
+  assert options.samples == 20 and options.warmups == 1 and options.size == 64
   options = run.parseArguments(["--backend", "c-straight,c", "--backend", "c-straight"])
   assert options.backend == ["c-straight", "c"]
   assert "c-straight" not in run.Backends

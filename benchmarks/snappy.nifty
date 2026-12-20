@@ -1,7 +1,8 @@
 import "../lib/snappy"
 
 const Size = 262144
-const Repetitions = 10
+const Repetitions = 1
+const BatchRepetitions = 100
 const ClockId = 6
 
 object Timespec =
@@ -31,7 +32,7 @@ func equalBytes(left: string, right: string): bool =
   return true
 
 proc run(kind: int) =
-  # Warms retained output capacities before timing individual codec calls.
+  # Warms retained output capacities before timing fixed batches of codec calls.
   var input: string
   var state = 1
   let text: string[64] = "The quick brown fox jumps over the lazy dog.\n"
@@ -76,10 +77,11 @@ proc run(kind: int) =
           return
         if not hex.addByte(digits[low]):
           return
-  echo "NIFTY_SNAPPY_V1"
+  echo "NIFTY_SNAPPY_V2"
   echo "kind ", kind
   echo "size ", Size
   echo "repeat ", Repetitions
+  echo "batch_repeat ", BatchRepetitions
   echo "compressed_hex ", hex
   for repetition in 0 ..< Repetitions:
     var cs: Timespec
@@ -87,10 +89,16 @@ proc run(kind: int) =
     var ds: Timespec
     var de: Timespec
     let ca = clock_gettime(ClockId, cs)
-    let compressedOk = compressSnappy(input, compressed, error)
+    var compressedOk = true
+    for batch in 0 ..< BatchRepetitions:
+      if not compressSnappy(input, compressed, error):
+        compressedOk = false
     let cb = clock_gettime(ClockId, ce)
     let da = clock_gettime(ClockId, ds)
-    let decodedOk = uncompressSnappy(compressed, decoded, Size, error)
+    var decodedOk = true
+    for batch in 0 ..< BatchRepetitions:
+      if not uncompressSnappy(compressed, decoded, Size, error):
+        decodedOk = false
     let db = clock_gettime(ClockId, de)
     if not compressedOk or not decodedOk or not equalBytes(input, decoded):
       echo "roundtrip_error"

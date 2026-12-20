@@ -257,7 +257,7 @@ def benchmark(options, backends, host, env):
     result["cycle_ns_per_parse"] = Ray.summarize(result["cycle_ns_per_parse"])
     result["process_wall_ns"] = Ray.summarize(result["process_wall_ns"])
     result["mib_per_second"] = (expected["input_bytes"] * 1e9 / 1048576 /
-                                result["cycle_ns_per_parse"]["median"])
+                                result["cycle_ns_per_parse"]["min"])
   (options.output / "input.json").write_bytes(expected["input"])
   return {"records": options.records, "repeat": options.repeat,
           "input_bytes": expected["input_bytes"], "input_sha256": expected["input_sha256"],
@@ -273,7 +273,7 @@ def parseArguments(arguments=None):
                       help="Repeat or use comma-separated hand-asm,hand-c,c,arm64,amd64,wasm64,interp; c-straight remains an alias")
   parser.add_argument("--records", type=int, default=128)
   parser.add_argument("--repeat", type=int, default=10)
-  parser.add_argument("--samples", type=int, default=5)
+  parser.add_argument("--samples", type=int, default=20)
   parser.add_argument("--warmups", type=int, default=1)
   parser.add_argument("--opt", choices=("none", "speed"), default="speed")
   parser.add_argument("--compiler", type=Path, default=Root / "nifty")
@@ -320,12 +320,12 @@ def markdownReport(report, wall):
     lines += ["", ComparisonScope]
   lines += ["", f"Correctness: {result['correctness']}.", "",
            f"Native optimization: {report['settings']['opt']}. C uses -O2.", "",
-           "| Backend | Compile (ms) | Cycle median (ms) | Min (ms) | Max (ms) | MiB/s |",
-           "| --- | ---: | ---: | ---: | ---: | ---: |"]
+           "| Backend | Compile (ms) | Best cycle (ms) | Best batch (ms) | Median (ms) | Max (ms) | MiB/s |",
+           "| --- | ---: | ---: | ---: | ---: | ---: | ---: |"]
   for backend in result["backends"]:
     timing = backend["cycle_ns_per_parse"]
     lines.append(f"| {backend['label']} | {Ray.compileMilliseconds(backend['compile_wall_ns'])} | "
-                 f"{timing['median'] / 1e6:.3f} | {timing['min'] / 1e6:.3f} | "
+                 f"{timing['min'] / 1e6:.3f} | {timing['min'] * result['repeat'] / 1e6:.3f} | {timing['median'] / 1e6:.3f} | "
                  f"{timing['max'] / 1e6:.3f} | {backend['mib_per_second']:.3f} |")
   if wall:
     lines += ["", "Whole-process wall medians include setup and output:"]
@@ -378,7 +378,7 @@ def main(arguments=None):
   if "hand-asm" in options.backend and not options.cc:
     raise BenchmarkError("Hand ASM requires an available C compiler (--cc or CC)")
   available = availableBackends(host, options.compiler, options.cc, needsNifty)
-  backends = options.backend or available
+  backends = options.backend or [backend for backend in available if backend not in ("interp", "wasm64")]
   if not backends or any(backend not in available for backend in backends):
     raise BenchmarkError("Requested backend or runtime is unavailable; available: " +
                          ", ".join(available))

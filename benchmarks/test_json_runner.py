@@ -125,7 +125,7 @@ def testConfiguration():
   with patch.dict(run.os.environ, {"CC": "test-json-cc"}):
     assert run.parseArguments([]).cc == "test-json-cc"
     assert run.parseArguments(["--cc", "explicit-cc"]).cc == "explicit-cc"
-  assert (options.records, options.repeat, options.samples, options.warmups) == (128, 10, 5, 1)
+  assert (options.records, options.repeat, options.samples, options.warmups) == (128, 10, 20, 1)
   for arguments in (["--records", "0"], ["--records", "4097"],
                     ["--repeat", "0"], ["--repeat", "1001"],
                     ["--samples", "4"], ["--samples", "1001"],

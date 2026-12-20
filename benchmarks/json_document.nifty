@@ -1,7 +1,7 @@
 import "../lib/jsondoc"
 
 const Records = 128
-const Repetitions = 10
+const Repetitions = 32
 const ClockId = 6
 
 object Timespec =

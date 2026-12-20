@@ -16,6 +16,8 @@ from run_path_fill import WindowsClock
 
 Root = Path(__file__).resolve().parent.parent
 Workloads = ("dot", "histogram", "chase")
+DefaultSizes = {"dot": 65536, "histogram": 1048576, "chase": 65536}
+DefaultRepetitions = {"dot": 512, "histogram": 8, "chase": 8}
 TimingScope = {
     "dot": "Mutate a[0], signed int16 dot product into int64, store each result.",
     "histogram": "Mutate data[0], clear 256 int64 bins, count bytes into a separate result row per repetition.",
@@ -151,14 +153,15 @@ def build(workload, backend, options, host, env):
 def markdown(report):
     lines = ["# Arithmetic and memory kernels", "",
              f"{report['machine']['system']} {report['machine']['physical_architecture']}; "
-             f"{report['size']} elements, {report['repeat']} repetitions, {report['samples']} samples.", "",
-             "Median microseconds per iteration; every result matches the independent Python oracle.", "",
-             "| Workload | Backend | Median (us) | Min (us) | Max (us) |",
-             "| --- | --- | ---: | ---: | ---: |"]
+             f"{report['samples']} timed samples. Fixed sizes and repetitions are shown per workload.", "",
+             "Best = minimum timed batch divided by its fixed repetition count. Every result matches the independent Python oracle.", "",
+             "| Workload | Backend | Elements | Repetitions | Best batch (us) | Best (us/op) | Median (us/op) | Max (us/op) |",
+             "| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |"]
     for result in report["results"]:
         stats = result["timing"]
-        lines.append(f"| {result['workload']} | {result['backend']} | {stats['median']/1000:.3f} | "
-                     f"{stats['min']/1000:.3f} | {stats['max']/1000:.3f} |")
+        repeat = report["repetitions"][result["workload"]]
+        lines.append(f"| {result['workload']} | {result['backend']} | {report['sizes'][result['workload']]} | {repeat} | {stats['min']*repeat/1000:.3f} | {stats['min']/1000:.3f} | "
+                     f"{stats['median']/1000:.3f} | {stats['max']/1000:.3f} |")
     return "\n".join(lines) + "\n"
 
 
@@ -166,9 +169,9 @@ def main(arguments=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--workload", default=",".join(Workloads))
     parser.add_argument("--backend")
-    parser.add_argument("--size", type=int, default=65536)
-    parser.add_argument("--repeat", type=int, default=128)
-    parser.add_argument("--samples", type=int, default=7)
+    parser.add_argument("--size", type=int, help="Override fixed sizes: dot/chase=65536, histogram=1048576")
+    parser.add_argument("--repeat", type=int, help="Override fixed counts: dot=512, histogram=8, chase=8")
+    parser.add_argument("--samples", type=int, default=100)
     parser.add_argument("--warmups", type=int, default=1)
     parser.add_argument("--opt", choices=("none", "speed"), default="speed")
     parser.add_argument("--compiler", type=Path, default=Root / ("nifty.exe" if os.name == "nt" else "nifty"))
@@ -178,6 +181,8 @@ def main(arguments=None):
     parser.add_argument("--emit-ir", action="store_true")
     options = parser.parse_args(arguments)
     for name, low, high in (("size", 1, 1048576), ("repeat", 1, 1024), ("samples", 1, 1000), ("warmups", 0, 1000)):
+        if name in ("repeat", "size") and getattr(options, name) is None:
+            continue
         if not low <= getattr(options, name) <= high:
             parser.error(f"--{name} must be in {low}..{high}")
     if not 0 < options.timeout <= 3600:
@@ -222,8 +227,16 @@ def main(arguments=None):
         env["CC"] = options.cc
     results, order = [], []
     # Finish all builds and reference generation before measuring any workload.
-    expected = {w: reference(w, options.size, options.repeat) for w in workloads}
-    results = [build(w, b, options, host, env) for w in workloads for b in backends]
+    requested_size = options.size
+    sizes = {w: requested_size or DefaultSizes[w] for w in workloads}
+    requested_repeat = options.repeat
+    repetitions = {w: requested_repeat or DefaultRepetitions[w] for w in workloads}
+    expected = {w: reference(w, sizes[w], repetitions[w]) for w in workloads}
+    results = []
+    for w in workloads:
+        options.size = sizes[w]
+        options.repeat = repetitions[w]
+        results.extend(build(w, b, options, host, env) for b in backends)
     for w in workloads:
         variants = [r for r in results if r["workload"] == w]
         for round_index in range(options.warmups + options.samples):
@@ -236,7 +249,7 @@ def main(arguments=None):
                 if response.stderr:
                     raise Bench.BenchmarkError(response.stderr.decode("utf-8", "replace"))
                 try:
-                    sample = parse_output(response.stdout, w, options.size, options.repeat, expected[w])
+                    sample = parse_output(response.stdout, w, sizes[w], repetitions[w], expected[w])
                 except Bench.BenchmarkError as error:
                     raise Bench.BenchmarkError(f"{w}/{result['backend']}: {error}") from error
                 if round_index >= options.warmups:
@@ -245,7 +258,8 @@ def main(arguments=None):
         result["timing"] = Bench.summarize([s["ns_per_iteration"] for s in result["samples"]])
     if any(digest(p) != value for p, value in fingerprints.items()):
         raise Bench.BenchmarkError("Input changed during measurement; results discarded")
-    report = dict(schema="nifty-kernels-v1", machine=host, size=options.size, repeat=options.repeat,
+    report = dict(schema="nifty-kernels-v1", machine=host, size=requested_size, sizes=sizes, repeat=requested_repeat,
+                  repetitions=repetitions,
                   samples=options.samples, warmups=options.warmups, opt=options.opt,
                   timing_scope=TimingScope, source_sha256=fingerprints, sample_order=order,
                   cc=Bench.optionalCommand([options.cc, "--version"]) if options.cc else None,

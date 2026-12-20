@@ -252,7 +252,7 @@ uint64_t jsonDocumentDigest(const JsonDocument *doc) { return docVisit(doc,0,0);
 #define RECORDS 128
 #endif
 #ifndef REPETITIONS
-#define REPETITIONS 10
+#define REPETITIONS 32
 #endif
 #ifndef CLOCK_ID
 #define CLOCK_ID CLOCK_MONOTONIC

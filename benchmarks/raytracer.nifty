@@ -1,7 +1,7 @@
 # Ported from Nimkey's float64 vmath raytracer under the attached license.
 # The runner changes workload constants and the host monotonic clock ID.
 const ImageSize = 64
-const Repetitions = 1
+const Repetitions = 8
 const EmitPixels = 1
 const ClockId = 6
 const MaxDepth = 5
@@ -266,6 +266,8 @@ proc channel(value: float64): uint8 =
   let roundedValue = round(value * 255.0)
   let rounded = roundedValue.toInt
   let wrapped = rounded % 256
+  if wrapped < 0:
+    return wrapped + 256
   return wrapped
 
 proc render(pixels: var array[ChannelCount, uint8], camera: Camera) =

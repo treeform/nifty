@@ -56,14 +56,15 @@ algorithm. Every coverage count in all 16 phases must match exactly in
 every process. Every timed fill must also match its phase's checksum.
 No timing report is written after a failed check.
 
-Defaults are 128x128 pixels, 256 fills per process, one warmup process, and
-five measured processes per backend. Order rotates each round. `--size`
+Defaults are 128x128 pixels, 32 fills per process, one warmup process, and
+100 measured processes per backend. The headline is the minimum batch time
+divided by 32; the full batch time is also displayed. Order rotates each round. `--size`
 accepts 16 through 512; `--repeat`, `--samples`, and `--warmups` adjust the
 workload. Use small counts for an exploratory smoke check.
 
 Results go under `benchmarks/output/path-fill`, ignored by Git:
 
-- `results.md`: median/minimum/maximum microseconds per fill, fills per second,
+- `results.md`: best/median/maximum microseconds per fill, best batch time, fills per second,
   and separate build times.
 - `results.json`: raw timings, clock fields, sample order, host/toolchain
   details, source/executable hashes, phase checksums, and coverage hashes.

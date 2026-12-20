@@ -56,8 +56,9 @@ startup, and output are excluded. This is a fixed shallow workload rather than
 a general claim about JSON performance. The hand C reference uses the same
 pooled representation, with its own parser and traversal implementation.
 
-The runner rotates variants through one warmup and seven measured processes
-by default, with 50 complete cycles per process. Every repeated checksum must
+The runner rotates variants through one warmup and 100 measured processes
+by default, with 32 complete cycles per process. The headline is the minimum
+batch time divided by 32; total batch time is also displayed. Every repeated checksum must
 match Python's independent JSON oracle before results are published.
 `--records`, `--repeat`, `--samples`, and `--warmups` adjust the workload.
 `--opt none` disables Nifty's AST and IR speed optimizations; the external C

@@ -11,6 +11,21 @@
 #include <time.h>
 #include <inttypes.h>
 #include <stddef.h>
+#ifdef _WIN32
+#include <windows.h>
+static int rayClock(int unused, struct timespec *stamp) {
+  (void)unused;
+  LARGE_INTEGER frequency, counter;
+  if (!QueryPerformanceFrequency(&frequency) || frequency.QuadPart <= 0 ||
+      !QueryPerformanceCounter(&counter) || counter.QuadPart < 0) return -1;
+  int64_t remainder = counter.QuadPart % frequency.QuadPart;
+  if (remainder > 9223372036LL) return -1;
+  stamp->tv_sec = counter.QuadPart / frequency.QuadPart;
+  stamp->tv_nsec = (long)(remainder * 1000000000LL / frequency.QuadPart);
+  return 0;
+}
+#define clock_gettime rayClock
+#endif
 
 typedef struct { double x, y, z; } Vec3;
 typedef struct { Vec3 forward, right, up, pos; } Camera;
@@ -33,7 +48,7 @@ typedef struct {
 #define IMAGE_SIZE 64
 #endif
 #ifndef REPETITIONS
-#define REPETITIONS 1
+#define REPETITIONS 8
 #endif
 #ifndef CLOCK_ID
 #define CLOCK_ID CLOCK_MONOTONIC

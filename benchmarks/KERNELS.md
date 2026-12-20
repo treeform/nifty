@@ -30,8 +30,12 @@ python benchmarks/test_kernels.py
 python benchmarks/test_kernels.py --integration
 ```
 
-Defaults: 65,536 elements, 128 repetitions per process, one warmup process,
-seven measured processes per implementation. All builds finish before timing;
+Defaults: dot product uses 65,536 elements and 512 repetitions; histogram uses
+1,048,576 bytes and 8 repetitions; indexed chain uses 65,536 links and 8
+repetitions. Each implementation gets one warmup and 100 measured processes.
+The headline is the minimum batch time divided by its repetition count, with
+the full batch time shown alongside it. These are fixed settings; see
+[timing](TIMING.md). All builds finish before timing;
 implementation order rotates each round. Default implementations on AMD64:
 `hand-asm,hand-c,c,amd64`. Use `--backend`, `--workload`, `--size`, `--repeat`,
 `--samples`, `--warmups`, `--compiler`, `--cc`, `--opt`, and `--output` to select

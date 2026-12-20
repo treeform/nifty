@@ -233,11 +233,29 @@ int snappyUncompress(const uint8_t *input, size_t length,
 #endif
 
 #ifndef SNAPPY_NO_MAIN
+#ifdef _WIN32
+#include <windows.h>
+static int snappyClock(int unused, struct timespec *stamp) {
+  (void)unused;
+  LARGE_INTEGER frequency, counter;
+  if (!QueryPerformanceFrequency(&frequency) || frequency.QuadPart <= 0 ||
+      !QueryPerformanceCounter(&counter) || counter.QuadPart < 0) return -1;
+  int64_t remainder = counter.QuadPart % frequency.QuadPart;
+  if (remainder > 9223372036LL) return -1;
+  stamp->tv_sec = counter.QuadPart / frequency.QuadPart;
+  stamp->tv_nsec = (long)(remainder * 1000000000LL / frequency.QuadPart);
+  return 0;
+}
+#define clock_gettime snappyClock
+#endif
 #ifndef SNAPPY_SIZE
 #define SNAPPY_SIZE 262144
 #endif
 #ifndef SNAPPY_REPETITIONS
-#define SNAPPY_REPETITIONS 10
+#define SNAPPY_REPETITIONS 1
+#endif
+#ifndef SNAPPY_BATCH_REPETITIONS
+#define SNAPPY_BATCH_REPETITIONS 100
 #endif
 #ifndef SNAPPY_CLOCK_ID
 #define SNAPPY_CLOCK_ID CLOCK_MONOTONIC
@@ -278,17 +296,21 @@ static int run(int kind) {
   if (decoded.len != size || (size && memcmp(input, decoded.data, size))) {
     puts("mismatch"); goto cleanup;
   }
-  printf("NIFTY_SNAPPY_V1\nkind %d\nsize %zu\nrepeat %d\ncompressed_hex ",
-         kind, size, SNAPPY_REPETITIONS);
+  printf("NIFTY_SNAPPY_V2\nkind %d\nsize %zu\nrepeat %d\nbatch_repeat %d\ncompressed_hex ",
+         kind, size, SNAPPY_REPETITIONS, SNAPPY_BATCH_REPETITIONS);
   for (size_t i = 0; i < compressed.len; ++i) printf("%02x", compressed.data[i]);
   putchar('\n');
   for (int i = 0; i < SNAPPY_REPETITIONS; ++i) {
     struct timespec cs = {0}, ce = {0}, ds = {0}, de = {0};
     int ca = clock_gettime(SNAPPY_CLOCK_ID, &cs);
-    int cok = snappyCompress(input, size, &compressed);
+    int cok = 0;
+    for (int batch = 0; batch < SNAPPY_BATCH_REPETITIONS; ++batch)
+      cok |= snappyCompress(input, size, &compressed);
     int cb = clock_gettime(SNAPPY_CLOCK_ID, &ce);
     int da = clock_gettime(SNAPPY_CLOCK_ID, &ds);
-    int dok = snappyUncompress(compressed.data, compressed.len, &decoded, size);
+    int dok = 0;
+    for (int batch = 0; batch < SNAPPY_BATCH_REPETITIONS; ++batch)
+      dok |= snappyUncompress(compressed.data, compressed.len, &decoded, size);
     int db = clock_gettime(SNAPPY_CLOCK_ID, &de);
     if (cok || dok || decoded.len != size ||
         (size && memcmp(input, decoded.data, size))) {
