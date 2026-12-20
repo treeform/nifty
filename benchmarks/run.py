@@ -16,6 +16,8 @@ import sys
 import time
 import zlib
 
+from benchmark_lock import benchmark_lock, run_process, LockError
+
 Backends = ("c", "arm64", "amd64", "wasm64", "interp")
 RayBackends = ("hand-asm", "c-straight") + Backends
 StraightCFlags = ["-O2", "-pthread", "-fno-strict-aliasing", "-ffp-contract=off"]
@@ -28,13 +30,13 @@ class BenchmarkError(Exception):
 
 def runCommand(command, timeout, env=None):
   """Run one bounded command and return output and wall duration."""
-  started = time.perf_counter_ns()
   try:
-    result = subprocess.run(command, capture_output=True, timeout=timeout,
-                            env=env, check=False)
-  except (OSError, subprocess.TimeoutExpired) as error:
+    with benchmark_lock(command[0], env=env):
+      started = time.perf_counter_ns()
+      result = run_process(command, timeout=timeout, env=env)
+      wallNs = time.perf_counter_ns() - started
+  except (OSError, subprocess.TimeoutExpired, LockError) as error:
     raise BenchmarkError(f"Cannot run {command[0]}: {error}") from error
-  wallNs = time.perf_counter_ns() - started
   if result.returncode:
     detail = (result.stderr + result.stdout).decode("utf-8", "replace")[-8000:]
     raise BenchmarkError(
