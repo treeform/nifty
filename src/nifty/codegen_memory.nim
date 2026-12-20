@@ -76,8 +76,8 @@ static bool $N_reserve($N *s, int64_t k) {
   if ownsElements:
     g.put "  for (int64_t i = s->m_len; i > 0; --i)"
     g.put "    ni_drop_" & child & "(&s->m_data[i - 1]);"
-  g.put "  if (s->m_len > 0)"
-  g.put "    memset(s->m_data, 0, (size_t)s->m_len * sizeof(*s->m_data));"
+    g.put "  if (s->m_len > 0)"
+    g.put "    memset(s->m_data, 0, (size_t)s->m_len * sizeof(*s->m_data));"
   g.put "  s->m_len = 0;"
   g.put "}"
   g.put "static void " & drop & "(" & n & " *s) {"

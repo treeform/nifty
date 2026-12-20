@@ -1,0 +1,186 @@
+# Exercises bulk byte copy, overlapping forward match expansion, stride-4
+# little-endian word scanning, and variable power-of-two division/remainder.
+
+func loadWordLE(buf: string, pos: int): 0 .. 4294967295 =
+  if pos >= 0 and pos <= 4294967295 and pos < buf.len - 3:
+    let b = pos + 1
+    let c = pos + 2
+    let d = pos + 3
+    if pos < buf.len and b < buf.len and c < buf.len and d < buf.len:
+      return buf[pos] + buf[b] * 256 + buf[c] * 65536 + buf[d] * 16777216
+  return 0
+
+proc copySpan(src: string, dst: var string, cursor: var int, start: int, count: int): bool =
+  if count < 0 or count > 256 or start < 0 or start > 4294967295:
+    return false
+  var cur = cursor
+  for i in 0 ..< count:
+    let idx = start + i
+    if idx < 0 or idx >= src.len or cur < 0 or cur >= dst.len or cur >= 9223372036854775807:
+      cursor = cur
+      return false
+    dst[cur] = src[idx]
+    cur = cur + 1
+  cursor = cur
+  return true
+
+proc expandOverlap(buf: var string, lo: int, hi: int, dist: int): bool =
+  if lo < 0 or hi < lo or hi > 512 or dist <= 0 or dist > 512:
+    return false
+  for d in lo ..< hi:
+    if d >= buf.len:
+      return false
+    let s = d - dist
+    if s < 0 or s >= buf.len:
+      return false
+    buf[d] = buf[s]
+  return true
+
+proc scanWordsCap(buf: string, baseA: int, baseB: int, finish: int, capIdx: var int): bool =
+  if baseA < 0 or baseA > 4294967295 or baseB < 0 or baseB > 4294967295 or finish < 4 or finish > 4294967295:
+    return false
+  var matched: 0 .. 256 = 0
+  while matched <= finish - 4 max 64:
+    let a = baseA + matched
+    let b = baseB + matched
+    if loadWordLE(buf, a) != loadWordLE(buf, b):
+      break
+    if matched > 40:
+      capIdx = matched
+      return false
+    matched = matched + 4
+  capIdx = matched
+  return true
+
+proc scanWordsLimitedTrips(buf: string, baseA: int, baseB: int, finish: int): int =
+  if baseA < 0 or baseA > 4294967295 or baseB < 0 or baseB > 4294967295 or finish < 4 or finish > 4294967295:
+    return -1
+  var matched: 0 .. 256 = 4
+  while matched <= finish - 4 max 3:
+    let a = baseA + matched
+    let b = baseB + matched
+    if loadWordLE(buf, a) != loadWordLE(buf, b):
+      break
+    matched = matched + 4
+  return matched
+
+func testPow2Ops(): int =
+  var divVal: 1 .. 16777216 = 16777216
+  var acc: 0 .. 1000000006 = 0
+  for step in 0 ..< 8:
+    let sample: 0 .. 2147483647 = 123456789 + step * 997
+    let q = sample / divVal
+    let r = sample % divVal
+    if q * divVal + r != sample:
+      return -1
+    acc = (acc + q + r) % 1000000007
+    if divVal >= 8:
+      divVal = divVal / 8
+  return acc
+
+proc runAll() =
+  var src: string
+  var dst: string
+  if not src.resize(128):
+    echo "alloc fail"
+    return
+  if not dst.resize(128):
+    echo "alloc fail"
+    return
+  for i in 0 ..< 128:
+    if i >= 0 and i < src.len:
+      src[i] = (i * 37 + 13) % 256
+
+  # 1. Cross-copy across all tail sizes + mid-loop capacity exhaustion.
+  let sizes = [0, 1, 2, 3, 4, 7, 8, 9, 15, 16, 17, 31, 32, 33, 64, 97]
+  var copyOk = true
+  for si in 0 ..< 16:
+    let n = sizes[si]
+    for j in 0 ..< 128:
+      if j >= 0 and j < dst.len:
+        dst[j] = 250
+    var cur = 5
+    if not copySpan(src, dst, cur, 3, n) or cur != 5 + n:
+      copyOk = false
+    for j in 0 ..< 128:
+      if j >= 0 and j < dst.len and j < src.len:
+        var expected = 250
+        if j >= 5 and j < 5 + n and 3 + (j - 5) < src.len:
+          expected = src[3 + (j - 5)]
+        if dst[j] != expected:
+          copyOk = false
+  var shortDst: string
+  if not shortDst.resize(10):
+    echo "alloc fail"
+    return
+  for j in 0 ..< 10:
+    if j >= 0 and j < shortDst.len:
+      shortDst[j] = 99
+  var shortCur = 6
+  let shortRes = copySpan(src, shortDst, shortCur, 2, 12)
+  if shortRes or shortCur != 10:
+    copyOk = false
+  for j in 0 ..< 4:
+    if 6 + j < shortDst.len and 2 + j < src.len and shortDst[6 + j] != src[2 + j]:
+      copyOk = false
+  echo "copy:", copyOk
+
+  # 2. Overlapping forward match expansion across short & wide distances.
+  let dists = [1, 2, 3, 4, 5, 7, 8, 16, 33]
+  var expandOk = true
+  for di in 0 ..< 9:
+    let dist = dists[di]
+    for span in 1 .. 68:
+      for j in 0 ..< 128:
+        if j >= 0 and j < dst.len:
+          dst[j] = (j * 17 + 5) % 251
+      if not expandOverlap(dst, 35, 35 + span, dist):
+        expandOk = false
+      for j in 0 ..< span:
+        let pos = 35 + j
+        let seedPos = 35 - dist + (j % dist)
+        if pos < dst.len and seedPos >= 0 and seedPos < dst.len:
+          if dst[pos] != ((seedPos * 17 + 5) % 251):
+            expandOk = false
+  if expandOverlap(dst, 4, 12, 5):
+    expandOk = false
+  echo "expand:", expandOk
+
+  # 3. Stride-4 word scan mismatches at every single byte offset 0 .. 40 + cap/trip fallbacks.
+  var scanBuf: string
+  if not scanBuf.resize(160):
+    echo "alloc fail"
+    return
+  var scanOk = true
+  for mismatchAt in 0 .. 40:
+    for j in 0 ..< 60:
+      let v = (j * 29 + 7) % 256
+      if 10 + j < scanBuf.len and 80 + j < scanBuf.len:
+        scanBuf[10 + j] = v
+        scanBuf[80 + j] = v
+    if 80 + mismatchAt < scanBuf.len:
+      scanBuf[80 + mismatchAt] = (scanBuf[80 + mismatchAt] + 1) % 256
+    var got = -1
+    let ok = scanWordsCap(scanBuf, 10, 80, 44, got)
+    let expectedWords = (mismatchAt / 4) * 4
+    if not ok or got != expectedWords:
+      scanOk = false
+  # Cap guard trigger when match exceeds 40 (`matched > 40` at `matched == 44`):
+  for j in 0 ..< 60:
+    let v = (j * 11 + 3) % 256
+    if 10 + j < scanBuf.len and 80 + j < scanBuf.len:
+      scanBuf[10 + j] = v
+      scanBuf[80 + j] = v
+  var capGot = -1
+  if scanWordsCap(scanBuf, 10, 80, 56, capGot) or capGot != 44:
+    scanOk = false
+  # Max-trips fallback (`max 3` starting at `matched = 4` stops at `4 + 3*4 = 16`):
+  if scanWordsLimitedTrips(scanBuf, 10, 80, 56) != 16:
+    scanOk = false
+  echo "scan:", scanOk
+
+  # 4. Variable power-of-two division and remainder.
+  echo "pow2:", testPow2Ops()
+
+thread main() =
+  runAll()

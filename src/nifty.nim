@@ -23,7 +23,7 @@ proc compileToC*(src: string, moduleName: string, dir = "",
   ## Compile nifty source text (plus its imports) to a C translation unit.
   var m = checkedModule(src, moduleName, dir, defines = defines)
   if optimization == SpeedOptimization:
-    m = unrollNative(m)
+    m = unrollNative(m, foldProven = true)
   lastExternLibs = @[]
   for lib in m.externLibs:
     if lib notin ["libc", "nifty"]:
@@ -44,17 +44,18 @@ proc compileToWasm*(src: string, moduleName = "input", dir = "",
   var checked = checkedModule(src, moduleName, dir, portableIo = true,
     defines = defines)
   if optimization == SpeedOptimization:
-    checked = unrollNative(checked)
-  buildWasmProgram(lowerNative(checked, moduleName, portableIo = true),
-    optimization).bytes
+    checked = unrollNative(checked, foldProven = true)
+  buildWasmProgram(lowerNative(checked, moduleName, portableIo = true,
+    optSpeed = optimization == SpeedOptimization), optimization).bytes
 
 proc interpretSource*(src: string, moduleName = "input", dir = "",
     optimization = SpeedOptimization) =
   ## Checks and interprets source using the optimized native IR pipeline.
   var checked = checkedModule(src, moduleName, dir)
   if optimization == SpeedOptimization:
-    checked = unrollNative(checked)
-  runInterpreted(lowerNative(checked, moduleName), optimization)
+    checked = unrollNative(checked, foldProven = true)
+  runInterpreted(lowerNative(checked, moduleName,
+    optSpeed = optimization == SpeedOptimization), optimization)
 
 when isMainModule:
   import std/[os, osproc, strutils]
@@ -222,8 +223,9 @@ options:
       var checked = checkedModule(source, modName, srcPath.parentDir,
         portableIo = backend == "wasm64", defines = defines)
       if optimization == SpeedOptimization:
-        checked = unrollNative(checked)
-      let plan = lowerNative(checked, modName, portableIo = backend == "wasm64")
+        checked = unrollNative(checked, foldProven = true)
+      let plan = lowerNative(checked, modName, portableIo = backend == "wasm64",
+        optSpeed = optimization == SpeedOptimization)
       if backend == "interp":
         if emission == "--emit-ir":
           stdout.write optimizeNative(plan, optimization).module.dumpModule()

@@ -832,6 +832,47 @@ proc factOrLenName(c: Ctx, e: Expr): string =
   if result == "":
     result = c.capPathName(e)
 
+proc optTokenDepends(token, name: string): bool =
+  token == name or token.startsWith(name & ".") or ("[@" & name & "]") in token
+
+proc optKeyDepends(key, name: string, elementsOnly = false): bool =
+  if not key.startsWith("@opt@"):
+    return false
+  let bar = key.find('|')
+  if bar < 0:
+    return false
+  for token in key[bar + 1 .. ^1].split('|'):
+    if optTokenDepends(token, name):
+      if elementsOnly and (token == name & ".len" or token == name & ".cap"):
+        continue
+      return true
+  false
+
+proc optDiffKey(a, b: string): string =
+  "@opt@diff|" & a & "|" & b
+
+proc optSumDiffKey(a, b, cName: string): string =
+  if a <= b: "@opt@sumdiff|" & a & "|" & b & "|" & cName
+  else: "@opt@sumdiff|" & b & "|" & a & "|" & cName
+
+proc refineOptFact(c: var Ctx, key: string, lo = IntLow, hi = IntHigh,
+    nz = false) =
+  var d = c.facts.getOrDefault(key, fullFact())
+  d.lo = max(d.lo, lo)
+  d.hi = min(d.hi, hi)
+  if nz or d.lo > 0 or d.hi < 0:
+    d.notZero = true
+  c.facts[key] = d
+
+proc setOptPairDiff(c: var Ctx, a, b: string, lo = IntLow, hi = IntHigh,
+    nz = false) =
+  if a == "" or b == "" or a == b:
+    return
+  c.refineOptFact(optDiffKey(a, b), lo, hi, nz)
+  let negLo = if hi == IntHigh: IntLow elif hi == IntLow: IntHigh else: -hi
+  let negHi = if lo == IntLow: IntHigh elif lo == IntHigh: IntLow else: -lo
+  c.refineOptFact(optDiffKey(b, a), negLo, negHi, nz)
+
 proc delFacts(c: var Ctx, name: string) =
   ## Forget everything about a variable: its own fact, its length fact,
   ## and any containment predicates it appears in (either side).
@@ -840,7 +881,8 @@ proc delFacts(c: var Ctx, name: string) =
   c.facts.del name & ".cap"
   var stale: seq[string]
   for k in c.facts.keys:
-    if k.startsWith(name & "@") or k.startsWith(name & ".") or
+    if optKeyDepends(k, name) or
+        k.startsWith(name & "@") or k.startsWith(name & ".") or
         k.endsWith("@" & name) or ("@" & name & "]") in k or
         ("@" & name & "@") in k or ("@" & name & ".") in k or
         ("@diff@" & name) in k or ("@sum@" & name) in k or
@@ -857,6 +899,10 @@ proc delElementFacts(c: var Ctx, name: string) =
   for k in c.facts.keys:
     if k == name & ".len" or k == name & ".cap" or
         k.startsWith(name & "@index") or k.startsWith("@lenAlias@"):
+      continue
+    if k.startsWith("@opt@"):
+      if optKeyDepends(k, name, elementsOnly = true):
+        stale.add k
       continue
     if k.startsWith(name & "@") or k.startsWith(name & ".") or
         k.endsWith("@" & name) or ("@" & name & "]") in k or
@@ -1002,6 +1048,9 @@ proc addCondFacts(c: var Ctx, e: Expr, negated = false) =
     let base = c.stablePathName(e.kids[0])
     if base != "" and e.sval in ["resize", "setLen"]:
       c.facts[base & ".len"] = exprFact(e.kids[1])
+      let targetName = c.factOrLenName(e.kids[1])
+      if targetName != "":
+        c.setOptPairDiff(base & ".len", targetName, lo = 0, hi = 0)
     return
   if e.kind != BinExpr:
     return
@@ -1206,6 +1255,50 @@ proc addCondFacts(c: var Ctx, e: Expr, negated = false) =
       c.applyCmpFact(ln & "@diff@" & rcp.name, relation, rcp.k)
     if ln != "" and rdiv.ok and relation in ["<=", "<"] and exprFact(left).lo >= 0:
       c.applyCmpFact(prodFactKey(ln, rdiv.name), "<=", rdiv.k)
+    let
+      llOpt = c.linearFactExpr(left)
+      rlOpt = c.linearFactExpr(right)
+    if llOpt.ok and rlOpt.ok and llOpt.name != rlOpt.name:
+      let delta = satSub(rlOpt.offset, llOpt.offset)
+      if not delta.ov:
+        case relation
+        of "<":
+          let bound = satSub(delta.v, 1)
+          if not bound.ov:
+            c.setOptPairDiff(llOpt.name, rlOpt.name, hi = bound.v,
+              nz = bound.v < 0)
+        of "<=":
+          c.setOptPairDiff(llOpt.name, rlOpt.name, hi = delta.v)
+        of ">":
+          let bound = satAdd(delta.v, 1)
+          if not bound.ov:
+            c.setOptPairDiff(llOpt.name, rlOpt.name, lo = bound.v,
+              nz = bound.v > 0)
+        of ">=":
+          c.setOptPairDiff(llOpt.name, rlOpt.name, lo = delta.v)
+        of "==":
+          c.setOptPairDiff(llOpt.name, rlOpt.name, lo = delta.v, hi = delta.v,
+            nz = delta.v != 0)
+        of "!=":
+          if delta.v == 0:
+            c.setOptPairDiff(llOpt.name, rlOpt.name, nz = true)
+        else: discard
+    if ln != "" and right.kind == BinExpr and right.sval == "-":
+      let
+        r0 = c.factOrLenName(right.kids[0])
+        r1 = c.factOrLenName(right.kids[1])
+      if r0 != "" and r1 != "":
+        c.applyCmpFact(optSumDiffKey(ln, r1, r0), relation, 0)
+    elif rn != "" and left.kind == BinExpr and left.sval == "-":
+      let
+        l0 = c.factOrLenName(left.kids[0])
+        l1 = c.factOrLenName(left.kids[1])
+      if l0 != "" and l1 != "":
+        c.applyCmpFact(optSumDiffKey(rn, l1, l0), flipCmp(relation), 0)
+    elif rn != "" and lp.ok:
+      c.applyCmpFact(optSumDiffKey(lp.a, lp.b, rn), relation, 0)
+    elif ln != "" and rp.ok:
+      c.applyCmpFact(optSumDiffKey(rp.a, rp.b, ln), flipCmp(relation), 0)
   let f = c.cmpFact(e)
   if f.name == "":
     return
@@ -1272,6 +1365,291 @@ proc collectAssignedExpr(c: Ctx, e: Expr, s: var HashSet[string]) =
           s.incl g
   for k in e.kids:
     c.collectAssignedExpr(k, s)
+
+proc directOptDiff(c: Ctx, a, b: string, found: var bool): Fact =
+  result = fullFact()
+  found = false
+  if a == b:
+    found = true
+    return Fact(lo: 0, hi: 0)
+  for key in [a & "@diff@" & b, optDiffKey(a, b)]:
+    if key in c.facts:
+      let d = c.facts[key]
+      result.lo = max(result.lo, d.lo)
+      result.hi = min(result.hi, d.hi)
+      result.notZero = result.notZero or d.notZero or result.lo > 0 or result.hi < 0
+      found = true
+
+proc addOptDiff(a, b: Fact): Fact =
+  let lo =
+    if a.lo == IntLow or b.lo == IntLow: (v: IntLow, ov: true)
+    else: satAdd(a.lo, b.lo)
+  let hi =
+    if a.hi == IntHigh or b.hi == IntHigh: (v: IntHigh, ov: true)
+    else: satAdd(a.hi, b.hi)
+  result.lo =
+    if not lo.ov: lo.v
+    elif a.lo > 0 and b.lo > 0: IntHigh
+    else: IntLow
+  result.hi =
+    if not hi.ov: hi.v
+    elif a.hi < 0 and b.hi < 0: IntLow
+    else: IntHigh
+  if result.lo > result.hi:
+    return fullFact()
+  result.notZero = result.lo > 0 or result.hi < 0
+
+proc queryOptDiff(c: Ctx, a, b: string): Fact =
+  if a == "" or b == "":
+    return fullFact()
+  if a == b:
+    return Fact(lo: 0, hi: 0)
+  var directFound = false
+  result = c.directOptDiff(a, b, directFound)
+  let sub = subF(c.curFact(a), c.curFact(b))
+  if not sub.ov:
+    result.lo = max(result.lo, sub.f.lo)
+    result.hi = min(result.hi, sub.f.hi)
+    if result.lo > 0 or result.hi < 0:
+      result.notZero = true
+  var
+    outEdges: seq[tuple[mid: string, f: Fact]]
+    inEdges: seq[tuple[mid: string, f: Fact]]
+  let
+    outOptPrefix = "@opt@diff|" & a & "|"
+    outStdPrefix = a & "@diff@"
+    inOptSuffix = "|" & b
+    inStdSuffix = "@diff@" & b
+  for k, f in c.facts:
+    if k.startsWith(outOptPrefix):
+      outEdges.add((k[outOptPrefix.len .. ^1], f))
+    elif not k.startsWith("@") and k.startsWith(outStdPrefix):
+      outEdges.add((k[outStdPrefix.len .. ^1], f))
+    if k.startsWith("@opt@diff|") and k.endsWith(inOptSuffix):
+      let mid = k["@opt@diff|".len ..< k.len - inOptSuffix.len]
+      if "|" notin mid:
+        inEdges.add((mid, f))
+    elif not k.startsWith("@") and k.endsWith(inStdSuffix):
+      let mid = k[0 ..< k.len - inStdSuffix.len]
+      if "@" notin mid:
+        inEdges.add((mid, f))
+  for oe in outEdges:
+    for ie in inEdges:
+      if oe.mid == ie.mid:
+        let s = addOptDiff(oe.f, ie.f)
+        result.lo = max(result.lo, s.lo)
+        result.hi = min(result.hi, s.hi)
+      else:
+        var midFound = false
+        let mf = c.directOptDiff(oe.mid, ie.mid, midFound)
+        if midFound:
+          let s2 = addOptDiff(addOptDiff(oe.f, mf), ie.f)
+          result.lo = max(result.lo, s2.lo)
+          result.hi = min(result.hi, s2.hi)
+  if result.lo > 0 or result.hi < 0:
+    result.notZero = true
+
+proc recordOptBindingFacts(c: var Ctx, name: string, init: Expr) =
+  if name == "" or init.isNil:
+    return
+  var touched: HashSet[string]
+  c.collectAssignedExpr(init, touched)
+  if touched.len > 0:
+    return
+  let lin = c.linearFactExpr(init)
+  if lin.ok and lin.name != name and lin.offset != IntLow:
+    c.setOptPairDiff(name, lin.name, lo = lin.offset, hi = lin.offset,
+      nz = lin.offset != 0)
+    return
+  if init.kind == BinExpr and init.sval in ["+", "-"]:
+    let
+      an = c.factOrLenName(init.kids[0])
+      bn = c.factOrLenName(init.kids[1])
+      af = exprFact(init.kids[0])
+      bf = exprFact(init.kids[1])
+    if an == "" or bn == "":
+      return
+    if init.sval == "+":
+      c.setOptPairDiff(name, an, lo = bf.lo, hi = bf.hi, nz = bf.notZero)
+      c.setOptPairDiff(name, bn, lo = af.lo, hi = af.hi, nz = af.notZero)
+      var derived: seq[tuple[target: string, lo, hi: int64, nz: bool]]
+      for k, sf in c.facts:
+        if not k.startsWith("@opt@sumdiff|"):
+          continue
+        let parts = k["@opt@sumdiff|".len .. ^1].split('|')
+        if parts.len != 3:
+          continue
+        let
+          u = parts[0]
+          v = parts[1]
+          target = parts[2]
+        if (u == an and v == bn) or (u == bn and v == an):
+          derived.add((target, sf.lo, sf.hi, sf.notZero))
+        else:
+          for pair in [(an, bn, u, v), (an, bn, v, u),
+              (bn, an, u, v), (bn, an, v, u)]:
+            if pair[0] == pair[2]:
+              let d = c.queryOptDiff(pair[1], pair[3])
+              if d.lo > IntLow or d.hi < IntHigh:
+                let s = addOptDiff(d, sf)
+                if s.lo > IntLow or s.hi < IntHigh:
+                  derived.add((target, s.lo, s.hi, s.notZero))
+      for item in derived:
+        c.setOptPairDiff(name, item.target, lo = item.lo, hi = item.hi,
+          nz = item.nz)
+    else:
+      c.setOptPairDiff(an, name, lo = bf.lo, hi = bf.hi, nz = bf.notZero)
+      let
+        negLo = if bf.hi == IntHigh or bf.hi == IntLow: IntLow else: -bf.hi
+        negHi = if bf.lo == IntLow: IntHigh else: -bf.lo
+        srcMinusAn = Fact(lo: negLo, hi: negHi, notZero: negLo > 0 or negHi < 0)
+        anPrefix = "@opt@diff|" & an & "|"
+      var subDerived: seq[tuple[target: string, lo, hi: int64, nz: bool]]
+      for k, df in c.facts:
+        if k.startsWith(anPrefix):
+          let target = k[anPrefix.len .. ^1]
+          if target != name and "|" notin target:
+            let s = addOptDiff(srcMinusAn, df)
+            if s.lo > IntLow or s.hi < IntHigh:
+              subDerived.add((target, s.lo, s.hi, s.notZero))
+      for item in subDerived:
+        c.setOptPairDiff(name, item.target, lo = item.lo, hi = item.hi,
+          nz = item.nz)
+      let d = c.queryOptDiff(an, bn)
+      if d.lo > IntLow or d.hi < IntHigh:
+        c.refineOptFact("@opt@val|" & name, lo = d.lo, hi = d.hi,
+          nz = d.notZero)
+
+proc hasPathIndexFact(c: Ctx, path: string, index: Expr): bool =
+  if path == "":
+    return false
+  let constant = c.tryConstEval(index)
+  if constant.known and (path & "@index=" & $constant.val) in c.facts:
+    return true
+  let lin = c.indexOffsetExpr(index)
+  if lin.ok:
+    let key =
+      if lin.offset == 0: path & "@index@" & lin.name
+      elif lin.offset > 0: path & "@index@" & lin.name & "@+" & $lin.offset
+      else: path & "@index@" & lin.name & "@-" & $(-lin.offset)
+    if key in c.facts:
+      return true
+    let prefix = path & "@index@" & lin.name
+    if lin.offset <= 0 and prefix in c.facts:
+      return true
+    let plusPrefix = prefix & "@+"
+    for k in c.facts.keys:
+      if k.startsWith(plusPrefix):
+        try:
+          let m = parseBiggestInt(k[plusPrefix.len .. ^1])
+          if lin.offset <= m:
+            return true
+        except ValueError:
+          discard
+  false
+
+proc recordProvenComparison(c: Ctx, e: Expr) =
+  if e.isNil or e.kind != BinExpr or e.kids.len != 2:
+    return
+  var touched: HashSet[string]
+  c.collectAssignedExpr(e, touched)
+  if touched.len > 0:
+    return
+  let
+    left = e.kids[0]
+    right = e.kids[1]
+    ln = c.factOrLenName(left)
+    rn = c.factOrLenName(right)
+  var
+    af = exprFact(left)
+    bf = exprFact(right)
+  if ln != "" and ("@opt@val|" & ln) in c.facts:
+    let vf = c.facts["@opt@val|" & ln]
+    af.lo = max(af.lo, vf.lo)
+    af.hi = min(af.hi, vf.hi)
+    af.notZero = af.notZero or vf.notZero or af.lo > 0 or af.hi < 0
+  if rn != "" and ("@opt@val|" & rn) in c.facts:
+    let vf = c.facts["@opt@val|" & rn]
+    bf.lo = max(bf.lo, vf.lo)
+    bf.hi = min(bf.hi, vf.hi)
+    bf.notZero = bf.notZero or vf.notZero or bf.lo > 0 or bf.hi < 0
+  var yes, no = false
+  proc evalRel(op: string, lo, hi: int64, nz: bool, yes, no: var bool) =
+    case op
+    of "<":
+      if hi < 0: yes = true
+      elif lo >= 0: no = true
+    of "<=":
+      if hi <= 0: yes = true
+      elif lo > 0: no = true
+    of ">":
+      if lo > 0: yes = true
+      elif hi <= 0: no = true
+    of ">=":
+      if lo >= 0: yes = true
+      elif hi < 0: no = true
+    of "==":
+      if lo == 0 and hi == 0: yes = true
+      elif hi < 0 or lo > 0 or nz: no = true
+    of "!=":
+      if hi < 0 or lo > 0 or nz: yes = true
+      elif lo == 0 and hi == 0: no = true
+    else: discard
+  let sub = subF(af, bf)
+  if not sub.ov:
+    evalRel(e.sval, sub.f.lo, sub.f.hi,
+      sub.f.lo > 0 or sub.f.hi < 0 or
+        (af.notZero and bf.lo == 0 and bf.hi == 0) or
+        (bf.notZero and af.lo == 0 and af.hi == 0), yes, no)
+  else:
+    case e.sval
+    of "<":
+      yes = af.hi < bf.lo
+      no = af.lo >= bf.hi
+    of "<=":
+      yes = af.hi <= bf.lo
+      no = af.lo > bf.hi
+    of ">":
+      yes = af.lo > bf.hi
+      no = af.hi <= bf.lo
+    of ">=":
+      yes = af.lo >= bf.hi
+      no = af.hi < bf.lo
+    of "==":
+      yes = af.lo == af.hi and bf.lo == bf.hi and af.lo == bf.lo
+      no = af.hi < bf.lo or bf.hi < af.lo
+    of "!=":
+      no = af.lo == af.hi and bf.lo == bf.hi and af.lo == bf.lo
+      yes = af.hi < bf.lo or bf.hi < af.lo
+    else: discard
+  if not (yes or no):
+    let rlt = c.resolveLenTarget(right)
+    if rlt.ok and rlt.offset == 0 and c.hasPathIndexFact(rlt.path, left):
+      evalRel(e.sval, IntLow, -1, true, yes, no)
+    let llt = c.resolveLenTarget(left)
+    if not (yes or no) and llt.ok and llt.offset == 0 and
+        c.hasPathIndexFact(llt.path, right):
+      evalRel(e.sval, 1, IntHigh, true, yes, no)
+  if not (yes or no):
+    let
+      ll = c.linearFactExpr(left)
+      rl = c.linearFactExpr(right)
+    if ll.ok and rl.ok:
+      let
+        d = c.queryOptDiff(ll.name, rl.name)
+        off = satSub(ll.offset, rl.offset)
+      if not off.ov and (d.lo > IntLow or d.hi < IntHigh or d.notZero):
+        let
+          lo = if d.lo == IntLow: (v: IntLow, ov: true) else: satAdd(d.lo, off.v)
+          hi = if d.hi == IntHigh: (v: IntHigh, ov: true) else: satAdd(d.hi, off.v)
+        let
+          effLo = if lo.ov: IntLow else: lo.v
+          effHi = if hi.ov: IntHigh else: hi.v
+          effNz = effLo > 0 or effHi < 0 or (off.v == 0 and d.notZero)
+        evalRel(e.sval, effLo, effHi, effNz, yes, no)
+  if yes or no:
+    e.provenBoolKnown = true
+    e.provenBool = yes
 
 proc collectAssigned(c: Ctx, body: seq[Stmt], s: var HashSet[string]) =
   ## Names a body might change: assignment targets, var arguments, and
@@ -2569,6 +2947,8 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
           err(e.line, "'" & e.sval & "' needs int, string, or set operands, got " &
             $a & " and " & $b)
         e.typ = Typ(kind: BoolType)
+        if a.kind == IntType and b.kind == IntType and not a.opt and not b.opt:
+          c.recordProvenComparison(e)
       of "==", "!=":
         let bothStrings = a.kind in {StringType, StringLitType} and
           b.kind in {StringType, StringLitType} and not a.opt and not b.opt
@@ -2589,6 +2969,8 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
           err(e.line, "'" & e.sval & "' needs two ints, bools, strings, sets, seqs, arrays, or tables, got " &
             $a & " and " & $b)
         e.typ = Typ(kind: BoolType)
+        if a.kind == IntType and b.kind == IntType and not a.opt and not b.opt:
+          c.recordProvenComparison(e)
       else:
         err(e.line, "internal: unknown operator " & e.sval)
   of IndexExpr:
@@ -2849,7 +3231,8 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
         if fk == keepLen or fk == keepCap or
             (keepIdxPrefix != "" and fk.startsWith(keepIdxPrefix)):
           continue
-        if fk.endsWith("@" & mutationRoot.sval) or
+        if optKeyDepends(fk, mutationRoot.sval) or
+            fk.endsWith("@" & mutationRoot.sval) or
             ("@" & mutationRoot.sval & ".") in fk or
             fk.startsWith(mutationRoot.sval & "@index") or
             fk.startsWith(mutationRoot.sval & ".["):
@@ -3918,6 +4301,8 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
           c.facts[s.name] = initFact
     elif t.kind == IntType:
       c.facts[s.name] = initFact
+      if s.init != nil:
+        c.recordOptBindingFacts(s.name, s.init)
       if s.kind == LetStmt and s.init != nil:
         let lt = c.resolveLenTarget(s.init)
         if lt.ok and lt.offset == 0:
@@ -4100,6 +4485,7 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
             c.facts[s.lhs.sval] = exprFact(s.rhs)
       elif c.factName(s.lhs) != "":
         c.facts[s.lhs.sval] = exprFact(s.rhs)
+        c.recordOptBindingFacts(s.lhs.sval, s.rhs)
     else:
       # Indexed writes can overlap any constant-index tag proof, while
       # element replacement leaves the container's length unchanged.
@@ -4285,14 +4671,17 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
     if loBoundName != "" and loBoundName notin assigned:
       c.facts[s.name & "@diff@" & loBoundName] = Fact(lo: 0, hi: IntHigh)
       c.facts[loBoundName & "@diff@" & s.name] = Fact(lo: IntLow, hi: 0)
+      c.setOptPairDiff(s.name, loBoundName, lo = 0, hi = IntHigh)
     let hiBoundName = c.factOrLenName(s.hi)
     if hiBoundName != "" and hiBoundName notin assigned:
       if s.inclusive or s.descending:
         c.facts[hiBoundName & "@diff@" & s.name] = Fact(lo: 0, hi: IntHigh)
         c.facts[s.name & "@diff@" & hiBoundName] = Fact(lo: IntLow, hi: 0)
+        c.setOptPairDiff(hiBoundName, s.name, lo = 0, hi = IntHigh)
       else:
         c.facts[hiBoundName & "@diff@" & s.name] = Fact(lo: 1, hi: IntHigh, notZero: true)
         c.facts[s.name & "@diff@" & hiBoundName] = Fact(lo: IntLow, hi: -1, notZero: true)
+        c.setOptPairDiff(hiBoundName, s.name, lo = 1, hi = IntHigh, nz = true)
     if not s.descending:
       let lt = c.resolveLenTarget(s.hi)
       if lt.ok and lt.offset <= 0:
@@ -4492,6 +4881,15 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
       # the lock and write before we ever hold it again.
       var stale: seq[string]
       for k in c.facts.keys:
+        if k.startsWith("@opt@"):
+          let bar = k.find('|')
+          if bar >= 0:
+            for token in k[bar + 1 .. ^1].split('|'):
+              let root = token.split(".")[0]
+              if root in c.sharedProt and s.name in c.sharedProt[root]:
+                stale.add k
+                break
+          continue
         let root = k.split("@")[0].split(".")[0]
         let dependency = if "@" in k: k.split("@")[^1] else: ""
         if (root in c.sharedProt and s.name in c.sharedProt[root]) or

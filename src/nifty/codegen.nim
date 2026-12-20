@@ -3,7 +3,7 @@
 ## forward prototypes: definitions appear in call order.
 
 import std/[math, strutils, tables, sets, sequtils]
-import common, types, semantics, echolowering, standardbridges
+import common, types, semantics, echolowering, standardbridges, bulkloops
 
 type
   Gen = object
@@ -295,7 +295,15 @@ proc genExpr(g: var Gen, e: Expr): string =
     of "shl": "((int64_t)((uint64_t)(" & a & ") << (uint64_t)(" & b & ")))"
     of "shr": "((int64_t)((uint64_t)(" & a & ") >> (uint64_t)(" & b & ")))"
     else:
-      if isFloat or e.kids[0].typ.kind == OpaqueType:
+      if e.pow2Divisor and e.sval == "/":
+        "((int64_t)((uint64_t)(" & a & ") >> ni_ctz64((uint64_t)(" & b & "))))"
+      elif e.pow2Divisor and e.sval == "%":
+        "((int64_t)((uint64_t)(" & a & ") & ((uint64_t)(" & b & ") - 1ULL)))"
+      elif e.sval in ["/", "%"] and e.typ != nil and e.typ.kind == IntType and
+          e.kids[0].rlo >= 0 and e.kids[0].rhi >= e.kids[0].rlo and
+          e.kids[1].rlo > 0 and e.kids[1].rhi >= e.kids[1].rlo:
+        "((int64_t)((uint64_t)(" & a & ") " & e.sval & " (uint64_t)(" & b & ")))"
+      elif isFloat or e.kids[0].typ.kind == OpaqueType:
         "(" & a & " " & e.sval & " " & b & ")"
       else:
         "((int64_t)" & a & " " & e.sval & " (int64_t)" & b & ")"
@@ -773,6 +781,14 @@ proc genOrdered(g: var Gen, e: Expr): string =
         "((int64_t)((uint64_t)(" & a & ") << (uint64_t)(" & b & ")))"
       elif e.sval == "shr":
         "((int64_t)((uint64_t)(" & a & ") >> (uint64_t)(" & b & ")))"
+      elif e.pow2Divisor and e.sval == "/":
+        "((int64_t)((uint64_t)(" & a & ") >> ni_ctz64((uint64_t)(" & b & "))))"
+      elif e.pow2Divisor and e.sval == "%":
+        "((int64_t)((uint64_t)(" & a & ") & ((uint64_t)(" & b & ") - 1ULL)))"
+      elif e.sval in ["/", "%"] and e.typ != nil and e.typ.kind == IntType and
+          e.kids[0].rlo >= 0 and e.kids[0].rhi >= e.kids[0].rlo and
+          e.kids[1].rlo > 0 and e.kids[1].rhi >= e.kids[1].rlo:
+        "((int64_t)((uint64_t)(" & a & ") " & e.sval & " (uint64_t)(" & b & ")))"
       elif e.kids[0].typ != nil and e.kids[0].typ.kind in {FloatType, OpaqueType}:
         "(" & a & " " & e.sval & " " & b & ")"
       else:
@@ -1191,65 +1207,227 @@ proc genStmt(g: var Gen, s: Stmt) =
         dec g.ind
         g.put "}"
   of WhileStmt:
-    if g.hasEffects(s.cond):
-      # The condition re-runs every iteration with defined order:
-      # evaluate it inside the loop, then decide.
-      g.put "{"
-      inc g.ind
-      if s.maxTrips > 0:
+    proc emitScalarWhile(g: var Gen, s: Stmt) =
+      if g.hasEffects(s.cond):
+        # The condition re-runs every iteration with defined order:
+        # evaluate it inside the loop, then decide.
+        g.put "{"
+        inc g.ind
+        if s.maxTrips > 0:
+          let ctr = "ni_trips" & $g.tmpN
+          inc g.tmpN
+          g.put "for (int64_t " & ctr & " = 0; " & ctr & " < " &
+            $s.maxTrips & "LL; ++" & ctr & ") {"
+        else:
+          g.put "for (;;) {"
+        inc g.ind
+        let condFloor = g.markDropFloor()
+        let cnd = g.genOrdered(s.cond)
+        g.flushTempDrops(condFloor)
+        g.put "if (!(" & cnd & ")) break;"
+        g.genBody(s.body, s.bodyScope)
+        dec g.ind
+        g.put "}"
+        dec g.ind
+        g.put "}"
+      elif s.maxTrips > 0:
+        # `while cond max N` is bounded by construction: the loop also
+        # stops after N iterations (even across continue).
         let ctr = "ni_trips" & $g.tmpN
         inc g.tmpN
         g.put "for (int64_t " & ctr & " = 0; " & ctr & " < " &
-          $s.maxTrips & "LL; ++" & ctr & ") {"
+          $s.maxTrips & "LL && " & g.genCond(s.cond) & "; ++" & ctr & ") {"
+        g.genBlock(s.body, s.bodyScope)
+        g.put "}"
       else:
-        g.put "for (;;) {"
-      inc g.ind
-      let condFloor = g.markDropFloor()
-      let cnd = g.genOrdered(s.cond)
-      g.flushTempDrops(condFloor)
-      g.put "if (!(" & cnd & ")) break;"
-      g.genBody(s.body, s.bodyScope)
-      dec g.ind
-      g.put "}"
-      dec g.ind
-      g.put "}"
-    elif s.maxTrips > 0:
-      # `while cond max N` is bounded by construction: the loop also
-      # stops after N iterations (even across continue).
-      let ctr = "ni_trips" & $g.tmpN
-      inc g.tmpN
-      g.put "for (int64_t " & ctr & " = 0; " & ctr & " < " &
-        $s.maxTrips & "LL && " & g.genCond(s.cond) & "; ++" & ctr & ") {"
-      g.genBlock(s.body, s.bodyScope)
-      g.put "}"
+        g.put "while " & g.genCond(s.cond) & " {"
+        g.genBlock(s.body, s.bodyScope)
+        g.put "}"
+    let scan = analyzeWordScanWhileLoop(g.source, s)
+    if not scan.valid:
+      g.emitScalarWhile(s)
     else:
-      g.put "while " & g.genCond(s.cond) & " {"
-      g.genBlock(s.body, s.bodyScope)
+      let
+        id = $g.tmpN
+        idxExpr = g.genExpr(scan.idxIdent)
+        rawLimVar = "ni_wrl" & id
+        limVar = "ni_wlim" & id
+        i0Var = "ni_wi0" & id
+        baVar = "ni_wba" & id
+        bbVar = "ni_wbb" & id
+        laVar = "ni_wla" & id
+        lbVar = "ni_wlb" & id
+        contAExpr = g.genExpr(scan.containerA)
+        contBExpr = g.genExpr(scan.containerB)
+        baseAInit = if scan.baseA.isNil: "0LL" else: g.genExpr(scan.baseA)
+        baseBInit = if scan.baseB.isNil: "0LL" else: g.genExpr(scan.baseB)
+      inc g.tmpN
+      g.put "{"
+      inc g.ind
+      g.put "const int64_t " & i0Var & " = " & idxExpr & ";"
+      g.put "const int64_t " & rawLimVar & " = " & g.genExpr(scan.limitExpr) & ";"
+      let enterCmp = if scan.limitInclusive: i0Var & " <= " & rawLimVar
+        else: i0Var & " < " & rawLimVar
+      g.put "if (" & enterCmp & ") {"
+      inc g.ind
+      g.put "const int64_t " & limVar & " = " &
+        (if scan.limitInclusive: rawLimVar else: "(" & rawLimVar & " - 1LL)") & ";"
+      g.put "const int64_t " & baVar & " = " & baseAInit & ";"
+      g.put "const int64_t " & bbVar & " = " & baseBInit & ";"
+      g.put "const int64_t " & laVar & " = (" & contAExpr & ").m_len;"
+      g.put "const int64_t " & lbVar & " = (" & contBExpr & ").m_len;"
+      var fastCond = i0Var & " >= 0LL && " & limVar & " <= " &
+        integerLiteral(high(int64) - 8) & " && " &
+        baVar & " >= 0LL && " & bbVar & " >= 0LL && " &
+        laVar & " >= 4LL && " & lbVar & " >= 4LL && " &
+        "(uint64_t)" & baVar & " + (uint64_t)" & limVar &
+        " <= (uint64_t)(" & laVar & " - 4LL) && " &
+        "(uint64_t)" & bbVar & " + (uint64_t)" & limVar &
+        " <= (uint64_t)(" & lbVar & " - 4LL) && " &
+        "(uint64_t)" & baVar & " + (uint64_t)" & limVar & " <= " &
+        $scan.maxPosBound & "ULL && " &
+        "(uint64_t)" & bbVar & " + (uint64_t)" & limVar & " <= " &
+        $scan.maxPosBound & "ULL"
+      if s.maxTrips > 0:
+        fastCond &= " && (((uint64_t)(" & limVar & " - " & i0Var &
+          ")) >> 2) < " & $s.maxTrips & "ULL"
+      if scan.hasIdxCap:
+        fastCond &= " && " & limVar & " <= " & integerLiteral(scan.maxAllowedIdx)
+      g.put "if (" & fastCond & ") {"
+      inc g.ind
+      g.put idxExpr & " = ni_scan_le32_words((" & contAExpr & ").m_data + " &
+        baVar & ", (" & contBExpr & ").m_data + " & bbVar & ", " &
+        i0Var & ", " & limVar & ");"
+      dec g.ind
+      g.put "} else {"
+      inc g.ind
+      g.emitScalarWhile(s)
+      dec g.ind
+      g.put "}"
+      dec g.ind
+      g.put "}"
+      dec g.ind
       g.put "}"
   of ForStmt:
-    let tmp = "ni_end" & $g.tmpN
-    inc g.tmpN
-    g.put "{"
-    inc g.ind
-    let loS =
-      if g.hasEffects(s.lo): g.genOrdered(s.lo) else: g.genExpr(s.lo)
-    let hiS =
-      if g.hasEffects(s.hi): g.genOrdered(s.hi) else: g.genExpr(s.hi)
-    if s.descending:
-      g.put "int64_t v_" & s.name & " = " & hiS & ";"
-      g.put "const int64_t " & tmp & " = " & loS & ";"
-      g.flushTempDrops(stmtFloor)
-      g.put "for (; v_" & s.name & " >= " & tmp & "; --v_" & s.name & ") {"
+    proc emitScalarFor(g: var Gen, s: Stmt, stmtFloor: int) =
+      let tmp = "ni_end" & $g.tmpN
+      inc g.tmpN
+      g.put "{"
+      inc g.ind
+      let loS =
+        if g.hasEffects(s.lo): g.genOrdered(s.lo) else: g.genExpr(s.lo)
+      let hiS =
+        if g.hasEffects(s.hi): g.genOrdered(s.hi) else: g.genExpr(s.hi)
+      if s.descending:
+        g.put "int64_t v_" & s.name & " = " & hiS & ";"
+        g.put "const int64_t " & tmp & " = " & loS & ";"
+        g.flushTempDrops(stmtFloor)
+        g.put "for (; v_" & s.name & " >= " & tmp & "; --v_" & s.name & ") {"
+      else:
+        g.put "int64_t v_" & s.name & " = " & loS & ";"
+        g.put "const int64_t " & tmp & " = " & hiS & ";"
+        g.flushTempDrops(stmtFloor)
+        g.put "for (; v_" & s.name & (if s.inclusive: " <= " else: " < ") & tmp &
+          "; ++v_" & s.name & ") {"
+      g.genBlock(s.body, s.bodyScope)
+      g.put "}"
+      dec g.ind
+      g.put "}"
+    let bulk = analyzeBulkForLoop(g.source, s)
+    if bulk.kind == NoBulkLoop:
+      g.emitScalarFor(s, stmtFloor)
     else:
-      g.put "int64_t v_" & s.name & " = " & loS & ";"
-      g.put "const int64_t " & tmp & " = " & hiS & ";"
+      let id = $g.tmpN
+      inc g.tmpN
+      let loVar = "ni_blo" & id
+      let hiVar = "ni_bhi" & id
+      g.put "{"
+      inc g.ind
+      g.put "const int64_t " & loVar & " = " & g.genExpr(s.lo) & ";"
+      g.put "const int64_t " & hiVar & " = " & g.genExpr(s.hi) & ";"
       g.flushTempDrops(stmtFloor)
-      g.put "for (; v_" & s.name & (if s.inclusive: " <= " else: " < ") & tmp &
-        "; ++v_" & s.name & ") {"
-    g.genBlock(s.body, s.bodyScope)
-    g.put "}"
-    dec g.ind
-    g.put "}"
+      g.put "if (" & hiVar & " > " & loVar & ") {"
+      inc g.ind
+      let dstExpr = g.genExpr(bulk.dst)
+      case bulk.kind
+      of BulkZeroFill:
+        let unVar = "ni_bun" & id
+        g.put "const uint64_t " & unVar & " = (uint64_t)" & hiVar &
+          " - (uint64_t)" & loVar & ";"
+        let dstData =
+          if bulk.dst.typ.kind == ArrayType: "(uint8_t *)(" & dstExpr & ")"
+          else: "(uint8_t *)((" & dstExpr & ").m_data)"
+        g.put "memset(" & dstData & " + (size_t)" & loVar & " * " &
+          $bulk.elemBytes & "ULL, 0, (size_t)" & unVar & " * " &
+          $bulk.elemBytes & "ULL);"
+      of BulkCrossCopy:
+        let
+          srcExpr = g.genExpr(bulk.src)
+          unVar = "ni_bun" & id
+          dsVar = "ni_bds" & id
+          ssVar = "ni_bss" & id
+          dlVar = "ni_bdl" & id
+          slVar = "ni_bsl" & id
+          dsInit = case bulk.dstIndex.mode
+            of LoopVarIndex: loVar
+            of OffsetLoopVarIndex:
+              "((int64_t)(" & g.genExpr(bulk.dstIndex.baseExpr) & ") + " & loVar & ")"
+            of SteppedCursorIndex: g.genExpr(bulk.dstIndex.cursorIdent)
+          ssInit = case bulk.srcIndex.mode
+            of LoopVarIndex: loVar
+            of OffsetLoopVarIndex:
+              "((int64_t)(" & g.genExpr(bulk.srcIndex.baseExpr) & ") + " & loVar & ")"
+            of SteppedCursorIndex: g.genExpr(bulk.srcIndex.cursorIdent)
+        g.put "const uint64_t " & unVar & " = (uint64_t)" & hiVar &
+          " - (uint64_t)" & loVar & ";"
+        g.put "const int64_t " & dsVar & " = " & dsInit & ";"
+        g.put "const int64_t " & ssVar & " = " & ssInit & ";"
+        g.put "const int64_t " & dlVar & " = (" & dstExpr & ").m_len;"
+        g.put "const int64_t " & slVar & " = (" & srcExpr & ").m_len;"
+        g.put "if (" & dsVar & " >= 0LL && " & dsVar & " <= " & dlVar &
+          " && " & unVar & " <= (uint64_t)(" & dlVar & " - " & dsVar &
+          ") && " & ssVar & " >= 0LL && " & ssVar & " <= " & slVar &
+          " && " & unVar & " <= (uint64_t)(" & slVar & " - " & ssVar & ")) {"
+        inc g.ind
+        g.put "memcpy((" & dstExpr & ").m_data + " & dsVar & ", (" & srcExpr &
+          ").m_data + " & ssVar & ", (size_t)" & unVar & ");"
+        if bulk.dstIndex.mode == SteppedCursorIndex:
+          let cur = g.genExpr(bulk.dstIndex.cursorIdent)
+          g.put cur & " = " & dsVar & " + (int64_t)" & unVar & ";"
+        if bulk.srcIndex.mode == SteppedCursorIndex:
+          let cur = g.genExpr(bulk.srcIndex.cursorIdent)
+          g.put cur & " = " & ssVar & " + (int64_t)" & unVar & ";"
+        dec g.ind
+        if bulk.hasExitGuards:
+          g.put "} else {"
+          inc g.ind
+          g.emitScalarFor(s, stmtFloor)
+          dec g.ind
+        g.put "}"
+      of BulkSelfForwardCopy:
+        let
+          dlVar = "ni_bdl" & id
+          distVar = "ni_bdist" & id
+        g.put "const int64_t " & dlVar & " = (" & dstExpr & ").m_len;"
+        g.put "const int64_t " & distVar & " = " & g.genExpr(bulk.distance) & ";"
+        g.put "if (" & loVar & " >= 0LL && " & hiVar & " <= " & dlVar &
+          " && " & distVar & " > 0LL && " & distVar & " <= " & loVar & ") {"
+        inc g.ind
+        g.put "ni_expand_match((" & dstExpr & ").m_data, " & loVar & ", " &
+          hiVar & " - " & loVar & ", " & distVar & ");"
+        dec g.ind
+        if bulk.hasExitGuards:
+          g.put "} else {"
+          inc g.ind
+          g.emitScalarFor(s, stmtFloor)
+          dec g.ind
+        g.put "}"
+      of NoBulkLoop:
+        discard
+      dec g.ind
+      g.put "}"
+      dec g.ind
+      g.put "}"
   of LoopStmt:
     g.put "for (;;) {"
     g.genBlock(s.body, s.bodyScope)
@@ -1424,6 +1602,96 @@ static int64_t ni_popcount64(uint64_t x) {
   x = (x & 0x3333333333333333ULL) + ((x >> 2) & 0x3333333333333333ULL);
   x = (x + (x >> 4)) & 0x0F0F0F0F0F0F0F0FULL;
   return (int64_t)((x * 0x0101010101010101ULL) >> 56);
+}
+static inline int ni_ctz64(uint64_t x) {
+#if defined(__GNUC__) || defined(__clang__)
+  return __builtin_ctzll(x);
+#else
+  int n = 0;
+  if ((x & 0xFFFFFFFFULL) == 0) { n += 32; x >>= 32; }
+  if ((x & 0xFFFFULL) == 0) { n += 16; x >>= 16; }
+  if ((x & 0xFFULL) == 0) { n += 8; x >>= 8; }
+  if ((x & 0xFULL) == 0) { n += 4; x >>= 4; }
+  if ((x & 0x3ULL) == 0) { n += 2; x >>= 2; }
+  if ((x & 0x1ULL) == 0) { n += 1; }
+  return n;
+#endif
+}
+static inline void ni_expand_match(uint8_t *data, int64_t dst, int64_t n, int64_t dist) {
+  uint8_t * restrict out = data + dst;
+  const uint8_t *src = out - dist;
+  if (dist >= n) {
+    memcpy(out, src, (size_t)n);
+  } else if (dist == 1) {
+    memset(out, *src, (size_t)n);
+  } else {
+    memcpy(out, src, (size_t)dist);
+    int64_t copied = dist;
+    while (copied < n) {
+      int64_t chunk = (n - copied) < copied ? (n - copied) : copied;
+      memcpy(out + copied, out, (size_t)chunk);
+      copied += chunk;
+    }
+  }
+}
+static inline uint32_t ni_load_le32(const uint8_t *p) {
+  uint32_t w;
+  memcpy(&w, p, 4);
+#if defined(__BYTE_ORDER__) && defined(__ORDER_BIG_ENDIAN__) && (__BYTE_ORDER__ == __ORDER_BIG_ENDIAN__)
+  w = ((w & 0x000000FFU) << 24) | ((w & 0x0000FF00U) << 8) |
+      ((w & 0x00FF0000U) >> 8) | ((w & 0xFF000000U) >> 24);
+#endif
+  return w;
+}
+static inline uint64_t ni_load_le64(const uint8_t *p) {
+  uint64_t w;
+  memcpy(&w, p, 8);
+#if defined(__BYTE_ORDER__) && defined(__ORDER_BIG_ENDIAN__) && (__BYTE_ORDER__ == __ORDER_BIG_ENDIAN__)
+  w = ((w & 0x00000000000000FFULL) << 56) | ((w & 0x000000000000FF00ULL) << 40) |
+      ((w & 0x0000000000FF0000ULL) << 24) | ((w & 0x00000000FF000000ULL) << 8) |
+      ((w & 0x000000FF00000000ULL) >> 8) | ((w & 0x0000FF0000000000ULL) >> 24) |
+      ((w & 0x00FF000000000000ULL) >> 40) | ((w & 0xFF00000000000000ULL) >> 56);
+#endif
+  return w;
+}
+static inline int64_t ni_scan_le32_words(const uint8_t *pa, const uint8_t *pb, int64_t idx, int64_t lim) {
+  const int64_t lim32 = lim - 28LL;
+  while (idx <= lim32) {
+    uint64_t d0 = ni_load_le64(pa + idx) ^ ni_load_le64(pb + idx);
+    if (d0 != 0ULL) {
+      if ((uint32_t)d0 == 0U) idx += 4LL;
+      return idx;
+    }
+    uint64_t d1 = ni_load_le64(pa + idx + 8LL) ^ ni_load_le64(pb + idx + 8LL);
+    if (d1 != 0ULL) {
+      idx += ((uint32_t)d1 == 0U) ? 12LL : 8LL;
+      return idx;
+    }
+    uint64_t d2 = ni_load_le64(pa + idx + 16LL) ^ ni_load_le64(pb + idx + 16LL);
+    if (d2 != 0ULL) {
+      idx += ((uint32_t)d2 == 0U) ? 20LL : 16LL;
+      return idx;
+    }
+    uint64_t d3 = ni_load_le64(pa + idx + 24LL) ^ ni_load_le64(pb + idx + 24LL);
+    if (d3 != 0ULL) {
+      idx += ((uint32_t)d3 == 0U) ? 28LL : 24LL;
+      return idx;
+    }
+    idx += 32LL;
+  }
+  const int64_t lim8 = lim - 4LL;
+  while (idx <= lim8) {
+    uint64_t d = ni_load_le64(pa + idx) ^ ni_load_le64(pb + idx);
+    if (d != 0ULL) {
+      if ((uint32_t)d == 0U) idx += 4LL;
+      return idx;
+    }
+    idx += 8LL;
+  }
+  if (idx <= lim) {
+    if (ni_load_le32(pa + idx) == ni_load_le32(pb + idx)) idx += 4LL;
+  }
+  return idx;
 }
 #include <pthread.h>
 #include <stdlib.h>
@@ -2325,7 +2593,7 @@ proc generatePass(m: Module, src: string,
       var ps: seq[string]
       for pm in r.params:
         if m.mode(pm.binding) == MutBorrowMode and pm.typ.passByPtr:
-          ps.add cBase(pm.typ) & " *p_" & pm.name
+          ps.add cBase(pm.typ) & " * restrict p_" & pm.name
         elif m.mode(pm.binding) == ReadBorrowMode and pm.typ.passByPtr:
           ps.add "const " & cBase(pm.typ) & " *p_" & pm.name
         elif bigRet(pm.typ) and pm.typ.passByPtr:

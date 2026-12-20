@@ -38,12 +38,18 @@ proc argumentPlan(module: IrModule, function: IrFunction, wide: bool):
       return false
     case layout.kind
     of ScalarStorage:
-      if layout.scalar == AddressType:
+      if layout.scalar == AddressType and module.pointerBytes != 8:
         return false
       leaves.add((offset, layout.scalar))
+    of PointerStorage:
+      if module.pointerBytes != 8:
+        return false
+      leaves.add((offset, AddressType))
     of StructStorage:
       for index in layout.fields.indices:
         let field = module.fields[index]
+        if field.role == ReferenceField:
+          return false
         if field.role != PaddingField and
             not fields(field.storage, offset + field.offset):
           return false
@@ -134,7 +140,8 @@ proc argumentPlan(module: IrModule, function: IrFunction, wide: bool):
         loaded = function.values[item.results.first].valueType
         size = byteCount(loaded, module.pointerBytes)
         offset = offsets[value] + item.offset
-      if loaded == AddressType or offset < 0 or offset + size >
+      if (loaded == AddressType and module.pointerBytes != 8) or
+          offset < 0 or offset + size >
           module.storageTypes[storage - 1].byteCount:
         return CallPlan()
       var kind = loaded
