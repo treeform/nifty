@@ -17,6 +17,7 @@ regenerating or calibrating them.
 
 AMD64 optimization studies: [immediate operands](AMD64_IMMEDIATES.md) and
 [addresses, products, loads, and loop layout](AMD64_ADDRESSES.md).
+See also [assembly advantages and eliminating array argument copies](AMD64_BORROWS.md).
 
 `raytracer.nifty` renders the fixed scene ported from Nimkey's raytracer.
 The runner uses Python 3 and its standard library. Build the Nifty compiler

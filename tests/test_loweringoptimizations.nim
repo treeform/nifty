@@ -105,6 +105,31 @@ for host in module.hosts:
 for target in [Arm64Target, Amd64Target]:
   doAssert emitNative(module, target).bytes.len > 0
 
+let borrowedArrays = lower("""
+func first(values: array[1024, int]): int =
+  return values[0]
+func forward(values: array[1024, int]): int =
+  return first(values)
+func snapshot(values: array[1024, int]): int =
+  let copied = values
+  return copied[0]
+thread main() =
+  var values: array[1024, int]
+  values[0] = 7
+  discard forward(values)
+  discard snapshot(values)
+""")
+# Readonly array calls borrow the checked source storage before inlining.
+# Explicit value initialization must still produce an independent copy.
+doAssert borrowedArrays.routine("main").count(MoveBytesOp) == 0
+doAssert borrowedArrays.routine("forward").count(MoveBytesOp) == 0
+doAssert borrowedArrays.routine("snapshot").count(MoveBytesOp) == 1
+for name in ["first", "forward", "snapshot"]:
+  let arguments = borrowedArrays.routine(name).signature.parameterStorage[1]
+  doAssert borrowedArrays.storageTypes[arguments - 1].byteCount == 8
+for target in [Arm64Target, Amd64Target]:
+  doAssert emitNative(borrowedArrays, target).bytes.len > 0
+
 # Existing fixtures cover effects, mutable aliases, optional values, and layouts.
 var fixtures = 0
 for path in walkFiles("tests/scripts/*.nifty"):

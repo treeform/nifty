@@ -526,14 +526,10 @@ proc floatInt(g: var Lower, value: ValueId): ValueId =
 
 proc addressParam(g: Lower, p: Param): bool =
   ## Selects native packet storage without redefining borrow semantics.
-  case g.source.mode(p.binding)
-  of MutBorrowMode:
-    true
-  of ReadBorrowMode:
-    # Immutable nonowning arrays retain their existing native value ABI.
-    p.typ.kind != ArrayType or hasOwned(p.typ)
-  else:
-    false
+  # The checker protects readonly array borrows from writes through aliases
+  # and later argument effects. Pass their storage just like other borrows;
+  # copying it into the argument packet is unnecessary, even without inlining.
+  g.source.mode(p.binding).isBorrow
 
 proc routineCall(g: var Lower, e: Expr, dest = NoValue): ValueId =
   ## Captures value and mutable arguments before calling a routine.

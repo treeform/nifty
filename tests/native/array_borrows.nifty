@@ -1,0 +1,55 @@
+object Arrays =
+  values: array[2, int]
+
+var global: array[2, int]
+var visits: 0 .. 4
+
+extern "libc":
+  proc memcmp(a, b: array[2, uint8] boundedBy count, count: uint64): int32
+
+func first(values: array[2, int]): int =
+  return values[0]
+
+func forwarded(values: array[2, int]): int =
+  return first(values)
+
+proc globalFirst(): int =
+  return forwarded(global)
+
+proc both(a, b: array[2, int]) =
+  echo first(a), " ", first(b)
+
+func pair(): array[2, int] =
+  return [23, 29]
+
+proc index(): 0 .. 1 =
+  if visits < 4:
+    visits = visits + 1
+  return 1
+
+proc change(values: var array[2, int]) =
+  values[0] = 17
+
+thread main() =
+  var values: array[2, int] = [7, 11]
+  both(values, values)
+  echo forwarded(values)
+  change(values)
+  echo forwarded(values)
+  global[0] = 19
+  echo globalFirst()
+  var record: Arrays
+  record.values[0] = 31
+  echo forwarded(record.values)
+  var rows: array[2, array[2, int]]
+  rows[1][0] = 37
+  echo forwarded(rows[index()]), " ", visits
+  echo first([41, 43])
+  let made = pair()
+  echo first(made)
+  let saved = values
+  values[0] = 47
+  echo first(saved), " ", first(values)
+  let bytes: array[2, uint8] = [65, 66]
+  let different: array[2, uint8] = [65, 67]
+  echo memcmp(bytes, bytes, 2) == 0, " ", memcmp(bytes, different, 2) < 0

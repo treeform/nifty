@@ -211,10 +211,13 @@ directory, including `native-none.log`, `native-speed.log`, and
 Integer SIMD reduction remains the largest kernel gap. The handwritten dot
 product uses SSE2 with benchmark-specific input bounds; a general compiler
 implementation must preserve the full multiplication and accumulator widths.
-The inlined native dot loop also retains by-value array copies and reloads
-spilled base pointers inside the loop. Those are further optimization targets,
-along with scaled memory operands and loop-aware register allocation. The
-histogram's language-level count guard must remain unless proven redundant.
+The older diagnostic dot loop also retained by-value array copies and reloaded
+spilled base pointers inside the loop. At the current 16M scale and one
+repetition, the base pointers already stay in registers, but the array copies
+remain. The [follow-up assembly comparison](AMD64_BORROWS.md) measures and
+removes those copies. Scaled memory operands and loop-aware register allocation
+remain targets. The histogram's language-level count guard must remain unless
+proven redundant.
 
 The new assembly references expose an additional large application gap in
 random Snappy, shared by Nifty C and native Nifty. Both compression and
