@@ -436,3 +436,51 @@ proc vectorMemory*(assembler: var XAssembler, register: int,
   assembler.rex(false, register, base.ord)
   assembler.emit(0x0F, if store: 0x7F'u8 else: 0x6F'u8)
   assembler.memory(register, base, offset)
+
+proc indexedMemory(assembler: var XAssembler, reg: int,
+    base, index: XRegister, scale, offset: int) {.raises: [].} =
+  ## Encodes base + index * scale + displacement with a SIB byte.
+  doAssert index != Rsp and scale in {1, 2, 4, 8}
+  doAssert offset >= int32.low.int and offset <= int32.high.int
+  let
+    count =
+      if offset == 0 and (base.ord and 7) != 5: 0
+      elif offset in -128 .. 127: 1
+      else: 4
+    mode = if count == 0: 0 elif count == 1: 0x40 else: 0x80
+    shift = case scale
+      of 2: 1
+      of 4: 2
+      of 8: 3
+      else: 0
+  assembler.emit(byte(mode or ((reg and 7) shl 3) or 4))
+  assembler.emit(byte((shift shl 6) or ((index.ord and 7) shl 3) or
+    (base.ord and 7)))
+  assembler.immediate(cast[uint64](offset.int64), count)
+
+proc indexedRex(assembler: var XAssembler, wide: bool, reg: int,
+    base, index: XRegister) {.raises: [].} =
+  ## Selects operand width and the high halves of all three register fields.
+  assembler.emit(byte(0x40 or (ord(wide) shl 3) or ((reg shr 3) shl 2) or
+    ((index.ord shr 3) shl 1) or (base.ord shr 3)))
+
+proc loadSizedIndexed*(assembler: var XAssembler, destination, base,
+    index: XRegister, scale, offset, bytes: int, signed = false)
+    {.raises: [].} =
+  ## Loads exactly the scalar width from base + index * scale + displacement.
+  assembler.indexedRex(bytes == 8 or signed, destination.ord, base, index)
+  case bytes
+  of 1: assembler.emit(0x0F, if signed: 0xBE'u8 else: 0xB6'u8)
+  of 2: assembler.emit(0x0F, if signed: 0xBF'u8 else: 0xB7'u8)
+  of 4: assembler.emit(if signed: 0x63'u8 else: 0x8B'u8)
+  else: assembler.emit(0x8B)
+  assembler.indexedMemory(destination.ord, base, index, scale, offset)
+
+proc storeSizedIndexed*(assembler: var XAssembler, source, base,
+    index: XRegister, scale, offset, bytes: int) {.raises: [].} =
+  ## Stores exactly the scalar width to base + index * scale + displacement.
+  if bytes == 2:
+    assembler.emit(0x66)
+  assembler.indexedRex(bytes == 8, source.ord, base, index)
+  assembler.emit(if bytes == 1: 0x88'u8 else: 0x89'u8)
+  assembler.indexedMemory(source.ord, base, index, scale, offset)

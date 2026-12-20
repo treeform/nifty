@@ -1,7 +1,7 @@
 ## Emits AMD64 exclusively from verified scalar and memory IR.
 import
   std/tables,
-  common, context, memories, amds, amdplans,
+  common, context, memories, amds, amdplans, amdmemories,
   irs as ir, irchecks, irallocations, irlifetimes, ircopies, ircontexts, irbranches,
   irprocedures, ircache
 
@@ -580,7 +580,11 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
     code.epilogue()
   proc emitOne(code: var XAssembler, index: int, entryLabel: XLabel,
       callSites: ptr seq[NativeCallSite]): int =
-    let function = module.functions[index]
+    when defined(nimkeyNoAmdIndexedMemory):
+      let function = module.functions[index]
+    else:
+      var function = module.functions[index]
+      function.adjoinAddresses()
     let contexts = contextAliases(function, module.pointerBytes)
     let immediates = integerImmediates(function)
     code.alignCode(CodeAlignment)
@@ -600,8 +604,13 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
       usesGlobalBase = true
     var fixed = newSeq[bool](function.values.len)
     for value in 0 ..< fixed.len:
-      fixed[value] = contexts[value] or branches.conditions[value] or
-        immediates.omitted[value]
+      fixed[value] = branches.conditions[value] or immediates.omitted[value]
+    # Folded addresses become operands of the access that follows them.
+    let accesses = when defined(nimkeyNoAmdIndexedMemory):
+        AmdMemoryPlan(folded: newSeq[bool](function.values.len))
+      else: function.memoryOperands(fixed)
+    for value in 0 ..< fixed.len:
+      fixed[value] = fixed[value] or contexts[value] or accesses.folded[value]
     var allocation: IrAllocation
     when defined(nimkeyNoIrAllocation):
       allocation.registers = newSeq[int32](function.values.len)
@@ -652,7 +661,8 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
       frameBytes += int(slot.byteCount)
     frameBytes = aligned(frameBytes, 8)
     for value in 0 ..< function.values.len:
-      if branches.conditions[value] or immediates.omitted[value]:
+      if branches.conditions[value] or immediates.omitted[value] or
+          accesses.folded[value]:
         locations.add(-1)
         continue
       places[value].register = int(allocation.registers[value])
@@ -898,9 +908,48 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
       for edge in data.terminator.edges.indices:
         let target = int32(function.edges[edge].target)
         if target <= owner: loopHeaders[target] = true
+    # A loop whose header only tests and branches is rotated: each jump back
+    # to it is followed by a second copy of the header, so an iteration ends in
+    # one conditional branch into the body instead of a jump and a test.
+    var
+      schedule: seq[tuple[owner: int, copy: bool]]
+      rotated = newSeq[bool](function.blocks.len)
+    when not defined(nimkeyNoAmdLoopRotation):
+      for owner, data in function.blocks:
+        if not loopHeaders[owner] or
+            data.terminator.kind != ir.BranchTerminator or
+            data.instructions.count > 8:
+          continue
+        rotated[owner] = true
+        for instructionIndex in data.instructions.indices:
+          if function.instructions[instructionIndex].volatile or
+              function.instructions[instructionIndex].op in {ir.CallOp,
+                ir.HostCallOp, ir.IndirectCallOp, ir.MoveBytesOp,
+                ir.ClearBytesOp, ir.DivideOp, ir.RemainderOp}:
+            rotated[owner] = false
     for owner, data in function.blocks:
-      if loopHeaders[owner]: code.alignCode(CodeAlignment)
-      code.place(labels[owner])
+      schedule.add((owner, false))
+      if data.terminator.kind == ir.JumpTerminator:
+        let target = int(int32(
+          function.edges[data.terminator.edges.first].target))
+        if target <= owner and rotated[target]:
+          schedule.add((target, true))
+          # The body becomes the target of the repeated branch.
+          for edge in function.blocks[target].terminator.edges.indices:
+            let successor = int(int32(function.edges[edge].target))
+            if successor > target and successor <= owner:
+              loopHeaders[successor] = true
+    for step in 0 ..< schedule.len:
+      let
+        (owner, copy) = schedule[step]
+        data = function.blocks[owner]
+        # A copied header is entered by falling out of the jump before it.
+        following = if step == schedule.high: -1
+          elif schedule[step + 1].copy: -2
+          else: schedule[step + 1].owner
+      if not copy:
+        if loopHeaders[owner]: code.alignCode(CodeAlignment)
+        code.place(labels[owner])
       for instructionIndex in data.instructions.indices:
         let
           item = function.instructions[instructionIndex]
@@ -915,7 +964,8 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
         proc operandKind(i: int): ir.IrType =
           ## Reads an operand type before choosing a machine operation.
           function.values[int32(operand(i))].valueType
-        if item.results.count == 1 and immediates.omitted[resultId]:
+        if item.results.count == 1 and
+            (immediates.omitted[resultId] or accesses.folded[resultId]):
           continue
         case item.op
         of ir.ConstantOp, ir.FrameSizeOp:
@@ -991,6 +1041,28 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
             code.clearMemory(int(item.byteCount))
           continue
         of ir.LoadOp, ir.StoreOp:
+          when not defined(nimkeyNoAmdIndexedMemory):
+            if accesses.indices[instructionIndex] >= 0:
+              # The planner only folds integer accesses.
+              let
+                kind = if item.op == ir.LoadOp: resultKind else: operandKind(1)
+                base = code.integerOperand(
+                  ir.ValueId(accesses.bases[instructionIndex]), Rcx)
+                index = code.integerOperand(
+                  ir.ValueId(accesses.indices[instructionIndex]), R8)
+                scale = int(accesses.scales[instructionIndex])
+                offset = int(accesses.displacements[instructionIndex])
+              if item.op == ir.LoadOp:
+                let register = integerResult(resultId)
+                code.loadSizedIndexed(register, base, index, scale, offset,
+                  byteCount(kind, 8),
+                  kind in {ir.Int8Type, ir.Int16Type, ir.Int32Type})
+                if kind == ir.BoolType: code.normalize(kind, register)
+                code.putInteger(resultId, register)
+              else:
+                code.storeSizedIndexed(code.integerOperand(operand(1)), base,
+                  index, scale, offset, byteCount(kind, 8))
+              continue
           var
             base = code.integerOperand(operand(0), Rcx)
             offset = item.offset
@@ -1349,7 +1421,10 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
       let terminator = data.terminator
       case terminator.kind
       of ir.JumpTerminator:
-        code.emitEdge(int(terminator.edges.first), owner + 1)
+        code.emitEdge(int(terminator.edges.first),
+          if following == -2: int(int32(
+            function.edges[terminator.edges.first].target))
+          else: following)
       of ir.BranchTerminator:
         let
           first = int(terminator.edges.first)
@@ -1372,18 +1447,18 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
             yes = if firstCopies: code.label() else: labels[firstTarget]
             no = if secondCopies: code.label() else: labels[secondTarget]
           if not firstCopies and not secondCopies:
-            let takeTrue = secondTarget == owner + 1
+            let takeTrue = secondTarget == following
             code.emitCondition(owner, yes, no, takeTrue)
-            if not takeTrue and firstTarget != owner + 1:
+            if not takeTrue and firstTarget != following:
               code.jump(yes)
           else:
             code.emitCondition(owner, yes, no, false)
             if firstCopies:
               code.place(yes)
-            code.emitEdge(first, if secondCopies: -1 else: owner + 1)
+            code.emitEdge(first, if secondCopies: -1 else: following)
             if secondCopies:
               code.place(no)
-              code.emitEdge(second, owner + 1)
+              code.emitEdge(second, following)
       of ir.UnreachableTerminator:
         code.trap()
       of ir.ReturnTerminator:
@@ -1404,7 +1479,7 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
         when defined(nimkeyNoAmdBranches):
           code.jump(finish)
         else:
-          if owner != function.blocks.high:
+          if step != schedule.high:
             code.jump(finish)
       else:
         error("Unsupported complete AMD64 IR terminator")
