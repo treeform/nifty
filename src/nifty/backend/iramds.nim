@@ -239,6 +239,9 @@ proc allocateStack(code: var XAssembler, bytes: int) =
 
 proc normalize(code: var XAssembler, kind: ir.IrType, destination = Rax) =
   ## Retains signed extension and wrapping at the declared integer width.
+  if kind == ir.BoolType:
+    code.integerImmediate(4, destination, 1)
+    return
   when not defined(nimkeyNoAmdIntegerExtensions):
     case kind
     of ir.Int8Type, ir.Int16Type, ir.Int32Type, ir.CharType,
@@ -252,9 +255,8 @@ proc normalize(code: var XAssembler, kind: ir.IrType, destination = Rax) =
     let shift = 64 - byteCount(kind, 8) * 8
     code.shift(destination, shift, left = true)
     code.shift(destination, shift, arithmetic = true)
-  of ir.BoolType, ir.CharType, ir.UInt8Type, ir.UInt16Type, ir.UInt32Type:
+  of ir.CharType, ir.UInt8Type, ir.UInt16Type, ir.UInt32Type:
     let mask = case kind
-      of ir.BoolType: 1'i64
       of ir.CharType, ir.UInt8Type: 255'i64
       of ir.UInt16Type: 65535'i64
       else: 0xffffffff'i64
@@ -928,13 +930,14 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
             else: integerResult(resultId)
           code.loadImmediate(destination,
             if item.op == ir.FrameSizeOp: int64(frameBytes + frameOverhead)
-            else: cast[int64](item.bits))
+            elif resultKind.floating(): cast[int64](item.bits)
+            else: cast[int64](integerLiteral(item.bits, resultKind)))
           if resultKind.floating():
             let target = floatResult(resultId)
             code.bitsToFloat(target, Rax)
             code.putFloat(resultId, target)
           else:
-            code.normalize(resultKind, destination)
+            # Integer literal bits are already canonical at compile time.
             code.putInteger(resultId, destination)
           continue
         of ir.SlotAddressOp:
@@ -1011,7 +1014,9 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
             let register = integerResult(resultId)
             let signed = kind in {ir.Int8Type, ir.Int16Type, ir.Int32Type}
             code.loadSized(register, base, int(offset), byteCount(kind, 8), signed)
-            if not signed: code.normalize(kind, register)
+            # MOVZX and 32-bit MOV already clear the upper bits; MOVSX/MOVSXD
+            # already sign-extend. Only boolean storage needs a one-bit mask.
+            if kind == ir.BoolType: code.normalize(kind, register)
             code.putInteger(resultId, register)
           else:
             let register = code.integerOperand(operand(1))

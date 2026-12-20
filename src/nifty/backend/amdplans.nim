@@ -6,7 +6,7 @@ type AmdImmediatePlan* = object
   bits*: seq[uint64]
   omitted*: seq[bool]
 
-proc literal(bits: uint64, kind: IrType): uint64 {.raises: [].} =
+proc integerLiteral*(bits: uint64, kind: IrType): uint64 {.raises: [].} =
   ## Matches the canonical register representation, including narrow signs.
   let width = case kind
     of BoolType: 1
@@ -46,7 +46,7 @@ proc integerImmediates*(function: IrFunction): AmdImmediatePlan {.raises: [].} =
             {BoolType, CharType, Int8Type, UInt8Type, Int16Type, UInt16Type,
              Int32Type, UInt32Type, Int64Type, UInt64Type}:
         known[item.results.first] = true
-        literals[item.results.first] = literal(item.bits,
+        literals[item.results.first] = integerLiteral(item.bits,
           function.values[item.results.first].valueType)
     observe(data.terminator.arguments)
     for index in data.terminator.edges.indices:
