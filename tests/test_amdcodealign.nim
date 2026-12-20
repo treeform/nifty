@@ -85,14 +85,20 @@ module.functions.add(trap)
 
 proc check(image: NativeImage) =
   for offset in image.offsets: doAssert offset mod 32 == 0
-  # This small loop has one backward near jump; check its actual encoded target.
+  # This small loop has one backward near branch; check its actual encoded
+  # target. A rotated loop ends in a conditional branch into its aligned body.
   var backedges = 0
-  for position in image.offsets[1] ..< image.offsets[2] - 4:
-    if image.bytes[position] != 0xe9: continue
+  for position in image.offsets[1] ..< image.offsets[2] - 5:
+    let size =
+      if image.bytes[position] == 0xe9: 1
+      elif image.bytes[position] == 0x0f and
+        (image.bytes[position + 1] and 0xf0) == 0x80: 2
+      else: 0
+    if size == 0: continue
     var bits = 0'u32
     for i in 0 ..< 4:
-      bits = bits or (uint32(image.bytes[position + 1 + i]) shl (8 * i))
-    let target = int64(position + 5) + int64(cast[int32](bits))
+      bits = bits or (uint32(image.bytes[position + size + i]) shl (8 * i))
+    let target = int64(position + size + 4) + int64(cast[int32](bits))
     if target >= image.offsets[1] and target < position:
       doAssert target mod 32 == 0
       inc backedges
