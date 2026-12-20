@@ -1001,9 +1001,15 @@ getNaturalColor:
 	ucomisd	xmm7, xmm9
 	ja	.L176
 	sqrtsd	xmm9, xmm9
+	movapd	xmm0, xmm6
+	unpcklpd	xmm0, xmm8
+	movapd	xmm1, xmm9
+	unpcklpd	xmm1, xmm1
+	divpd	xmm0, xmm1
 	divsd	xmm10, xmm9
-	divsd	xmm8, xmm9
-	divsd	xmm6, xmm9
+	movapd	xmm6, xmm0
+	movapd	xmm8, xmm0
+	unpckhpd	xmm8, xmm8
 .L127:
 	movapd	xmm0, xmm6
 	movapd	xmm1, xmm10
@@ -1579,9 +1585,10 @@ shade:
 	movapd	xmm4, xmm0
 	unpcklpd	xmm4, xmm4
 	divpd	xmm6, xmm4
-	divsd	xmm1, xmm0
 	movapd	xmm4, xmm6
-	divsd	xmm8, xmm0
+	movapd	xmm8, xmm6
+	movapd	xmm1, xmm6
+	unpckhpd	xmm1, xmm1
 	jmp	.L190
 	.p2align 4,,10
 	.p2align 3
@@ -2187,6 +2194,67 @@ render:
 	movaps	XMMWORD PTR 224[rsp], xmm3
 	mov	QWORD PTR 184[rsp], r15
 	call	shade
+	movsd	xmm4, QWORD PTR .LC17[rip]
+	movdqa	xmm3, XMMWORD PTR .LC11[rip]
+	movsd	xmm5, QWORD PTR .LC10[rip]
+	movsd	xmm2, QWORD PTR .LC5[rip]
+	movsd	xmm0, QWORD PTR 240[rsp]
+	mulsd	xmm0, xmm4
+	movapd	xmm1, xmm0
+	andpd	xmm1, xmm3
+	ucomisd	xmm5, xmm1
+	jbe	.Lrender_round_slow
+	cvttsd2si	r14, xmm1
+	pxor	xmm0, xmm0
+	cvtsi2sd	xmm0, r14
+	subsd	xmm1, xmm0
+	xor	ecx, ecx
+	ucomisd	xmm1, xmm2
+	setnb	cl
+	add	r14, rcx
+	mov	rcx, QWORD PTR 240[rsp]
+	sar	rcx, 63
+	xor	r14, rcx
+	sub	r14, rcx
+	movsd	xmm0, QWORD PTR 248[rsp]
+	mulsd	xmm0, xmm4
+	movapd	xmm1, xmm0
+	andpd	xmm1, xmm3
+	ucomisd	xmm5, xmm1
+	jbe	.Lrender_round_slow
+	cvttsd2si	r15, xmm1
+	pxor	xmm0, xmm0
+	cvtsi2sd	xmm0, r15
+	subsd	xmm1, xmm0
+	xor	ecx, ecx
+	ucomisd	xmm1, xmm2
+	setnb	cl
+	add	r15, rcx
+	mov	rcx, QWORD PTR 248[rsp]
+	sar	rcx, 63
+	xor	r15, rcx
+	sub	r15, rcx
+	movsd	xmm0, QWORD PTR 256[rsp]
+	mulsd	xmm0, xmm4
+	movapd	xmm1, xmm0
+	andpd	xmm1, xmm3
+	ucomisd	xmm5, xmm1
+	jbe	.Lrender_round_slow
+	cvttsd2si	rax, xmm1
+	pxor	xmm0, xmm0
+	cvtsi2sd	xmm0, rax
+	subsd	xmm1, xmm0
+	xor	ecx, ecx
+	ucomisd	xmm1, xmm2
+	setnb	cl
+	add	rax, rcx
+	mov	rcx, QWORD PTR 256[rsp]
+	sar	rcx, 63
+	xor	rax, rcx
+	sub	rax, rcx
+	movsd	xmm3, QWORD PTR .LC12[rip]
+	jmp	.L290
+.Lrender_round_slow:
 	movsd	xmm0, QWORD PTR .LC17[rip]
 	mulsd	xmm0, QWORD PTR 240[rsp]
 	call	round

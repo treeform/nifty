@@ -257,13 +257,10 @@ snappyCompress:
 	je	.L78
 .L20:
 	mov	rdx, QWORD PTR [r11+rax]
-	mov	r8, QWORD PTR [r9+rax]
-	cmp	rdx, r8
+	xor	rdx, QWORD PTR [r9+rax]
 	je	.L18
-	xor	rdx, r8
-	rep bsf	rdx, rdx
-	movsx	rdx, edx
-	shr	rdx, 3
+	bsf	rdx, rdx
+	shr	edx, 3
 	add	rax, rdx
 .L19:
 	lea	r8, 4[rax]
@@ -510,9 +507,55 @@ snappyUncompress:
 	jb	.L93
 	mov	rcx, QWORD PTR 0[r13]
 	lea	rdx, [rsi+rbp]
-	mov	r8, rbx
 	lea	r15, 0[rbp+rbx]
 	add	rcx, r14
+	cmp	rbx, 64
+	ja	.Llit_memcpy
+	cmp	ebx, 16
+	ja	.Llit_gt16
+	cmp	ebx, 8
+	jae	.Llit_8_16
+	cmp	ebx, 4
+	jae	.Llit_4_7
+	movzx	eax, BYTE PTR [rdx]
+	mov	BYTE PTR [rcx], al
+	cmp	ebx, 1
+	je	.L105
+	movzx	eax, WORD PTR -2[rdx+rbx]
+	mov	WORD PTR -2[rcx+rbx], ax
+	jmp	.L105
+.Llit_4_7:
+	mov	eax, DWORD PTR [rdx]
+	mov	r8d, DWORD PTR -4[rdx+rbx]
+	mov	DWORD PTR [rcx], eax
+	mov	DWORD PTR -4[rcx+rbx], r8d
+	jmp	.L105
+.Llit_8_16:
+	mov	rax, QWORD PTR [rdx]
+	mov	r8, QWORD PTR -8[rdx+rbx]
+	mov	QWORD PTR [rcx], rax
+	mov	QWORD PTR -8[rcx+rbx], r8
+	jmp	.L105
+.Llit_gt16:
+	cmp	ebx, 32
+	ja	.Llit_33_64
+	movups	xmm0, XMMWORD PTR [rdx]
+	movups	xmm1, XMMWORD PTR -16[rdx+rbx]
+	movups	XMMWORD PTR [rcx], xmm0
+	movups	XMMWORD PTR -16[rcx+rbx], xmm1
+	jmp	.L105
+.Llit_33_64:
+	movups	xmm0, XMMWORD PTR [rdx]
+	movups	xmm1, XMMWORD PTR 16[rdx]
+	movups	xmm2, XMMWORD PTR -32[rdx+rbx]
+	movups	xmm3, XMMWORD PTR -16[rdx+rbx]
+	movups	XMMWORD PTR [rcx], xmm0
+	movups	XMMWORD PTR 16[rcx], xmm1
+	movups	XMMWORD PTR -32[rcx+rbx], xmm2
+	movups	XMMWORD PTR -16[rcx+rbx], xmm3
+	jmp	.L105
+.Llit_memcpy:
+	mov	r8, rbx
 	call	memcpy
 .L105:
 	add	r14, rbx
@@ -529,36 +572,21 @@ snappyUncompress:
 	je	.L180
 	cmp	al, 1
 	je	.L100
-	cmp	al, 2
 	lea	ebx, 1[rdx]
 	mov	rdx, rdi
-	setne	al
-	setne	cl
 	sub	rdx, rbp
-	movzx	eax, al
-	movzx	ecx, cl
-	lea	rax, 2[rax+rax]
-	lea	ecx, 2[rcx+rcx]
-	cmp	rdx, rax
+	cmp	al, 2
+	jne	.Lcopy4_tag
+	cmp	rdx, 2
 	jb	.L93
-	movzx	eax, BYTE PTR 2[rsi+r15]
-	movzx	edx, BYTE PTR [rsi+rbp]
-	lea	r8, 2[r15]
-	sal	eax, 8
-	or	eax, edx
-	cmp	ecx, 2
-	je	.L103
-	movzx	edx, BYTE PTR 3[rsi+r15]
-	sal	edx, 16
-	or	eax, edx
-	cmp	ecx, 4
-	jne	.L138
-	movzx	edx, BYTE PTR 4[rsi+r15]
-	sal	edx, 24
-	or	eax, edx
-.L103:
-	lea	r15d, -1[rcx]
-	add	r15, r8
+	movzx	eax, WORD PTR [rsi+rbp]
+	lea	r15, 3[r15]
+	jmp	.L129
+.Lcopy4_tag:
+	cmp	rdx, 4
+	jb	.L93
+	mov	eax, DWORD PTR [rsi+rbp]
+	lea	r15, 5[r15]
 .L129:
 	test	eax, eax
 	je	.L93
@@ -678,78 +706,123 @@ snappyUncompress:
 	add	rcx, r14
 	cmp	edx, 8
 	jb	.L185
+	cmp	edx, 16
+	ja	.Lov_gt16
 	mov	r9, QWORD PTR [rcx]
+	mov	r10, QWORD PTR -8[rcx+rdx]
 	mov	QWORD PTR [rax], r9
-	mov	r9d, edx
-	mov	r10, QWORD PTR -8[rcx+r9]
-	mov	QWORD PTR -8[rax+r9], r10
-	lea	r9, 8[rax]
-	and	r9, -8
-	sub	rax, r9
-	sub	rcx, rax
-	add	eax, edx
-	and	eax, -8
-	cmp	eax, 8
-	jb	.L120
-	and	eax, -8
-	xor	r10d, r10d
-.L123:
-	mov	r11d, r10d
-	add	r10d, 8
-	mov	rbp, QWORD PTR [rcx+r11]
-	mov	QWORD PTR [r9+r11], rbp
-	cmp	r10d, eax
-	jb	.L123
+	mov	QWORD PTR -8[rax+rdx], r10
+	jmp	.L120
+.Lov_gt16:
+	cmp	edx, 32
+	ja	.Lov_33_64
+	movups	xmm0, XMMWORD PTR [rcx]
+	movups	xmm1, XMMWORD PTR -16[rcx+rdx]
+	movups	XMMWORD PTR [rax], xmm0
+	movups	XMMWORD PTR -16[rax+rdx], xmm1
+	jmp	.L120
+.Lov_33_64:
+	movups	xmm0, XMMWORD PTR [rcx]
+	movups	xmm1, XMMWORD PTR 16[rcx]
+	movups	xmm2, XMMWORD PTR -32[rcx+rdx]
+	movups	xmm3, XMMWORD PTR -16[rcx+rdx]
+	movups	XMMWORD PTR [rax], xmm0
+	movups	XMMWORD PTR 16[rax], xmm1
+	movups	XMMWORD PTR -32[rax+rdx], xmm2
+	movups	XMMWORD PTR -16[rax+rdx], xmm3
 	jmp	.L120
 	.p2align 4,,10
 	.p2align 3
 .L107:
-	mov	eax, ebx
-	lea	r8, 8[rcx]
+	cmp	ebx, 16
+	ja	.Lrle_gt16
 	mov	QWORD PTR [rcx], rdx
-	and	r8, -8
-	mov	QWORD PTR -8[rcx+rax], rdx
-	mov	rax, rcx
-	sub	rax, r8
-	add	eax, ebx
-	and	eax, -8
-	cmp	eax, 8
-	jb	.L105
-	and	eax, -8
-	xor	ecx, ecx
-.L111:
-	mov	r9d, ecx
-	add	ecx, 8
-	mov	QWORD PTR [r8+r9], rdx
-	cmp	ecx, eax
-	jb	.L111
+	mov	QWORD PTR -8[rcx+rbx], rdx
+	jmp	.L105
+.Lrle_gt16:
+	movq	xmm0, rdx
+	punpcklqdq	xmm0, xmm0
+	cmp	ebx, 32
+	ja	.Lrle_33_64
+	movups	XMMWORD PTR [rcx], xmm0
+	movups	XMMWORD PTR -16[rcx+rbx], xmm0
+	jmp	.L105
+.Lrle_33_64:
+	movups	XMMWORD PTR [rcx], xmm0
+	movups	XMMWORD PTR 16[rcx], xmm0
+	movups	XMMWORD PTR -32[rcx+rbx], xmm0
+	movups	XMMWORD PTR -16[rcx+rbx], xmm0
 	jmp	.L105
 	.p2align 4,,10
 	.p2align 3
 .L113:
+	cmp	r8d, 16
+	ja	.Lcp_gt16
 	mov	rax, QWORD PTR [r9]
-	lea	r10, 8[rcx]
-	and	r10, -8
+	mov	rdx, QWORD PTR -8[r9+r8]
 	mov	QWORD PTR [rcx], rax
-	mov	eax, r8d
-	mov	rdx, QWORD PTR -8[r9+rax]
-	mov	QWORD PTR -8[rcx+rax], rdx
-	sub	rcx, r10
-	lea	eax, [r8+rcx]
-	sub	r9, rcx
-	and	eax, -8
-	cmp	eax, 8
-	jb	.L178
-	and	eax, -8
-	xor	edx, edx
-.L117:
-	mov	ecx, edx
-	add	edx, 8
-	mov	r11, QWORD PTR [r9+rcx]
-	mov	QWORD PTR [r10+rcx], r11
-	cmp	edx, eax
-	jb	.L117
-	jmp	.L178
+	mov	QWORD PTR -8[rcx+r8], rdx
+	cmp	rbx, r8
+	ja	.Lcp_rem
+	jmp	.L105
+.Lcp_gt16:
+	cmp	r8d, 32
+	ja	.Lcp_33_64
+	movups	xmm0, XMMWORD PTR [r9]
+	movups	xmm1, XMMWORD PTR -16[r9+r8]
+	movups	XMMWORD PTR [rcx], xmm0
+	movups	XMMWORD PTR -16[rcx+r8], xmm1
+	cmp	rbx, r8
+	ja	.Lcp_rem
+	jmp	.L105
+.Lcp_33_64:
+	movups	xmm0, XMMWORD PTR [r9]
+	movups	xmm1, XMMWORD PTR 16[r9]
+	movups	xmm2, XMMWORD PTR -32[r9+r8]
+	movups	xmm3, XMMWORD PTR -16[r9+r8]
+	movups	XMMWORD PTR [rcx], xmm0
+	movups	XMMWORD PTR 16[rcx], xmm1
+	movups	XMMWORD PTR -32[rcx+r8], xmm2
+	movups	XMMWORD PTR -16[rcx+r8], xmm3
+	cmp	rbx, r8
+	jbe	.L105
+.Lcp_rem:
+	mov	rdx, rbx
+	sub	rdx, r8
+	cmp	rdx, r8
+	ja	.L178
+	lea	rax, [rcx+r8]
+	cmp	edx, 16
+	ja	.Lcp_rem_17_32
+	cmp	edx, 8
+	jae	.Lcp_rem_8_16
+	cmp	edx, 4
+	jae	.Lcp_rem_4_7
+	movzx	r10d, BYTE PTR [r9]
+	mov	BYTE PTR [rax], r10b
+	cmp	edx, 1
+	je	.L105
+	movzx	r10d, WORD PTR -2[r9+rdx]
+	mov	WORD PTR -2[rax+rdx], r10w
+	jmp	.L105
+.Lcp_rem_4_7:
+	mov	r10d, DWORD PTR [r9]
+	mov	r11d, DWORD PTR -4[r9+rdx]
+	mov	DWORD PTR [rax], r10d
+	mov	DWORD PTR -4[rax+rdx], r11d
+	jmp	.L105
+.Lcp_rem_8_16:
+	mov	r10, QWORD PTR [r9]
+	mov	r11, QWORD PTR -8[r9+rdx]
+	mov	QWORD PTR [rax], r10
+	mov	QWORD PTR -8[rax+rdx], r11
+	jmp	.L105
+.Lcp_rem_17_32:
+	movups	xmm0, XMMWORD PTR [r9]
+	movups	xmm1, XMMWORD PTR -16[r9+rdx]
+	movups	XMMWORD PTR [rax], xmm0
+	movups	XMMWORD PTR -16[rax+rdx], xmm1
+	jmp	.L105
 	.p2align 4,,10
 	.p2align 3
 .L100:
@@ -781,9 +854,6 @@ snappyUncompress:
 	mov	QWORD PTR 0[r13], rax
 	mov	QWORD PTR 16[r13], r12
 	jmp	.L94
-.L138:
-	mov	ecx, 3
-	jmp	.L103
 .L184:
 	mov	r9d, edx
 	movzx	ecx, WORD PTR -2[rcx+r9]

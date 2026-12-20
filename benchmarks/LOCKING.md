@@ -21,9 +21,9 @@ or tests that would compete with another benchmark.
 
 For an ad hoc foreground command:
 
-```powershell
-python C:\p\nifty-perf-astra\benchmarks\benchmark_lock.py -- .\program.exe
-python C:\p\nifty-perf-astra\benchmarks\benchmark_lock.py --timeout 60 -- nim c -d:release src/nifty.nim
+```text
+nim r benchmarks/benchmark_lock.nim -- .\program.exe
+nim r benchmarks/benchmark_lock.nim --timeout 60 -- nim c --define:release src/nifty.nim
 ```
 
 Do not wrap the lock-aware benchmark runners in this helper: they acquire

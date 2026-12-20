@@ -1,15 +1,26 @@
 ## Lowers checked Nifty syntax to explicit native SSA and storage.
 import std/tables
 import types, common, semantics, nativeplans, nativeirtypes, nativecontainers,
-  echolowering, backend/irs
+  echolowering, bulkloops, backend/irs
 
 type
   Binding = object
     address: ValueId
     typ: Typ
+    hasCachedLen: bool
+    cachedLen: ValueId
+    hasCachedData: bool
+    cachedData: ValueId
+  InlineFrame = object
+    routine: Routine
+    retAddr: ValueId
+    exitBlock: int
+    savedBindings: seq[tuple[id: BindingId, had: bool, old: Binding]]
   Lower = object
     plan: NativePlan
     source: Module
+    optSpeed: bool
+    inlineStack: seq[InlineFrame]
     routines: Table[string, int]
     globals: Table[string, int]
     constants: Table[string, int64]
@@ -531,10 +542,196 @@ proc addressParam(g: Lower, p: Param): bool =
   # copying it into the argument packet is unnecessary, even without inlining.
   g.source.mode(p.binding).isBorrow
 
+proc statements(g: var Lower, body: seq[Stmt], scope: int)
+
+proc canInlineRoutine(g: Lower, r: Routine): bool =
+  ## Selects small loop-free, drop-free routines for native call-site inlining.
+  if not g.optSpeed or r.isNil or g.inlineStack.len >= 2 or
+      (g.routine != nil and r.name == g.routine.name):
+    return false
+  for fr in g.inlineStack:
+    if fr.routine.name == r.name:
+      return false
+  if r.hostBinding or r.externLib != "" or r.generic or r.unionDispatcher or
+      r.observer or r.kind notin {FuncRoutine, ProcRoutine}:
+    return false
+  if r.ret != nil and (aggregate(r.ret) or hasOwned(r.ret)):
+    return false
+  for p in r.params:
+    if not g.addressParam(p) and (aggregate(p.typ) or hasOwned(p.typ)):
+      return false
+  if r.bodyScope >= 0 and r.bodyScope < g.source.semantics.scopes.len and
+      g.source.semantics.scopes[r.bodyScope].drops.len > 0:
+    return false
+  var
+    nodes = 0
+    ok = true
+  proc checkScope(scope: int) =
+    if scope >= 0 and scope < g.source.semantics.scopes.len and
+        g.source.semantics.scopes[scope].drops.len > 0:
+      ok = false
+  proc checkExpr(ex: Expr) =
+    if ex.isNil or not ok:
+      return
+    inc nodes
+    if nodes > 64 or ex.wrapOpt or ex.unwrapOpt or
+        (ex.typ != nil and (ex.typ.opt or hasOwned(ex.typ))):
+      ok = false
+      return
+    case ex.kind
+    of IntExpr, BoolExpr, FloatExpr, IdentExpr:
+      discard
+    of NegExpr, NotExpr:
+      checkExpr(ex.kids[0])
+    of FieldExpr:
+      if ex.isOptOk or ex.sval in ["toCString", "toInt"]:
+        ok = false
+        return
+      checkExpr(ex.kids[0])
+    of IndexExpr:
+      if ex.kids[0].typ != nil and ex.kids[0].typ.kind == SparseMapType:
+        ok = false
+        return
+      checkExpr(ex.kids[0])
+      checkExpr(ex.kids[1])
+    of BinExpr:
+      if ex.kids[0].typ != nil and ex.kids[0].typ.kind in
+          {StringType, StringLitType, SetType, SeqType, ArrayType,
+           DenseMapType, SparseMapType}:
+        ok = false
+        return
+      checkExpr(ex.kids[0])
+      checkExpr(ex.kids[1])
+    of CallExpr:
+      if ex.sval notin g.routines:
+        ok = false
+        return
+      for ch in ex.kids:
+        checkExpr(ch)
+    else:
+      ok = false
+  proc checkBody(list: seq[Stmt]) =
+    for st in list:
+      if not ok:
+        return
+      inc nodes
+      if nodes > 64:
+        ok = false
+        return
+      case st.kind
+      of LetStmt, VarStmt:
+        if st.typ.isNil or aggregate(st.typ) or hasOwned(st.typ):
+          ok = false
+          return
+        checkExpr(st.init)
+      of AssignStmt:
+        if st.lhs.kind == IndexExpr and st.lhs.kids[0].typ != nil and
+            st.lhs.kids[0].typ.kind in {DenseMapType, SparseMapType}:
+          ok = false
+          return
+        if hasOwned(st.lhs.typ):
+          ok = false
+          return
+        checkExpr(st.lhs)
+        checkExpr(st.rhs)
+      of IfStmt:
+        for br in st.elifs:
+          checkScope(br.scope)
+          checkExpr(br.cond)
+          checkBody(br.body)
+        checkScope(st.elseScope)
+        checkBody(st.elseBody)
+      of BlockStmt:
+        checkScope(st.bodyScope)
+        checkBody(st.body)
+      of ReturnStmt:
+        if st.drops.len > 0:
+          ok = false
+          return
+        checkExpr(st.value)
+      of CallStmt, DiscardStmt:
+        checkExpr(st.value)
+      else:
+        ok = false
+  checkBody(r.body)
+  ok
+
 proc routineCall(g: var Lower, e: Expr, dest = NoValue): ValueId =
   ## Captures value and mutable arguments before calling a routine.
   let index = g.routines[e.sval]
   let r = g.source.routines[index - 1]
+  if g.canInlineRoutine(r):
+    var paramBindings = newSeq[Binding](r.params.len)
+    for i, a in e.kids:
+      let p = r.params[i]
+      if g.addressParam(p):
+        let source = g.path(a)
+        let address = if a.borrowedView:
+            g.borrowedView(source, a.typ)
+          else: source
+        var bnd = Binding(address: address, typ: p.typ)
+        if not a.borrowedView and a.kind == IdentExpr and not a.unwrapOpt and
+            a.binding in g.bindings and
+            g.source.mode(p.binding) == ReadBorrowMode:
+          let callerBnd = g.bindings[a.binding]
+          bnd.hasCachedLen = callerBnd.hasCachedLen
+          bnd.cachedLen = callerBnd.cachedLen
+          bnd.hasCachedData = callerBnd.hasCachedData
+          bnd.cachedData = callerBnd.cachedData
+        paramBindings[i] = bnd
+      else:
+        let slot = g.allocType(p.typ)
+        g.assignExpression(slot, a, p.typ)
+        paramBindings[i] = Binding(address: slot, typ: p.typ)
+    var touchedIds: seq[BindingId]
+    proc addTouched(id: BindingId) =
+      if id > 0 and id notin touchedIds:
+        touchedIds.add(id)
+    for p in r.params:
+      addTouched(p.binding)
+    proc collectLocals(list: seq[Stmt]) =
+      for st in list:
+        if st.kind in {LetStmt, VarStmt}:
+          addTouched(st.binding)
+        collectLocals(st.body)
+        for br in st.elifs:
+          collectLocals(br.body)
+        collectLocals(st.elseBody)
+    collectLocals(r.body)
+    var saved: seq[tuple[id: BindingId, had: bool, old: Binding]]
+    for id in touchedIds:
+      if id in g.bindings:
+        saved.add((id, true, g.bindings[id]))
+      else:
+        saved.add((id, false, Binding()))
+    for i, p in r.params:
+      g.bindings[p.binding] = paramBindings[i]
+    let
+      output = if r.ret.isNil: g.null
+        elif int32(dest) >= 0: dest
+        else: g.allocType(r.ret)
+      exitBlock = g.blockId
+      savedArena = g.arena
+      savedLine = g.line
+    g.inlineStack.add(InlineFrame(
+      routine: r,
+      retAddr: output,
+      exitBlock: exitBlock,
+      savedBindings: saved
+    ))
+    g.statements(r.body, r.bodyScope)
+    if g.live:
+      g.jump(exitBlock)
+    let frame = g.inlineStack.pop()
+    for item in frame.savedBindings:
+      if item.had:
+        g.bindings[item.id] = item.old
+      else:
+        g.bindings.del(item.id)
+    g.arena = savedArena
+    g.line = savedLine
+    g.current = exitBlock
+    return if r.ret.isNil: NoValue else: g.read(output, r.ret)
   var offsets: seq[int]
   var bytes = 0
   for p in r.params:
@@ -682,7 +879,15 @@ proc path(g: var Lower, e: Expr): ValueId =
     let start = if bt.kind == DenseMapType: l.valOffset
       elif bt.kind in {SeqType, StringType} and not bt.dynamic:
         l.dataOffset else: 0
-    let storage = if bt.dynamic: g.data(base, bt) else: base
+    let storage =
+      if bt.dynamic:
+        if e.kids[0].kind == IdentExpr and not e.kids[0].unwrapOpt and
+            e.kids[0].binding in g.bindings and
+            g.bindings[e.kids[0].binding].hasCachedData:
+          g.bindings[e.kids[0].binding].cachedData
+        else:
+          g.data(base, bt)
+      else: base
     result = g.emit(IrInstruction(op: OffsetAddressOp,
       offset: int64(start)), [storage, displacement], AddressType)
   else:
@@ -796,11 +1001,23 @@ proc expression(g: var Lower, e: Expr): ValueId =
     let t = if fixed:
         Typ(kind: StringType, len: int64(e.sval.len + ord(terminated))) else: e.typ
     let storage = g.allocType(t)
-    g.clear(storage, g.size(t))
+    let totalBytes = g.size(t)
+    g.clear(storage, totalBytes)
     g.store(storage, g.constant(int64(e.sval.len + ord(terminated))))
-    for i, c in e.sval:
-      g.store(g.offset(storage, 8 + i),
-        g.constant(int64(ord(c)), UInt8Type))
+    if totalBytes > 32:
+      var pos = 0
+      while pos < e.sval.len:
+        var word = 0'u64
+        let limit = min(8, e.sval.len - pos)
+        for j in 0 ..< limit:
+          word = word or (uint64(uint8(ord(e.sval[pos + j]))) shl (j * 8))
+        g.store(g.offset(storage, 8 + pos),
+          g.constant(cast[int64](word), UInt64Type))
+        pos += 8
+    else:
+      for i, c in e.sval:
+        g.store(g.offset(storage, 8 + i),
+          g.constant(int64(ord(c)), UInt8Type))
     result = if e.typ.dynamic: g.borrowedView(storage, t) else: storage
   of IdentExpr:
     if e.symKind == ConstSym:
@@ -1023,9 +1240,39 @@ proc expression(g: var Lower, e: Expr): ValueId =
         else:
           raise newException(NiftyError,
             "Internal compiler error: unsupported native operator " & e.sval)
-      if op in {DivideOp, RemainderOp} and e.typ.kind == IntType and
-          e.kids[0].typ.width == 0 and e.kids[1].typ.width == 0 and
-          e.kids[0].rlo >= 0 and e.kids[0].rhi > 0 and e.kids[1].rlo > 0:
+      if e.pow2Divisor and op in {DivideOp, RemainderOp} and
+          e.typ.kind == IntType and e.kids[0].typ.width == 0 and
+          e.kids[1].typ.width == 0 and e.kids[0].rlo >= 0:
+        let
+          ua = g.convert(a, UInt64Type)
+          ub = g.convert(b, UInt64Type)
+        if op == RemainderOp:
+          let mask = g.binary(SubtractOp, ub, g.constant(1, UInt64Type))
+          result = g.convert(g.binary(AndOp, ua, mask), Int64Type)
+        else:
+          let zero64 = g.constant(0, UInt64Type)
+          var shift = zero64
+          const Masks = [
+            (0xAAAAAAAAAAAAAAAA'u64, 1'i64),
+            (0xCCCCCCCCCCCCCCCC'u64, 2'i64),
+            (0xF0F0F0F0F0F0F0F0'u64, 4'i64),
+            (0xFF00FF00FF00FF00'u64, 8'i64),
+            (0xFFFF0000FFFF0000'u64, 16'i64),
+            (0xFFFFFFFF00000000'u64, 32'i64)
+          ]
+          for pair in Masks:
+            let
+              masked = g.binary(AndOp, ub,
+                g.constant(cast[int64](pair[0]), UInt64Type))
+              nonZero = g.compare(NotEqualComparison, masked, zero64)
+              bitVal = g.emit(IrInstruction(op: SelectOp),
+                [nonZero, g.constant(pair[1], UInt64Type), zero64], UInt64Type)
+            shift = g.binary(OrOp, shift, bitVal)
+          result = g.convert(g.binary(ShiftRightOp, ua, shift), Int64Type)
+      elif op in {DivideOp, RemainderOp} and e.typ.kind == IntType and
+          g.kind(a) == Int64Type and g.kind(b) == Int64Type and
+          e.kids[0].rlo >= 0 and e.kids[0].rhi >= e.kids[0].rlo and
+          e.kids[1].rlo > 0 and e.kids[1].rhi >= e.kids[1].rlo:
         # Checked nonnegative operands have identical unsigned semantics.
         # Retain that proof in the IR instead of paying signed divide guards.
         result = g.convert(g.binary(op, g.convert(a, UInt64Type),
@@ -1073,7 +1320,12 @@ proc expression(g: var Lower, e: Expr): ValueId =
       result = g.load(g.offset(g.path(e.kids[0]), 8))
     elif not bt.opt and bt.kind in {SeqType, StringType, SetType,
         QueueType, DenseMapType, SparseMapType}:
-      result = g.load(g.path(e.kids[0]))
+      if e.kids[0].kind == IdentExpr and not e.kids[0].unwrapOpt and
+          e.kids[0].binding in g.bindings and
+          g.bindings[e.kids[0].binding].hasCachedLen:
+        result = g.bindings[e.kids[0].binding].cachedLen
+      else:
+        result = g.load(g.path(e.kids[0]))
     else:
       result = g.read(g.path(e), if e.unwrapOpt: deOpt(e.typ) else: e.typ)
       if aggregate(e.typ) and e.typ.kind != ArrayType:
@@ -1102,8 +1354,6 @@ proc expression(g: var Lower, e: Expr): ValueId =
     if bt.kind == FloatType:
       return g.floatInt(g.expression(e.kids[0]))
     result = g.methodCall(e)
-
-proc statements(g: var Lower, body: seq[Stmt], scope: int)
 
 proc cleanup(g: var Lower, drops: seq[BindingId]) =
   ## Emits the destruction order already established by semantic analysis.
@@ -1178,6 +1428,31 @@ proc initialized(g: var Lower, body: seq[Stmt], index: int): bool =
     if cursor >= bytes:
       return true
 
+proc atByte(g: var Lower, base, idx: ValueId): ValueId =
+  g.emit(IrInstruction(op: OffsetAddressOp), [base, idx], AddressType)
+
+proc rawLoad(g: var Lower, p: ValueId, off: int64, kind: IrType): ValueId =
+  g.emit(IrInstruction(op: LoadOp, offset: off, alignment: 1), [p], kind)
+
+proc rawStore(g: var Lower, p, v: ValueId, off: int64) =
+  discard g.emit(IrInstruction(op: StoreOp, offset: off, alignment: 1),
+    [p, v])
+
+proc containerLen(g: var Lower, ident: Expr, addrVal: ValueId): ValueId =
+  if ident.kind == IdentExpr and not ident.unwrapOpt and
+      ident.binding in g.bindings and g.bindings[ident.binding].hasCachedLen:
+    return g.bindings[ident.binding].cachedLen
+  g.load(addrVal)
+
+proc containerData(g: var Lower, ident: Expr, addrVal: ValueId): ValueId =
+  let bt = ident.typ
+  if bt.kind == ArrayType:
+    return g.untyped(addrVal)
+  if bt.dynamic and ident.kind == IdentExpr and not ident.unwrapOpt and
+      ident.binding in g.bindings and g.bindings[ident.binding].hasCachedData:
+    return g.untyped(g.bindings[ident.binding].cachedData)
+  g.untyped(g.data(addrVal, bt))
+
 proc statement(g: var Lower, s: Stmt, initialize = true) =
   ## Lowers statements to explicit mutation and structured branches.
   g.line = s.line
@@ -1239,80 +1514,643 @@ proc statement(g: var Lower, s: Stmt, initialize = true) =
     g.jump(done)
     g.current = done
   of WhileStmt, LoopStmt:
-    let ctr = if s.maxTrips > 0: g.allocate(8) else: NoValue
-    if s.maxTrips > 0: g.store(ctr, g.constant(0))
-    let test = g.blockId
-    let run = g.blockId
-    let cont = g.blockId
-    let done = g.blockId
-    g.jump(test)
-    g.current = test
-    if s.maxTrips > 0:
-      let check = g.blockId
-      g.branch(g.compare(LessComparison, g.load(ctr),
-        g.constant(s.maxTrips)), check, done)
-      g.current = check
-    if s.kind == WhileStmt:
-      let condFloor = g.markDropFloor()
-      let cond = g.expression(s.cond)
-      g.flushTempDrops(condFloor)
-      g.branch(cond, run, done)
+    proc emitScalarWhileOrLoop(g: var Lower, s: Stmt) =
+      let ctr = if s.maxTrips > 0: g.allocate(8) else: NoValue
+      if s.maxTrips > 0: g.store(ctr, g.constant(0))
+      let test = g.blockId
+      let run = g.blockId
+      let cont = g.blockId
+      let done = g.blockId
+      g.jump(test)
+      g.current = test
+      if s.maxTrips > 0:
+        let check = g.blockId
+        g.branch(g.compare(LessComparison, g.load(ctr),
+          g.constant(s.maxTrips)), check, done)
+        g.current = check
+      if s.kind == WhileStmt:
+        let condFloor = g.markDropFloor()
+        let cond = g.expression(s.cond)
+        g.flushTempDrops(condFloor)
+        g.branch(cond, run, done)
+      else:
+        g.jump(run)
+      g.current = run
+      g.breaks.add(done)
+      g.continues.add(cont)
+      g.statements(s.body, s.bodyScope)
+      discard g.continues.pop()
+      discard g.breaks.pop()
+      g.jump(cont)
+      g.current = cont
+      if s.maxTrips > 0:
+        g.store(ctr, g.binary(AddOp, g.load(ctr), g.constant(1)))
+      g.jump(test)
+      g.current = done
+
+    let scan = if s.kind == WhileStmt: analyzeWordScanWhileLoop(g.source, s)
+      else: WordScanWhilePlan()
+    if not scan.valid:
+      g.emitScalarWhileOrLoop(s)
     else:
-      g.jump(run)
-    g.current = run
-    g.breaks.add(done)
-    g.continues.add(cont)
-    g.statements(s.body, s.bodyScope)
-    discard g.continues.pop()
-    discard g.breaks.pop()
-    g.jump(cont)
-    g.current = cont
-    if s.maxTrips > 0:
-      g.store(ctr, g.binary(AddOp, g.load(ctr), g.constant(1)))
-    g.jump(test)
-    g.current = done
+      let
+        idxSlot = g.path(scan.idxIdent)
+        i0 = g.expression(scan.idxIdent)
+        rawLim = g.expression(scan.limitExpr)
+        hasWork = g.blockId
+        afterAll = g.blockId
+        enterCmp = if scan.limitInclusive: LessEqualComparison
+          else: LessComparison
+      g.branch(g.compare(enterCmp, i0, rawLim), hasWork, afterAll)
+      g.current = hasWork
+      let
+        lim = if scan.limitInclusive: rawLim
+          else: g.binary(SubtractOp, rawLim, g.constant(1))
+        baseAVal = if scan.baseA.isNil: g.constant(0)
+          else: g.expression(scan.baseA)
+        baseBVal = if scan.baseB.isNil: g.constant(0)
+          else: g.expression(scan.baseB)
+        contAAddr = g.path(scan.containerA)
+        contBAddr = g.path(scan.containerB)
+        lenA = g.containerLen(scan.containerA, contAAddr)
+        lenB = g.containerLen(scan.containerB, contBAddr)
+        slowBlock = g.blockId
+        fastBlock = g.blockId
+        c1 = g.blockId
+        c2 = g.blockId
+        c3 = g.blockId
+        c4 = g.blockId
+        c5 = g.blockId
+        c6 = g.blockId
+        c7 = g.blockId
+        c8 = g.blockId
+        c9 = g.blockId
+        c10 = g.blockId
+      g.branch(g.compare(GreaterEqualComparison, i0, g.constant(0)), c1, slowBlock)
+      g.current = c1
+      g.branch(g.compare(LessEqualComparison, lim, g.constant(high(int64) - 8)),
+        c2, slowBlock)
+      g.current = c2
+      g.branch(g.compare(GreaterEqualComparison, baseAVal, g.constant(0)),
+        c3, slowBlock)
+      g.current = c3
+      g.branch(g.compare(GreaterEqualComparison, baseBVal, g.constant(0)),
+        c4, slowBlock)
+      g.current = c4
+      g.branch(g.compare(GreaterEqualComparison, lenA, g.constant(4)),
+        c5, slowBlock)
+      g.current = c5
+      g.branch(g.compare(GreaterEqualComparison, lenB, g.constant(4)),
+        c6, slowBlock)
+      g.current = c6
+      let
+        uLim = g.convert(lim, UInt64Type)
+        endA = g.binary(AddOp, g.convert(baseAVal, UInt64Type), uLim)
+        endB = g.binary(AddOp, g.convert(baseBVal, UInt64Type), uLim)
+        capLenA = g.convert(g.binary(SubtractOp, lenA, g.constant(4)), UInt64Type)
+        capLenB = g.convert(g.binary(SubtractOp, lenB, g.constant(4)), UInt64Type)
+        maxPosU = g.constant(scan.maxPosBound, UInt64Type)
+      g.branch(g.compare(LessEqualComparison, endA, capLenA), c7, slowBlock)
+      g.current = c7
+      g.branch(g.compare(LessEqualComparison, endB, capLenB), c8, slowBlock)
+      g.current = c8
+      g.branch(g.compare(LessEqualComparison, endA, maxPosU), c9, slowBlock)
+      g.current = c9
+      let nextAfterPos = if s.maxTrips > 0 or scan.hasIdxCap: c10 else: fastBlock
+      g.branch(g.compare(LessEqualComparison, endB, maxPosU), nextAfterPos, slowBlock)
+      if s.maxTrips > 0 or scan.hasIdxCap:
+        g.current = c10
+        if s.maxTrips > 0:
+          let
+            tripsNeeded = g.binary(ShiftRightOp,
+              g.convert(g.binary(SubtractOp, lim, i0), UInt64Type),
+              g.constant(2, UInt64Type))
+            nextCap = if scan.hasIdxCap: g.blockId else: fastBlock
+          g.branch(g.compare(LessComparison, tripsNeeded,
+            g.constant(s.maxTrips, UInt64Type)), nextCap, slowBlock)
+          if scan.hasIdxCap:
+            g.current = nextCap
+            g.branch(g.compare(LessEqualComparison, lim,
+              g.constant(scan.maxAllowedIdx)), fastBlock, slowBlock)
+        else:
+          g.branch(g.compare(LessEqualComparison, lim,
+            g.constant(scan.maxAllowedIdx)), fastBlock, slowBlock)
+
+      g.current = fastBlock
+      let
+        ptrA = g.atByte(g.containerData(scan.containerA, contAAddr), baseAVal)
+        ptrB = g.atByte(g.containerData(scan.containerB, contBAddr), baseBVal)
+        curSlot = g.allocate(8)
+        lim32 = g.binary(SubtractOp, lim, g.constant(28))
+        lim8 = g.binary(SubtractOp, lim, g.constant(4))
+        zero64 = g.constant(0, UInt64Type)
+        zero32 = g.constant(0, UInt32Type)
+        loop32Test = g.blockId
+        loop32Body = g.blockId
+        loop8Test = g.blockId
+        loop8Body = g.blockId
+        tail4Test = g.blockId
+        tail4Check = g.blockId
+        writeOut = g.blockId
+      g.store(curSlot, i0)
+      g.jump(loop32Test)
+
+      g.current = loop32Test
+      let idx32 = g.load(curSlot)
+      g.branch(g.compare(LessEqualComparison, idx32, lim32),
+        loop32Body, loop8Test)
+
+      g.current = loop32Body
+      block:
+        let
+          pa = g.atByte(ptrA, idx32)
+          pb = g.atByte(ptrB, idx32)
+        var stepCheck = g.current
+        for lane in 0 ..< 4:
+          g.current = stepCheck
+          let
+            byteOff = int64(lane * 8)
+            diff = g.binary(XorOp, g.rawLoad(pa, byteOff, UInt64Type),
+              g.rawLoad(pb, byteOff, UInt64Type))
+            misBlock = g.blockId
+            okBlock = g.blockId
+          g.branch(g.compare(NotEqualComparison, diff, zero64), misBlock, okBlock)
+          g.current = misBlock
+          let
+            lowMatch = g.compare(EqualComparison,
+              g.convert(diff, UInt32Type), zero32)
+            addAmt = g.emit(IrInstruction(op: SelectOp),
+              [lowMatch, g.constant(byteOff + 4), g.constant(byteOff)], Int64Type)
+          g.store(curSlot, g.binary(AddOp, idx32, addAmt))
+          g.jump(writeOut)
+          stepCheck = okBlock
+        g.current = stepCheck
+        g.store(curSlot, g.binary(AddOp, idx32, g.constant(32)))
+        g.jump(loop32Test)
+
+      g.current = loop8Test
+      let idx8 = g.load(curSlot)
+      g.branch(g.compare(LessEqualComparison, idx8, lim8),
+        loop8Body, tail4Test)
+
+      g.current = loop8Body
+      block:
+        let
+          pa = g.atByte(ptrA, idx8)
+          pb = g.atByte(ptrB, idx8)
+          diff = g.binary(XorOp, g.rawLoad(pa, 0, UInt64Type),
+            g.rawLoad(pb, 0, UInt64Type))
+          mis8 = g.blockId
+          ok8 = g.blockId
+        g.branch(g.compare(NotEqualComparison, diff, zero64), mis8, ok8)
+        g.current = mis8
+        let
+          lowMatch = g.compare(EqualComparison,
+            g.convert(diff, UInt32Type), zero32)
+          addAmt = g.emit(IrInstruction(op: SelectOp),
+            [lowMatch, g.constant(4), g.constant(0)], Int64Type)
+        g.store(curSlot, g.binary(AddOp, idx8, addAmt))
+        g.jump(writeOut)
+        g.current = ok8
+        g.store(curSlot, g.binary(AddOp, idx8, g.constant(8)))
+        g.jump(loop8Test)
+
+      g.current = tail4Test
+      let idx4 = g.load(curSlot)
+      g.branch(g.compare(LessEqualComparison, idx4, lim), tail4Check, writeOut)
+
+      g.current = tail4Check
+      block:
+        let
+          wA = g.rawLoad(g.atByte(ptrA, idx4), 0, UInt32Type)
+          wB = g.rawLoad(g.atByte(ptrB, idx4), 0, UInt32Type)
+          eq4 = g.compare(EqualComparison, wA, wB)
+          add4 = g.emit(IrInstruction(op: SelectOp),
+            [eq4, g.constant(4), g.constant(0)], Int64Type)
+        g.store(curSlot, g.binary(AddOp, idx4, add4))
+        g.jump(writeOut)
+
+      g.current = writeOut
+      g.copy(idxSlot, g.load(curSlot), scan.idxIdent.typ)
+      g.jump(afterAll)
+
+      g.current = slowBlock
+      g.emitScalarWhileOrLoop(s)
+      g.jump(afterAll)
+
+      g.current = afterAll
   of ForStmt:
-    let p = g.allocate(8)
-    let loVal = g.expression(s.lo)
-    let hiVal = g.expression(s.hi)
-    g.store(p, if s.descending: hiVal else: loVal)
-    let bound = if s.descending: loVal else: hiVal
-    g.flushTempDrops(stmtFloor)
-    g.bindings[s.binding] = Binding(address: p, typ: intType())
-    let test = g.blockId
-    let run = g.blockId
-    let cont = g.blockId
-    let done = g.blockId
-    g.jump(test)
-    g.current = test
-    let cmpKind =
-      if s.descending: GreaterEqualComparison
-      elif s.inclusive: LessEqualComparison
-      else: LessComparison
-    g.branch(g.compare(cmpKind, g.load(p), bound), run, done)
-    g.current = run
-    g.breaks.add(done)
-    g.continues.add(cont)
-    g.statements(s.body, s.bodyScope)
-    discard g.continues.pop()
-    discard g.breaks.pop()
-    g.jump(cont)
-    g.current = cont
-    if s.inclusive or s.descending:
-      let stepBlock = g.blockId
-      g.branch(g.compare(EqualComparison, g.load(p), bound), done, stepBlock)
-      g.current = stepBlock
-    let stepOp = if s.descending: SubtractOp else: AddOp
-    g.store(p, g.binary(stepOp, g.load(p), g.constant(1)))
-    g.jump(test)
-    g.current = done
+    proc emitScalarFor(g: var Lower, s: Stmt, stmtFloor: int) =
+      let p = g.allocate(8)
+      let loVal = g.expression(s.lo)
+      let hiVal = g.expression(s.hi)
+      g.store(p, if s.descending: hiVal else: loVal)
+      let bound = if s.descending: loVal else: hiVal
+      g.flushTempDrops(stmtFloor)
+      g.bindings[s.binding] = Binding(address: p, typ: intType())
+      let test = g.blockId
+      let run = g.blockId
+      let cont = g.blockId
+      let done = g.blockId
+      g.jump(test)
+      g.current = test
+      let cmpKind =
+        if s.descending: GreaterEqualComparison
+        elif s.inclusive: LessEqualComparison
+        else: LessComparison
+      g.branch(g.compare(cmpKind, g.load(p), bound), run, done)
+      g.current = run
+      g.breaks.add(done)
+      g.continues.add(cont)
+      g.statements(s.body, s.bodyScope)
+      discard g.continues.pop()
+      discard g.breaks.pop()
+      g.jump(cont)
+      g.current = cont
+      if s.inclusive or s.descending:
+        let stepBlock = g.blockId
+        g.branch(g.compare(EqualComparison, g.load(p), bound), done, stepBlock)
+        g.current = stepBlock
+      let stepOp = if s.descending: SubtractOp else: AddOp
+      g.store(p, g.binary(stepOp, g.load(p), g.constant(1)))
+      g.jump(test)
+      g.current = done
+
+    proc emitBulkCopy(g: var Lower, dstBase, srcBase, count: ValueId) =
+      let
+        le8 = g.blockId
+        gt8 = g.blockId
+        le32 = g.blockId
+        gt32 = g.blockId
+        b16 = g.blockId
+        b32 = g.blockId
+        b4 = g.blockId
+        b1 = g.blockId
+        done = g.blockId
+      g.branch(g.compare(LessEqualComparison, count, g.constant(8)),
+        le8, gt8)
+      g.current = le8
+      g.branch(g.compare(GreaterEqualComparison, count, g.constant(4)),
+        b4, b1)
+      g.current = b4
+      block:
+        let
+          endOff = g.binary(SubtractOp, count, g.constant(4))
+          w0 = g.rawLoad(srcBase, 0, UInt32Type)
+          w1 = g.rawLoad(g.atByte(srcBase, endOff), 0, UInt32Type)
+        g.rawStore(dstBase, w0, 0)
+        g.rawStore(g.atByte(dstBase, endOff), w1, 0)
+        g.jump(done)
+      g.current = b1
+      block:
+        let
+          midOff = g.convert(g.binary(ShiftRightOp,
+            g.convert(count, UInt64Type), g.constant(1, UInt64Type)), Int64Type)
+          endOff = g.binary(SubtractOp, count, g.constant(1))
+          v0 = g.rawLoad(srcBase, 0, UInt8Type)
+          v1 = g.rawLoad(g.atByte(srcBase, midOff), 0, UInt8Type)
+          v2 = g.rawLoad(g.atByte(srcBase, endOff), 0, UInt8Type)
+        g.rawStore(dstBase, v0, 0)
+        g.rawStore(g.atByte(dstBase, midOff), v1, 0)
+        g.rawStore(g.atByte(dstBase, endOff), v2, 0)
+        g.jump(done)
+      g.current = gt8
+      g.branch(g.compare(LessEqualComparison, count, g.constant(32)),
+        le32, gt32)
+      g.current = le32
+      g.branch(g.compare(LessEqualComparison, count, g.constant(16)),
+        b16, b32)
+      g.current = b16
+      block:
+        let
+          endOff = g.binary(SubtractOp, count, g.constant(8))
+          w0 = g.rawLoad(srcBase, 0, UInt64Type)
+          w1 = g.rawLoad(g.atByte(srcBase, endOff), 0, UInt64Type)
+        g.rawStore(dstBase, w0, 0)
+        g.rawStore(g.atByte(dstBase, endOff), w1, 0)
+        g.jump(done)
+      g.current = b32
+      block:
+        let
+          endOff = g.binary(SubtractOp, count, g.constant(16))
+          spEnd = g.atByte(srcBase, endOff)
+          dpEnd = g.atByte(dstBase, endOff)
+          w0 = g.rawLoad(srcBase, 0, UInt64Type)
+          w1 = g.rawLoad(srcBase, 8, UInt64Type)
+          w2 = g.rawLoad(spEnd, 0, UInt64Type)
+          w3 = g.rawLoad(spEnd, 8, UInt64Type)
+        g.rawStore(dstBase, w0, 0)
+        g.rawStore(dstBase, w1, 8)
+        g.rawStore(dpEnd, w2, 0)
+        g.rawStore(dpEnd, w3, 8)
+        g.jump(done)
+      g.current = gt32
+      let
+        limit32 = g.binary(SubtractOp, count, g.constant(32))
+        idxSlot = g.allocate(8)
+        loopTest = g.blockId
+        loopBody = g.blockId
+        tail32 = g.blockId
+      g.store(idxSlot, g.constant(0))
+      g.jump(loopTest)
+      g.current = loopTest
+      let curIdx = g.load(idxSlot)
+      g.branch(g.compare(LessEqualComparison, curIdx, limit32),
+        loopBody, tail32)
+      g.current = loopBody
+      block:
+        let
+          sp = g.atByte(srcBase, curIdx)
+          dp = g.atByte(dstBase, curIdx)
+          w0 = g.rawLoad(sp, 0, UInt64Type)
+          w1 = g.rawLoad(sp, 8, UInt64Type)
+          w2 = g.rawLoad(sp, 16, UInt64Type)
+          w3 = g.rawLoad(sp, 24, UInt64Type)
+        g.rawStore(dp, w0, 0)
+        g.rawStore(dp, w1, 8)
+        g.rawStore(dp, w2, 16)
+        g.rawStore(dp, w3, 24)
+        g.store(idxSlot, g.binary(AddOp, curIdx, g.constant(32)))
+        g.jump(loopTest)
+      g.current = tail32
+      block:
+        let
+          sp = g.atByte(srcBase, limit32)
+          dp = g.atByte(dstBase, limit32)
+          w0 = g.rawLoad(sp, 0, UInt64Type)
+          w1 = g.rawLoad(sp, 8, UInt64Type)
+          w2 = g.rawLoad(sp, 16, UInt64Type)
+          w3 = g.rawLoad(sp, 24, UInt64Type)
+        g.rawStore(dp, w0, 0)
+        g.rawStore(dp, w1, 8)
+        g.rawStore(dp, w2, 16)
+        g.rawStore(dp, w3, 24)
+        g.jump(done)
+      g.current = done
+
+    proc emitBulkFill(g: var Lower, dstBase, word64, count: ValueId) =
+      let
+        ge32 = g.blockId
+        lt32 = g.blockId
+        done = g.blockId
+      g.branch(g.compare(GreaterEqualComparison, count, g.constant(32)),
+        ge32, lt32)
+      g.current = ge32
+      let
+        limit32 = g.binary(SubtractOp, count, g.constant(32))
+        idxSlot = g.allocate(8)
+        loopTest = g.blockId
+        loopBody = g.blockId
+        tail32 = g.blockId
+      g.store(idxSlot, g.constant(0))
+      g.jump(loopTest)
+      g.current = loopTest
+      let curIdx = g.load(idxSlot)
+      g.branch(g.compare(LessEqualComparison, curIdx, limit32),
+        loopBody, tail32)
+      g.current = loopBody
+      block:
+        let dp = g.atByte(dstBase, curIdx)
+        g.rawStore(dp, word64, 0)
+        g.rawStore(dp, word64, 8)
+        g.rawStore(dp, word64, 16)
+        g.rawStore(dp, word64, 24)
+        g.store(idxSlot, g.binary(AddOp, curIdx, g.constant(32)))
+        g.jump(loopTest)
+      g.current = tail32
+      block:
+        let dp = g.atByte(dstBase, limit32)
+        g.rawStore(dp, word64, 0)
+        g.rawStore(dp, word64, 8)
+        g.rawStore(dp, word64, 16)
+        g.rawStore(dp, word64, 24)
+        g.jump(done)
+      g.current = lt32
+      let
+        ge8 = g.blockId
+        lt8 = g.blockId
+        b16 = g.blockId
+        b8 = g.blockId
+        b4 = g.blockId
+        b1 = g.blockId
+      g.branch(g.compare(GreaterEqualComparison, count, g.constant(8)),
+        ge8, lt8)
+      g.current = ge8
+      g.branch(g.compare(GreaterEqualComparison, count, g.constant(16)),
+        b16, b8)
+      g.current = b16
+      block:
+        let
+          endOff = g.binary(SubtractOp, count, g.constant(16))
+          dpEnd = g.atByte(dstBase, endOff)
+        g.rawStore(dstBase, word64, 0)
+        g.rawStore(dstBase, word64, 8)
+        g.rawStore(dpEnd, word64, 0)
+        g.rawStore(dpEnd, word64, 8)
+        g.jump(done)
+      g.current = b8
+      block:
+        let endOff = g.binary(SubtractOp, count, g.constant(8))
+        g.rawStore(dstBase, word64, 0)
+        g.rawStore(g.atByte(dstBase, endOff), word64, 0)
+        g.jump(done)
+      g.current = lt8
+      g.branch(g.compare(GreaterEqualComparison, count, g.constant(4)),
+        b4, b1)
+      g.current = b4
+      block:
+        let
+          word32 = g.convert(word64, UInt32Type)
+          endOff = g.binary(SubtractOp, count, g.constant(4))
+        g.rawStore(dstBase, word32, 0)
+        g.rawStore(g.atByte(dstBase, endOff), word32, 0)
+        g.jump(done)
+      g.current = b1
+      block:
+        let
+          byte8 = g.convert(word64, UInt8Type)
+          midOff = g.convert(g.binary(ShiftRightOp,
+            g.convert(count, UInt64Type), g.constant(1, UInt64Type)), Int64Type)
+          endOff = g.binary(SubtractOp, count, g.constant(1))
+        g.rawStore(dstBase, byte8, 0)
+        g.rawStore(g.atByte(dstBase, midOff), byte8, 0)
+        g.rawStore(g.atByte(dstBase, endOff), byte8, 0)
+        g.jump(done)
+      g.current = done
+
+    let bulk = analyzeBulkForLoop(g.source, s)
+    if bulk.kind == NoBulkLoop:
+      g.emitScalarFor(s, stmtFloor)
+    else:
+      let
+        loVal = g.expression(s.lo)
+        hiVal = g.expression(s.hi)
+        nonEmpty = g.blockId
+        afterAll = g.blockId
+      g.flushTempDrops(stmtFloor)
+      g.branch(g.compare(GreaterComparison, hiVal, loVal), nonEmpty, afterAll)
+      g.current = nonEmpty
+      let dstAddr = g.path(bulk.dst)
+      case bulk.kind
+      of BulkZeroFill:
+        let
+          count = g.binary(SubtractOp, hiVal, loVal)
+          byteCount = if bulk.elemBytes == 1: count
+            else: g.binary(MultiplyOp, count, g.constant(int64(bulk.elemBytes)))
+          startByte = if bulk.elemBytes == 1: loVal
+            else: g.binary(MultiplyOp, loVal, g.constant(int64(bulk.elemBytes)))
+          dstPtr = g.atByte(g.containerData(bulk.dst, dstAddr), startByte)
+        g.emitBulkFill(dstPtr, g.constant(0, UInt64Type), byteCount)
+        g.jump(afterAll)
+      of BulkCrossCopy:
+        let
+          srcAddr = g.path(bulk.src)
+          un = g.binary(SubtractOp, g.convert(hiVal, UInt64Type),
+            g.convert(loVal, UInt64Type))
+          dstStart = case bulk.dstIndex.mode
+            of LoopVarIndex: loVal
+            of OffsetLoopVarIndex:
+              g.binary(AddOp, g.expression(bulk.dstIndex.baseExpr), loVal)
+            of SteppedCursorIndex: g.expression(bulk.dstIndex.cursorIdent)
+          srcStart = case bulk.srcIndex.mode
+            of LoopVarIndex: loVal
+            of OffsetLoopVarIndex:
+              g.binary(AddOp, g.expression(bulk.srcIndex.baseExpr), loVal)
+            of SteppedCursorIndex: g.expression(bulk.srcIndex.cursorIdent)
+          dstLen = g.containerLen(bulk.dst, dstAddr)
+          srcLen = g.containerLen(bulk.src, srcAddr)
+          fastBlock = g.blockId
+          slowBlock = if bulk.hasExitGuards: g.blockId else: afterAll
+          chk1 = g.blockId
+          chk2 = g.blockId
+          chk3 = g.blockId
+        g.branch(g.compare(GreaterEqualComparison, dstStart, g.constant(0)),
+          chk1, slowBlock)
+        g.current = chk1
+        g.branch(g.compare(LessEqualComparison, dstStart, dstLen),
+          chk2, slowBlock)
+        g.current = chk2
+        let dstRem = g.convert(g.binary(SubtractOp, dstLen, dstStart), UInt64Type)
+        let srcOk1 = g.blockId
+        g.branch(g.compare(LessEqualComparison, un, dstRem), srcOk1, slowBlock)
+        g.current = srcOk1
+        g.branch(g.compare(GreaterEqualComparison, srcStart, g.constant(0)),
+          chk3, slowBlock)
+        g.current = chk3
+        let srcOk2 = g.blockId
+        g.branch(g.compare(LessEqualComparison, srcStart, srcLen),
+          srcOk2, slowBlock)
+        g.current = srcOk2
+        let srcRem = g.convert(g.binary(SubtractOp, srcLen, srcStart), UInt64Type)
+        g.branch(g.compare(LessEqualComparison, un, srcRem),
+          fastBlock, slowBlock)
+        g.current = fastBlock
+        let
+          n = g.convert(un, Int64Type)
+          dstPtr = g.atByte(g.containerData(bulk.dst, dstAddr), dstStart)
+          srcPtr = g.atByte(g.containerData(bulk.src, srcAddr), srcStart)
+        g.emitBulkCopy(dstPtr, srcPtr, n)
+        if bulk.dstIndex.mode == SteppedCursorIndex:
+          g.store(g.path(bulk.dstIndex.cursorIdent),
+            g.binary(AddOp, dstStart, n))
+        if bulk.srcIndex.mode == SteppedCursorIndex:
+          g.store(g.path(bulk.srcIndex.cursorIdent),
+            g.binary(AddOp, srcStart, n))
+        g.jump(afterAll)
+        if bulk.hasExitGuards:
+          g.current = slowBlock
+          g.emitScalarFor(s, stmtFloor)
+          g.jump(afterAll)
+      of BulkSelfForwardCopy:
+        let
+          dstLen = g.containerLen(bulk.dst, dstAddr)
+          dist = g.expression(bulk.distance)
+          fastBlock = g.blockId
+          slowBlock = if bulk.hasExitGuards: g.blockId else: afterAll
+          chk1 = g.blockId
+          chk2 = g.blockId
+          chk3 = g.blockId
+        g.branch(g.compare(GreaterEqualComparison, loVal, g.constant(0)),
+          chk1, slowBlock)
+        g.current = chk1
+        g.branch(g.compare(LessEqualComparison, hiVal, dstLen),
+          chk2, slowBlock)
+        g.current = chk2
+        g.branch(g.compare(GreaterComparison, dist, g.constant(0)),
+          chk3, slowBlock)
+        g.current = chk3
+        g.branch(g.compare(LessEqualComparison, dist, loVal),
+          fastBlock, slowBlock)
+        g.current = fastBlock
+        let
+          n = g.binary(SubtractOp, hiVal, loVal)
+          baseData = g.containerData(bulk.dst, dstAddr)
+          dstPtr = g.atByte(baseData, loVal)
+          srcPtr = g.atByte(baseData, g.binary(SubtractOp, loVal, dist))
+          nonOverlap = g.blockId
+          checkOne = g.blockId
+          rleOne = g.blockId
+          repeatSpan = g.blockId
+          doneExpand = g.blockId
+        g.branch(g.compare(GreaterEqualComparison, dist, n),
+          nonOverlap, checkOne)
+        g.current = nonOverlap
+        g.emitBulkCopy(dstPtr, srcPtr, n)
+        g.jump(doneExpand)
+        g.current = checkOne
+        g.branch(g.compare(EqualComparison, dist, g.constant(1)),
+          rleOne, repeatSpan)
+        g.current = rleOne
+        let
+          seedByte = g.convert(g.rawLoad(srcPtr, 0, UInt8Type), UInt64Type)
+          word64 = g.binary(MultiplyOp, seedByte,
+            g.constant(0x0101010101010101'i64, UInt64Type))
+        g.emitBulkFill(dstPtr, word64, n)
+        g.jump(doneExpand)
+        g.current = repeatSpan
+        g.emitBulkCopy(dstPtr, srcPtr, dist)
+        let
+          copiedSlot = g.allocate(8)
+          dblTest = g.blockId
+          dblBody = g.blockId
+        g.store(copiedSlot, dist)
+        g.jump(dblTest)
+        g.current = dblTest
+        let copied = g.load(copiedSlot)
+        g.branch(g.compare(LessComparison, copied, n), dblBody, doneExpand)
+        g.current = dblBody
+        let
+          rem = g.binary(SubtractOp, n, copied)
+          useRem = g.compare(LessComparison, rem, copied)
+          chunk = g.emit(IrInstruction(op: SelectOp),
+            [useRem, rem, copied], Int64Type)
+        g.emitBulkCopy(g.atByte(dstPtr, copied), dstPtr, chunk)
+        g.store(copiedSlot, g.binary(AddOp, copied, chunk))
+        g.jump(dblTest)
+        g.current = doneExpand
+        g.jump(afterAll)
+        if bulk.hasExitGuards:
+          g.current = slowBlock
+          g.emitScalarFor(s, stmtFloor)
+          g.jump(afterAll)
+      of NoBulkLoop:
+        discard
+      g.current = afterAll
   of ReturnStmt:
-    if s.value != nil:
-      g.assignExpression(ValueId(2), s.value, g.routine.ret)
-    g.flushTempDrops(stmtFloor)
-    g.cleanup(s.drops)
-    g.plan.module.functions[g.fn].blocks[g.current].terminator =
-      IrTerminator(kind: ReturnTerminator)
+    if g.inlineStack.len > 0:
+      let top = g.inlineStack[^1]
+      if s.value != nil:
+        g.assignExpression(top.retAddr, s.value, top.routine.ret)
+      g.flushTempDrops(stmtFloor)
+      g.cleanup(s.drops)
+      g.jump(top.exitBlock)
+    else:
+      if s.value != nil:
+        g.assignExpression(ValueId(2), s.value, g.routine.ret)
+      g.flushTempDrops(stmtFloor)
+      g.cleanup(s.drops)
+      g.plan.module.functions[g.fn].blocks[g.current].terminator =
+        IrTerminator(kind: ReturnTerminator)
   of BreakStmt:
     g.cleanup(s.drops)
     g.jump(g.breaks[^1])
@@ -1450,11 +2288,12 @@ proc statements(g: var Lower, body: seq[Stmt], scope: int) =
     g.cleanup(g.source.semantics.scopes[scope].drops)
 
 proc lowerNative*(checked: Module, filename = "",
-    portableIo = false, echoLibrary: Module = nil): NativePlan =
+    portableIo = false, echoLibrary: Module = nil,
+    optSpeed = false): NativePlan =
   ## Builds native IR, fixed layouts, and executable runtime metadata.
   checked.requireChecked()
   let source = lowerEcho(checked, filename, portableIo, echoLibrary)
-  var g = Lower(source: source)
+  var g = Lower(source: source, optSpeed: optSpeed)
   g.plan.module.pointerBytes = 8
   g.plan.module.files = if srcFiles.len > 0: srcFiles else: @[filename]
   let signature = IrSignature(parameters:
@@ -1548,7 +2387,75 @@ proc lowerNative*(checked: Module, filename = "",
         if borrowed:
           g.plan.module.functions[g.fn].values[int32(bound)].storage =
             g.storage(p.typ)
-        g.bindings[p.binding] = Binding(typ: p.typ, address: bound)
+        var entryBinding = Binding(typ: p.typ, address: bound)
+        let paramBinding = p.binding
+        if g.routine.externLib == "" and
+            g.source.mode(paramBinding) == ReadBorrowMode and
+            not p.typ.opt and p.typ.kind in {StringType, SeqType}:
+          var usesLen, usesData = false
+          proc scanExpr(e: Expr) =
+            if e.isNil: return
+            if e.kind == FieldExpr and e.sval == "len" and
+                e.kids[0].kind == IdentExpr and e.kids[0].binding == paramBinding:
+              usesLen = true
+            elif e.kind == IndexExpr and e.kids[0].kind == IdentExpr and
+                e.kids[0].binding == paramBinding:
+              usesData = true
+            elif e.kind == CallExpr and e.sval in g.routines:
+              let callee = g.source.routines[g.routines[e.sval] - 1]
+              for ai, arg in e.kids:
+                if ai < callee.params.len and arg.kind == IdentExpr and
+                    arg.binding == paramBinding and
+                    g.source.mode(callee.params[ai].binding) == ReadBorrowMode:
+                  usesLen = true
+                  usesData = true
+            for k in e.kids: scanExpr(k)
+          proc exprMentionsParam(e: Expr): bool =
+            if e.isNil: return false
+            if e.kind == IdentExpr and e.binding == paramBinding: return true
+            for k in e.kids:
+              if exprMentionsParam(k): return true
+            false
+          proc stmtMentionsParam(st: Stmt): bool =
+            for ex in [st.init, st.lhs, st.rhs, st.cond, st.lo, st.hi, st.value]:
+              if exprMentionsParam(ex): return true
+            for a in st.args:
+              if exprMentionsParam(a): return true
+            for inner in st.body:
+              if stmtMentionsParam(inner): return true
+            for br in st.elifs:
+              if exprMentionsParam(br.cond): return true
+              for inner in br.body:
+                if stmtMentionsParam(inner): return true
+            for inner in st.elseBody:
+              if stmtMentionsParam(inner): return true
+            false
+          proc scanBody(list: seq[Stmt]) =
+            for st in list:
+              if st.kind == ForStmt and stmtMentionsParam(st):
+                # Bulk loop lowering may read both len and data of ReadBorrowMode containers.
+                usesLen = true
+                usesData = true
+              if st.kind == ForEachStmt and st.value != nil and
+                  st.value.kind == IdentExpr and st.value.binding == paramBinding:
+                usesLen = true
+                usesData = true
+              for ex in [st.init, st.lhs, st.rhs, st.cond, st.lo, st.hi, st.value]:
+                scanExpr(ex)
+              for a in st.args: scanExpr(a)
+              scanBody(st.body)
+              for br in st.elifs:
+                scanExpr(br.cond)
+                scanBody(br.body)
+              scanBody(st.elseBody)
+          scanBody(g.routine.body)
+          if usesLen:
+            entryBinding.hasCachedLen = true
+            entryBinding.cachedLen = g.load(bound)
+          if usesData and p.typ.dynamic:
+            entryBinding.hasCachedData = true
+            entryBinding.cachedData = g.data(bound, p.typ)
+        g.bindings[p.binding] = entryBinding
         bytes = int(nativeSize(sizeAdd(bytes,
           (if borrowed: 8 else: g.size(p.typ))), g.line))
       if g.routine.externLib == "":

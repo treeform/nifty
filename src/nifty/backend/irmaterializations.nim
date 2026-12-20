@@ -77,9 +77,14 @@ proc materializeMemory*(module: var IrModule) =
               else:
                 fieldsOf(field.storage, offset + int(field.offset))
           of ArrayStorage:
-            let size = int(storageTypes[layout.element - 1].byteCount)
-            for i in 0 ..< int(layout.length):
-              fieldsOf(layout.element, offset + i * size)
+            let elemLayout = storageTypes[layout.element - 1]
+            if layout.byteCount > 32 and elemLayout.kind == ScalarStorage and
+                elemLayout.scalar in {UInt8Type, Int8Type, CharType}:
+              span(offset, int(layout.byteCount))
+            else:
+              let size = int(elemLayout.byteCount)
+              for i in 0 ..< int(layout.length):
+                fieldsOf(layout.element, offset + i * size)
           of ScalarStorage:
             when not defined(nimkeyNoIrFloatCopies):
               if layout.scalar == Float32Type and layout.byteCount == 4:

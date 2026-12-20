@@ -106,6 +106,9 @@ type
     mut*: bool
     rlo*, rhi*: int64 # proven value range, set by the checker for int exprs
     rnz*: bool        # proven nonzero, set by the checker for int exprs
+    provenBoolKnown*: bool # checker proved comparison result at this point
+    provenBool*: bool      # proven boolean comparison result
+    pow2Divisor*: bool     # proven positive power-of-two runtime divisor
     wrapOpt*: bool    # codegen: wrap this value into an optional
     wrapSource*: Typ  # Original value type before optional coercion.
     unwrapOpt*: bool  # codegen: read .m_val (ident proven ok)

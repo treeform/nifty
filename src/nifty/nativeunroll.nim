@@ -112,12 +112,45 @@ proc rangeOperand(value: Expr): bool =
       rangeOperand(value.kids[0]) and rangeOperand(value.kids[1])
   else: false
 
-proc foldRangeComparison(value: Expr) =
+proc pureRangeOperand(value: Expr): bool =
+  ## Allows folding proven comparisons whose operands have no side effects.
+  if value.isNil or value.typ.isNil or value.typ.opt or
+      value.wrapOpt or value.unwrapOpt:
+    return false
+  case value.kind
+  of IntExpr, BoolExpr, FloatExpr: true
+  of IdentExpr: value.symKind in {ConstSym, LocalSym, ParamSym, GlobalSym}
+  of NegExpr, NotExpr, UnionProjectExpr: pureRangeOperand(value.kids[0])
+  of FieldExpr:
+    not value.isOptOk and value.sval notin ["toCString", "toInt"] and
+      pureRangeOperand(value.kids[0])
+  of IndexExpr:
+    pureRangeOperand(value.kids[0]) and pureRangeOperand(value.kids[1])
+  of BinExpr:
+    pureRangeOperand(value.kids[0]) and pureRangeOperand(value.kids[1])
+  else: false
+
+proc foldRangeComparison(value: Expr, foldProven = false) =
   ## Uses facts proved at each expression's original evaluation point.
   if value.isNil or value.kind != BinExpr or value.typ.isNil or
       value.typ.kind != BoolType or value.typ.opt or value.wrapOpt or
-      value.unwrapOpt or not rangeOperand(value.kids[0]) or
-      not rangeOperand(value.kids[1]):
+      value.unwrapOpt:
+    return
+  if foldProven and value.provenBoolKnown and
+      pureRangeOperand(value.kids[0]) and pureRangeOperand(value.kids[1]):
+    value.kind = BoolExpr
+    value.bval = value.provenBool
+    value.kids = @[]
+    value.sval = ""
+    return
+  if not (if foldProven:
+      value.kids[0].typ != nil and value.kids[0].typ.kind == IntType and
+      value.kids[1].typ != nil and value.kids[1].typ.kind == IntType and
+      value.kids[0].rlo <= value.kids[0].rhi and
+      value.kids[1].rlo <= value.kids[1].rhi and
+      pureRangeOperand(value.kids[0]) and pureRangeOperand(value.kids[1])
+    else:
+      rangeOperand(value.kids[0]) and rangeOperand(value.kids[1])):
     return
   let
     a = value.kids[0]
@@ -170,8 +203,213 @@ proc simplifyBranches(body: seq[Stmt]) =
       item.body = item.elseBody
       item.elseBody = @[]
 
+proc isPow2Positive(v: int64): bool =
+  v > 0 and (v and (v - 1)) == 0
+
+proc canInlineExprFunc(r: Routine, maxNodes = 16): bool =
+  ## Selects pure single-expression funcs that evaluate each parameter once in order.
+  if r.isNil or r.kind != FuncRoutine or r.externLib != "" or r.generic or
+      r.hostBinding or r.unionDispatcher or r.observer or r.ret.isNil or
+      r.ret.opt or r.ret.kind notin {IntType, BoolType, FloatType} or
+      r.body.len != 1 or r.body[0].kind != ReturnStmt or
+      r.body[0].value.isNil:
+    return false
+  for pm in r.params:
+    if pm.isVar or pm.typ.isNil or pm.typ.opt or
+        pm.typ.kind notin {IntType, BoolType, FloatType}:
+      return false
+  var
+    nodeCount = 0
+    seenOrder: seq[int]
+    ok = true
+  proc visit(e: Expr) =
+    if e.isNil or not ok:
+      return
+    inc nodeCount
+    if nodeCount > maxNodes or e.wrapOpt or e.unwrapOpt or
+        (e.typ != nil and e.typ.opt):
+      ok = false
+      return
+    case e.kind
+    of IntExpr, BoolExpr, FloatExpr:
+      discard
+    of IdentExpr:
+      if e.symKind == ParamSym:
+        var idx = -1
+        for i, pm in r.params:
+          if pm.name == e.sval:
+            idx = i
+            break
+        if idx < 0:
+          ok = false
+          return
+        seenOrder.add(idx)
+      elif e.symKind != ConstSym:
+        ok = false
+        return
+    of NegExpr, NotExpr:
+      visit(e.kids[0])
+    of BinExpr:
+      if e.sval in ["and", "or"]:
+        ok = false
+        return
+      visit(e.kids[0])
+      visit(e.kids[1])
+    else:
+      ok = false
+  visit(r.body[0].value)
+  if not ok or seenOrder.len != r.params.len:
+    return false
+  for i in 0 ..< r.params.len:
+    if seenOrder[i] != i:
+      return false
+  true
+
+proc markPow2Divisors(m: Module, constants: Table[string, int64]) =
+  ## Marks `/` and `%` whose dividend is nonnegative and divisor is a power of two.
+  for r in m.routines:
+    if r.externLib != "":
+      continue
+    var
+      candidates: HashSet[BindingId]
+      disqualified: HashSet[BindingId]
+      writes = initTable[BindingId, seq[Expr]]()
+    proc rootIdentOf(e: Expr): Expr =
+      result = e
+      while result != nil and result.kind in {IndexExpr, FieldExpr, UnionProjectExpr}:
+        result = result.kids[0]
+    proc scanDisqualifiedExpr(e: Expr) =
+      if e.isNil: return
+      if e.kind == CallExpr and e.sval == "swap":
+        for arg in e.kids:
+          let root = rootIdentOf(arg)
+          if root.kind == IdentExpr and root.binding > 0:
+            disqualified.incl(root.binding)
+      elif e.kind == CallExpr:
+        for callee in m.routines:
+          if callee.name == e.sval:
+            for i, arg in e.kids:
+              if i < callee.params.len and callee.params[i].isVar:
+                let root = rootIdentOf(arg)
+                if root.kind == IdentExpr and root.binding > 0:
+                  disqualified.incl(root.binding)
+            break
+      for k in e.kids:
+        scanDisqualifiedExpr(k)
+    proc collectWrites(body: seq[Stmt]) =
+      for st in body:
+        for ex in [st.init, st.lhs, st.rhs, st.cond, st.lo, st.hi, st.value]:
+          scanDisqualifiedExpr(ex)
+        for a in st.args:
+          scanDisqualifiedExpr(a)
+        for br in st.elifs:
+          scanDisqualifiedExpr(br.cond)
+        case st.kind
+        of LetStmt, VarStmt:
+          if st.binding > 0 and st.typ != nil and not st.typ.opt and
+              st.typ.kind == IntType:
+            if st.init.isNil:
+              disqualified.incl(st.binding)
+            else:
+              candidates.incl(st.binding)
+              writes.mgetOrPut(st.binding, @[]).add(st.init)
+        of AssignStmt:
+          if st.lhs.kind == IdentExpr and st.lhs.symKind == LocalSym and
+              st.lhs.binding > 0:
+            writes.mgetOrPut(st.lhs.binding, @[]).add(st.rhs)
+        of WithStmt:
+          if st.lhs != nil:
+            let root = rootIdentOf(st.lhs)
+            if root.kind == IdentExpr and root.binding > 0:
+              disqualified.incl(root.binding)
+        else:
+          discard
+        collectWrites(st.body)
+        for br in st.elifs:
+          collectWrites(br.body)
+        collectWrites(st.elseBody)
+    collectWrites(r.body)
+    var pow2: HashSet[BindingId]
+    for b in candidates:
+      if b notin disqualified and b in writes and writes[b].len > 0:
+        pow2.incl(b)
+    proc constVal(e: Expr, v: var int64): bool =
+      if e.isNil: return false
+      if e.kind == IntExpr:
+        v = e.ival
+        return true
+      if e.kind == IdentExpr and e.symKind == ConstSym and e.sval in constants:
+        v = constants[e.sval]
+        return true
+      false
+    proc isPow2Expr(e: Expr): bool =
+      if e.isNil or e.typ.isNil or e.typ.opt or e.typ.kind != IntType or
+          e.wrapOpt or e.unwrapOpt:
+        return false
+      var cv: int64
+      if constVal(e, cv):
+        return isPow2Positive(cv)
+      case e.kind
+      of IdentExpr:
+        e.symKind == LocalSym and e.binding in pow2
+      of BinExpr:
+        case e.sval
+        of "*":
+          isPow2Expr(e.kids[0]) and isPow2Expr(e.kids[1])
+        of "/":
+          var denom: int64
+          isPow2Expr(e.kids[0]) and constVal(e.kids[1], denom) and
+            isPow2Positive(denom) and e.kids[0].rlo >= denom
+        of "shl":
+          isPow2Expr(e.kids[0]) and e.kids[1].rlo >= 0
+        of "shr":
+          var sh: int64
+          isPow2Expr(e.kids[0]) and constVal(e.kids[1], sh) and
+            sh >= 0 and sh <= 62 and e.kids[0].rlo >= (1'i64 shl int(sh))
+        else:
+          false
+      of IfExpr:
+        isPow2Expr(e.kids[1]) and isPow2Expr(e.kids[2])
+      else:
+        false
+    var changed = true
+    while changed:
+      changed = false
+      var dropList: seq[BindingId]
+      for b in pow2:
+        for rhs in writes.getOrDefault(b):
+          if not isPow2Expr(rhs):
+            dropList.add(b)
+            break
+      for b in dropList:
+        pow2.excl(b)
+        changed = true
+    proc annotateExpr(e: Expr) =
+      if e.isNil: return
+      for k in e.kids:
+        annotateExpr(k)
+      if e.kind == BinExpr and e.sval in ["/", "%"] and
+          e.typ != nil and e.typ.kind == IntType and not e.typ.opt and
+          e.kids[0].typ != nil and e.kids[0].typ.kind == IntType and
+          not e.kids[0].typ.opt and e.kids[0].rlo >= 0 and
+          e.kids[1].kind != IntExpr and isPow2Expr(e.kids[1]):
+        e.pow2Divisor = true
+    proc annotateBody(body: seq[Stmt]) =
+      for st in body:
+        for ex in [st.init, st.lhs, st.rhs, st.cond, st.lo, st.hi, st.value]:
+          annotateExpr(ex)
+        for a in st.args:
+          annotateExpr(a)
+        for br in st.elifs:
+          annotateExpr(br.cond)
+          annotateBody(br.body)
+        annotateBody(st.body)
+        annotateBody(st.elseBody)
+    if pow2.len > 0:
+      annotateBody(r.body)
+
 proc unrollNative*(source: Module,
-    config = defaultNativeUnrollConfig()): Module =
+    config = defaultNativeUnrollConfig(), foldProven = false): Module =
   ## Copies checked syntax and simplifies it before C or native lowering.
   source.requireChecked()
   new(result)
@@ -194,10 +432,13 @@ proc unrollNative*(source: Module,
       added.add(item.binding)
   var
     routines = initTable[string, Routine]()
+    inlineFuncs = initTable[string, Routine]()
     expandedCosts = initTable[string, int]()
     estimating = initHashSet[string]()
   for routine in source.routines:
     routines[routine.name] = routine
+    if foldProven and canInlineExprFunc(routine):
+      inlineFuncs[routine.name] = routine
   let costCeiling = if config.maxGrowth < high(int):
       max(0, config.maxGrowth) + 1 else: high(int)
   proc addCost(total: var int, amount: int) =
@@ -291,8 +532,47 @@ proc unrollNative*(source: Module,
     else:
       for child in value.kids:
         result.kids.add(expression(child, name, literal))
+      if foldProven and result.kind == CallExpr and not result.wrapOpt and
+          not result.unwrapOpt and result.typ != nil and not result.typ.opt and
+          result.sval in inlineFuncs and
+          result.kids.len == inlineFuncs[result.sval].params.len:
+        let target = inlineFuncs[result.sval]
+        let callArgs = result.kids
+        proc instantiateInline(tmpl: Expr): Expr =
+          if tmpl.kind == IdentExpr and tmpl.symKind == ParamSym:
+            for idx, pm in target.params:
+              if pm.name == tmpl.sval:
+                new(result)
+                result[] = callArgs[idx][]
+                if result.typ != nil and result.typ.kind == IntType:
+                  result.rlo = max(result.rlo, tmpl.rlo)
+                  result.rhi = min(result.rhi, tmpl.rhi)
+                  result.rnz = result.rnz or tmpl.rnz or
+                    result.rlo > 0 or result.rhi < 0
+                return result
+          new(result)
+          result[] = tmpl[]
+          result.kids = @[]
+          if tmpl.kind == IdentExpr and tmpl.symKind == ConstSym and
+              tmpl.sval in constants and tmpl.typ != nil and
+              tmpl.typ.kind == IntType:
+            let number = constants[tmpl.sval]
+            result.kind = IntExpr
+            result.ival = number
+            result.sval = ""
+            result.rlo = number
+            result.rhi = number
+            result.rnz = number != 0
+          else:
+            for ch in tmpl.kids:
+              result.kids.add(instantiateInline(ch))
+          foldLiteral(result)
+          foldRangeComparison(result, foldProven)
+        let inlined = instantiateInline(target.body[0].value)
+        inlined.typ = result.typ
+        result = inlined
     foldLiteral(result)
-    foldRangeComparison(result)
+    foldRangeComparison(result, foldProven)
   proc nodes(value: Expr): int =
     ## Counts expression nodes without expanding calls.
     if value.isNil:
@@ -414,3 +694,5 @@ proc unrollNative*(source: Module,
   prepareSemantics(result)
   result.semantics.locks = source.semantics.locks
   result.semantics.channelProgress = source.semantics.channelProgress
+  if foldProven:
+    markPow2Divisors(result, constants)

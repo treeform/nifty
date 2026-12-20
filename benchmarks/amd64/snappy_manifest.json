@@ -3,7 +3,7 @@
   "target": "x86_64-w64-mingw32",
   "platform": "Windows AMD64",
   "abi": "Win64, PE/COFF, SSE2",
-  "implementation": "Frozen GCC -O3 output; no manual instruction changes",
+  "implementation": "Frozen GCC -O3 output with handwritten SSE2 short-literal/match/RLE copies and fused match scan",
   "compiler": "gcc (MinGW-W64 x86_64-posix-seh, built by Brecht Sanders) 11.1.0\nCopyright (C) 2021 Free Software Foundation, Inc.\nThis is free software; see the source for copying conditions.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.",
   "flags": [
     "-O3",
@@ -37,7 +37,10 @@
   "regenerate_command": "python benchmarks/regenerate_amd64_asm.py",
   "check_command": "python benchmarks/regenerate_amd64_asm.py --check",
   "baseline_assembly_sha256": "dd6c3e415eb6c23ec3be6935f99efc0016453bd4770e16b257032b47c8bf82f0",
-  "hand_assembly_sha256": "137dd162b21ed98a89025eaf1ac8ceb6a9672f49557a789bcc341b5b0897aeac",
-  "changes": [],
+  "hand_assembly_sha256": "16cbd666e87f0a1498d4fdba39ee59e46199f7000a1b345d99c065ed79d13046",
+  "changes": [
+    "Fuse 8-byte match scan load+compare+xor into mov + xor + je + bsf in snappyCompress.",
+    "Inline guard-page-safe overlapped 1..64-byte short literal copies, direct WORD/DWORD copy-2/copy-4 offset loads, and branchless SSE2 RLE, match, and overlap-doubling copies in snappyUncompress."
+  ],
   "license": "LICENSE"
 }

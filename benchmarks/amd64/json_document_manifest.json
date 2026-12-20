@@ -3,7 +3,7 @@
   "target": "x86_64-w64-mingw32",
   "platform": "Windows AMD64",
   "abi": "Win64, PE/COFF, SSE2",
-  "implementation": "Frozen GCC -O3 output; no manual instruction changes",
+  "implementation": "Frozen GCC -O3 output with handwritten leaf 4-byte Horner text digest and SSE2 ASCII string copy",
   "compiler": "gcc (MinGW-W64 x86_64-posix-seh, built by Brecht Sanders) 11.1.0\nCopyright (C) 2021 Free Software Foundation, Inc.\nThis is free software; see the source for copying conditions.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.",
   "flags": [
     "-O3",
@@ -38,8 +38,11 @@
   "regenerate_command": "python benchmarks/regenerate_amd64_asm.py",
   "check_command": "python benchmarks/regenerate_amd64_asm.py --check",
   "baseline_assembly_sha256": "83557bbec729a9c6beb7ba9438a98edf53e224df2aa167cb25c3bfdb91db259f",
-  "hand_assembly_sha256": "97af2110070cd0b1fa81f68a807e8ed1e16042fd9d7000e3bf603197c40b0636",
-  "changes": [],
+  "hand_assembly_sha256": "c298bee841ee0168a0debf9df49190ea87bd4308c79e2f859915d8e28c0bb924",
+  "changes": [
+    "Rewrite f_documentDigestTextBody as a frameless Win64 leaf using hoisted buffer pointer, 4-byte DWORD loads, and folded trailing-NUL Horner reduction modulo 1000000007.",
+    "Add guard-page- and capacity-safe 16-byte SSE2 printable-ASCII scan+copy fast path in f_parseString while preserving exact realloc counts and capacities."
+  ],
   "license": "LICENSE",
   "nifty_source_provenance": "benchmarks/arm64/json_document_manifest.json"
 }

@@ -1,0 +1,4 @@
+copy:true
+expand:true
+scan:true
+pow2:25754163

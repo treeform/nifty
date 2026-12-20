@@ -120,225 +120,91 @@ f_niftyModule3_s_jsonStringQuadValue:
 	.def	f_documentDigestTextBody;	.scl	3;	.type	32;	.endef
 	.seh_proc	f_documentDigestTextBody
 f_documentDigestTextBody:
-	push	r14
-	.seh_pushreg	r14
-	push	r13
-	.seh_pushreg	r13
-	push	r12
-	.seh_pushreg	r12
-	push	rbp
-	.seh_pushreg	rbp
-	push	rdi
-	.seh_pushreg	rdi
-	push	rsi
-	.seh_pushreg	rsi
-	push	rbx
-	.seh_pushreg	rbx
 	.seh_endprologue
 	mov	rax, rdx
-	mov	rsi, rcx
-	mov	rcx, rdx
 	or	rax, r8
 	js	.L43
-	mov	rdi, QWORD PTR [rsi]
-	cmp	rdi, r8
+	cmp	QWORD PTR [rcx], r8
 	jl	.L43
-	mov	rax, r8
-	sub	rax, rdx
+	sub	r8, rdx
 	js	.L43
-	je	.L37
-	lea	rbx, -1[rax]
-	sar	rbx, 2
-	je	.L32
-	xor	r10d, r10d
-	lea	rbp, -3[r8]
-	lea	r12, -3[rdi]
-	movabs	r11, 9223372036854775803
-	movabs	r13, -8543223828751151131
+	mov	r11, QWORD PTR 16[rcx]
+	add	r11, rdx
+	movabs	r10, -8543223828751151131
+	cmp	r8, 4
+	jb	.Ldoc_digest_tail
 	.p2align 4,,10
 	.p2align 3
-.L40:
-	cmp	rcx, r11
-	jle	.L74
-.L33:
-	mov	rax, r8
-	sub	rax, rcx
-.L32:
-	cmp	rax, 4
-	jne	.L36
-	movabs	rdx, 9223372036854775804
-	cmp	rcx, rdx
-	jg	.L36
-	lea	rax, 1[rcx]
-	lea	r8, 2[rcx]
-	cmp	rax, r8
-	lea	rdx, 3[rcx]
-	cmovl	rax, r8
-	cmp	rax, rdx
-	cmovl	rax, rdx
-	cmp	rdi, rax
-	jg	.L75
-.L37:
-	mov	rcx, r9
-	sal	rcx, 8
-.L72:
-	add	rcx, r9
-.L73:
-	movabs	rdx, -8543223828751151131
-	mov	rax, rcx
-	imul	rdx
-	lea	rax, [rdx+rcx]
-	mov	rdx, rcx
-	sar	rdx, 63
-	sar	rax, 29
-	sub	rax, rdx
-	imul	rdx, rax, 1000000007
-	mov	rax, rcx
-	sub	rax, rdx
-.L29:
-	pop	rbx
-	pop	rsi
-	pop	rdi
-	pop	rbp
-	pop	r12
-	pop	r13
-	pop	r14
-	ret
-	.p2align 4,,10
-	.p2align 3
-.L74:
-	cmp	rbp, rcx
-	jle	.L34
-	cmp	r12, rcx
-	jle	.L34
-	lea	rdx, 1[rcx]
-	lea	r14, 2[rcx]
-	cmp	rdx, r14
-	lea	rax, 3[rcx]
-	cmovl	rdx, r14
-	cmp	rdx, rax
-	cmovl	rdx, rax
-	cmp	rdi, rdx
-	jg	.L76
-.L35:
-	add	rcx, 4
-.L34:
-	add	r10, 1
-	cmp	r10, rbx
-	jne	.L40
-	jmp	.L33
-	.p2align 4,,10
-	.p2align 3
-.L36:
-	cmp	rax, 3
-	jne	.L38
-	movabs	rdx, 9223372036854775805
-	cmp	rcx, rdx
-	jg	.L38
-	lea	rax, 1[rcx]
-	lea	rdx, 2[rcx]
-	cmp	rax, rdx
-	cmovl	rax, rdx
-	cmp	rdi, rax
-	jle	.L37
-	mov	rdx, QWORD PTR 16[rsi]
+.Ldoc_digest_4:
 	imul	r9, r9, 362470373
-	movzx	eax, BYTE PTR [rdx+rcx]
-	movzx	r8d, BYTE PTR 1[rdx+rcx]
-	movzx	ecx, BYTE PTR 2[rdx+rcx]
-	imul	rax, rax, 16974593
-	imul	r8, r8, 66049
-	mov	rdx, rcx
-	sal	rdx, 8
-	add	rax, r9
-	add	rdx, rcx
-	add	rax, r8
-	lea	rcx, [rax+rdx]
-	jmp	.L73
-	.p2align 4,,10
-	.p2align 3
-.L38:
-	cmp	rax, 2
-	jne	.L39
-	movabs	rdx, 9223372036854775807
-	cmp	rcx, rdx
-	je	.L39
-	lea	rax, 1[rcx]
-	cmp	rdi, rax
-	jle	.L37
-	mov	rdx, QWORD PTR 16[rsi]
-	imul	r9, r9, 16974593
-	movzx	eax, BYTE PTR [rdx+rcx]
-	movzx	ecx, BYTE PTR 1[rdx+rcx]
-	imul	rax, rax, 66049
-	mov	rdx, rcx
-	sal	rdx, 8
-	add	rdx, rcx
-	add	rax, r9
-	lea	rcx, [rax+rdx]
-	jmp	.L73
-	.p2align 4,,10
-	.p2align 3
-.L39:
-	cmp	rax, 1
-	jne	.L37
-	cmp	rdi, rcx
-	jle	.L37
-	mov	rax, QWORD PTR 16[rsi]
+	mov	eax, DWORD PTR [r11]
+	add	r11, 4
+	movzx	ecx, al
+	imul	rcx, rcx, 16974593
+	add	r9, rcx
+	movzx	ecx, ah
+	imul	ecx, ecx, 66049
+	shr	eax, 16
+	add	r9, rcx
+	movzx	ecx, al
+	shr	eax, 8
+	imul	ecx, ecx, 257
+	add	eax, ecx
+	lea	rcx, [r9+rax]
+	mov	rax, rcx
+	mul	r10
+	shr	rdx, 29
+	imul	rax, rdx, 1000000007
+	sub	rcx, rax
+	mov	r9, rcx
+	sub	r8, 4
+	cmp	r8, 4
+	jae	.Ldoc_digest_4
+.Ldoc_digest_tail:
+	test	r8, r8
+	jz	.Ldoc_digest_nul
+	cmp	r8, 2
+	je	.Ldoc_digest_2
+	ja	.Ldoc_digest_3
+	movzx	eax, BYTE PTR [r11]
 	imul	r9, r9, 66049
-	movzx	eax, BYTE PTR [rax+rcx]
-	mov	rcx, rax
-	sal	rcx, 8
-	add	rcx, rax
-	jmp	.L72
-.L75:
-	mov	rdx, QWORD PTR 16[rsi]
-	imul	r9, r9, 154885210
-	movzx	eax, BYTE PTR [rdx+rcx]
-	movzx	r8d, BYTE PTR 1[rdx+rcx]
-	imul	rax, rax, 362470373
-	imul	r8, r8, 16974593
-	add	rax, r9
-	add	rax, r8
-	movzx	r8d, BYTE PTR 2[rdx+rcx]
-	movzx	ecx, BYTE PTR 3[rdx+rcx]
-	imul	r8, r8, 66049
-	mov	rdx, rcx
-	sal	rdx, 8
-	add	rdx, rcx
-	add	rax, r8
-	lea	rcx, [rax+rdx]
-	jmp	.L73
-.L76:
-	mov	rax, QWORD PTR 16[rsi]
+	imul	eax, eax, 257
+	lea	rcx, [r9+rax]
+	jmp	.Ldoc_digest_mod
+.Ldoc_digest_2:
+	movzx	eax, BYTE PTR [r11]
+	movzx	ecx, BYTE PTR 1[r11]
+	imul	r9, r9, 16974593
+	imul	eax, eax, 66049
+	imul	ecx, ecx, 257
+	add	eax, ecx
+	lea	rcx, [r9+rax]
+	jmp	.Ldoc_digest_mod
+.Ldoc_digest_3:
+	movzx	ecx, BYTE PTR [r11]
+	movzx	eax, BYTE PTR 1[r11]
+	movzx	edx, BYTE PTR 2[r11]
 	imul	r9, r9, 362470373
-	movzx	r14d, BYTE PTR [rax+rcx]
-	movzx	edx, BYTE PTR 1[rax+rcx]
-	imul	r14, r14, 16974593
-	imul	rdx, rdx, 66049
-	add	r14, r9
-	movzx	r9d, BYTE PTR 2[rax+rcx]
-	movzx	eax, BYTE PTR 3[rax+rcx]
-	add	r14, rdx
-	mov	rdx, r9
-	sal	rdx, 8
-	add	rdx, r9
-	add	r14, rdx
-	add	r14, rax
-	mov	rax, r14
-	imul	r13
-	mov	rax, r14
-	sar	rax, 63
-	lea	r9, [rdx+r14]
-	sar	r9, 29
-	sub	r9, rax
-	imul	rax, r9, 1000000007
-	sub	r14, rax
-	mov	r9, r14
-	jmp	.L35
+	imul	rcx, rcx, 16974593
+	add	r9, rcx
+	imul	eax, eax, 66049
+	imul	edx, edx, 257
+	add	eax, edx
+	lea	rcx, [r9+rax]
+	jmp	.Ldoc_digest_mod
+.Ldoc_digest_nul:
+	imul	rcx, r9, 257
+.Ldoc_digest_mod:
+	mov	rax, rcx
+	mul	r10
+	shr	rdx, 29
+	imul	rax, rdx, 1000000007
+	sub	rcx, rax
+	mov	rax, rcx
+	ret
 .L43:
 	mov	rax, -1
-	jmp	.L29
+	ret
 	.seh_endproc
 	.p2align 4
 	.def	NS_ds_adds.constprop.0;	.scl	3;	.type	32;	.endef
@@ -656,6 +522,68 @@ f_niftyModule3_s_jsonStringScanBody:
 	.p2align 3
 .L227:
 	movabs	r12, 9223372036854775807
+.L111_simd_check:
+	mov	r10, rbx
+	sub	r10, rbp
+	cmp	r10, 16
+	jb	.L111
+	mov	rdx, QWORD PTR [rsi]
+	mov	rax, QWORD PTR 8[rsi]
+	sub	rax, rdx
+	cmp	rax, 16
+	jb	.L111
+	mov	r11, QWORD PTR 16[r13]
+	mov	r15, QWORD PTR 16[rsi]
+	movdqu	xmm3, XMMWORD PTR .Ljd_ctrl[rip]
+	movdqu	xmm4, XMMWORD PTR .Ljd_quote[rip]
+	movdqu	xmm5, XMMWORD PTR .Ljd_slash[rip]
+.L111_simd_loop:
+	movdqu	xmm0, XMMWORD PTR [r11+rbp]
+	movdqa	xmm1, xmm3
+	pcmpgtb	xmm1, xmm0
+	movdqa	xmm2, xmm0
+	pcmpeqb	xmm2, xmm4
+	por	xmm1, xmm2
+	movdqa	xmm2, xmm0
+	pcmpeqb	xmm2, xmm5
+	por	xmm1, xmm2
+	pmovmskb	ecx, xmm1
+	test	ecx, ecx
+	jnz	.L111_simd_partial
+	movups	XMMWORD PTR [r15+rdx], xmm0
+	add	rbp, 16
+	add	rdx, 16
+	mov	QWORD PTR 88[rsp], rbp
+	mov	QWORD PTR [rsi], rdx
+	mov	r10, rbx
+	sub	r10, rbp
+	cmp	r10, 16
+	jb	.L111_tail_check
+	mov	rax, QWORD PTR 8[rsi]
+	sub	rax, rdx
+	cmp	rax, 16
+	jae	.L111_simd_loop
+.L111_tail_check:
+	cmp	rbp, rbx
+	je	.L103
+	jmp	.L111
+.L111_simd_partial:
+	bsf	ecx, ecx
+	jz	.L103
+	add	r11, rbp
+	add	r15, rdx
+	add	rbp, rcx
+	add	rdx, rcx
+	mov	QWORD PTR 88[rsp], rbp
+	mov	QWORD PTR [rsi], rdx
+	xor	eax, eax
+.L111_copy_partial:
+	movzx	edi, BYTE PTR [r11+rax]
+	mov	BYTE PTR [r15+rax], dil
+	add	rax, 1
+	cmp	rax, rcx
+	jb	.L111_copy_partial
+	jmp	.L103
 	.p2align 4,,10
 	.p2align 3
 .L111:
@@ -716,7 +644,7 @@ f_niftyModule3_s_jsonStringScanBody:
 	mov	QWORD PTR 88[rsp], rbp
 	add	QWORD PTR [rsi], 1
 	cmp	rbp, rbx
-	jne	.L111
+	jne	.L111_simd_check
 .L103:
 	test	rbp, rbp
 	js	.L112
@@ -953,6 +881,13 @@ f_niftyModule3_s_jsonStringScanBody:
 	.long	.L138-.L137
 	.long	.L202-.L137
 	.long	.L136-.L137
+	.p2align 4
+.Ljd_ctrl:
+	.byte 32,32,32,32,32,32,32,32,32,32,32,32,32,32,32,32
+.Ljd_quote:
+	.byte 34,34,34,34,34,34,34,34,34,34,34,34,34,34,34,34
+.Ljd_slash:
+	.byte 92,92,92,92,92,92,92,92,92,92,92,92,92,92,92,92
 	.text
 	.p2align 4,,10
 	.p2align 3

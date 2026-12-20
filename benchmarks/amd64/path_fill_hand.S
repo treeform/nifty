@@ -59,23 +59,19 @@ pathFill:
 	lea	edi, 0[0+rax*4]
 	movsx	rax, ebx
 	sub	rdx, rax
-	lea	rax, 96[rsp]
 	mov	DWORD PTR 92[rsp], edi
-	mov	QWORD PTR 40[rsp], rax
 	mov	rax, QWORD PTR 280[rsp]
 	mov	r14, rdx
 	add	rax, 352
 	mov	QWORD PTR 64[rsp], rax
 	movsx	rax, edi
 	mov	QWORD PTR 72[rsp], rax
+	.p2align 4,,10
+	.p2align 3
 .L18:
-	mov	rdi, QWORD PTR 40[rsp]
-	mov	ecx, 11
-	xor	eax, eax
 	xor	r12d, r12d
 	mov	r9, QWORD PTR 64[rsp]
 	mov	r10, QWORD PTR 72[rsp]
-	rep stosq
 	mov	rcx, QWORD PTR 280[rsp]
 	jmp	.L5
 	.p2align 4,,10
@@ -85,12 +81,12 @@ pathFill:
 	cmp	rcx, r9
 	je	.L47
 .L5:
-	mov	rax, QWORD PTR 8[rcx]
 	mov	rdx, QWORD PTR 24[rcx]
-	cmp	rax, r14
-	jg	.L3
 	test	rdx, rdx
 	jle	.L3
+	mov	rax, QWORD PTR 8[rcx]
+	cmp	rax, r14
+	jg	.L3
 	lea	r8, [rax+rdx]
 	cmp	r8, r14
 	jle	.L3
@@ -104,126 +100,74 @@ pathFill:
 	add	rax, r8
 	lea	rax, -1[rax+rdx*8]
 	sal	rdx, 4
+	test	rdx, rdx
+	jle	.L6
+	xor	edi, edi
+	test	rax, rax
+	jle	.Lstore_crossing
+	mov	r8, rax
+	or	r8, rdx
+	shr	r8, 32
+	jnz	.Ldiv64
+	mov	r8d, edx
+	xor	edx, edx
+	div	r8d
+	mov	edi, eax
+	cmp	rdi, r10
+	cmovg	rdi, r10
+	jmp	.Lstore_crossing
+.Ldiv64:
 	mov	r8, rdx
 	cqo
 	idiv	r8
-	xor	edx, edx
-	test	rax, rax
-	cmovns	rdx, rax
-	cmp	r10, rax
-	cmovle	rdx, r10
+	mov	rdi, rax
+	cmp	rdi, r10
+	cmovg	rdi, r10
+.Lstore_crossing:
 	cmp	r12d, 10
 	jg	.L3
 	movsx	rax, r12d
 	add	rcx, 32
 	add	r12d, 1
-	mov	QWORD PTR 96[rsp+rax*8], rdx
+	mov	QWORD PTR 96[rsp+rax*8], rdi
 	cmp	rcx, r9
 	jne	.L5
 	.p2align 4,,10
 	.p2align 3
 .L47:
+	test	r12d, r12d
+	jz	.Lnext_row
 	test	r12b, 1
 	jne	.L6
-	mov	rax, QWORD PTR 40[rsp]
-	mov	edi, -7
-	mov	esi, -5
-	mov	r9d, -6
-	mov	r8d, -4
-	mov	ebx, -3
-	mov	ecx, -2
-	mov	r10d, -1
-	mov	QWORD PTR 56[rsp], rax
-	mov	r11d, -8
+	cmp	r12d, 2
+	je	.Lsort2
 	mov	edx, 1
-	jmp	.L11
+.Lsort_outer:
+	mov	rbp, QWORD PTR 96[rsp+rdx*8]
+	mov	eax, edx
+.Lsort_inner:
+	mov	r15, QWORD PTR 88[rsp+rax*8]
+	cmp	r15, rbp
+	jle	.Lsort_insert
+	mov	QWORD PTR 96[rsp+rax*8], r15
+	sub	eax, 1
+	jnz	.Lsort_inner
+.Lsort_insert:
+	mov	QWORD PTR 96[rsp+rax*8], rbp
+	add	edx, 1
+	cmp	edx, r12d
+	jl	.Lsort_outer
+	jmp	.L48
 	.p2align 4,,10
 	.p2align 3
-.L7:
-	add	edx, 1
-	add	r11d, 1
-	add	r10d, 1
-	add	ecx, 1
-	add	ebx, 1
-	add	r8d, 1
-	add	esi, 1
-	add	r9d, 1
-	add	edi, 1
-	add	rax, 8
-	cmp	edx, 11
-	je	.L48
-.L11:
-	cmp	r12d, edx
-	jle	.L7
-	mov	rbp, QWORD PTR 8[rax]
-	mov	r15, QWORD PTR [rax]
-	lea	r13d, -1[rdx]
-	cmp	rbp, r15
-	jge	.L21
-	mov	QWORD PTR 8[rax], r15
-	cmp	r10d, -1
-	je	.L32
-	mov	r15, QWORD PTR -8[rax]
-	cmp	rbp, r15
-	jge	.L8
-	mov	QWORD PTR [rax], r15
-	mov	r13d, ecx
-	cmp	ecx, -1
-	je	.L32
-	mov	r15, QWORD PTR -16[rax]
-	cmp	rbp, r15
-	jge	.L24
-	mov	QWORD PTR -8[rax], r15
-	cmp	ebx, -1
-	je	.L32
-	mov	r15, QWORD PTR -24[rax]
-	cmp	rbp, r15
-	jge	.L8
-	mov	QWORD PTR -16[rax], r15
-	mov	r13d, r8d
-	cmp	r8d, -1
-	je	.L32
-	mov	r15, QWORD PTR -32[rax]
-	cmp	rbp, r15
-	jge	.L27
-	mov	QWORD PTR -24[rax], r15
-	cmp	esi, -1
-	je	.L32
-	mov	r15, QWORD PTR -40[rax]
-	cmp	rbp, r15
-	jge	.L8
-	mov	QWORD PTR -32[rax], r15
-	mov	r13d, r9d
-	cmp	r9d, -1
-	je	.L32
-	mov	r15, QWORD PTR -48[rax]
-	cmp	rbp, r15
-	jge	.L30
-	mov	QWORD PTR -40[rax], r15
-	cmp	edi, -1
-	je	.L32
-	mov	r15, QWORD PTR -56[rax]
-	cmp	rbp, r15
-	jge	.L8
-	mov	QWORD PTR -48[rax], r15
-	mov	r13d, r11d
-	cmp	r11d, -1
-	je	.L32
-	mov	r15, QWORD PTR -64[rax]
-	cmp	rbp, r15
-	jge	.L33
-	mov	QWORD PTR -56[rax], r15
-	cmp	edx, 9
-	je	.L32
-	mov	r15, QWORD PTR -72[rax]
-	cmp	r15, rbp
-	jle	.L8
-	mov	QWORD PTR -64[rax], r15
-	xor	r13d, r13d
-.L8:
-	movsx	r13, r13d
-	mov	QWORD PTR 96[rsp+r13*8], rbp
-	jmp	.L7
+.Lsort2:
+	mov	rdx, QWORD PTR 96[rsp]
+	mov	r9, QWORD PTR 104[rsp]
+	cmp	rdx, r9
+	jle	.L48
+	mov	QWORD PTR 96[rsp], r9
+	mov	QWORD PTR 104[rsp], rdx
+	jmp	.L48
 	.p2align 4,,10
 	.p2align 3
 .L12:
@@ -236,9 +180,10 @@ pathFill:
 	.p2align 3
 /* Handwritten replacement of GCC's per-subsample loop. Crossings have been
  * clipped to [0, size*4], and row is in [0, size*4), so pixel is in bounds.
- * Group only subsamples belonging to this one pixel (at most four).
- * On overflow, retain the partial writes of the original incremental loop:
- * its last successful update set this pixel to 16 before returning failure.
+ * Peel any unaligned left partial pixel, then vectorize 16-, 8-, and 4-pixel
+ * interior chunks (+4 coverage per pixel) with SSE2 when all lanes are <= 12.
+ * If any lane exceeds 12, fall back to the exact per-pixel loop so partial
+ * writes on coverage overflow remain bit-identical to C.
  * R13 is already saved by the surrounding Win64 function prologue.
  */
 .L17:
@@ -246,7 +191,9 @@ pathFill:
 	shr rax, 2
 	add rax, rcx
 	add rax, rsi
-	mov r13, rdx
+	test edx, 3
+	jz .L17_aligned
+	mov r13d, edx
 	and r13d, 3
 	mov r8d, 4
 	sub r8d, r13d
@@ -261,11 +208,92 @@ pathFill:
 	mov BYTE PTR [rax], r8b
 	add rdx, r13
 	cmp rdx, r9
-	jne .L17
+	je .L15
+	add rax, 1
+.L17_aligned:
+	mov r13, r9
+	sub r13, rdx
+	cmp r13, 16
+	jb .L17_tail
+	pxor xmm2, xmm2
+	cmp r13, 64
+	jb .L17_check8
+.L17_vec16:
+	movdqu xmm0, XMMWORD PTR [rax]
+	movdqa xmm1, xmm0
+	psubusb xmm1, XMMWORD PTR .Lps_max12[rip]
+	pcmpeqb xmm1, xmm2
+	pmovmskb r8d, xmm1
+	cmp r8d, 65535
+	jne .L17_scalar
+	paddb xmm0, XMMWORD PTR .Lps_add4[rip]
+	movdqu XMMWORD PTR [rax], xmm0
+	add rax, 16
+	add rdx, 64
+	sub r13, 64
+	cmp r13, 64
+	jae .L17_vec16
+.L17_check8:
+	cmp r13, 32
+	jb .L17_check4
+	movq xmm0, QWORD PTR [rax]
+	movdqa xmm1, xmm0
+	psubusb xmm1, XMMWORD PTR .Lps_max12[rip]
+	pcmpeqb xmm1, xmm2
+	pmovmskb r8d, xmm1
+	and r8d, 255
+	cmp r8d, 255
+	jne .L17_scalar
+	paddb xmm0, XMMWORD PTR .Lps_add4[rip]
+	movq QWORD PTR [rax], xmm0
+	add rax, 8
+	add rdx, 32
+	sub r13, 32
+.L17_check4:
+	cmp r13, 16
+	jb .L17_tail
+	movd xmm0, DWORD PTR [rax]
+	movdqa xmm1, xmm0
+	psubusb xmm1, XMMWORD PTR .Lps_max12[rip]
+	pcmpeqb xmm1, xmm2
+	pmovmskb r8d, xmm1
+	and r8d, 15
+	cmp r8d, 15
+	jne .L17_scalar
+	paddb xmm0, XMMWORD PTR .Lps_add4[rip]
+	movd DWORD PTR [rax], xmm0
+	add rax, 4
+	add rdx, 16
+	sub r13, 16
+.L17_tail:
+	test r13, r13
+	jz .L15
+.L17_scalar:
+	mov r13, r9
+	sub r13, rdx
+	mov r8d, 4
+	cmp r13, r8
+	cmova r13, r8
+	movzx r8d, BYTE PTR [rax]
+	add r8d, r13d
+	cmp r8d, 16
+	ja .Lspan_overflow
+	mov BYTE PTR [rax], r8b
+	add rax, 1
+	add rdx, r13
+	cmp rdx, r9
+	jne .L17_scalar
 	jmp .L15
 .Lspan_overflow:
 	mov BYTE PTR [rax], 16
 	jmp .L6
+	.section .rdata,"dr"
+	.p2align 4
+.Lps_max12:
+	.byte 12,12,12,12,12,12,12,12,12,12,12,12,12,12,12,12
+.Lps_add4:
+	.byte 4,4,4,4,4,4,4,4,4,4,4,4,4,4,4,4
+	.text
 
 .L6:
 	xor	eax, eax
@@ -284,20 +312,18 @@ pathFill:
 	.p2align 3
 .L48:
 	mov	ecx, DWORD PTR 88[rsp]
-	mov	r11, QWORD PTR 56[rsp]
+	lea	r11, 96[rsp]
 	mov	r10d, 1
 	mov	rsi, QWORD PTR 272[rsp]
-	mov	rbx, QWORD PTR 80[rsp]
 	sar	ecx, 2
 	imul	ecx, DWORD PTR 296[rsp]
-.L13:
-	cmp	r10d, r12d
-	jl	.L12
+	jmp	.L12
 .L15:
 	add	r10d, 2
 	add	r11, 16
-	cmp	r10d, 11
-	jne	.L13
+	cmp	r10d, r12d
+	jl	.L12
+.Lnext_row:
 	add	DWORD PTR 88[rsp], 1
 	add	r14, 16
 	mov	eax, DWORD PTR 88[rsp]
@@ -305,31 +331,14 @@ pathFill:
 	jne	.L18
 	mov	eax, 1
 	jmp	.L1
-	.p2align 4,,10
-	.p2align 3
-.L32:
-	xor	r13d, r13d
-	jmp	.L8
-.L21:
-	mov	r13d, edx
-	jmp	.L8
-.L24:
-	mov	r13d, r10d
-	jmp	.L8
-.L27:
-	mov	r13d, ebx
-	jmp	.L8
-.L30:
-	mov	r13d, esi
-	jmp	.L8
-.L33:
-	mov	r13d, edi
-	jmp	.L8
 	.seh_endproc
 	.p2align 4
 /* Handwritten SSE2 Win64 leaf. Read at most size*size bytes, including tails.
  * Coverage >16 contributes zero. sum <= 8*n*(n+1) <= 16*n*n for n>=1,
  * so the C overflow guard cannot reject a valid contribution.
+ * Accumulate both the block-base term (psadbw * offset via pmuludq) and the
+ * intra-block weighted term (pmaddwd 1..16) entirely in SSE2 registers across
+ * the loop, performing horizontal reduction once after .Lpd_block.
  * Only volatile integer registers and XMM0..5 are modified.
  */
 	.text
@@ -347,38 +356,43 @@ pathDigest:
 	mov r11d, edx
 	and r11d, -16
 	xor eax, eax
-	movdqa xmm5, XMMWORD PTR .Lpd_limit[rip]
 	test r11d, r11d
 	jz .Lpd_tail
+	pxor xmm2, xmm2
+	pxor xmm3, xmm3
+	pxor xmm4, xmm4
+	pxor xmm5, xmm5
+	.p2align 4
 .Lpd_block:
 	movdqu xmm0, XMMWORD PTR [rcx+rax]
 	movdqa xmm1, xmm0
-	psubusb xmm1, xmm5
-	pxor xmm2, xmm2
+	psubusb xmm1, XMMWORD PTR .Lpd_limit[rip]
 	pcmpeqb xmm1, xmm2
 	pand xmm0, xmm1
 	movdqa xmm1, xmm0
 	psadbw xmm1, xmm2
-	movhlps xmm3, xmm1
-	paddq xmm1, xmm3
-	movq r8, xmm1
-	imul r8, rax
-	add r10, r8
+	pmuludq xmm1, xmm3
+	paddq xmm5, xmm1
 	movdqa xmm1, xmm0
 	punpcklbw xmm0, xmm2
 	punpckhbw xmm1, xmm2
 	pmaddwd xmm0, XMMWORD PTR .Lpd_low[rip]
 	pmaddwd xmm1, XMMWORD PTR .Lpd_high[rip]
-	paddd xmm0, xmm1
-	pshufd xmm1, xmm0, 78
-	paddd xmm0, xmm1
-	pshufd xmm1, xmm0, 177
-	paddd xmm0, xmm1
-	movd r8d, xmm0
-	add r10, r8
+	paddd xmm4, xmm0
+	paddd xmm4, xmm1
+	paddq xmm3, XMMWORD PTR .Lpd_step16[rip]
 	add rax, 16
 	cmp rax, r11
 	jb .Lpd_block
+	movhlps xmm0, xmm5
+	paddq xmm5, xmm0
+	movq r10, xmm5
+	pshufd xmm0, xmm4, 78
+	paddd xmm4, xmm0
+	pshufd xmm0, xmm4, 177
+	paddd xmm4, xmm0
+	movd r8d, xmm4
+	add r10, r8
 .Lpd_tail:
 	cmp eax, edx
 	jae .Lpd_done
@@ -401,6 +415,8 @@ pathDigest:
 	.word 1,2,3,4,5,6,7,8
 .Lpd_high:
 	.word 9,10,11,12,13,14,15,16
+.Lpd_step16:
+	.quad 16,16
 	.text
 
 	.ident	"GCC: (MinGW-W64 x86_64-posix-seh, built by Brecht Sanders) 11.1.0"

@@ -588,8 +588,8 @@ proc executeDynamic(host: NativeHost, layouts: seq[NativeLayout],
       for i in countdown(length(receiver) - 1, 0'i64):
         dropOwned(layouts, layout.elem,
           at(dataSlot(receiver), i * elementBytes), memory)
-    if length(receiver) > 0:
-      zeroMem(dataSlot(receiver), int(length(receiver) * elementBytes))
+      if length(receiver) > 0:
+        zeroMem(dataSlot(receiver), int(length(receiver) * elementBytes))
     length(receiver) = 0
   of "reserve":
     boolean(reserveDynamic(receiver, layout, elementBytes,

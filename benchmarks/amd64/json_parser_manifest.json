@@ -3,7 +3,7 @@
   "target": "x86_64-w64-mingw32",
   "platform": "Windows AMD64",
   "abi": "Win64, PE/COFF, SSE2",
-  "implementation": "Frozen GCC -O3 output; no manual instruction changes",
+  "implementation": "Frozen GCC -O3 output with handwritten SSE2 ASCII string-run batching and 4-byte Horner digest",
   "compiler": "gcc (MinGW-W64 x86_64-posix-seh, built by Brecht Sanders) 11.1.0\nCopyright (C) 2021 Free Software Foundation, Inc.\nThis is free software; see the source for copying conditions.  There is NO\nwarranty; not even for MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.",
   "flags": [
     "-O3",
@@ -37,7 +37,10 @@
   "regenerate_command": "python benchmarks/regenerate_amd64_asm.py",
   "check_command": "python benchmarks/regenerate_amd64_asm.py --check",
   "baseline_assembly_sha256": "34e612add57da5259be942e6813509fc0699901b0e449c9edb78aaf4531a27a7",
-  "hand_assembly_sha256": "ab11ae4c3f3dae2f4788134f5a057fa22c1b022510a422ecfe6e7e49eb36c134",
-  "changes": [],
+  "hand_assembly_sha256": "72d9b9d4580d627f4778e044518ba66d684dd14f93095fd0b5979d9890ad7f46",
+  "changes": [
+    "Scan contiguous unescaped printable ASCII runs (0x20..0x7F excluding quote and backslash) with SSE2 signed pcmpgtb in jsonString and batch each run into one jsonBytes call.",
+    "Batch rolling modular checksum updates 4 bytes per 128-bit reciprocal multiply modulo 1000000007 in jsonVisit."
+  ],
   "license": "LICENSE"
 }
