@@ -214,6 +214,16 @@ proc addImmediate*(assembler: var XAssembler, destination: XRegister,
   assembler.registers(0, destination.ord)
   assembler.immediate(cast[uint32](value).uint64, if compact: 1 else: 4)
 
+proc integerImmediate*(assembler: var XAssembler, group: int,
+    destination: XRegister, value: int32) {.raises: [].} =
+  ## Encodes ADD/OR/AND/SUB/XOR/CMP with a sign-extended immediate.
+  doAssert group in {0, 1, 4, 5, 6, 7}
+  assembler.rex(true, group, destination.ord)
+  let compact = value in -128 .. 127
+  assembler.emit(if compact: 0x83'u8 else: 0x81'u8)
+  assembler.registers(group, destination.ord)
+  assembler.immediate(cast[uint32](value).uint64, if compact: 1 else: 4)
+
 proc shift*(assembler: var XAssembler, destination: XRegister,
     count: int, arithmetic = false, left = false) {.raises: [].} =
   ## Shifts a payload for signed extension or unsigned truncation.

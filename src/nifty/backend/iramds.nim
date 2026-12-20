@@ -1,7 +1,7 @@
 ## Emits AMD64 exclusively from verified scalar and memory IR.
 import
   std/tables,
-  common, context, memories, amds,
+  common, context, memories, amds, amdplans,
   irs as ir, irchecks, irallocations, irlifetimes, ircopies, ircontexts, irbranches,
   irprocedures, ircache
 
@@ -579,13 +579,7 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
       callSites: ptr seq[NativeCallSite]): int =
     let function = module.functions[index]
     let contexts = contextAliases(function, module.pointerBytes)
-    var definitions = newSeq[int](function.values.len)
-    for definition in definitions.mitems: definition = -1
-    for blockData in function.blocks:
-      for position in blockData.instructions.indices:
-        let instruction = function.instructions[position]
-        if instruction.results.count == 1:
-          definitions[instruction.results.first] = position
+    let immediates = integerImmediates(function)
     if function.trapBody():
       code.place(entryLabel)
       code.trap()
@@ -602,7 +596,8 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
       usesGlobalBase = true
     var fixed = newSeq[bool](function.values.len)
     for value in 0 ..< fixed.len:
-      fixed[value] = contexts[value] or branches.conditions[value]
+      fixed[value] = contexts[value] or branches.conditions[value] or
+        immediates.omitted[value]
     var allocation: IrAllocation
     when defined(nimkeyNoIrAllocation):
       allocation.registers = newSeq[int32](function.values.len)
@@ -653,7 +648,7 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
       frameBytes += int(slot.byteCount)
     frameBytes = aligned(frameBytes, 8)
     for value in 0 ..< function.values.len:
-      if branches.conditions[value]:
+      if branches.conditions[value] or immediates.omitted[value]:
         locations.add(-1)
         continue
       places[value].register = int(allocation.registers[value])
@@ -712,6 +707,7 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
         destination = Rax) =
       ## Reads an allocated integer without clobbering another live value.
       doAssert not branches.conditions[int32(value)]
+      doAssert not immediates.omitted[int32(value)]
       let place = places[int32(value)]
       if place.context:
         if destination != Rbx:
@@ -740,6 +736,7 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
         scratch = Rax): XRegister =
       ## Reads spills into scratch while retaining allocated input registers.
       doAssert not branches.conditions[int32(value)]
+      doAssert not immediates.omitted[int32(value)]
       let place = places[int32(value)]
       if place.context:
         return Rbx
@@ -909,6 +906,8 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
         proc operandKind(i: int): ir.IrType =
           ## Reads an operand type before choosing a machine operation.
           function.values[int32(operand(i))].valueType
+        if item.results.count == 1 and immediates.omitted[resultId]:
+          continue
         case item.op
         of ir.ConstantOp, ir.FrameSizeOp:
           when not defined(nimkeyNoAmdZeroConstants):
@@ -1160,10 +1159,13 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
               b = code.floatOperand(operand(1), 1)
             code.compareFloat(operandKind(0) == ir.Float32Type, a, b)
           else:
-            let
-              a = code.integerOperand(operand(0))
-              b = code.integerOperand(operand(1), Rcx)
-            code.compare(a, b)
+            let a = code.integerOperand(operand(0))
+            if immediates.sides[instructionIndex] == 1:
+              code.integerImmediate(7, a,
+                int32(cast[int64](immediates.bits[instructionIndex])))
+            else:
+              let b = code.integerOperand(operand(1), Rcx)
+              code.compare(a, b)
           if branches.conditions[resultId]:
             continue
           code.condition(item.comparison, operandKind(0) in UnsignedTypes,
@@ -1224,6 +1226,30 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
                 code.putFloat(resultId, target)
                 continue
           else:
+            if immediates.sides[instructionIndex] >= 0:
+              let
+                source = operand(1 - immediates.sides[instructionIndex])
+                bits = immediates.bits[instructionIndex]
+                target = integerResult(resultId)
+              code.integer(source, target)
+              if item.op in {ir.ShiftLeftOp, ir.ShiftRightOp, ir.ArithmeticRightOp}:
+                if item.op == ir.ShiftRightOp and
+                    resultKind in {ir.Int8Type, ir.Int16Type, ir.Int32Type}:
+                  code.extendInteger(target, target, byteCount(resultKind, 8), false)
+                code.shift(target, int(bits and 63),
+                  arithmetic = item.op == ir.ArithmeticRightOp,
+                  left = item.op == ir.ShiftLeftOp)
+              else:
+                let group = case item.op
+                  of ir.AddOp: 0
+                  of ir.OrOp: 1
+                  of ir.AndOp: 4
+                  of ir.SubtractOp: 5
+                  else: 6
+                code.integerImmediate(group, target, int32(cast[int64](bits)))
+              code.normalize(resultKind, target)
+              code.putInteger(resultId, target)
+              continue
             if item.op in {ir.AddOp, ir.SubtractOp, ir.MultiplyOp,
                 ir.AndOp, ir.OrOp, ir.XorOp}:
               let target = integerResult(resultId)
@@ -1239,27 +1265,6 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
               of ir.AndOp: code.binary(0x21, target, right)
               of ir.OrOp: code.binary(0x09, target, right)
               else: code.binary(0x31, target, right)
-              code.normalize(resultKind, target)
-              code.putInteger(resultId, target)
-              continue
-            let shiftConstant = if item.op in {ir.ShiftLeftOp,
-                ir.ShiftRightOp, ir.ArithmeticRightOp}:
-                definitions[int32(operand(1))]
-              else: -1
-            if shiftConstant >= 0 and
-                function.instructions[shiftConstant].op == ir.ConstantOp:
-              # Immediate shifts avoid the CL dependency and extra operand copy.
-              # x86 masks both variable and immediate 64-bit counts to six bits.
-              let target = integerResult(resultId)
-              let countMask = if resultKind == ir.BoolType: 1'u64 else: 63'u64
-              code.integer(operand(0), target)
-              if item.op == ir.ShiftRightOp and
-                  resultKind in {ir.Int8Type, ir.Int16Type, ir.Int32Type}:
-                code.extendInteger(target, target, byteCount(resultKind, 8), false)
-              code.shift(target,
-                int(function.instructions[shiftConstant].bits and countMask),
-                arithmetic = item.op == ir.ArithmeticRightOp,
-                left = item.op == ir.ShiftLeftOp)
               code.normalize(resultKind, target)
               code.putInteger(resultId, target)
               continue
