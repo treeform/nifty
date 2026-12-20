@@ -1,4 +1,4 @@
-import std/algorithm, irs
+import std/algorithm, irs, irprovenances
 
 proc movable(instruction: IrInstruction, addresses: bool): bool =
   ## Selects pure scalar and vector operations without guarded preconditions.
@@ -17,9 +17,19 @@ proc movable(instruction: IrInstruction, addresses: bool): bool =
     # Loads remain in place; stack addresses retain call-site rematerialization.
     false
 
-proc hoistLoops*(function: var IrFunction, addresses = false):
-    bool {.discardable.} =
+proc byteCount(kind: IrType): int64 =
+  ## Sizes one scalar memory access.
+  case kind
+  of BoolType, CharType, Int8Type, UInt8Type: 1
+  of Int16Type, UInt16Type: 2
+  of Int32Type, UInt32Type, Float32Type: 4
+  of Int64Type, UInt64Type, Float64Type, AddressType, Float32x2Type: 8
+
+proc hoistLoops*(function: var IrFunction, addresses = false,
+    loads: seq[Provenance] = @[]): bool {.discardable.} =
   ## Hoists safe invariant chains and reports whether any instruction moved.
+  ## Supplying address provenance also moves reads from stable addresses out of
+  ## loops whose writes provably miss them.
   let count = function.blocks.len
   var
     predecessors = newSeq[seq[int]](count)
@@ -112,6 +122,43 @@ proc hoistLoops*(function: var IrFunction, addresses = false):
       owners = newSeq[int](function.values.len)
       selected = newSeq[bool](function.instructions.len)
       hoisted: seq[IrInstruction]
+      writes: seq[tuple[address: Provenance, bytes: int64]]
+      readable = loads.len > 0
+    if readable:
+      # Calls, bulk writes, and volatile accesses hide what a loop changes.
+      for owner, data in function.blocks:
+        if not members[owner]:
+          continue
+        if data.terminator.kind notin {JumpTerminator, BranchTerminator,
+            ReturnTerminator, UnreachableTerminator}:
+          readable = false
+        for i in data.instructions.indices:
+          let instruction = function.instructions[i]
+          if instruction.volatile or instruction.op in {MoveBytesOp,
+              ClearBytesOp, CallOp, HostCallOp, IndirectCallOp}:
+            readable = false
+          elif instruction.op == StoreOp:
+            writes.add((loads[int32(function.operands[
+              instruction.arguments.first])].shifted(instruction.offset),
+              byteCount(function.values[int32(function.operands[
+                instruction.arguments.first + 1])].valueType)))
+    template unwritten(instruction: IrInstruction): bool =
+      ## Accepts a read that every write in the loop provably misses.
+      var accepted = readable and instruction.op == LoadOp and
+        not instruction.volatile
+      if accepted:
+        let
+          address = loads[int32(function.operands[
+            instruction.arguments.first])].shifted(instruction.offset)
+          bytes = byteCount(
+            function.values[instruction.results.first].valueType)
+        accepted = address.stable()
+        if accepted:
+          for write in writes:
+            if not disjoint(write.address, write.bytes, address, bytes):
+              accepted = false
+              break
+      accepted
     for owner, data in function.blocks:
       for value in data.parameters.indices:
         owners[value] = owner
@@ -128,8 +175,8 @@ proc hoistLoops*(function: var IrFunction, addresses = false):
           continue
         for i in data.instructions.indices:
           let instruction = function.instructions[i]
-          if selected[i] or not movable(instruction, addresses) or
-            instruction.results.count != 1:
+          if selected[i] or instruction.results.count != 1 or
+            not (movable(instruction, addresses) or unwritten(instruction)):
               continue
           var invariant = true
           for j in instruction.arguments.indices:

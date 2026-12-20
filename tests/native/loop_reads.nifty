@@ -1,0 +1,91 @@
+# Reads that a loop can change must be repeated; reads it cannot reach may
+# be performed once. Every case prints a value that depends on the order.
+object Counter =
+  limit: -100 .. 100
+  total: 0 .. 100000
+  steps: array[40, 0 .. 100000]
+
+var shared: array[40, 0 .. 100000]
+var sharedLimit: 0 .. 100000
+
+proc sameField(c: var Counter) =
+  # The loop bound is rewritten inside the loop.
+  for i in 0 ..< 20:
+    if c.total < c.limit and c.total < 1000 and c.limit > -50:
+      c.total = c.total + 3
+      if c.total > 6:
+        c.limit = c.limit - 1
+
+proc otherField(c: var Counter) =
+  # Writes land beside the bound, never on it.
+  for i in 0 ..< 20:
+    if c.total < c.limit and c.total < 1000:
+      c.total = c.total + 3
+
+proc indexedField(c: var Counter) =
+  # A variable index reaches the element that is read every time.
+  for i in 0 ..< 40:
+    if c.steps[0] < 1000:
+      c.steps[i] = c.steps[0] + i + 1
+
+proc first(values: var array[40, 0 .. 100000]) =
+  for i in 0 ..< 40:
+    if values[0] < 1000:
+      values[i] = values[0] + 2
+
+proc twoArrays(target: var array[40, 0 .. 100000], source: array[40, 0 .. 100000]) =
+  for i in 0 ..< 40:
+    if source[0] < 1000:
+      target[i] = source[0] + i
+
+proc bytes(text: var string, mark: var Counter) =
+  # Byte writes leave the length and the other object untouched.
+  for i in 0 ..< text.len:
+    if i < text.len and mark.total < 1000 and text.len < 100:
+      text[i] = 65 + i % 26
+      mark.total = mark.total + text.len
+
+proc globals() =
+  for i in 0 ..< 40:
+    if shared[0] < 1000 and sharedLimit < 1000:
+      shared[i] = shared[0] + sharedLimit
+      if i == 1:
+        sharedLimit = sharedLimit + 5
+
+proc locals(): 0 .. 400000 =
+  var values: array[40, 0 .. 100000]
+  values[0] = 1
+  for i in 0 ..< 40:
+    if values[0] < 1000:
+      values[i] = values[0] * 2 + i
+  return values[0] + values[1] + values[2] + values[3]
+
+thread main() =
+  var counter: Counter
+  counter.limit = 12
+  sameField(counter)
+  echo counter.total, " ", counter.limit
+  counter.total = 0
+  counter.limit = 12
+  otherField(counter)
+  echo counter.total, " ", counter.limit
+  counter.steps[0] = 5
+  indexedField(counter)
+  echo counter.steps[0], " ", counter.steps[1], " ", counter.steps[2], " ", counter.steps[3]
+  var values: array[40, 0 .. 100000]
+  values[0] = 1
+  first(values)
+  echo values[0], " ", values[1], " ", values[2], " ", values[3]
+  var target: array[40, 0 .. 100000]
+  twoArrays(target, values)
+  echo target[0], " ", target[1], " ", target[2], " ", target[3]
+  var text: string
+  discard text.add("abcdef")
+  counter.total = 0
+  bytes(text, counter)
+  echo text, " ", counter.total
+  shared[0] = 1
+  sharedLimit = 2
+  globals()
+  echo shared[0], " ", shared[1], " ", shared[2], " ", shared[3], " ", sharedLimit
+  echo locals()

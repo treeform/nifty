@@ -3,7 +3,7 @@ import std/tables, irs, irchecks, irconstants, irmotions, irmaterializations,
   irdominators, irpredicates, irconditions, irregions, irstores,
   irrematerializations, irselects, irdivisions, irremainders, irbooleans,
   irvectorizations, irreductions, irsinkings, ircontexts, irinductions, irorders,
-  irprocedures, ircarriers, iraffines, irloadpacks
+  irprocedures, ircarriers, iraffines, irloadpacks, irprovenances
 
 type IrOptimization* = enum
   ReuseIrExpressions, RemoveIrDeadValues, ReuseIrLoads,
@@ -19,7 +19,7 @@ type IrOptimization* = enum
   VectorizeIrFloatPairs, VectorizeIrFloatDivisions, FoldIrFloatSums, SinkIrLoads,
   FoldIrBranches, RemoveIrContextLoads, HoistIrAddresses, ScaleIrInductions,
   SettleIrBranches, OrderIrBlocks, PruneIrProcedures, PreserveIrFloatParameters,
-  ReuseIrAddresses, PackIrByteLoads
+  ReuseIrAddresses, PackIrByteLoads, HoistIrLoads
 
 const DefaultIrOptimizations* = {
   ReuseIrExpressions, ReuseIrLoads, RemoveIrDeadValues,
@@ -34,7 +34,7 @@ const DefaultIrOptimizations* = {
   SinkIrLoads, FoldIrBranches, RemoveIrContextLoads, HoistIrAddresses,
   FoldIrAddressRoots, ReduceIrDivisions, SimplifyIrBooleans,
   ScaleIrInductions, SettleIrBranches, OrderIrBlocks,
-  PreserveIrFloatParameters, ReuseIrAddresses, PackIrByteLoads
+  PreserveIrFloatParameters, ReuseIrAddresses, PackIrByteLoads, HoistIrLoads
 }
 
 const ModuleIrOptimizations = {
@@ -44,7 +44,7 @@ const ModuleIrOptimizations = {
   VectorizeIrFloatDivisions, FoldIrFloatSums, SinkIrLoads, FoldIrBranches,
   RemoveIrContextLoads, HoistIrAddresses, ScaleIrInductions, SettleIrBranches,
   OrderIrBlocks, PruneIrProcedures, PreserveIrFloatParameters, ReuseIrAddresses,
-  PackIrByteLoads
+  PackIrByteLoads, HoistIrLoads
 }
 
 proc dependencies*(pass: IrOptimization): set[IrOptimization] =
@@ -1240,7 +1240,7 @@ proc optimizeIr*(module: var IrModule,
           SinkIrLoads, FoldIrBranches, RemoveIrContextLoads, HoistIrAddresses,
           ScaleIrInductions, SettleIrBranches, OrderIrBlocks,
           PruneIrProcedures, PreserveIrFloatParameters, ReuseIrAddresses,
-          PackIrByteLoads: discard
+          PackIrByteLoads, HoistIrLoads: discard
       of FoldIrAddresses: function.foldAddresses(module.pointerBytes)
       of FoldIrAddressRoots:
         function.foldAddresses(module.pointerBytes, roots = true)
@@ -1326,7 +1326,7 @@ proc optimizeIr*(module: var IrModule,
         VectorizeIrFloatDivisions, FoldIrFloatSums, SinkIrLoads, FoldIrBranches,
         RemoveIrContextLoads, HoistIrAddresses, SettleIrBranches, OrderIrBlocks,
         PruneIrProcedures, PreserveIrFloatParameters, ReuseIrAddresses,
-        PackIrByteLoads}, fastMultiplyHigh)
+        PackIrByteLoads, HoistIrLoads}, fastMultiplyHigh)
   if PreserveIrFloatParameters in selected:
     for function in module.functions.mitems:
       if function.preserveFloatParameters():
@@ -1367,6 +1367,24 @@ proc optimizeIr*(module: var IrModule,
     for function in module.functions.mitems:
       if function.foldFloatSums():
         function.removeDead()
+    verifyPass(module)
+  # Lengths and buffer addresses of borrowed containers are reread in every
+  # iteration. Read them once when no write in the loop can reach them.
+  if HoistIrLoads in selected:
+    for function in module.functions.mitems:
+      var moved = false
+      # Each sweep lifts reads one loop level; nesting bounds the repetition.
+      while function.hoistLoops(loads = function.provenances(module)):
+        moved = true
+        if ReuseIrLoads in selected:
+          function.reuseLoads(module.hosts)
+      if moved:
+        if ReuseIrExpressions in selected:
+          function.reuse()
+        if ReuseIrDominating in selected:
+          function.reuseDominating()
+        if RemoveIrDeadValues in selected:
+          function.removeDead()
     verifyPass(module)
   # Rematerialization and vectorization introduce new loop-local definitions.
   # Settle their placement before allocating registers, then merge duplicates.
