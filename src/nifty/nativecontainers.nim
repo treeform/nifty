@@ -566,7 +566,8 @@ proc elemEqual(a, b: pointer, layout: NativeLayout): bool =
   else:
     bytesEqual(a, b, layout.bytes)
 
-proc executeDynamic(host: NativeHost, layouts: seq[NativeLayout],
+proc executeDynamic(host: NativeHost, op: HostOperation,
+    layouts: seq[NativeLayout],
     receiver, args, output: pointer, memory: NativeMemory) =
   ## Dispatch fallible growable string and sequence operations.
   template layout: untyped = layouts[host.receiverType]
@@ -580,10 +581,10 @@ proc executeDynamic(host: NativeHost, layouts: seq[NativeLayout],
     cast[ptr bool](output)[] = value
   let elementBytes = if layout.kind == StringType: 1'i64
     else: layouts[layout.elem].bytes
-  case host.operation
-  of "drop":
+  case op
+  of DropOperation:
     dropOwned(layouts, host.receiverType, receiver, memory)
-  of "clear":
+  of ClearOperation:
     if layout.kind == SeqType and layouts[layout.elem].owned:
       for i in countdown(length(receiver) - 1, 0'i64):
         dropOwned(layouts, layout.elem,
@@ -591,16 +592,16 @@ proc executeDynamic(host: NativeHost, layouts: seq[NativeLayout],
       if length(receiver) > 0:
         zeroMem(dataSlot(receiver), int(length(receiver) * elementBytes))
     length(receiver) = 0
-  of "reserve":
+  of ReserveOperation:
     boolean(reserveDynamic(receiver, layout, elementBytes,
       argumentInteger(0), memory))
-  of "resize", "setLen":
+  of ResizeOperation, SetLenOperation:
     let wanted = argumentInteger(0)
     if wanted < 0 or
-        (host.operation == "setLen" and wanted > capacity(receiver)):
+        (op == SetLenOperation and wanted > capacity(receiver)):
       boolean(false)
       return
-    if host.operation == "resize" and not reserveDynamic(receiver,
+    if op == ResizeOperation and not reserveDynamic(receiver,
         layout, elementBytes, wanted, memory):
       boolean(false)
       return
@@ -609,7 +610,7 @@ proc executeDynamic(host: NativeHost, layouts: seq[NativeLayout],
         dropOwned(layouts, layout.elem,
           at(dataSlot(receiver), i * elementBytes), memory)
     if wanted > length(receiver) and
-        (host.operation == "resize" or layout.kind == SeqType):
+        (op == ResizeOperation or layout.kind == SeqType):
       zeroMem(at(dataSlot(receiver), length(receiver) * elementBytes),
         int((wanted - length(receiver)) * elementBytes))
       if layout.kind == SeqType:
@@ -618,10 +619,10 @@ proc executeDynamic(host: NativeHost, layouts: seq[NativeLayout],
             at(dataSlot(receiver), i * elementBytes))
     length(receiver) = wanted
     boolean(true)
-  of "copyFrom":
+  of CopyFromOperation:
     boolean(copyDynamicFrom(layouts, host.receiverType, receiver,
       argument(0), argumentLayout(0), memory))
-  of "add", "push":
+  of AddOperation, PushOperation:
     if layout.kind == StringType:
       let source = argument(0)
       boolean(appendDynamic(receiver,
@@ -666,7 +667,7 @@ proc executeDynamic(host: NativeHost, layouts: seq[NativeLayout],
           argument(0), layouts[layout.elem], argumentLayout(0))
       inc length(receiver)
       boolean(true)
-  of "pushMove":
+  of PushMoveOperation:
     if length(receiver) == high(int64) or
         not reserveDynamic(receiver, layout, elementBytes,
           length(receiver) + 1, memory):
@@ -678,13 +679,13 @@ proc executeDynamic(host: NativeHost, layouts: seq[NativeLayout],
     zeroMem(argument(0), int(elementBytes))
     inc length(receiver)
     boolean(true)
-  of "pop":
+  of PopOperation:
     dec length(receiver)
     let slot = at(dataSlot(receiver), length(receiver) * elementBytes)
     copyMem(output, slot, int(elementBytes))
     if layouts[layout.elem].owned:
       zeroMem(slot, int(elementBytes))
-  of "delete":
+  of DeleteOperation:
     let idx = argumentInteger(0)
     let n = length(receiver)
     let slot = at(dataSlot(receiver), idx * elementBytes)
@@ -698,11 +699,11 @@ proc executeDynamic(host: NativeHost, layouts: seq[NativeLayout],
     if layout.kind == SeqType and layouts[layout.elem].owned:
       zeroMem(at(dataSlot(receiver), length(receiver) * elementBytes),
         int(elementBytes))
-  of "popByte":
+  of PopByteOperation:
     dec length(receiver)
     let b = cast[ptr byte](at(dataSlot(receiver), length(receiver)))[]
     cast[ptr int64](output)[] = int64(b)
-  of "insert":
+  of InsertOperation:
     let idx = argumentInteger(0)
     let n = length(receiver)
     if not reserveDynamic(receiver, layout, elementBytes, n + 1, memory):
@@ -719,7 +720,7 @@ proc executeDynamic(host: NativeHost, layouts: seq[NativeLayout],
       copyValue(slot, argument(1), layouts[layout.elem], argumentLayout(1))
     inc length(receiver)
     boolean(true)
-  of "eq":
+  of EqOperation:
     let other = argument(0)
     let n = length(receiver)
     if n != length(other):
@@ -732,7 +733,7 @@ proc executeDynamic(host: NativeHost, layouts: seq[NativeLayout],
         boolean(false)
         return
     boolean(true)
-  of "get":
+  of GetOperation:
     zeroMem(output, int(layouts[host.resultType].bytes))
     let index = argumentInteger(0)
     if index >= 0 and index < length(receiver):
@@ -748,10 +749,10 @@ proc executeDynamic(host: NativeHost, layouts: seq[NativeLayout],
         if not element.optional:
           cast[ptr bool](at(output,
             layouts[host.resultType].okOffset))[] = true
-  of "addByte":
+  of AddByteOperation:
     var value = byte(argumentInteger(0))
     boolean(appendDynamic(receiver, addr value, 1, memory))
-  of "addNum":
+  of AddNumOperation:
     var
       buffer: array[20, byte]
       count = 0
@@ -772,7 +773,7 @@ proc executeDynamic(host: NativeHost, layouts: seq[NativeLayout],
     for i in 0 ..< count:
       ordered[i] = buffer[count - i - 1]
     boolean(appendDynamic(receiver, addr ordered[0], count, memory))
-  of "copyRange":
+  of CopyRangeOperation:
     let source = argument(0)
     let low = max(0'i64, min(length(source), argumentInteger(1)))
     let high = max(low, min(length(source), argumentInteger(2)))
@@ -783,7 +784,7 @@ proc executeDynamic(host: NativeHost, layouts: seq[NativeLayout],
     dataSlot(temporary) = at(dataPointer(source, argumentLayout(0)), low)
     boolean(copyDynamicFrom(layouts, host.receiverType, receiver,
       temporary, NativeLayout(dynamic: true), memory))
-  of "startsWith", "endsWith", "contains", "find":
+  of StartsWithOperation, EndsWithOperation, ContainsOperation, FindOperation:
     if layout.kind == SeqType:
       let n = length(receiver)
       let elemL = layouts[layout.elem]
@@ -793,7 +794,7 @@ proc executeDynamic(host: NativeHost, layouts: seq[NativeLayout],
         if elemEqual(at(dataSlot(receiver), i * elementBytes), needle, elemL):
           foundIdx = i
           break
-      if host.operation == "find":
+      if op == FindOperation:
         optionalInteger(output, layouts[host.resultType], foundIdx, foundIdx >= 0)
       else:
         boolean(foundIdx >= 0)
@@ -806,10 +807,10 @@ proc executeDynamic(host: NativeHost, layouts: seq[NativeLayout],
     if count == 0:
       found = 0
     elif count <= length(receiver):
-      if host.operation == "startsWith":
+      if op == StartsWithOperation:
         if bytesEqual(data, needle, count):
           found = 0
-      elif host.operation == "endsWith":
+      elif op == EndsWithOperation:
         if bytesEqual(at(data, length(receiver) - count), needle, count):
           found = length(receiver) - count
       else:
@@ -817,11 +818,11 @@ proc executeDynamic(host: NativeHost, layouts: seq[NativeLayout],
           if bytesEqual(at(data, i), needle, count):
             found = i
             break
-    if host.operation == "find":
+    if op == FindOperation:
       optionalInteger(output, layouts[host.resultType], found, found >= 0)
     else:
       boolean(found >= 0)
-  of "findByte":
+  of FindByteOperation:
     var found = -1'i64
     for i in 0 ..< length(receiver):
       if cast[ptr byte](at(dataSlot(receiver), i))[] ==
@@ -829,7 +830,7 @@ proc executeDynamic(host: NativeHost, layouts: seq[NativeLayout],
         found = i
         break
     optionalInteger(output, layouts[host.resultType], found, found >= 0)
-  of "toInt":
+  of ToIntOperation:
     var value = 0'i64
     let present = parseInteger(receiver, -1, value)
     optionalInteger(output, layouts[host.resultType], value, present)
@@ -837,8 +838,12 @@ proc executeDynamic(host: NativeHost, layouts: seq[NativeLayout],
     discard
 
 proc executeContainer*(host: NativeHost, layouts: seq[NativeLayout],
-    receiver, args, output: pointer, memory = NativeMemory()) =
+    receiver, args, output: pointer, memory = NativeMemory(),
+    operation = UnresolvedOperation) =
   ## Execute a checked container method without allocations or GC writes.
+  ## Callers that dispatch repeatedly pass the operation resolved once.
+  let op = if operation == UnresolvedOperation: hostOperation(host.operation)
+    else: operation
   template layout: untyped = layouts[host.receiverType]
   template argument(index: int): pointer =
     at(args, int64(host.paramOffsets[index]))
@@ -848,10 +853,10 @@ proc executeContainer*(host: NativeHost, layouts: seq[NativeLayout],
     integer(argument(index), argumentLayout(index))
   template boolean(value: bool) =
     cast[ptr bool](output)[] = value
-  if host.operation == "initialize":
+  if op == InitializeOperation:
     initializeValue(layouts, host.receiverType, receiver)
     return
-  if host.operation == "toCString":
+  if op == ToCStringOperation:
     let target = layouts[host.resultType]
     zeroMem(output, int(target.bytes))
     let count = length(receiver)
@@ -872,11 +877,11 @@ proc executeContainer*(host: NativeHost, layouts: seq[NativeLayout],
     dataSlot(output) = address
     cast[ptr bool](at(output, target.okOffset))[] = true
     return
-  if host.operation == "drop":
+  if op == DropOperation:
     dropOwned(layouts, host.receiverType, receiver, memory)
     return
   if layout.dynamic:
-    executeDynamic(host, layouts, receiver, args, output, memory)
+    executeDynamic(host, op, layouts, receiver, args, output, memory)
     return
   if layout.optional:
     if cast[ptr bool](at(receiver, layout.okOffset))[]:
@@ -884,7 +889,7 @@ proc executeContainer*(host: NativeHost, layouts: seq[NativeLayout],
     else:
       copyMem(output, argument(0), int(layout.okOffset))
     return
-  if host.operation == "clear":
+  if op == ClearOperation:
     case layout.kind
     of SetType, DenseMapType, SparseMapType:
       zeroMem(receiver, int(layout.bytes))
@@ -907,9 +912,9 @@ proc executeContainer*(host: NativeHost, layouts: seq[NativeLayout],
   case layout.kind
   of SeqType, QueueType:
     let elementSize = layouts[layout.elem].bytes
-    case host.operation
-    of "add", "push":
-      if host.operation == "push" and length(receiver) >= layout.capacity:
+    case op
+    of AddOperation, PushOperation:
+      if op == PushOperation and length(receiver) >= layout.capacity:
         boolean(false)
         return
       let index = if layout.kind == QueueType:
@@ -919,9 +924,9 @@ proc executeContainer*(host: NativeHost, layouts: seq[NativeLayout],
       copyValue(at(receiver, int64(layout.dataOffset) + index * elementSize),
         argument(0), layouts[layout.elem], argumentLayout(0))
       inc length(receiver)
-      if host.operation == "push":
+      if op == PushOperation:
         boolean(true)
-    of "pop":
+    of PopOperation:
       if layout.kind == QueueType:
         queuePop(receiver, output, layout, elementSize)
       else:
@@ -929,11 +934,11 @@ proc executeContainer*(host: NativeHost, layouts: seq[NativeLayout],
         copyMem(output, at(receiver,
           int64(layout.dataOffset) + length(receiver) * elementSize),
           int(elementSize))
-    of "peek":
+    of PeekOperation:
       let head = cast[ptr int64](at(receiver, 8))[]
       copyMem(output, at(receiver,
         int64(layout.dataOffset) + head * elementSize), int(elementSize))
-    of "insert":
+    of InsertOperation:
       let idx = argumentInteger(0)
       let n = length(receiver)
       let tail = n - idx
@@ -944,7 +949,7 @@ proc executeContainer*(host: NativeHost, layouts: seq[NativeLayout],
       copyValue(at(receiver, int64(layout.dataOffset) + idx * elementSize),
         argument(1), layouts[layout.elem], argumentLayout(1))
       inc length(receiver)
-    of "contains", "find":
+    of ContainsOperation, FindOperation:
       let n = length(receiver)
       let elemL = layouts[layout.elem]
       let needle = argument(0)
@@ -954,11 +959,11 @@ proc executeContainer*(host: NativeHost, layouts: seq[NativeLayout],
             needle, elemL):
           foundIdx = i
           break
-      if host.operation == "find":
+      if op == FindOperation:
         optionalInteger(output, layouts[host.resultType], foundIdx, foundIdx >= 0)
       else:
         boolean(foundIdx >= 0)
-    of "eq":
+    of EqOperation:
       let other = argument(0)
       let n = length(receiver)
       if n != length(other):
@@ -971,7 +976,7 @@ proc executeContainer*(host: NativeHost, layouts: seq[NativeLayout],
           boolean(false)
           return
       boolean(true)
-    of "delete":
+    of DeleteOperation:
       let idx = argumentInteger(0)
       let n = length(receiver)
       let tail = n - idx - 1
@@ -984,30 +989,30 @@ proc executeContainer*(host: NativeHost, layouts: seq[NativeLayout],
       discard
   of StringType:
     let data = at(receiver, layout.dataOffset)
-    case host.operation
-    of "add":
+    case op
+    of AddOperation:
       let
         source = argument(0)
         count = length(source)
       moveMem(at(data, length(receiver)),
         dataPointer(source, argumentLayout(0)), int(count))
       length(receiver) += count
-    of "setLen":
+    of SetLenOperation:
       length(receiver) = argumentInteger(0)
-    of "addByte":
+    of AddByteOperation:
       cast[ptr byte](at(data, length(receiver)))[] = byte(argumentInteger(0))
       inc length(receiver)
-    of "popByte":
+    of PopByteOperation:
       dec length(receiver)
       cast[ptr int64](output)[] = int64(cast[ptr byte](at(data, length(receiver)))[])
-    of "delete":
+    of DeleteOperation:
       let idx = argumentInteger(0)
       let n = length(receiver)
       let tail = n - idx - 1
       if tail > 0:
         moveMem(at(data, idx), at(data, idx + 1), int(tail))
       dec length(receiver)
-    of "insert":
+    of InsertOperation:
       let idx = argumentInteger(0)
       let n = length(receiver)
       let tail = n - idx
@@ -1015,20 +1020,20 @@ proc executeContainer*(host: NativeHost, layouts: seq[NativeLayout],
         moveMem(at(data, idx + 1), at(data, idx), int(tail))
       cast[ptr byte](at(data, idx))[] = byte(argumentInteger(1))
       inc length(receiver)
-    of "addNum":
+    of AddNumOperation:
       addNumber(receiver, layout.dataOffset, argumentInteger(0))
-    of "startsWith", "endsWith":
+    of StartsWithOperation, EndsWithOperation:
       let
         source = argument(0)
         count = length(source)
       var found = false
       if count <= length(receiver):
-        let offset = if host.operation == "startsWith": 0'i64
+        let offset = if op == StartsWithOperation: 0'i64
           else: length(receiver) - count
         found = bytesEqual(at(data, offset),
           dataPointer(source, argumentLayout(0)), count)
       boolean(found)
-    of "contains", "find":
+    of ContainsOperation, FindOperation:
       let found = if argumentLayout(0).dynamic:
           block:
             let source = argument(0)
@@ -1045,11 +1050,11 @@ proc executeContainer*(host: NativeHost, layouts: seq[NativeLayout],
         else:
           findString(receiver, argument(0), layout.dataOffset,
             argumentLayout(0).dataOffset)
-      if host.operation == "contains":
+      if op == ContainsOperation:
         boolean(found >= 0)
       else:
         optionalInteger(output, layouts[host.resultType], found, found >= 0)
-    of "findByte":
+    of FindByteOperation:
       var found = -1'i64
       let target = byte(argumentInteger(0))
       for i in 0 ..< length(receiver):
@@ -1057,11 +1062,11 @@ proc executeContainer*(host: NativeHost, layouts: seq[NativeLayout],
           found = i
           break
       optionalInteger(output, layouts[host.resultType], found, found >= 0)
-    of "toInt":
+    of ToIntOperation:
       var value = 0'i64
       let present = parseInteger(receiver, layout.dataOffset, value)
       optionalInteger(output, layouts[host.resultType], value, present)
-    of "copyRange":
+    of CopyRangeOperation:
       let
         source = argument(0)
         sourceLength = length(source)
@@ -1077,19 +1082,19 @@ proc executeContainer*(host: NativeHost, layouts: seq[NativeLayout],
   of ArrayType:
     let elemL = layouts[layout.elem]
     let elementSize = elemL.bytes
-    case host.operation
-    of "contains", "find":
+    case op
+    of ContainsOperation, FindOperation:
       let needle = argument(0)
       var foundIdx = -1'i64
       for i in 0 ..< layout.capacity:
         if elemEqual(at(receiver, i * elementSize), needle, elemL):
           foundIdx = i
           break
-      if host.operation == "find":
+      if op == FindOperation:
         optionalInteger(output, layouts[host.resultType], foundIdx, foundIdx >= 0)
       else:
         boolean(foundIdx >= 0)
-    of "eq":
+    of EqOperation:
       let other = argument(0)
       for i in 0 ..< layout.capacity:
         if not elemEqual(at(receiver, i * elementSize), at(other, i * elementSize), elemL):
@@ -1099,11 +1104,11 @@ proc executeContainer*(host: NativeHost, layouts: seq[NativeLayout],
     else:
       discard
   of SetType, DenseMapType:
-    if layout.kind == SetType and host.operation in ["union", "inter", "diff", "eq", "subset"]:
+    if layout.kind == SetType and op in {UnionOperation, InterOperation, DiffOperation, EqOperation, SubsetOperation}:
       let
         other = argument(0)
         words = (layout.upper - layout.lower + 64) shr 6
-      if host.operation == "subset":
+      if op == SubsetOperation:
         var sub = true
         for i in 0 ..< words:
           let wa = cast[ptr uint64](at(receiver, int64(layout.dataOffset) + i * 8))[]
@@ -1113,7 +1118,7 @@ proc executeContainer*(host: NativeHost, layouts: seq[NativeLayout],
             break
         boolean(sub)
         return
-      if host.operation == "eq":
+      if op == EqOperation:
         var same = length(receiver) == length(other)
         if same:
           for i in 0 ..< words:
@@ -1130,15 +1135,15 @@ proc executeContainer*(host: NativeHost, layouts: seq[NativeLayout],
         let wa = cast[ptr uint64](at(receiver, int64(layout.dataOffset) + i * 8))[]
         let wb = cast[ptr uint64](at(other, int64(layout.dataOffset) + i * 8))[]
         let wr =
-          case host.operation
-          of "union": wa or wb
-          of "inter": wa and wb
+          case op
+          of UnionOperation: wa or wb
+          of InterOperation: wa and wb
           else: wa and (not wb)
         cast[ptr uint64](at(output, int64(layout.dataOffset) + i * 8))[] = wr
         cnt += popcount64(wr)
       length(output) = cnt
       return
-    if layout.kind == DenseMapType and host.operation == "eq":
+    if layout.kind == DenseMapType and op == EqOperation:
       let
         other = argument(0)
         words = (layout.upper - layout.lower + 64) shr 6
@@ -1165,12 +1170,12 @@ proc executeContainer*(host: NativeHost, layouts: seq[NativeLayout],
     let
       key = argumentInteger(0)
       inRange = key >= layout.lower and key <= layout.upper
-    if host.operation == "contains" and not inRange:
+    if op == ContainsOperation and not inRange:
       boolean(false)
       return
-    if host.operation == "remove" and not inRange:
+    if op == RemoveOperation and not inRange:
       return
-    if host.operation == "get" and not inRange:
+    if op == GetOperation and not inRange:
       copyValue(output, argument(1), layouts[layout.val], argumentLayout(1))
       return
     let
@@ -1179,10 +1184,10 @@ proc executeContainer*(host: NativeHost, layouts: seq[NativeLayout],
         int64(layout.dataOffset) + (index shr 6) * 8))
       mask = 1'u64 shl (index and 63)
       present = (word[] and mask) != 0
-    case host.operation
-    of "contains":
+    case op
+    of ContainsOperation:
       boolean(present)
-    of "incl", "put":
+    of InclOperation, PutOperation:
       if not present:
         word[] = word[] or mask
         inc length(receiver)
@@ -1190,7 +1195,7 @@ proc executeContainer*(host: NativeHost, layouts: seq[NativeLayout],
         let valueSize = layouts[layout.val].bytes
         copyValue(at(receiver, int64(layout.valOffset) + index * valueSize),
           argument(1), layouts[layout.val], argumentLayout(1))
-    of "excl", "remove":
+    of ExclOperation, RemoveOperation:
       if present:
         word[] = word[] and not mask
         dec length(receiver)
@@ -1198,9 +1203,9 @@ proc executeContainer*(host: NativeHost, layouts: seq[NativeLayout],
           let valueSize = layouts[layout.val].bytes
           zeroMem(at(receiver,
             int64(layout.valOffset) + index * valueSize), int(valueSize))
-    of "get", "at", "address":
+    of GetOperation, AtOperation, AddressOperation:
       let valueSize = layouts[layout.val].bytes
-      if host.operation == "address":
+      if op == AddressOperation:
         cast[ptr pointer](output)[] =
           at(receiver, int64(layout.valOffset) + index * valueSize)
       elif present:
@@ -1212,7 +1217,7 @@ proc executeContainer*(host: NativeHost, layouts: seq[NativeLayout],
     else:
       discard
   of SparseMapType:
-    if host.operation == "eq":
+    if op == EqOperation:
       let
         other = argument(0)
         n = length(receiver)
@@ -1240,17 +1245,17 @@ proc executeContainer*(host: NativeHost, layouts: seq[NativeLayout],
       at(receiver, int64(layout.keyOffset) + index * keySize)
     template valueAt(index: int64): pointer =
       at(receiver, int64(layout.valOffset) + index * valueSize)
-    case host.operation
-    of "contains":
+    case op
+    of ContainsOperation:
       boolean(index >= 0)
-    of "get", "at", "address":
-      if host.operation == "address":
+    of GetOperation, AtOperation, AddressOperation:
+      if op == AddressOperation:
         cast[ptr pointer](output)[] = valueAt(index)
       elif index >= 0:
         copyMem(output, valueAt(index), int(valueSize))
-      elif host.operation == "get":
+      elif op == GetOperation:
         copyValue(output, argument(1), layouts[layout.val], argumentLayout(1))
-    of "put":
+    of PutOperation:
       if index >= 0:
         copyValue(valueAt(index), argument(1),
           layouts[layout.val], argumentLayout(1))
@@ -1272,7 +1277,7 @@ proc executeContainer*(host: NativeHost, layouts: seq[NativeLayout],
         inc length(receiver)
         if output != nil:
           boolean(true)
-    of "remove":
+    of RemoveOperation:
       if index >= 0:
         let remaining = length(receiver) - index - 1
         moveMem(keyAt(index), keyAt(index + 1), int(remaining * keySize))

@@ -19,6 +19,27 @@ type
     fields*: seq[NativeField]
   NativeHostKind* = enum
     ContainerHost, ReservedHost, ExternHost, LockHost, EmbeddedHost
+  HostOperation* = enum
+    ## Names a container service once, so dispatch does not compare strings.
+    UnresolvedOperation, OtherOperation,
+    AddOperation = "add", AddByteOperation = "addByte",
+    AddNumOperation = "addNum", AddressOperation = "address",
+    AtOperation = "at", ClearOperation = "clear",
+    ContainsOperation = "contains", CopyFromOperation = "copyFrom",
+    CopyRangeOperation = "copyRange", DeleteOperation = "delete",
+    DiffOperation = "diff", DropOperation = "drop",
+    EndsWithOperation = "endsWith", EqOperation = "eq", ExclOperation = "excl",
+    FindOperation = "find", FindByteOperation = "findByte",
+    GetOperation = "get", InclOperation = "incl",
+    InitializeOperation = "initialize", InsertOperation = "insert",
+    InterOperation = "inter", PeekOperation = "peek", PopOperation = "pop",
+    PopByteOperation = "popByte", PushOperation = "push",
+    PushMoveOperation = "pushMove", PutOperation = "put",
+    RemoveOperation = "remove", ReserveOperation = "reserve",
+    ResizeOperation = "resize", SetLenOperation = "setLen",
+    StartsWithOperation = "startsWith", SubsetOperation = "subset",
+    ToCStringOperation = "toCString", ToIntOperation = "toInt",
+    UnionOperation = "union"
   NativeHost* = object
     kind*: NativeHostKind
     operation*, symbol*, library*: string
@@ -39,3 +60,10 @@ type
     layouts*: seq[NativeLayout]
     lockOffsets*, channelOffsets*: seq[int]
     ownedGlobals*: seq[OwnedGlobal]
+
+proc hostOperation*(name: string): HostOperation =
+  ## Resolves a container service name; unlisted names take the general path.
+  for operation in AddOperation .. high(HostOperation):
+    if $operation == name:
+      return operation
+  OtherOperation

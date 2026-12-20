@@ -20,6 +20,8 @@ type
     memory: NativeMemory
     channels: ptr UncheckedArray[NativeChannel]
     channelCount: int
+    operations: ptr UncheckedArray[HostOperation]
+    ## Holds each host's container operation, resolved once at startup.
   NativeThread = object
     executor: RuntimeExecutor
     user: pointer
@@ -116,7 +118,9 @@ proc dispatchRuntime*(context: pointer, hostId: int64,
       executeChannel(runtime, host, receiver, args, output)
     else:
       executeContainer(host, runtime.plan.layouts, receiver, args,
-        output, runtime.memory)
+        output, runtime.memory,
+        if runtime.operations == nil: UnresolvedOperation
+        else: runtime.operations[int(hostId)])
   of ExternHost:
     quit("nifty: extern requires a direct ABI call", 1)
   of EmbeddedHost:
@@ -277,6 +281,12 @@ proc runRuntime*(plan: NativePlan, functionEntries: seq[pointer] = @[],
     plan: addr plan, memory: memory, channelCount: channels.len,
     channels: if channels.len > 0:
       cast[ptr UncheckedArray[NativeChannel]](addr channels[0]) else: nil)
+  var operations = newSeq[HostOperation](plan.hosts.len)
+  for i, host in plan.hosts:
+    operations[i] = hostOperation(host.operation)
+  if operations.len > 0:
+    runtime.operations =
+      cast[ptr UncheckedArray[HostOperation]](addr operations[0])
   if prepare != nil:
     prepare(addr runtime, user)
   var count = 0

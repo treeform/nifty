@@ -3,6 +3,12 @@
 ## Every token line number encodes its source file: file index times
 ## fileLineBase plus the 1-based line. err decodes it back to name:line.
 
+when defined(windows) and defined(gcc) and defined(amd64) and
+    not defined(niftyNoFastTls):
+  # MinGW's emulated thread-local lookup is slow enough to dominate calls into
+  # the native runtime; see the replacement for details.
+  {.compile: "fastemutls.c".}
+
 import std/[tables, strutils]
 
 type
