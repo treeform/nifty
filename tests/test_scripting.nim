@@ -205,8 +205,8 @@ thread main() =
     var host = initHost(allowImports = true)
     host.addModule("shared", "const amount = 7\n")
     for request in ["evil", "io", "console", "\"evil.nifty\"",
-        "\"./evil.nifty\"", "\"" & planted / "evil.nifty" & "\"",
-        "\"" & previousDir / "core" / "io.nifty" & "\"",
+        "\"./evil.nifty\"", (planted / "evil.nifty").escape(),
+        (previousDir / "core" / "io.nifty").escape(),
         "\"https://example.invalid/evil.nifty\"",
         "\"github.com/evil/evil.nifty\""]:
       try:
