@@ -1,5 +1,5 @@
 ## Pure Nim full benchmark suite runner and sorted performance table formatter.
-import std/[algorithm, json, monotimes, os, strutils]
+import std/[algorithm, json, monotimes, os, strutils, times]
 import benchmark_lock, run, run_json, run_path_fill, run_snappy, run_kernels
 
 type
