@@ -41,6 +41,7 @@ type
     mutBan: int                # >0 where mutating methods may not appear
     routineAccess: Table[string, HashSet[string]] # routine -> globals it touches
     cstringInitializer: Expr # Only a direct local initializer may allocate a cstring.
+    propertySerial: int
     allowBigRet: bool        # true only for a call that IS a store target
     inReturnTransfer: bool   # true where local owners transfer into a return value
     movedOwners: HashSet[string] # local owners transferred on the current path
@@ -295,6 +296,10 @@ proc coerceFloatLit(e: Expr, want: Typ): bool =
 proc stablePathName(c: Ctx, e: Expr): string
 
 proc expectVal(c: var Ctx, e: Expr): Typ =
+  if e.checkedReceiver:
+    e.checkedReceiver = false
+    c.allowBigRet = false
+    return e.typ
   result = c.checkExpr(e)
   if result != nil and result.kind == UnionType and not result.opt:
     let path = c.stablePathName(e)
@@ -1337,6 +1342,17 @@ proc joinFacts(c: Ctx, tabs: seq[Table[string, Fact]]): Table[string, Fact] =
       f.notZero = f.notZero and g.notZero
     result[n] = f
 
+iterator possibleCalls(e: Expr): string =
+  ## Before type checking, include potential property calls just like
+  ## overloaded calls. Only a component update needs both accessors.
+  if e.kind == CallExpr or (e.kind == MethodExpr and e.sval notin builtinMethods):
+    yield e.sval
+  elif e.kind == FieldExpr and e.property != nil:
+    if e.propertyUse != WriteProperty and e.property.getter != "":
+      yield e.property.getter
+    if e.propertyUse != ReadProperty and e.property.setter != "":
+      yield e.property.setter
+
 proc collectAssignedExpr(c: Ctx, e: Expr, s: var HashSet[string]) =
   if e.isNil:
     return
@@ -1349,9 +1365,8 @@ proc collectAssignedExpr(c: Ctx, e: Expr, s: var HashSet[string]) =
       let root = arg.rootIdent
       if root.kind == IdentExpr:
         s.incl root.sval
-  if e.kind in {CallExpr, MethodExpr} and
-      (e.kind == CallExpr or e.sval notin builtinMethods):
-    let callees = c.overloads.getOrDefault(e.sval, @[e.sval])
+  for call in e.possibleCalls:
+    let callees = c.overloads.getOrDefault(call, @[call])
     for name in callees:
       if name in c.routineTab:
         let r = c.routineTab[name]
@@ -1701,9 +1716,8 @@ proc collectLenAssignedExpr(c: Ctx, e: Expr, s: var HashSet[string]) =
         let root = arg.rootIdent
         if root.kind == IdentExpr:
           s.incl root.sval
-  if e.kind in {CallExpr, MethodExpr} and
-      (e.kind == CallExpr or e.sval notin builtinMethods):
-    let callees = c.overloads.getOrDefault(e.sval, @[e.sval])
+  for call in e.possibleCalls:
+    let callees = c.overloads.getOrDefault(call, @[call])
     for name in callees:
       if name in c.routineTab:
         let r = c.routineTab[name]
@@ -1847,6 +1861,11 @@ proc dispatchKey(t: Typ): string =
   of TypeVarType: "$T"
   else: ""
 
+proc storedField(base: Typ, name: string): Typ =
+  if base != nil and base.kind == ObjectType:
+    for f in base.fields:
+      if f.name == name: return f.typ
+
 proc declTypeOf(c: Ctx, e: Expr): Typ =
   ## The type of a value expression from declarations only (no checking).
   case e.kind
@@ -1861,12 +1880,7 @@ proc declTypeOf(c: Ctx, e: Expr): Typ =
     let b = c.declTypeOf(e.kids[0])
     if b != nil and b.kind == ArrayType: b.elem else: nil
   of FieldExpr:
-    let b = c.declTypeOf(e.kids[0])
-    if b != nil and b.kind == ObjectType:
-      for f in b.fields:
-        if f.name == e.sval:
-          return f.typ
-    nil
+    c.declTypeOf(e.kids[0]).storedField(e.sval)
   else:
     nil
 
@@ -2509,6 +2523,56 @@ proc checkArrayLit(c: var Ctx, e: Expr, target: Typ): Typ =
   e.typ = target
   target
 
+proc resolveOverload(c: Ctx, name: string, first: Typ, line: int): string =
+  ## Calls and property write-back must select exactly the same receiver.
+  template ambiguousImport() =
+    err(line, "ambiguous imported name '" & c.moduleViews.getOrDefault(name, name) &
+      "'; qualify it with a module name or add an alias")
+  if first == nil:
+    err(line, "cannot resolve overloaded '" & name &
+      "': it needs a first argument to pick an overload by")
+  let key = dispatchKey(first)
+  if key == "":
+    err(line, "cannot resolve overloaded '" & name & "': " &
+      $first & " does not pick an overload")
+  var found = ""
+  for cn in c.overloads[name]:
+    let cand =
+      if cn in c.routineTab: c.routineTab[cn]
+      elif cn in c.generics: c.generics[cn]
+      else: nil
+    if cand != nil and cand.params.len > 0 and
+        dispatchKey(cand.params[0].typ) == key:
+      if found.len > 0:
+        ambiguousImport()
+      found = cn
+  if found == "" and first.kind == ObjectType:
+    for candidate in c.overloads[name]:
+      if candidate notin c.routineTab:
+        continue
+      let routine = c.routineTab[candidate]
+      if routine.params.len == 0 or routine.params[0].typ.kind != UnionType:
+        continue
+      for member in routine.params[0].typ.members:
+        if typeEq(member, first):
+          if found != "":
+            err(line, "ambiguous union overload of '" & name & "'")
+          found = candidate
+  if found == "":
+    for cn in c.overloads[name]:
+      if cn in c.generics and c.generics[cn].params.len > 0 and
+          c.generics[cn].params[0].typ.kind == TypeVarType:
+        if found.len > 0:
+          if name in c.moduleViews: ambiguousImport()
+          err(line, "ambiguous generic overload of '" & name & "'")
+        found = cn
+  if found == "":
+    if first.kind == UnionType:
+      err(line, c.unionDispatchProblem(name, first))
+    err(line, "no overload of '" & name & "' takes " & key &
+      " as its first argument")
+  found
+
 proc checkExpr(c: var Ctx, e: Expr): Typ =
   let transferHere = c.inReturnTransfer
   c.inReturnTransfer = false
@@ -3029,6 +3093,8 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
         tf.notZero = true
     e.setFact tf
   of FieldExpr:
+    let bigOk = c.allowBigRet
+    c.allowBigRet = false
     var base = c.expectVal(e.kids[0])
     if e.sval == "ok" and e.kids[0].kind == UnionProjectExpr and
         e.kids[0].kids[0].unwrapOpt:
@@ -3091,11 +3157,21 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
         if cf.notZero or tf.lo > 0 or tf.hi < 0:
           tf.notZero = true
       e.setFact tf
-    elif base.kind == ObjectType:
-      for f in base.fields:
-        if f.name == e.sval:
-          e.typ = f.typ
-          break
+    elif base.kind == ObjectType or (base.kind == UnionType and e.property != nil):
+      e.typ = base.storedField(e.sval)
+      if e.typ == nil and e.property != nil:
+        if e.property.getter == "":
+          err(e.line, "property '" & e.sval & "' is write-only")
+        e.kind = CallExpr
+        e.sval = e.property.getter
+        e.property = nil
+        e.kids[0].checkedReceiver = true
+        c.allowBigRet = bigOk
+        result = c.checkExpr(e)
+        if result == nil:
+          err(e.line, "property getter '" & e.sval & "' must return a value")
+        return
+      e.property = nil
       if e.typ.isNil:
         err(e.line, "type " & base.name & " has no field '" & e.sval & "'")
       if e.typ.opt:
@@ -3933,52 +4009,8 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
     if name in c.overloads and not e.directCall:
       # Overload resolution: the first argument's kind picks the
       # routine, and from here on the call is the plain one.
-      if e.kids.len == 0 or ats[0] == nil:
-        err(e.line, "cannot resolve overloaded '" & name &
-          "': it needs a first argument to pick an overload by")
-      let key = dispatchKey(ats[0])
-      if key == "":
-        err(e.line, "cannot resolve overloaded '" & name & "': " &
-          $ats[0] & " does not pick an overload")
-      var found = ""
-      for cn in c.overloads[name]:
-        let cand =
-          if cn in c.routineTab: c.routineTab[cn]
-          elif cn in c.generics: c.generics[cn]
-          else: nil
-        if cand != nil and cand.params.len > 0 and
-            dispatchKey(cand.params[0].typ) == key:
-          if found.len > 0:
-            err(e.line, "ambiguous imported name '" &
-              c.moduleViews.getOrDefault(name, name) &
-              "'; qualify it with a module name or add an alias")
-          found = cn
-      if found == "" and ats[0].kind == ObjectType:
-        for candidate in c.overloads[name]:
-          if candidate notin c.routineTab:
-            continue
-          let routine = c.routineTab[candidate]
-          if routine.params.len == 0 or routine.params[0].typ.kind != UnionType:
-            continue
-          for member in routine.params[0].typ.members:
-            if typeEq(member, ats[0]):
-              if found != "":
-                err(e.line, "ambiguous union overload of '" & name & "'")
-              found = candidate
-      if found == "":
-        for cn in c.overloads[name]:
-          if cn in c.generics and c.generics[cn].params.len > 0 and
-              c.generics[cn].params[0].typ.kind == TypeVarType:
-            if found.len > 0:
-              err(e.line, "ambiguous generic overload of '" & name & "'")
-            found = cn
-      if found == "":
-        if ats[0].kind == UnionType:
-          err(e.line, c.unionDispatchProblem(name, ats[0]))
-        err(e.line, "no overload of '" & name & "' takes " & key &
-          " as its first argument")
-      e.sval = found
-      name = found
+      name = c.resolveOverload(name, if ats.len > 0: ats[0] else: nil, e.line)
+      e.sval = name
       if name == c.cur.name:
         err(e.line, "recursion is not allowed: '" & name & "' calls itself")
       if name notin c.checked:
@@ -3995,6 +4027,8 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
     if e.kids.len != r.params.len:
       err(e.line, "'" & name & "' expects " & $r.params.len &
         " argument(s), got " & $e.kids.len)
+    if e.propertyUse == WriteProperty and r.params.len == 2 and r.params[1].isVar:
+      err(e.line, "a property setter must take its new value by value")
     if r.externLib != "":
       for i, pm in r.params:
         if pm.boundedBy == "":
@@ -4203,6 +4237,8 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
 
 proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool)
 
+include checker_properties
+
 proc checkBody(c: var Ctx, body: seq[Stmt]) =
   c.scopes.add initTable[string, Sym]()
   for s in body:
@@ -4231,8 +4267,8 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
         t.kind == ArrayType:
       discard c.checkArrayLit(s.init, t)
     elif s.init != nil:
-      if s.init.kind in {CallExpr, MethodExpr}:
-        c.allowBigRet = true # MethodExpr: may become a call via uniform syntax
+      if s.init.kind in {CallExpr, MethodExpr, FieldExpr}:
+        c.allowBigRet = true
       c.cstringInitializer = s.init
       var it = c.expectVal(s.init)
       c.cstringInitializer = nil
@@ -4316,6 +4352,9 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
       elif s.init.kind == IdentExpr and c.factEligibleIdent(s.init):
         c.facts[s.name & ".len"] = c.curFact(s.init.sval & ".len")
   of AssignStmt:
+    if s.lhs.kind == FieldExpr and c.expandPropertyWrite(s):
+      c.checkStmt(s, topLevel)
+      return
     if s.lhs.kind == IndexExpr:
       let bt = c.expectVal(s.lhs.kids[0])
       if bt.kind in {DenseMapType, SparseMapType}:
@@ -4425,7 +4464,7 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
     elif s.rhs.kind == ArrayExpr and lt != nil and lt.kind == ArrayType:
       rt = c.checkArrayLit(s.rhs, lt)
     else:
-      if s.rhs.kind in {CallExpr, MethodExpr}:
+      if s.rhs.kind in {CallExpr, MethodExpr, FieldExpr}:
         c.allowBigRet = true
       rt = c.expectVal(s.rhs)
       if c.coerceOpt(s.rhs, lt):
@@ -4918,7 +4957,7 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
       elif s.value.kind == ArrayExpr and c.cur.ret.kind == ArrayType:
         t = c.checkArrayLit(s.value, c.cur.ret)
       else:
-        if s.value.kind in {CallExpr, MethodExpr}:
+        if s.value.kind in {CallExpr, MethodExpr, FieldExpr}:
           c.allowBigRet = true
         c.inReturnTransfer = hasOwned(c.cur.ret)
         t = c.expectVal(s.value)
@@ -5109,6 +5148,7 @@ proc narrowTarget(u: Stmt, name: string): string =
   ## text, or "" when moving would change meaning.
   case u.kind
   of BlockStmt:
+    if u.syntheticBlock: return ""
     "'" & name & "' is only used inside the block at line " &
       $(u.line mod fileLineBase) & "; declare it inside the block"
   of WithStmt:
@@ -5407,9 +5447,8 @@ proc scanNoGlobals(c: Ctx, gname: string, body: seq[Stmt]) =
       err(e.line, "generic '" & gname & "' touches global '" & e.sval &
         "'; generic routines cannot access globals - pass values " &
         "through parameters")
-    if e.kind in {CallExpr, MethodExpr} and
-        (e.kind == CallExpr or e.sval notin builtinMethods):
-      c.scanCall(e.sval, e.line)
+    for call in e.possibleCalls:
+      c.scanCall(call, e.line)
     for k in e.kids:
       scanE(c, k)
   proc scanS(c: Ctx, s: Stmt) =
@@ -5943,15 +5982,14 @@ proc check*(m: Module, skipChecked: HashSet[string] = initHashSet[string]()) =
         if root.kind == IdentExpr and isPlainGlobal(root.sval):
           note(root.sval, held)
           wr.incl root.sval
-    if e.kind in {CallExpr, MethodExpr} and
-        (e.kind == CallExpr or e.sval notin builtinMethods) and
-        (e.sval in c.routineTab or e.sval in c.overloads):
+    for call in e.possibleCalls:
+      if call notin c.routineTab and call notin c.overloads: continue
       # This pass runs before types are known, so an overloaded call
       # merges every candidate - an over-approximation, which is the
       # sound direction for ownership, locks, and blocking.
-      var callees = @[e.sval]
-      if e.sval in c.overloads:
-        callees = c.overloads[e.sval]
+      var callees = @[call]
+      if call in c.overloads:
+        callees = c.overloads[call]
       for callee in callees:
         if callee notin c.routineTab:
           continue

@@ -7,6 +7,8 @@ type
   ModuleLookup* = object
     name*, display*: string
     local*, imports*: seq[string]
+  PropertyHooks* = ref object
+    getter*, setter*: string # Lexically visible routines, before overload resolution.
   TokKind* = enum
     IdentToken, IntToken, FloatToken, StrToken, OpToken, NewlineToken, IndentToken, DedentToken, EofToken
   Token* = object
@@ -16,6 +18,7 @@ type
     sourceName*: string
     moduleLookups*: seq[ModuleLookup] # Carried on the final EOF token.
     resourceHooks*: seq[string]
+    property*: PropertyHooks
 
 const multiOps = ["..<", "..", "==", "!=", "<=", ">="]
 const singleOps = {'+', '-', '*', '/', '%', '(', ')', '[', ']', ':', ',', '=', '<', '>', '.', '?', '$', ';'}

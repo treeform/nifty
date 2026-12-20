@@ -657,6 +657,7 @@ proc parsePostfix(p: var Parser): Expr =
       result = Expr(kind: IndexExpr, line: result.line, kids: @[result, idx])
     elif p.atOp("."):
       discard p.next
+      let property = p.peek.property
       let fname = p.expectIdent()
       if p.atOp("("):
         # Builtin method call: s.add(x), s.pop(), s.clear(), s.push(x)
@@ -671,7 +672,7 @@ proc parsePostfix(p: var Parser): Expr =
         p.expectOp(")")
         result = m
       else:
-        result = Expr(kind: FieldExpr, line: result.line, sval: fname,
+        result = Expr(kind: FieldExpr, line: result.line, sval: fname, property: property,
           kids: @[result])
     elif p.atOp("("):
       if result.kind != IdentExpr:
@@ -852,6 +853,11 @@ proc parseSimpleStmt(p: var Parser): Stmt =
       discard p.next
       if e.kind notin {IdentExpr, IndexExpr, FieldExpr}:
         err(e.line, "cannot assign to this expression")
+      # The ownership and loop passes need possible calls before type checking.
+      var target = e
+      while target.kind == FieldExpr:
+        target.propertyUse = if target == e: WriteProperty else: UpdateProperty
+        target = target.kids[0]
       Stmt(kind: AssignStmt, line: t.line, lhs: e, rhs: p.parseExpr())
     else:
       if e.kind notin {CallExpr, MethodExpr}:

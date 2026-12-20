@@ -1,0 +1,53 @@
+object Vec3 =
+  x: int
+  y: int
+  z: int
+
+object Node =
+  pos: Vec3
+  rot: Vec3
+  size: Vec3
+  shown: bool
+
+func getPosition(n: Node): Vec3 =
+  return n.pos
+
+proc setPosition(n: var Node, value: Vec3) =
+  n.pos = value
+
+func getRotation(n: Node): Vec3 =
+  return n.rot
+
+proc setRotation(n: var Node, value: Vec3) =
+  n.rot = value
+
+func getScale(n: Node): Vec3 =
+  return n.size
+
+proc setScale(n: var Node, value: Vec3) =
+  n.size = value
+
+func getVisible(n: Node): bool =
+  return n.shown
+
+proc setVisible(n: var Node, value: bool) =
+  n.shown = value
+
+thread main() =
+  var node: Node
+  node.position = Vec3(10, 20, 30)
+  node.position.x = 500
+  node.rotation.y = 1570
+  node.scale = Vec3(1, 2, 3)
+  node.scale.z = node.position.y
+  node.visible = true
+  if node.visible:
+    echo node.position.x
+    echo node.position.y
+    echo node.position.z
+    echo node.rotation.y
+    echo node.scale.x
+    echo node.scale.z
+  node.visible = false
+  if node.visible:
+    echo 999

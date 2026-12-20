@@ -222,8 +222,8 @@ close clientSocket         # command: parens optional as a statement
   `pop`, `find`, `send`, ...) own their names on every type, and a
   routine with such a name is callable only the classic way. Chains
   read left to right (`x.double().half()`), and a big return through
-  a dot call still compiles to destination passing. Parens are
-  required — a bare `b.a` stays a field access.
+  a dot call still compiles to destination passing. A method call
+  requires parentheses. A bare `b.a` reads a field or property.
 - **Command syntax.** When a call is the entire statement, parens are
   optional: `bump counter` is `bump(counter)`. The token after the
   name must begin an argument (a name or a literal), so operators
@@ -246,6 +246,36 @@ close clientSocket         # command: parens optional as a statement
 The point is names: without this, every routine drags its type into
 its name (`closeSocket`, `closeFile`); with it, the type stays in the
 argument where it belongs and the good short word is enough.
+
+## Object properties
+
+A declared field takes precedence. For an object without that field,
+Nifty looks for visible routines named `get` or `set` followed by the
+property name with its first letter capitalized. An unknown union receiver
+uses the same overload and dispatch rules as an explicit call.
+
+| Source | Checked operation |
+| --- | --- |
+| `let p = node.position` | `let p = getPosition(node)` |
+| `node.scale = Vec3(1, 1, 1)` | `setScale(node, Vec3(1, 1, 1))` |
+| `node.visible = true` | `setVisible(node, true)` |
+| `node.rotation.y = angle` | Read the rotation once, update its local copy, then call `setRotation` with the full value. |
+
+A getter returns a value. A setter takes the receiver and one new value
+and returns nothing. A `var` receiver changes the original variable.
+A by-value receiver can be a `let` handle whose setter updates external
+state. A getter alone makes a property read-only. A setter alone permits
+whole-value writes. A computed result cannot be borrowed as a `var`.
+
+For a component assignment, Nifty evaluates the receiver once, calls the
+getter, evaluates the right-hand side, then calls the setter. It saves
+computed indices for mutable locations and rechecks the location's safety
+at write-back. A whole-value assignment skips the getter.
+
+The checker expands these forms before IR generation. Normal range,
+mutability, purity, and ownership rules apply. The generated code needs
+no property name lookup or property storage. See the
+[complete example](tests/scripts/properties.nifty).
 
 ## FFI: binary bindings
 

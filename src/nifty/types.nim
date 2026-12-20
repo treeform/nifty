@@ -84,6 +84,8 @@ type
     UnionWrapExpr, # kids[0] is the concrete payload; typ is the union.
     UnionProjectExpr, # Proven concrete payload view into kids[0].
     TypeIdExpr # kids[0] is evaluated; ival=0 loads a union tag.
+  PropertyUse* = enum
+    ReadProperty, WriteProperty, UpdateProperty
   Expr* = ref object
     kind*: ExprKind
     line*: int
@@ -93,6 +95,9 @@ type
     sval*: string   # StrExpr text, IdentExpr name, BinExpr operator, CallExpr name,
                     # FieldExpr field name
     kids*: seq[Expr]
+    property*: PropertyHooks # Candidates on an unchecked dotted name.
+    propertyUse*: PropertyUse
+    checkedReceiver*: bool # Reuse an already checked property receiver or index once.
     typ*: Typ       # set by the checker
     binding*: BindingId # Resolved declaration; zero for non-binding nodes.
     borrowedView*: bool # Checked fixed storage to growable readonly view.
@@ -146,6 +151,7 @@ type
     elseBody*: seq[Stmt]
     bodyScope*, elseScope*: int
     nonowningTemp*: bool # Compiler-generated readonly descriptor snapshot.
+    syntheticBlock*: bool # An expansion of one source statement.
     drops*: seq[BindingId] # Ordered owners released by return or break.
     hooks*: seq[string] # Lexically resolved start/end for a custom with block.
 

@@ -734,7 +734,18 @@ proc rewrite(ld: Loader, module: SourceModule): seq[Token] =
           token.text = localName(name)
           token.sourceName = name
           result.add token
-        elif afterDot and not methodCall: result.add token
+        elif afterDot and not methodCall:
+          # Keep the field spelling. Only the checker knows whether this
+          # receiver has a real field that takes precedence over accessors.
+          if not tokens.at(position + 1, "("):
+            let suffix = name.capitalizeAscii()
+            for prefix in ["get", "set"]:
+              let hook = ld.lookup(module, prefix & suffix)
+              if hook != nil and hook.kind in {RoutineSymbol, ViewSymbol}:
+                if token.property == nil: token.property = PropertyHooks()
+                if prefix == "get": token.property.getter = hook.internal
+                else: token.property.setter = hook.internal
+          result.add token
         elif name in builtins: result.add token
         else:
           var symbol = ld.lookup(module, name)
