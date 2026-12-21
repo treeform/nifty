@@ -466,7 +466,7 @@ proc fullCompile(hot: HotProgram, existingSources: Table[string, string]): int =
 
   let mainName = if entryNorm == "host.nifty": "script.nifty" else: entryNorm
   let (tokens, loaded) = loadProject("import host\n" & entrySource, mainName, "",
-    resolver = resolver, mainLineOffset = -1)
+    resolver = resolver, mainLineOffset = -1, defines = hot.host.hostDefines)
   let m = parse(tokens)
   # Checking replaces generic declarations with their concrete instances.
   # Keep the templates so an edited caller can resolve them again.
@@ -476,6 +476,7 @@ proc fullCompile(hot: HotProgram, existingSources: Table[string, string]): int =
   let dataNames = prepareScriptModule(m, hot.host, hot.limits)
   let prog = finishScriptProgram(m, dataNames, hot.host, hot.limits, mainName,
     hot.backend, addr hot.meterCache, addr hot.codeCache)
+  prog.shaders = loaded.shaders
 
   # Commit state atomically only after full compilation succeeds.
   hot.loaded = loaded
@@ -572,6 +573,7 @@ proc incrementalRecompile(hot: HotProgram,
     let dataNames = prepareScriptModule(hot.module, hot.host, hot.limits, skipChecked)
     let prog = finishScriptProgram(hot.module, dataNames, hot.host, hot.limits,
       mainName, hot.backend, addr hot.meterCache, addr hot.codeCache)
+    prog.shaders = hot.loaded.shaders
 
     # 4. Commit snapshots & update dependency graph.
     hot.dataNames = dataNames

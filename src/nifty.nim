@@ -8,7 +8,7 @@ import nifty/[common, parser, checker, codegen, report, loader, types]
 import nifty/[lowering, nativeunroll, wasmfiles, interpreterruntime]
 import nifty/scripting
 
-export common, scripting
+export common, scripting, compileShaders
 
 var lastExternLibs*: seq[string] ## non-libc libs of the last compile
 

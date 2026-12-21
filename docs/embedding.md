@@ -113,7 +113,10 @@ one; this API does not execute arbitrary serialized IR or native images.
 `compile(..., backend = AutoScript)` and `newContext(..., backend = AutoScript)`
 enable native execution for eligible scripts. The current host CPU selects
 `Arm64Script` or `Amd64Script`. Numeric policies with fixed storage and scalar
-callbacks can use native code. Scripts that need other facilities, including
+callbacks can use native code. Scalar `float32` and `float64` operations
+are supported. The host's `FloatValue` parameters and results use
+`float64`. Check finiteness and range before narrowing a callback value
+for a device interface. Scripts that need other facilities, including
 strings or owned containers, run in the interpreter under `AutoScript`, as do
 builds without a supported native backend. `InterpretScript` is the default.
 Request `Arm64Script` or `Amd64Script` explicitly to require that backend and

@@ -36,7 +36,7 @@ proc nativeHostSupported(plan: NativePlan, target: int): bool =
   if host.kind != EmbeddedHost or host.operation.len == 0 or host.operation[0] == '$':
     return false
   template scalar(layout: int): bool =
-    plan.layouts[layout].kind in {IntType, types.BoolType} and
+    plan.layouts[layout].kind in {IntType, types.BoolType, FloatType} and
       not plan.layouts[layout].optional
   if host.resultType >= 0 and not scalar(host.resultType): return false
   for i, layout in host.paramTypes:
@@ -45,7 +45,7 @@ proc nativeHostSupported(plan: NativePlan, target: int): bool =
 
 proc scriptNativeLimits*(plan: NativePlan, interpreted: IrInterpreterPlan,
     maxCallDepth: int, memoryAvailable: int64): tuple[reason: string, frameBytes: int64] =
-  ## Supports checked integer routines and static storage with scalar callbacks.
+  ## Supports checked scalar routines and static storage with scalar callbacks.
   ## Uses the interpreter's frame costs, preserving behavior at tight limits.
   if plan.module.pointerBytes != 8 or plan.threads.len != 1 or plan.threads[0].count != 1:
     return ("native scripts require one 64-bit entry point", 0'i64)
@@ -60,8 +60,8 @@ proc scriptNativeLimits*(plan: NativePlan, interpreted: IrInterpreterPlan,
     if fn.failureMode != NoFailCall:
       return ("native scripts require direct calls without IR failure continuations", 0'i64)
     for v in fn.values:
-      if v.valueType in {Float32Type, Float64Type, Float32x2Type}:
-        return ("native scripts require integer or Boolean operations", 0'i64)
+      if v.valueType == Float32x2Type:
+        return ("native scripts require scalar floating-point operations", 0'i64)
     for basicBlock in fn.blocks:
       if basicBlock.terminator.kind notin {JumpTerminator, BranchTerminator, ReturnTerminator}:
         return ("native scripts require ordinary control flow", 0'i64)

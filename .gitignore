@@ -24,6 +24,8 @@
 /tests/tests
 /tests/nifty_t
 /nimcache/
+/tmp/
+/tests/test_glsl
 __pycache__/
 *.exe
 *.niftybin
