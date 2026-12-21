@@ -172,18 +172,46 @@ thread main() =
         (effects, failedWork, recovered.work)
       check exercise(AutoScript) == exercise(InterpretScript)
 
+    test "scalar floats cross native callbacks with interpreter-equivalent work":
+      const source = """
+object Tint =
+  x: float64
+  y: float64
+  z: float64
+
+var total: float64
+proc paint(v: Tint) =
+  total = submit(7, v.x, v.y, v.z, true)
+
+thread main() =
+  let x = float32(weight)
+  paint(Tint(float64(x * x), weight / 4.0, float64(ticks) / 1000.0))
+"""
+      proc exercise(mode: ScriptBackend): tuple[values: seq[float64], work: int64] =
+        var host = initHost()
+        host.addData("weight", 1.25)
+        host.addData("ticks", 750)
+        var seen: seq[float64]
+        host.addFunction("submit", [IntValue, FloatValue, FloatValue, FloatValue, BoolValue],
+          FloatValue, proc(args: openArray[Value]): Value =
+            doAssert args[0].asInt == 7 and args[4].asBool
+            for i in 1..3: seen.add args[i].asFloat
+            value(seen[0] + seen[1] + seen[2]), workUnits = 9)
+        let runtime = initRuntime(compile(source, host, backend = mode))
+        if mode != InterpretScript: check runtime.backend == HostScript
+        let stats = runtime.run()
+        seen.add runtime.getGlobal("total").asFloat
+        (seen, stats.work)
+      let expected = exercise(InterpretScript)
+      check expected.values == @[1.5625, 0.3125, 0.75, 2.625]
+      check exercise(HostScript) == expected
+      check exercise(AutoScript) == expected
+
     test "auto uses the interpreter for unsupported capabilities and tight limits":
       for source in ["thread main() =\n  echo \"hello\"\n",
           "thread main() =\n  var text: string\n  discard text.reserve(64)\n"]:
         check compile(source, backend = AutoScript).backend() == InterpretScript
         expect ScriptError: discard compile(source, backend = HostScript)
-      var host = initHost()
-      host.addData("weight", 1.25)
-      host.addFunction("consume", [FloatValue], VoidValue,
-        proc(args: openArray[Value]): Value = Value())
-      const Floats = "thread main() =\n  consume(weight)\n"
-      check compile(Floats, host, backend = AutoScript).backend() == InterpretScript
-      expect ScriptError: discard compile(Floats, host, backend = HostScript)
       var limits = defaultLimits()
       limits.maxCallDepth = 1
       const Nested = "proc helper() =\n  discard 0\nthread main() =\n  helper()\n"
