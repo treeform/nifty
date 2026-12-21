@@ -17,6 +17,7 @@ type
     visiting, emitted: HashSet[string]
     constants: Table[string, int64]
     inputs, outputs, uniforms: Table[string, GType]
+    declarations: seq[ShaderUniform]
     resources: Table[string, Binding]
     sharedArrays: seq[GlobalDef]
     slots: HashSet[string]
@@ -324,13 +325,13 @@ proc emitHelper(s: Stage, r: Routine) =
   s.visiting.excl r.name
   s.emitted.incl r.name
 
-proc slot(s: Stage, category, name: string, line: int): string =
+proc slot(s: Stage, category, name: string, line: int): int =
   let key = "binding" & name.capitalizeAscii()
   let index = s.constants.getOrDefault(key, -1)
   if index notin 0'i64..31'i64: err(line, "expected " & key & " in 0..31")
-  result = $index
-  if category & result in s.slots: err(line, "duplicate " & category & " binding " & result)
-  s.slots.incl category & result
+  result = int(index)
+  if category & $index in s.slots: err(line, "duplicate " & category & " binding " & $index)
+  s.slots.incl category & $index
 
 proc emitComputeLayout(b: Body) =
   let s = b.stage
@@ -388,7 +389,7 @@ proc emitInterface(b: Body) =
         of "ReadBuffer": "readonly "
         of "WriteBuffer": "writeonly "
         else: ""
-      s.header.add "layout(std430, binding = " & s.slot("buffer", p.name, r.line) &
+      s.header.add "layout(std430, binding = " & $s.slot("buffer", p.name, r.line) &
         ") " & qualifier & "buffer nifty_buf" & p.name & " { " & $t & " " & p.name & "[]; };\n"
       b.locals[p.name].arrayLen = -1
       b.locals[p.name].writable = wrapper != "ReadBuffer"
@@ -400,10 +401,14 @@ proc emitInterface(b: Body) =
         err(r.line, "unsupported uniform array")
       b.locals[p.name].arrayLen = arrayLen
       s.resources[p.name] = b.locals[p.name]
+      s.declarations.add ShaderUniform(name: p.name, kind: t,
+        arrayLen: int(arrayLen), binding: -1)
       if t in Images:
         if s.kind != shaderCompute: err(r.line, "images require compute")
         let format = if t == gImageR: "r16f" else: "rgba16f"
-        s.header.add "layout(binding = " & s.slot("image", p.name, r.line) & ", " &
+        let unit = s.slot("image", p.name, r.line)
+        s.declarations[^1].binding = unit
+        s.header.add "layout(binding = " & $unit & ", " &
           format & ") writeonly uniform image2DArray " & p.name & ";\n"
         continue
       prefix = "uniform "
@@ -521,6 +526,8 @@ proc compileShaderBlock*(name, file: string, line: int, body: seq[Token],
       s.header.add "precision highp float;\nprecision highp int;\n"
     s.parseStage(expand(body, symbols), line)
     if s.entry != nil:
-      result.add ShaderSource(file: file, name: name, stage: kind, source: s.generate())
+      let source = s.generate()
+      result.add ShaderSource(file: file, name: name, stage: kind, source: source,
+        uniforms: s.declarations)
   if result.len == 0: err(line, "shader requires proc vertex, fragment or compute")
   if not compute: link(stages[shaderVertex], stages[shaderFragment])

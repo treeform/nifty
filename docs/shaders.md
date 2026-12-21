@@ -51,6 +51,13 @@ link checks when `glslangValidator` is on PATH.
   `id` and GLSL `source`. Link each pair or compute program and map its ID to the
   resulting material. A block may also supply just one stage for pairing with
   an engine stage.
+* Each stage's `uniforms` lists its declared `Uniform[T]` parameters in
+  source order, including unused ones. Import `nifty/glsltypes` for
+  `ShaderUniform` and `GType`. Each record contains the name, element kind,
+  array length (zero for a single value) and image binding (-1 otherwise).
+  Merge matching names across stages before generating typed host setters.
+  Resolve device locations again after linking, since drivers may reorder
+  or remove fields. Storage buffers have separate bindings.
 * During gameplay, use `paint.id` with a host function such as
   `bindMaterial(paint.id)`. The ID is a positive 31-bit integer literal.
   This path works with scalar native callbacks and has no per-frame shader

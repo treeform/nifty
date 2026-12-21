@@ -10,6 +10,13 @@ type
     file*, name*, source*: string
     id*: int64
     stage*: ShaderStage
+    uniforms*: seq[ShaderUniform]
+  ShaderUniform* = object
+    ## Source-level interface before the GPU optimizes unused fields away.
+    name*: string
+    kind*: GType
+    arrayLen*: int  ## Zero for a single value.
+    binding*: int   ## Explicit image unit, or -1 for a regular uniform.
   GType* = enum
     gVoid = "void"
     gFloat = "float", gVec2 = "vec2", gVec3 = "vec3", gVec4 = "vec4"

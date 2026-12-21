@@ -1,6 +1,7 @@
 import std/[os, osproc, strutils, tempfiles, unittest]
 import ../src/nifty
 import ../src/nifty/hotreload
+from ../src/nifty/glsltypes import gVec3, gSampler2D, gImageRGBA, gFloat
 
 const
   Ripple = staticRead("../examples/shader.nifty")
@@ -31,6 +32,26 @@ proc rejects(src, reason: string) =
     check reason in e.msg
 
 suite "Nifty embedded shaders":
+  test "uniform reflection uses declared types and stable parameter order":
+    let source = """
+shader surface:
+  proc vertex(time: Uniform[float32], position: Vec3) =
+    gl_Position = vec4(position * time, 1)
+  proc fragment(color: var Vec4, tex: Uniform[Sampler2D], steps: Uniform[array[6, Vec3]],
+                time: Uniform[float32]) =
+    color = texture(tex, steps[0].xy) * time
+"""
+    let stages = compileShaders(source)
+    check stages[0].uniforms.len == 1
+    check stages[0].uniforms[0].kind == gFloat
+    let fields = stages[1].uniforms
+    check fields.len == 3
+    check fields[0].name == "tex" and fields[0].kind == gSampler2D
+    check fields[1].name == "steps" and fields[1].kind == gVec3
+    check fields[1].arrayLen == 6 and fields[0].arrayLen == 0
+    check fields[2] == stages[0].uniforms[0]
+    check fields[2].binding == -1
+
   for backend in [InterpretScript, AutoScript]:
     test "game and material compile together, setup passes a scalar ID once " & $backend:
       var host = initHost()
@@ -269,6 +290,9 @@ shader work:
     let stages = compileShaders(src)
     check stages.len == 1
     check stages[0].stage == shaderCompute
+    check stages[0].uniforms.len == 1
+    check stages[0].uniforms[0].kind == gImageRGBA
+    check stages[0].uniforms[0].binding == 2
     check "local_size_x = 16" in stages[0].source
     check "shared vec4 tile[16]" in stages[0].source
     check "binding = 2" in stages[0].source
