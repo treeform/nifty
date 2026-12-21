@@ -42,7 +42,7 @@ proc expandPropertyWrite(c: var Ctx, s: Stmt): bool =
   var candidates: seq[Expr]
   var target = s.lhs
   while target.kind == FieldExpr:
-    if target.property != nil: candidates.add target
+    if target.dotHooks != nil: candidates.add target
     target = target.kids[0]
   for i in countdown(candidates.high, 0):
     let field = candidates[i]
@@ -52,7 +52,7 @@ proc expandPropertyWrite(c: var Ctx, s: Stmt): bool =
     if t.kind notin {ObjectType, UnionType} or t.opt: continue
     if t.storedField(field.sval) != nil: continue
     if field.sval == "ok" and base.unwrapOpt: continue
-    let hooks = field.property
+    let hooks = field.dotHooks
     let line = field.line
     if hooks.setter == "":
       if field != s.lhs: continue # A getter may itself return a handle.

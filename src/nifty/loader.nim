@@ -1,6 +1,7 @@
 ## Resolve per-file namespaces, then flatten bound symbols for whole-program checks.
 import std/[os, sets, tables, strutils, uri]
 import common, lexer, importcache, parser
+from types import builtinMethods
 
 type
   ImportSource* = object
@@ -58,12 +59,6 @@ const builtins = ["type", "int", "bool", "Lock", "array", "seq", "string", "cstr
   "sqrt", "sin", "cos", "tan", "asin", "acos", "atan", "atan2",
   "exp", "log", "log2", "log10", "pow", "floor", "ceil", "round", "trunc",
   "abs", "min", "max", "swap"]
-const methods = ["add", "push", "pop", "clear", "incl", "excl", "put",
-  "remove", "setLen", "addByte", "popByte", "delete", "insert", "peek",
-  "addNum", "copyRange", "send", "recv",
-  "reserve", "resize", "copyFrom", "or", "get", "contains", "startsWith",
-  "endsWith", "find", "findByte", "toInt", "len", "ok", "lo", "hi",
-  "isNull", "toCString"]
 
 proc standardLibraryDirs(): seq[string] =
   let override = getEnv("NIFTY_STDLIB")
@@ -727,7 +722,7 @@ proc rewrite(ld: Loader, module: SourceModule): seq[Token] =
       else:
         let name = token.text
         let afterDot = position > index and tokens[position - 1].text == "."
-        let methodCall = afterDot and tokens.at(position + 1, "(") and name notin methods
+        let methodCall = afterDot and tokens.at(position + 1, "(") and name notin builtinMethods
         let parameterCount = position > index and tokens[position - 1].text == "boundedBy"
         if (not afterDot and position notin typePositions and isLocal(name)) or
             (parameterCount and name in pending):
@@ -735,16 +730,20 @@ proc rewrite(ld: Loader, module: SourceModule): seq[Token] =
           token.sourceName = name
           result.add token
         elif afterDot and not methodCall:
-          # Keep the field spelling. Only the checker knows whether this
-          # receiver has a real field that takes precedence over accessors.
-          if not tokens.at(position + 1, "("):
+          # Keep the original spelling for fields and builtins. Only the
+          # checker knows whether the receiver needs the visible routine.
+          if tokens.at(position + 1, "("):
+            let hook = ld.lookup(module, name)
+            if hook != nil and hook.kind in {RoutineSymbol, ViewSymbol}:
+              token.dotHooks = DotHooks(routine: hook.internal)
+          else:
             let suffix = name.capitalizeAscii()
             for prefix in ["get", "set"]:
               let hook = ld.lookup(module, prefix & suffix)
               if hook != nil and hook.kind in {RoutineSymbol, ViewSymbol}:
-                if token.property == nil: token.property = PropertyHooks()
-                if prefix == "get": token.property.getter = hook.internal
-                else: token.property.setter = hook.internal
+                if token.dotHooks == nil: token.dotHooks = DotHooks()
+                if prefix == "get": token.dotHooks.getter = hook.internal
+                else: token.dotHooks.setter = hook.internal
           result.add token
         elif name in builtins: result.add token
         else:

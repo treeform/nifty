@@ -1,9 +1,7 @@
 # Uniform call syntax: b.a(c, d) is a(b, c, d) for any routine, and
 # when a call is the whole statement the parens are optional too -
-# "bump counter" is bump(counter). Builtin container methods keep
-# their names on every type (a routine named add or find is still
-# callable, just not through the dot), so the rewrite is decided by
-# name alone and every proof runs on the plain call.
+# "bump counter" is bump(counter). Builtins keep their meaning on
+# containers. An object can use the same names for ordinary calls.
 
 func double(x: 0 .. 100): 0 .. 200 =
   return x * 2

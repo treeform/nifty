@@ -657,12 +657,12 @@ proc parsePostfix(p: var Parser): Expr =
       result = Expr(kind: IndexExpr, line: result.line, kids: @[result, idx])
     elif p.atOp("."):
       discard p.next
-      let property = p.peek.property
+      let hooks = p.peek.dotHooks
       let fname = p.expectIdent()
       if p.atOp("("):
-        # Builtin method call: s.add(x), s.pop(), s.clear(), s.push(x)
+        # The checker resolves builtin methods and uniform calls.
         discard p.next
-        var m = Expr(kind: MethodExpr, line: result.line, sval: fname,
+        var m = Expr(kind: MethodExpr, line: result.line, sval: fname, dotHooks: hooks,
           kids: @[result])
         if not p.atOp(")"):
           m.kids.add p.parseExpr()
@@ -672,7 +672,7 @@ proc parsePostfix(p: var Parser): Expr =
         p.expectOp(")")
         result = m
       else:
-        result = Expr(kind: FieldExpr, line: result.line, sval: fname, property: property,
+        result = Expr(kind: FieldExpr, line: result.line, sval: fname, dotHooks: hooks,
           kids: @[result])
     elif p.atOp("("):
       if result.kind != IdentExpr:

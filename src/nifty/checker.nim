@@ -1347,11 +1347,13 @@ iterator possibleCalls(e: Expr): string =
   ## overloaded calls. Only a component update needs both accessors.
   if e.kind == CallExpr or (e.kind == MethodExpr and e.sval notin builtinMethods):
     yield e.sval
-  elif e.kind == FieldExpr and e.property != nil:
-    if e.propertyUse != WriteProperty and e.property.getter != "":
-      yield e.property.getter
-    if e.propertyUse != ReadProperty and e.property.setter != "":
-      yield e.property.setter
+  elif e.kind == MethodExpr and e.dotHooks != nil:
+    yield e.dotHooks.routine
+  elif e.kind == FieldExpr and e.dotHooks != nil:
+    if e.propertyUse != WriteProperty and e.dotHooks.getter != "":
+      yield e.dotHooks.getter
+    if e.propertyUse != ReadProperty and e.dotHooks.setter != "":
+      yield e.dotHooks.setter
 
 proc collectAssignedExpr(c: Ctx, e: Expr, s: var HashSet[string]) =
   if e.isNil:
@@ -3157,21 +3159,21 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
         if cf.notZero or tf.lo > 0 or tf.hi < 0:
           tf.notZero = true
       e.setFact tf
-    elif base.kind == ObjectType or (base.kind == UnionType and e.property != nil):
+    elif base.kind == ObjectType or (base.kind == UnionType and e.dotHooks != nil):
       e.typ = base.storedField(e.sval)
-      if e.typ == nil and e.property != nil:
-        if e.property.getter == "":
+      if e.typ == nil and e.dotHooks != nil:
+        if e.dotHooks.getter == "":
           err(e.line, "property '" & e.sval & "' is write-only")
         e.kind = CallExpr
-        e.sval = e.property.getter
-        e.property = nil
+        e.sval = e.dotHooks.getter
+        e.dotHooks = nil
         e.kids[0].checkedReceiver = true
         c.allowBigRet = bigOk
         result = c.checkExpr(e)
         if result == nil:
           err(e.line, "property getter '" & e.sval & "' must return a value")
         return
-      e.property = nil
+      e.dotHooks = nil
       if e.typ.isNil:
         err(e.line, "type " & base.name & " has no field '" & e.sval & "'")
       if e.typ.opt:
@@ -3200,12 +3202,7 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
     else:
       err(e.line, "'.' needs an object, seq, or string, got " & $base)
   of MethodExpr:
-    # Uniform call syntax: b.a(c, d) is a(b, c, d) for any routine a.
-    # Decided by name alone, before anything is checked - builtin
-    # method names keep their meaning on every type, so the rewrite is
-    # unambiguous and nothing gets type-checked twice. The kids of a
-    # MethodExpr are already [base, args...], which is exactly a
-    # CallExpr's argument layout.
+    # b.a(c, d) already has the argument layout of a(b, c, d).
     if e.sval notin builtinMethods and
         (e.sval in c.routineTab or e.sval in c.generics or
          e.sval in c.overloads):
@@ -3214,6 +3211,18 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
     let bigOk = c.allowBigRet
     c.allowBigRet = false
     var bt = c.expectVal(e.kids[0])
+    if e.dotHooks != nil:
+      let routine = e.dotHooks.routine
+      e.dotHooks = nil
+      if not bt.opt and bt.kind in {ObjectType, UnionType}:
+        # Reuse the receiver just like a property getter. In particular a
+        # pop() or a property read here must affect the proofs only once.
+        e.kind = CallExpr
+        e.sval = routine
+        e.kids[0].checkedReceiver = true
+        c.allowBigRet = bigOk
+        c.inReturnTransfer = transferHere
+        return c.checkExpr(e)
     let nArgs = e.kids.len - 1
     if e.sval == "or":
       # Total read of an optional: the value, or the fallback.

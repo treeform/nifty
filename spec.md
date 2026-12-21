@@ -217,10 +217,11 @@ close clientSocket         # command: parens optional as a statement
 
 - **Uniform call syntax.** `b.a(c, d)` is `a(b, c, d)` for any
   routine `a` — funcs, procs, generics, and externs alike. The
-  rewrite is decided by name alone, before anything is type-checked,
-  so nothing is ever checked twice: builtin container methods (`add`,
-  `pop`, `find`, `send`, ...) own their names on every type, and a
-  routine with such a name is callable only the classic way. Chains
+  receiver is checked once. Builtin methods keep their meaning on
+  containers and optional values. An object or object union can use
+  those same names for visible routines. For example, `node.add(child)`
+  calls `add(node, child)` while `items.add(child)` on a seq still
+  appends an element with the usual mutability and capacity checks. Chains
   read left to right (`x.double().half()`), and a big return through
   a dot call still compiles to destination passing. A method call
   requires parentheses. A bare `b.a` reads a field or property.
