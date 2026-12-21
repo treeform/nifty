@@ -1,4 +1,4 @@
-import std/[algorithm, bitops], irs, irlifetimes
+import std/[algorithm, bitops], irs, irlifetimes, irorders
 
 const
   MaxConflictBytes = 8 * 1024 * 1024
@@ -109,6 +109,28 @@ proc colorRegisters(function: IrFunction, analysis: IrLiveness,
       inc allocation.spills
   result = move(allocation)
 
+proc spillCosts(function: IrFunction): seq[float64] =
+  ## Estimates how often each value is read or written, weighting every loop
+  ## level so values used in inner loops keep registers over outer ones.
+  result = newSeq[float64](function.values.len)
+  let depths = function.loopDepths()
+  for owner, data in function.blocks:
+    var weight = 1.0
+    for level in 0 ..< min(6, int(depths[owner])):
+      weight *= 8.0
+    for value in data.parameters.indices:
+      result[value] += weight
+    for i in data.instructions.indices:
+      for value in function.instructions[i].results.indices:
+        result[value] += weight
+      for j in function.instructions[i].arguments.indices:
+        result[int32(function.operands[j])] += weight
+    for j in data.terminator.arguments.indices:
+      result[int32(function.operands[j])] += weight
+    for edge in data.terminator.edges.indices:
+      for j in function.edges[edge].arguments.indices:
+        result[int32(function.operands[j])] += weight
+
 proc allocateRegisters*(function: IrFunction, integers = 6,
     floats = 16, coalesce = false, preservedIntegers = 0'u64,
     preservedFloats = 0'u64,
@@ -161,6 +183,18 @@ proc allocateRegisters*(function: IrFunction, integers = 6,
         if function.values[source].valueType.floating() ==
             function.values[item.results.first].valueType.floating():
           preferred[item.results.first] = source
+  var costs = when defined(nimkeyNoIrSpillWeights): newSeq[float64]()
+    else: function.spillCosts()
+  # A register is held for a value's whole range, so compare use per position.
+  for value in 0 ..< costs.len:
+    if analysis.ranges[value].first >= 0:
+      costs[value] = costs[value] / float64(analysis.ranges[value].last -
+        analysis.ranges[value].first + 1)
+  proc cheaper(a, b: int): bool =
+    ## Orders eviction candidates: least use first, then the longest range.
+    if costs.len > 0 and costs[a] != costs[b]:
+      return costs[a] < costs[b]
+    analysis.ranges[a].last > analysis.ranges[b].last
   proc conflicts(a, b: int): bool =
     ## Falls back to intervals when exact conflicts exceed the memory bound.
     not exact or (graph[a * analysis.words + b div 64] and
@@ -221,9 +255,8 @@ proc allocateRegisters*(function: IrFunction, integers = 6,
             owners[allocation.registers[other]] == 1 and
             (not crossesCall or
             preserved(mask, int(allocation.registers[other]))) and
-            analysis.ranges[other].last > interval.last and
-            (victim < 0 or analysis.ranges[other].last >
-              analysis.ranges[victim].last):
+            cheaper(other, value) and
+            (victim < 0 or cheaper(other, victim)):
           victim = other
       if victim >= 0:
         allocation.registers[value] = allocation.registers[victim]

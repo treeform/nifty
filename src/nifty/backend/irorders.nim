@@ -59,6 +59,10 @@ proc loopNest(function: IrFunction): LoopNest =
       if current < 0 or result.depths[header] > result.depths[current]:
         result.outer[owner] = header
 
+proc loopDepths*(function: IrFunction): seq[int32] =
+  ## Counts the natural loops containing each block.
+  function.loopNest().depths
+
 proc exitDistance(function: IrFunction, start: int): int =
   ## Counts the jumps before a straight path ends the procedure. Paths that
   ## reach another decision first report a distance beyond every exit.

@@ -7,9 +7,11 @@ import
 
 const
   CodeAlignment = 32 # Keep loop headers aligned after cached-function relocation.
-  IntegerRegisters = [R10, R11, R13, R14, R15, Rsi, Rdi]
-  PreservedIntegers = when defined(windows): 0b1111100'u64
-    else: 0b0011100'u64
+  # R12 comes last: it joins the pool only in procedures that do not keep the
+  # global base in it.
+  IntegerRegisters = [R10, R11, R13, R14, R15, Rsi, Rdi, R12]
+  PreservedIntegers = when defined(windows): 0b11111100'u64
+    else: 0b10011100'u64
   FloatRegisters = when defined(nimkeyNoAmdFloatRegisters): 4 else: 14
   PreservedFloats = when defined(windows) and
       not defined(nimkeyNoAmdFloatRegisters): 0x3ff0'u64 else: 0'u64
@@ -617,7 +619,9 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
       for register in allocation.registers.mitems:
         register = -1
     else:
-      allocation = allocateRegisters(function, IntegerRegisters.len,
+      allocation = allocateRegisters(function,
+        (when defined(nimkeyNoAmdSpareBase): IntegerRegisters.len - 1
+          else: IntegerRegisters.len - ord(usesGlobalBase)),
         FloatRegisters, preservedIntegers = PreservedIntegers,
         preservedFloats = (when defined(nimkeyNoAmdCallSaves): PreservedFloats
           else: (1'u64 shl FloatRegisters) - 1), fixedValues = fixed,
