@@ -95,9 +95,9 @@ type
     sval*: string   # StrExpr text, IdentExpr name, BinExpr operator, CallExpr name,
                     # FieldExpr field name
     kids*: seq[Expr]
-    property*: PropertyHooks # Candidates on an unchecked dotted name.
+    dotHooks*: DotHooks # Candidates on an unchecked dotted name.
     propertyUse*: PropertyUse
-    checkedReceiver*: bool # Reuse an already checked property receiver or index once.
+    checkedReceiver*: bool # Reuse an already checked receiver or index once.
     typ*: Typ       # set by the checker
     binding*: BindingId # Resolved declaration; zero for non-binding nodes.
     borrowedView*: bool # Checked fixed storage to growable readonly view.
@@ -224,9 +224,7 @@ const mutMethods* = ["add", "push", "pop", "popByte", "delete", "insert",
   "clear", "incl", "excl", "put", "remove", "setLen", "addByte", "addNum",
   "copyRange", "send", "recv", "reserve", "resize", "copyFrom"]
 
-# Names the container/optional method system owns. A routine with one
-# of these names is still callable the classic way, but never through
-# uniform call syntax - builtins keep their meaning on every type.
+# Preserve builtin spellings until the checker knows the receiver type.
 const builtinMethods* = @mutMethods & @["or", "get", "contains",
   "startsWith", "endsWith", "find", "findByte", "toInt",
   "len", "ok", "lo", "hi", "isNull", "toCString", "peek"]

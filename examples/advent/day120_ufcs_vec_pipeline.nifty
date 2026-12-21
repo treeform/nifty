@@ -6,7 +6,7 @@ object Vec3 =
   y: float64
   z: float64
 
-func vadd(a: Vec3, b: Vec3): Vec3 =
+func add(a: Vec3, b: Vec3): Vec3 =
   return Vec3(a.x + b.x, a.y + b.y, a.z + b.z)
 
 func scale(a: Vec3, k: float64): Vec3 =
@@ -27,7 +27,7 @@ thread main() =
   let b = Vec3(4.0, -1.0, 2.0)
   let c = Vec3(0.5, 1.5, -1.0)
 
-  let d = a.vadd(b).scale(2.0).dot(c)
+  let d = a.add(b).scale(2.0).dot(c)
   let cr = a.cross(b)
   let ortho = cr.dot(a)
 

@@ -72,9 +72,7 @@ Friction points observed while porting Project Euler (`examples/euler/`) and Adv
 
 28. ~~**Optional floats (`float32?`, `float64?`) are not supported**~~ *(FIXED: `bool?`, `float32?`, `float64?`, `set?`, and `array?` are now supported across parser, checker, C codegen, and native/WASM64 lowering)*
 
-29. **UFCS is shadowed by `builtinMethods` names (e.g. `add`) even on user-defined `object` types**
-    - Observed in: `examples/advent/day120_ufcs_vec_pipeline.nifty`
-    - Calling `a.add(b)` on an immutable `let a = Vec3(...)` where `func add(a: Vec3, b: Vec3): Vec3` is defined fails with `cannot mutate immutable 'a'` because `add` is in `builtinMethods` and UFCS dispatch checks `e.sval notin builtinMethods` by name alone before inspecting the receiver type.
+29. ~~**Builtin method names shadow object routines in dot calls**~~ Fixed. The receiver type now distinguishes `Vec3.add` from a container append. See `examples/advent/day120_ufcs_vec_pipeline.nifty`.
 
 30. ~~**`if f.pos < s.len:` on a struct field does not prove `s[f.pos]` is in-bounds**~~ *(FIXED: `indexOffsetExpr` accepts stable field paths like `f.pos` and invalidates them when `f` or `f.pos` is written)*
 

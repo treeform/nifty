@@ -43,6 +43,93 @@ proc rejects(source, message: string) =
   except ScriptError as error:
     doAssert message in error.msg, error.msg
 
+suite "Object calls sharing builtin names":
+  const
+    Tree = """
+object Node =
+  token: int
+object Scene =
+  root: Node
+
+func add(a: Node, b: Node): Node =
+  return b
+
+proc remove(a: var Node, b: Node) =
+  a.token = b.token
+"""
+    Game = """
+import tree
+import vectors
+var observed: int
+var vector: int
+var count: int
+thread main() =
+  let world = Scene(Node(1))
+  let n = world.root.add(Node(42))
+  var parent = Node(5)
+  parent.remove(n)
+  observed = parent.token
+  vector = Point(8).add(Point(9)).x
+  var list: seq[2, Node]
+  list.add(n)
+  count = list.len
+"""
+    Vectors = """
+object Point =
+  x: int
+func add(a: Point, b: Point): Point =
+  return a
+"""
+
+  test "the receiver is checked once and dot calls emit ordinary native calls":
+    let source = Tree & """
+thread main() =
+  let world = Scene(Node(1))
+  var items: seq[2, Node]
+  items.add(Node(2))
+  let n = items.pop().add(world.root)
+  var other: Node
+  other.remove(n)
+"""
+    let plain = source.replace("items.pop().add(world.root)", "add(items.pop(), world.root)")
+      .replace("other.remove(n)", "remove(other, n)")
+    let a = lowerNative(checkedModule(source, "tree.nifty")).module
+    let b = lowerNative(checkedModule(plain, "tree.nifty")).module
+    for target in [Amd64Target, Arm64Target]:
+      check emitNative(a, target).bytes == emitNative(b, target).bytes
+
+  test "mutability is still checked on var parameters and builtin containers":
+    rejects(Tree & """
+thread main() =
+  let root = Node(1)
+  root.remove(Node(2))
+""", "must be mutable")
+    rejects(Tree & """
+thread main() =
+  let name: string[8] = "hi"
+  name.add("!")
+""", "cannot mutate immutable")
+
+  for backend in [InterpretScript, AutoScript]:
+    test "imported overloads coexist with seq.add and reload " & $backend:
+      let store = newMemoryFileStore()
+      store.setFile("tree.nifty", Tree)
+      store.setFile("vectors.nifty", Vectors)
+      store.setFile("main.nifty", Game)
+      let hot = initHotProgram("main.nifty", store.provider(),
+        host = initHost(allowImports = true), backend = backend)
+      let rt = initRuntime(hot.program)
+      discard rt.run()
+      check rt.getGlobal("observed").asInt() == 42
+      check rt.getGlobal("vector").asInt() == 8
+      check rt.getGlobal("count").asInt() == 1
+      store.setFile("tree.nifty", Tree.replace("return b", "return a"))
+      let stats = hot.checkForChanges()
+      check not stats.fullRecompile
+      check hot.syncRuntime(rt)
+      discard rt.run()
+      check rt.getGlobal("observed").asInt() == 1
+
 suite "Nifty properties":
   test "property syntax emits the same code as explicit accessor calls":
     let dotted = Scalar & """
