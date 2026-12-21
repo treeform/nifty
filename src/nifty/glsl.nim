@@ -8,6 +8,8 @@ type
   Binding = object
     value: GValue
     writable: bool
+    arrayLen: int64 # 0 for a scalar binding, -1 for an SSBO
+    writeOnly: bool
   Stage = ref object
     kind: ShaderStage
     entry: Routine
@@ -15,12 +17,16 @@ type
     visiting, emitted: HashSet[string]
     constants: Table[string, int64]
     inputs, outputs, uniforms: Table[string, GType]
+    resources: Table[string, Binding]
+    sharedArrays: seq[GlobalDef]
+    slots: HashSet[string]
     macros: HashSet[string]
     header, functions: string
   Body = ref object
     stage: Stage
     locals: Table[string, Binding]
     written: HashSet[string]
+    helper: bool
     returns: GType
     depth, loops: int
     code: string
@@ -32,6 +38,12 @@ const
 object Uniform[$T] =
   value: $T
 object Attribute[$T] =
+  value: $T
+object ReadBuffer[$T] =
+  value: $T
+object WriteBuffer[$T] =
+  value: $T
+object StorageBuffer[$T] =
   value: $T
 """
   Reserved = """
@@ -67,6 +79,12 @@ proc builtin(s: Stage, name: string): Binding =
   template built(t: GType, mutable = false): Binding =
     Binding(value: GValue(typ: t, code: name), writable: mutable)
   case s.kind
+  of shaderCompute:
+    case name
+    of "gl_GlobalInvocationID", "gl_LocalInvocationID", "gl_WorkGroupID",
+        "gl_NumWorkGroups", "gl_WorkGroupSize": return built(gUVec3)
+    of "gl_LocalInvocationIndex": return built(gUint)
+    else: discard
   of shaderVertex:
     case name
     of "gl_Position": return built(gVec4, true)
@@ -88,13 +106,18 @@ proc intLiteral(value: int64, line: int): string =
 proc emitHelper(s: Stage, r: Routine)
 proc expr(b: Body, e: Expr, write = false): GValue
 
-proc call(b: Body, e: Expr): GValue =
-  let args = e.kids.mapIt(b.expr(it))
+proc call(b: Body, e: Expr, statement = false): GValue =
   if e.sval notin b.stage.helpers:
+    let args = e.kids.mapIt(b.expr(it))
     return intrinsic(e.sval, args, b.stage.kind, e.line)
   let r = b.stage.helpers[e.sval]
-  if args.len != r.params.len: err(e.line, "wrong argument count for " & r.name)
-  for i, arg in args: arg.require(shaderType(r.params[i].typ, r.line), e.line)
+  if e.kids.len != r.params.len: err(e.line, "wrong argument count for " & r.name)
+  if (r.ret == nil) != statement: err(e.line, "wrong use of shader routine " & r.name)
+  var args: seq[GValue]
+  for i, param in r.params:
+    let arg = b.expr(e.kids[i], param.isVar)
+    arg.require(shaderType(param.typ, r.line), e.line)
+    args.add arg
   b.stage.emitHelper(r)
   GValue(typ: shaderType(r.ret, r.line),
     code: "nifty_f" & r.name & "(" & args.mapIt(it.code).join(", ") & ")")
@@ -126,13 +149,27 @@ proc expr(b: Body, e: Expr, write = false): GValue =
     if not write and e.sval in b.stage.constants:
       return GValue(typ: gInt, code: intLiteral(b.stage.constants[e.sval], e.line))
     var binding = b.locals.getOrDefault(e.sval)
-    if binding.value.typ == gVoid and b.returns == gVoid:
+    if binding.value.typ == gVoid:
+      binding = b.stage.resources.getOrDefault(e.sval)
+    if binding.arrayLen != 0: err(e.line, "index shader array " & e.sval)
+    if binding.value.typ == gVoid:
       binding = b.stage.builtin(e.sval)
+      if b.helper: binding.writable = false
     if binding.value.typ == gVoid: err(e.line, "unknown shader identifier '" & e.sval & "'")
     if write and not binding.writable: err(e.line, "read-only shader value '" & e.sval & "'")
     if write: b.written.incl e.sval
     result = binding.value
   of IndexExpr:
+    let base = e.kids[0]
+    if base.kind == IdentExpr:
+      let binding = b.locals.getOrDefault(base.sval, b.stage.resources.getOrDefault(base.sval))
+      if binding.arrayLen != 0:
+        if write and not binding.writable: err(e.line, "read-only shader buffer " & base.sval)
+        if not write and binding.writeOnly: err(e.line, "write-only shader buffer " & base.sval)
+        let index = b.expr(e.kids[1])
+        index.require(gInt, e.line)
+        let last = if binding.arrayLen < 0: base.sval & ".length() - 1" else: $(binding.arrayLen-1)
+        return GValue(typ: binding.value.typ, code: base.sval & "[clamp(" & index.code & ", 0, " & last & ")]")
     result = indexValue(b.expr(e.kids[0], write), b.constInt(e.kids[1]), e.line)
   of FieldExpr:
     if not write and e.sval in ["length", "normalize", "float32", "int32", "uint32",
@@ -244,11 +281,25 @@ proc statements(b: Body, body: seq[Stmt]): bool {.discardable.} =
       if b.loops == 0: err(st.line, "expected an enclosing shader loop")
       b.emit (if st.kind == BreakStmt: "break;" else: "continue;")
     of CallStmt:
-      if b.stage.kind != shaderFragment or b.returns != gVoid or
-          st.value.sval != "discardFragment" or st.value.kids.len != 0:
+      let e = st.value
+      if e.sval in b.stage.helpers:
+        b.emit b.call(e, statement = true).code & ";"
+      elif b.stage.kind == shaderCompute and e.sval == "barrier" and e.kids.len == 0:
+        b.emit "barrier();"
+      elif b.stage.kind == shaderCompute and e.sval == "imageStore" and e.kids.len == 3:
+        let image = b.expr(e.kids[0])
+        if image.typ notin Images: err(e.line, "imageStore requires an image")
+        let pos = b.expr(e.kids[1])
+        let value = b.expr(e.kids[2])
+        pos.require(gIVec3, e.line)
+        value.require(gVec4, e.line)
+        b.emit "imageStore(" & image.code & ", " & pos.code & ", " & value.code & ");"
+      elif b.stage.kind == shaderFragment and not b.helper and
+          e.sval == "discardFragment" and e.kids.len == 0:
+        b.emit "discard;"
+        result = true
+      else:
         err(st.line, "unsupported shader statement call '" & st.value.sval & "'")
-      b.emit "discard;"
-      result = true
     else: err(st.line, "unsupported shader statement " & $st.kind)
   for name in locals: b.locals.del(name)
   dec b.depth
@@ -258,23 +309,54 @@ proc emitHelper(s: Stage, r: Routine) =
   if r.name in s.visiting: err(r.line, "recursive shader function '" & r.name & "'")
   if s.visiting.len >= 64: err(r.line, "shader helper nesting exceeds 64")
   s.visiting.incl r.name
-  let b = Body(stage: s, returns: shaderType(r.ret, r.line))
-  if b.returns in Samplers + {gVoid}: err(r.line, "invalid shader function return type")
+  let b = Body(stage: s, helper: true, returns: shaderType(r.ret, r.line))
+  if b.returns in Samplers: err(r.line, "invalid shader function return type")
   var parameters: seq[string]
   for p in r.params:
-    if p.isVar: err(r.line, "shader functions require value parameters")
+    if p.isVar and r.kind == FuncRoutine: err(r.line, "shader functions require value parameters")
     let t = shaderType(p.typ, r.line)
-    b.addLocal(p.name, t, r.line)
-    parameters.add $t & " " & b.locals[p.name].value.code
-  if not b.statements(r.body): err(r.line, "missing return in shader function " & r.name)
+    if t in Images or (p.isVar and t in Samplers): err(r.line, "invalid shader argument")
+    b.addLocal(p.name, t, r.line, p.isVar)
+    parameters.add (if p.isVar: "inout " else: "") & $t & " " & b.locals[p.name].value.code
+  if not b.statements(r.body) and b.returns != gVoid: err(r.line, "missing return in shader function " & r.name)
   s.functions.add $b.returns & " nifty_f" & r.name & "(" & parameters.join(", ") &
     ") {\n" & b.code & "}\n\n"
   s.visiting.excl r.name
   s.emitted.incl r.name
 
+proc slot(s: Stage, category, name: string, line: int): string =
+  let key = "binding" & name.capitalizeAscii()
+  let index = s.constants.getOrDefault(key, -1)
+  if index notin 0'i64..31'i64: err(line, "expected " & key & " in 0..31")
+  result = $index
+  if category & result in s.slots: err(line, "duplicate " & category & " binding " & result)
+  s.slots.incl category & result
+
+proc emitComputeLayout(b: Body) =
+  let s = b.stage
+  let x = s.constants.getOrDefault("workgroupX", 1)
+  let y = s.constants.getOrDefault("workgroupY", 1)
+  let z = s.constants.getOrDefault("workgroupZ", 1)
+  if x notin 1'i64..1024'i64 or y notin 1'i64..1024'i64 or z notin 1'i64..64'i64 or x*y*z > 1024:
+    err(s.entry.line, "invalid compute workgroup dimensions")
+  s.header.add "layout(local_size_x = " & $x & ", local_size_y = " & $y &
+    ", local_size_z = " & $z & ") in;\n"
+  for g in s.sharedArrays:
+    validName(g.name, g.line)
+    if g.typ.kind != ArrayType or g.typ.opt or g.typ.len notin 1'i64..8192'i64:
+      err(g.line, "compute shared memory requires a fixed array")
+    let t = shaderType(g.typ.elem, g.line)
+    if t in Samplers: err(g.line, "invalid shared array type")
+    b.addLocal(g.name, t, g.line, true, public = true)
+    b.locals[g.name].arrayLen = g.typ.len
+    s.resources[g.name] = b.locals[g.name]
+    s.header.add "shared " & $t & " " & g.name & "[" & $g.typ.len & "];\n"
+
 proc emitInterface(b: Body) =
   let s = b.stage
   let r = s.entry
+  if s.kind == shaderCompute: b.emitComputeLayout()
+  elif s.sharedArrays.len > 0: err(s.sharedArrays[0].line, "use shader parameters instead of globals")
   var names: HashSet[string]
   var location = 0
   for p in r.params:
@@ -282,26 +364,57 @@ proc emitInterface(b: Body) =
     names.incl p.name
     let wrapper = p.typ.genericName
     let uniform = wrapper == "Uniform"
+    let buffer = wrapper in ["ReadBuffer", "WriteBuffer", "StorageBuffer"]
     if p.typ.opt or (wrapper == "Attribute" and s.kind != shaderVertex) or
-        (wrapper != "" and (p.isVar or wrapper notin ["Uniform", "Attribute"])):
+        (wrapper != "" and (p.isVar or (not buffer and wrapper notin ["Uniform", "Attribute"]))) or
+        (buffer and s.kind != shaderCompute):
       err(r.line, "invalid shader parameter " & p.name)
-    let t = shaderType(if wrapper == "": p.typ else: p.typ.genericArgs[0].typ, r.line)
+    let raw = if wrapper == "": p.typ else: p.typ.genericArgs[0].typ
+    let arrayLen = if uniform and raw.kind == ArrayType and not raw.opt: raw.len else: 0
+    let t = shaderType(if arrayLen > 0: raw.elem else: raw, r.line)
     if p.name.startsWith("gl_"):
       let built = s.builtin(p.name)
       if built.value.typ != t or built.writable != p.isVar or wrapper != "":
         err(r.line, "invalid shader builtin " & p.name)
       continue
     validName(p.name, r.line)
+    if s.kind == shaderCompute and not (uniform or buffer):
+      err(r.line, "compute inputs require uniform or storage bindings")
     b.addLocal(p.name, t, r.line, p.isVar, public = true)
     var prefix = ""
+    if buffer:
+      if t in Samplers: err(r.line, "invalid storage element")
+      let qualifier = case wrapper
+        of "ReadBuffer": "readonly "
+        of "WriteBuffer": "writeonly "
+        else: ""
+      s.header.add "layout(std430, binding = " & s.slot("buffer", p.name, r.line) &
+        ") " & qualifier & "buffer nifty_buf" & p.name & " { " & $t & " " & p.name & "[]; };\n"
+      b.locals[p.name].arrayLen = -1
+      b.locals[p.name].writable = wrapper != "ReadBuffer"
+      b.locals[p.name].writeOnly = wrapper == "WriteBuffer"
+      s.resources[p.name] = b.locals[p.name]
+      continue
     if uniform:
+      if arrayLen > 4096 or (arrayLen > 0 and t in Samplers):
+        err(r.line, "unsupported uniform array")
+      b.locals[p.name].arrayLen = arrayLen
+      s.resources[p.name] = b.locals[p.name]
+      if t in Images:
+        if s.kind != shaderCompute: err(r.line, "images require compute")
+        let format = if t == gImageR: "r16f" else: "rgba16f"
+        s.header.add "layout(binding = " & s.slot("image", p.name, r.line) & ", " &
+          format & ") writeonly uniform image2DArray " & p.name & ";\n"
+        continue
       prefix = "uniform "
       s.uniforms[p.name] = t
     else:
       if t in Samplers or t.scalar == gBool:
         err(r.line, $t & " requires a uniform")
       if p.isVar: s.outputs[p.name] = t
-      else: s.inputs[p.name] = t
+      else:
+        s.inputs[p.name] = t
+        s.resources[p.name] = b.locals[p.name]
       if (s.kind == shaderVertex and not p.isVar) or
           (s.kind == shaderFragment and p.isVar):
         if s.kind == shaderFragment and t in Matrices:
@@ -311,7 +424,8 @@ proc emitInterface(b: Body) =
       elif t in Integers:
         prefix = "flat "
       prefix.add(if p.isVar: "out " else: "in ")
-    s.header.add prefix & $t & " " & p.name & ";\n"
+    let suffix = if arrayLen > 0: "[" & $arrayLen & "]" else: ""
+    s.header.add prefix & $t & " " & p.name & suffix & ";\n"
 
 proc parseStage(s: Stage, body: seq[Token], line: int) =
   # Shader scopes are intentionally independent of CPU objects named Vec3, etc.
@@ -323,9 +437,9 @@ proc parseStage(s: Stage, body: seq[Token], line: int) =
   toks.add body
   toks.add Token(kind: EofToken, line: line)
   let m = parseWithBase(toks, base)
-  if m.globals.len > 0: err(m.globals[0].line, "use shader parameters instead of globals")
+  s.sharedArrays = m.globals
   for td in m.types:
-    if td.typ.genericName notin ["Uniform", "Attribute"]:
+    if td.typ.genericName notin ["Uniform", "Attribute", "ReadBuffer", "WriteBuffer", "StorageBuffer"]:
       err(td.line, "unsupported shader declaration " & td.name)
   for c in m.consts:
     discard intLiteral(c.value, c.line)
@@ -335,10 +449,10 @@ proc parseStage(s: Stage, body: seq[Token], line: int) =
     if r.generic or r.externLib.len > 0 or r.name in names or "__" in r.name:
       err(r.line, "invalid or duplicate shader routine '" & r.name & "'")
     names.incl r.name
-    if r.kind == FuncRoutine and r.ret != nil:
-      s.helpers[r.name] = r
-    elif r.kind == ProcRoutine and r.name in ["vertex", "fragment"] and r.ret == nil:
+    if r.kind == ProcRoutine and r.name in ["vertex", "fragment", "compute"] and r.ret == nil:
       if r.name == $s.kind: s.entry = r
+    elif (r.kind == FuncRoutine and r.ret != nil) or r.kind == ProcRoutine:
+      s.helpers[r.name] = r
     else:
       err(r.line, "expected a shader func or proc vertex/fragment")
 
@@ -358,34 +472,48 @@ proc link(vertex, fragment: Stage) =
     if vertex.outputs.getOrDefault(name) != t:
       err(fragment.entry.line, "missing or mismatched vertex output '" & name & "'")
   for name, t in fragment.uniforms:
-    if name in vertex.uniforms and vertex.uniforms[name] != t:
+    if name in vertex.uniforms and (vertex.uniforms[name] != t or
+        vertex.resources[name].arrayLen != fragment.resources[name].arrayLen):
       err(fragment.entry.line, "mismatched shader uniform '" & name & "'")
 
 proc compileShaderBlock*(name, file: string, line: int, body: seq[Token],
     defines: seq[string], expand: ExpandShader): seq[ShaderSource] =
   ## Resolve when-defined separately in each shader stage, independent of host OS.
   var stages: array[ShaderStage, Stage]
-  let target = if "glslES" in defines: "glslES"
+  var compute, graphics: bool
+  for i in 1 ..< body.len:
+    if body[i-1].kind == IdentToken and body[i-1].text == "proc":
+      case body[i].text
+      of "compute": compute = true
+      of "vertex", "fragment": graphics = true
+      else: discard
+  if compute and graphics: err(line, "cannot mix compute and graphics stages")
+  if compute and ("glslES" in defines or "glsl330" in defines or "glsl410" in defines):
+    err(line, "compute requires GLSL 430")
+  let target = if compute or "glsl430" in defines: "glsl430"
+    elif "glslES" in defines: "glslES"
     elif "glsl330" in defines: "glsl330" else: "glsl410"
-  if ["glsl330", "glsl410", "glslES"].countIt(it in defines) > 1:
+  if ["glsl330", "glsl410", "glslES", "glsl430"].countIt(it in defines) > 1:
     err(line, "choose only one GLSL target")
   for kind in ShaderStage:
+    if (kind == shaderCompute) != compute: continue
     let s = Stage(kind: kind)
     stages[kind] = s
     s.header = case target
+      of "glsl430": "#version 430 core\n"
       of "glslES": "#version 300 es\n"
       of "glsl330": "#version 330 core\n"
       else: "#version 410 core\n"
     s.header.add "#define NIFTY_GLSL 1\n#define NIFTY_" & ($kind).toUpperAscii & " 1\n"
     var symbols = ["glsl", "shader", $kind, target].toHashSet
     for d in defines:
-      if d in ["vertex", "fragment"]: err(line, "shader stage define is automatic: " & d)
+      if d in ["vertex", "fragment", "compute"]: err(line, "shader stage define is automatic: " & d)
       if d in symbols: continue
       validName(d, line)
       symbols.incl d
       # Keep lower-case feature switches from replacing GLSL keywords or swizzles.
       let macroName = if d == d.toUpperAscii: d else: "NIFTY_DEFINE_" & d
-      if macroName in s.macros or macroName in ["NIFTY_GLSL", "NIFTY_VERTEX", "NIFTY_FRAGMENT"]:
+      if macroName in s.macros or macroName in ["NIFTY_GLSL", "NIFTY_VERTEX", "NIFTY_FRAGMENT", "NIFTY_COMPUTE"]:
         err(line, "duplicate shader define " & d)
       s.macros.incl macroName
       s.header.add "#define " & macroName & " 1\n"
@@ -394,5 +522,5 @@ proc compileShaderBlock*(name, file: string, line: int, body: seq[Token],
     s.parseStage(expand(body, symbols), line)
     if s.entry != nil:
       result.add ShaderSource(file: file, name: name, stage: kind, source: s.generate())
-  if result.len == 0: err(line, "shader requires proc vertex or proc fragment")
-  link(stages[shaderVertex], stages[shaderFragment])
+  if result.len == 0: err(line, "shader requires proc vertex, fragment or compute")
+  if not compute: link(stages[shaderVertex], stages[shaderFragment])

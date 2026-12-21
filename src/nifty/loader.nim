@@ -37,6 +37,7 @@ type
     names: HashSet[string]
     aliases, exportLines: HashSet[int]
     declarations: Table[int, Symbol]
+    shaderLibraries: Table[string, seq[Token]]
   Loader = ref object
     resolver: ImportResolver
     supplied: Table[string, string]
@@ -251,6 +252,28 @@ proc collectWhenBody(tokens: seq[Token], pos: var int, line: int): seq[Token] =
       result.add tokens[pos]
       inc pos
 
+proc shaderBody(owner: SourceModule, body: seq[Token]): seq[Token] =
+  ## Only named, earlier declarations in this same source module can be included.
+  var i, depth = 0
+  var included: HashSet[string]
+  while i < body.len:
+    let t = body[i]
+    if depth == 0 and t.kind == IdentToken and t.text == "include" and
+        (i == 0 or body[i-1].kind in {NewlineToken, DedentToken}):
+      if i + 2 >= body.len or body[i+1].kind != IdentToken or body[i+2].kind != NewlineToken:
+        err(t.line, "expected include followed by a shader library name")
+      let name = body[i+1].text
+      if name notin owner.shaderLibraries: err(t.line, "unknown shader library " & name)
+      if name in included: err(t.line, "duplicate shader library " & name)
+      included.incl name
+      result.add owner.shaderLibraries[name]
+      i += 3
+    else:
+      if t.kind == IndentToken: inc depth
+      elif t.kind == DedentToken: dec depth
+      result.add t
+      inc i
+
 proc expandWhen(tokens: seq[Token], defines: HashSet[string], ld: Loader = nil,
     owner: SourceModule = nil, nesting = 0): seq[Token] =
   var i = 0
@@ -258,12 +281,19 @@ proc expandWhen(tokens: seq[Token], defines: HashSet[string], ld: Loader = nil,
   var atStmtStart = true
   while i < tokens.len:
     let tok = tokens[i]
-    if atStmtStart and tok.kind == IdentToken and tok.text == "shader" and
+    if atStmtStart and tok.kind == IdentToken and tok.text in ["shader", "shaderlib"] and
         i + 2 < tokens.len and tokens[i + 1].kind == IdentToken and tokens.at(i + 2, ":"):
       if owner == nil or depth != 0: err(tok.line, "shaders must be declared at module scope")
       let name = tokens[i + 1].text
-      if name in keywords or name in builtins or name in owner.locals:
+      if name in keywords or name in builtins or name in owner.locals or name in owner.shaderLibraries:
         err(tok.line, "duplicate or reserved shader name '" & name & "'")
+      i += 3
+      if i >= tokens.len or tokens[i].kind != NewlineToken:
+        err(tok.line, "expected an indented shader block")
+      let body = collectWhenBody(tokens, i, tok.line)
+      if tok.text == "shaderlib":
+        owner.shaderLibraries[name] = body
+        continue
       # A material keeps its identity when edited or reordered during a reload.
       let id = max(1'i64, int64(hash(owner.path & "\0" & name)) and high(int32).int64)
       if id in ld.shaderIds: err(tok.line, "shader ID collision for '" & name & "'")
@@ -271,12 +301,8 @@ proc expandWhen(tokens: seq[Token], defines: HashSet[string], ld: Loader = nil,
       let binding = ShaderBinding(id: id)
       owner.locals[name] = Symbol(kind: ShaderSymbol, name: name, line: tok.line,
         owner: owner, shader: binding)
-      i += 3
-      if i >= tokens.len or tokens[i].kind != NewlineToken:
-        err(tok.line, "expected an indented shader block")
-      let body = collectWhenBody(tokens, i, tok.line)
       let stages = compileShaderBlock(name, owner.path,
-        tok.line, body, ld.extraDefines,
+        tok.line, owner.shaderBody(body), ld.extraDefines,
         proc(body: seq[Token], flags: HashSet[string]): seq[Token] =
           expandWhen(body, flags))
       for stage in stages:
@@ -808,12 +834,12 @@ proc rewrite(ld: Loader, module: SourceModule): seq[Token] =
             # Shader properties are compile-time literals. They need no
             # runtime lookup, generated getter or special native ABI.
             if not tokens.at(next, ".") or next + 1 >= finish or
-                tokens[next + 1].text notin ["vertex", "fragment", "id"]:
-              err(token.line, "select .id, .vertex or .fragment on shader '" & symbol.name & "'")
+                tokens[next + 1].text notin ["vertex", "fragment", "compute", "id"]:
+              err(token.line, "select .id, .vertex, .fragment or .compute on shader '" & symbol.name & "'")
             if tokens[next + 1].text == "id":
               result.add Token(kind: IntToken, line: token.line, text: $symbol.shader.id)
             else:
-              let stage = if tokens[next + 1].text == "vertex": shaderVertex else: shaderFragment
+              let stage = parseEnum[ShaderStage](tokens[next + 1].text)
               let source = symbol.shader.stages[stage]
               if source.len == 0: err(token.line, "shader '" & symbol.name & "' has no " & $stage & " stage")
               result.add Token(kind: StrToken, line: token.line, text: source)

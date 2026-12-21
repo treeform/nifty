@@ -217,3 +217,79 @@ thread main() =
         let linked = execCmdEx(quoteShellCommand(@[validator, "-l", vert, frag]))
         checkpoint linked.output
         check linked.exitCode == 0
+
+  test "shared shader helpers, stage parameters and inout arguments":
+    let src = """
+shaderlib quad:
+  proc vertex(p: Vec2, uv: var Vec2) =
+    uv = p
+    gl_Position = vec4(p, 0, 1)
+shader first:
+  include quad
+  proc multiply(color: var Vec3) =
+    color = color * texture(tex, uv).rgb
+  proc fragment(uv: Vec2, tex: Uniform[Sampler2D], color: var Vec4) =
+    var rgb = vec3(1)
+    multiply(rgb)
+    color = vec4(rgb, 1)
+shader second:
+  include quad
+  proc fragment(uv: Vec2, color: var Vec4) =
+    color = vec4(uv, 0, 1)
+"""
+    let stages = compileShaders(src)
+    check stages.len == 4
+    check "inout vec3" in stages[1].source
+    check "texture(tex, uv)" in stages[1].source
+    check stages[0].source == stages[2].source
+    rejects(src.replace("var rgb", "let rgb"), "read-only")
+    rejects(src.replace("include quad", "include absent"), "unknown shader library")
+
+  test "large shader signatures retain per-expression limits":
+    var params = ""
+    for i in 0 ..< 48: params.add "u" & $i & ": Uniform[float32], "
+    let source = Tint.replace("color: var", params & "color: var") & "thread main() =\n  echo tint.id\n"
+    check compile(source, initHost()).shaders.len == 1
+    expect ScriptError:
+      discard compile(source.replace("p.length", "1.0" & " + 1.0".repeat(130)), initHost())
+
+  test "compute resources, shared memory and stage restrictions":
+    let src = """
+shader work:
+  const workgroupX = 16
+  const bindingData = 1
+  const bindingDest = 2
+  var tile: array[16, Vec4]
+  proc compute(data: ReadBuffer[Vec4], dest: Uniform[ImageRGBA16FArray]) =
+    let i = int(gl_LocalInvocationID.x)
+    tile[i] = data[i]
+    barrier()
+    imageStore(dest, ivec3(gl_GlobalInvocationID), tile[i])
+"""
+    let stages = compileShaders(src)
+    check stages.len == 1
+    check stages[0].stage == shaderCompute
+    check "local_size_x = 16" in stages[0].source
+    check "shared vec4 tile[16]" in stages[0].source
+    check "binding = 2" in stages[0].source
+    let program = compile(src & "thread main() =\n  echo work.compute\n", initHost())
+    var output = ""
+    discard initRuntime(program).run(proc(s: string) = output.add s)
+    check output.strip == stages[0].source.strip
+    let validator = findExe("glslangValidator")
+    if validator != "":
+      let dir = createTempDir("nifty_compute_", "")
+      defer: removeDir(dir)
+      let path = dir / "work.comp"
+      writeFile(path, stages[0].source)
+      let linked = execCmdEx(quoteShellCommand(@[validator, "-l", path]))
+      checkpoint linked.output
+      check linked.exitCode == 0
+    rejects(src.replace("ReadBuffer", "WriteBuffer"), "write-only")
+    rejects(src.replace("tile[i] = data[i]", "data[i] = tile[i]"), "read-only")
+    rejects(src.replace("workgroupX = 16", "workgroupX = 0"), "workgroup")
+    rejects(src.replace("bindingDest", "bad"), "bindingDest")
+    expect NiftyError: discard compileShaders(src, defines = @["glslES"])
+    expect NiftyError: discard compileShaders(src, defines = @["NIFTY_COMPUTE"])
+    rejects(src & "  proc vertex() =\n    gl_Position = vec4(1)\n", "mix")
+    check compileShaders(Tint.replace("tintColor", "compute"))[0].stage == shaderFragment

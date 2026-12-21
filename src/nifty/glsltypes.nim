@@ -4,7 +4,7 @@ import common, types
 
 type
   ShaderStage* = enum
-    shaderVertex = "vertex", shaderFragment = "fragment"
+    shaderVertex = "vertex", shaderFragment = "fragment", shaderCompute = "compute"
   ShaderSource* = object
     ## One compiled stage, identified by its source module and shader block.
     file*, name*, source*: string
@@ -17,7 +17,11 @@ type
     gUint = "uint", gUVec2 = "uvec2", gUVec3 = "uvec3", gUVec4 = "uvec4"
     gBool = "bool", gBVec2 = "bvec2", gBVec3 = "bvec3", gBVec4 = "bvec4"
     gMat2 = "mat2", gMat3 = "mat3", gMat4 = "mat4"
+    gMat2x4 = "mat2x4"
     gSampler2D = "sampler2D", gSamplerCube = "samplerCube"
+    gSampler3D = "sampler3D", gShadow = "sampler2DShadow"
+    gArrayTex = "sampler2DArray", gMultiTex = "sampler2DMS"
+    gImageRGBA = "image2DArray", gImageR = "imageR16FArray"
   GValue* = object
     typ*: GType
     code*: string
@@ -25,13 +29,16 @@ type
 const
   Vectors* = {gVec2..gVec4, gIVec2..gIVec4, gUVec2..gUVec4, gBVec2..gBVec4}
   Matrices* = {gMat2..gMat4}
-  Samplers* = {gSampler2D, gSamplerCube}
+  Images* = {gImageRGBA, gImageR}
+  Samplers* = {gSampler2D..gMultiTex} + Images
   Floats* = {gFloat..gVec4}
   Integers* = {gInt..gUVec4}
   Scalars = {gFloat, gInt, gUint, gBool}
   ShaderNames* = ["Vec2", "Vec3", "Vec4", "IVec2", "IVec3", "IVec4",
     "UVec2", "UVec3", "UVec4", "BVec2", "BVec3", "BVec4",
-    "Mat2", "Mat3", "Mat4", "Sampler2D", "Sampler2d", "SamplerCube"]
+    "Mat2", "Mat3", "Mat4", "Mat2x4", "Sampler2D", "Sampler2d", "SamplerCube",
+    "Sampler2DArray", "Sampler2DShadow", "Sampler3D", "Sampler2DMS",
+    "ImageRGBA16FArray", "ImageR16FArray"]
 
 proc shaderType*(t: Typ, line: int): GType =
   if t == nil: return gVoid
@@ -45,18 +52,20 @@ proc shaderType*(t: Typ, line: int): GType =
     of BoolType: return gBool
     of ObjectType:
       if t.name in ShaderNames:
-        for k in Vectors + Matrices + Samplers:
+        if t.name == "ImageRGBA16FArray": return gImageRGBA
+        for k in Vectors + Matrices + Samplers + {gMat2x4}:
           if ($k).toLowerAscii == t.name.toLowerAscii: return k
     else: discard
   err(line, "unsupported shader type " & $t)
 
 proc width*(t: GType): int =
   if t in Matrices: ord(t) - ord(gMat2) + 2
+  elif t == gMat2x4: 2
   elif t in Vectors: (ord(t) - 1) mod 4 + 1
   else: 1
 
 proc scalar*(t: GType): GType =
-  if t in Matrices: gFloat
+  if t in Matrices + {gMat2x4}: gFloat
   elif t in Vectors: GType(ord(t) - t.width + 1)
   else: t
 
@@ -69,7 +78,7 @@ proc zero*(t: GType): string =
   of gInt: "0"
   of gUint: "0u"
   of gBool: "false"
-  of gVoid, gSampler2D, gSamplerCube: raiseAssert "not an initializable shader value"
+  of gVoid, gSampler2D..gImageR: raiseAssert "not an initializable shader value"
   else: $t & "(" & zero(t.scalar) & ")"
 
 proc require*(v: GValue, typ: GType, line: int) =
@@ -92,9 +101,10 @@ proc swizzle*(base: GValue, fields: string, line: int, write: bool): GValue =
   err(line, "invalid swizzle ." & fields & " on " & $base.typ)
 
 proc indexValue*(base: GValue, index: int64, line: int): GValue =
-  if base.typ notin Vectors + Matrices or index < 0 or index >= base.typ.width:
+  if base.typ notin Vectors + Matrices + {gMat2x4} or index < 0 or index >= base.typ.width:
     err(line, "shader index out of bounds for " & $base.typ)
-  result.typ = if base.typ in Matrices: vector(gFloat, base.typ.width) else: base.typ.scalar
+  result.typ = if base.typ == gMat2x4: gVec4
+    elif base.typ in Matrices: vector(gFloat, base.typ.width) else: base.typ.scalar
   result.code = base.code & "[" & $index & "]"
 
 proc binary*(op: string, a, b: GValue, line: int): GValue =
@@ -103,6 +113,14 @@ proc binary*(op: string, a, b: GValue, line: int): GValue =
   var operator = op
   var t = gVoid
   case op
+  of "shl", "shr", "bitand", "bitxor", "bitor":
+    if x == y and x in Integers: t = x
+    operator = case op
+      of "shl": "<<"
+      of "shr": ">>"
+      of "bitand": "&"
+      of "bitxor": "^"
+      else: "|"
   of "and", "or":
     if x == gBool and y == gBool: t = gBool
     operator = if op == "and": "&&" else: "||"
@@ -117,6 +135,7 @@ proc binary*(op: string, a, b: GValue, line: int): GValue =
       elif op == "*" and x.width == y.width:
         if x in Matrices and y in Vectors: t = y
         if y in Matrices and x in Vectors: t = x
+      if op == "*" and gMat2x4 in {x, y} and x notin Scalars and y notin Scalars: t = gVoid
     if op == "%" and t notin Integers: t = gVoid
   else: discard
   if t == gVoid:
@@ -174,6 +193,17 @@ proc intrinsic*(name: string, args: seq[GValue], stage: ShaderStage, line: int):
     else: name
   var t = gVoid
   case fn
+  of "mat2x4":
+    if n == 2 and a == gVec4 and b == gVec4: t = gMat2x4
+  of "all", "any":
+    if n == 1 and a in {gBVec2..gBVec4}: t = gBool
+  of "lessThan", "greaterThan":
+    if n == 2 and a == b and a in Vectors and a.scalar != gBool:
+      t = vector(gBool, a.width)
+  of "refract":
+    if n == 3 and a in Floats and a == b and c == gFloat: t = a
+  of "sinh", "cosh", "tanh":
+    if n == 1 and a in Floats: t = a
   of "sin", "cos", "tan", "asin", "acos", "atan", "exp", "exp2", "log",
       "log2", "sqrt", "inversesqrt", "floor", "ceil", "round", "trunc",
       "fract", "radians", "degrees", "normalize":
@@ -205,12 +235,16 @@ proc intrinsic*(name: string, args: seq[GValue], stage: ShaderStage, line: int):
     if n == 1 and a in Matrices: t = a
   of "texture", "textureLod":
     if ((n == 2 and name == "texture") or (n == 3 and name == "textureLod" and c == gFloat)) and
-        ((a == gSampler2D and b == gVec2) or (a == gSamplerCube and b == gVec3)):
+        ((a == gSampler2D and b == gVec2) or (a in {gArrayTex, gSampler3D, gSamplerCube} and b == gVec3)):
       t = gVec4
+    if name == "texture" and n == 2 and a == gShadow and b == gVec3: t = gFloat
   of "texelFetch":
-    if n == 3 and a == gSampler2D and b == gIVec2 and c == gInt: t = gVec4
+    if n == 3 and a in {gSampler2D, gMultiTex} and b == gIVec2 and c == gInt: t = gVec4
   of "textureSize":
-    if n == 2 and a in Samplers and b == gInt: t = gIVec2
+    if n == 2 and b == gInt:
+      if a in {gSampler2D, gSamplerCube, gShadow}: t = gIVec2
+      if a in {gSampler3D, gArrayTex}: t = gIVec3
+    if n == 1 and a == gMultiTex: t = gIVec2
   else: err(line, "unknown shader function '" & name & "'")
   if t == gVoid: err(line, "invalid arguments or stage for shader function " & name)
   GValue(typ: t, code: fn & "(" & args.mapIt(it.code).join(", ") & ")")

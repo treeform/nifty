@@ -1,7 +1,7 @@
 # Custom shaders in Nifty
 
 Put a `shader` block in a game module. The normal Nifty build compiles its
-vertex and fragment stages to GLSL and compiles the gameplay for the selected
+graphics or compute stages to GLSL and compiles the gameplay for the selected
 CPU backend. A renderer supplies textures and uniforms and compiles and links
 the GLSL on its graphics device.
 
@@ -47,15 +47,16 @@ link checks when `glslangValidator` is on PATH.
   `initHost(defines = @["embedded", "FOAM"])`. Use `backend = AutoScript` or
   request the native architecture explicitly.
 * At load time, group `program.shaders` by `id`. Each `ShaderSource` contains
-  `file`, `name`, `stage` (`shaderVertex` or `shaderFragment`), `id` and GLSL
-  `source`. Compile and link each pair on the device and map its ID to the
+  `file`, `name`, `stage` (`shaderVertex`, `shaderFragment` or `shaderCompute`),
+  `id` and GLSL `source`. Link each pair or compute program and map its ID to the
   resulting material. A block may also supply just one stage for pairing with
   an engine stage.
 * During gameplay, use `paint.id` with a host function such as
   `bindMaterial(paint.id)`. The ID is a positive 31-bit integer literal.
   This path works with scalar native callbacks and has no per-frame shader
   string construction, parsing or name lookup.
-* `paint.vertex` and `paint.fragment` expand to string literals. Referencing
+* Stage properties such as `paint.vertex`, `paint.fragment` and
+  `waves.compute` expand to string literals. Referencing
   them embeds the source in standalone builds. String-valued host callbacks
   currently require interpreted scripting. A standalone executable using
   only `.id` needs a host-side material registry.
@@ -92,7 +93,7 @@ types and access rules. They can also appear explicitly in the signature.
 | Components | `v.x`, `v.xy`, `v.bgr`, `v.st`, constant indices, writable swizzles with distinct lanes |
 | Constructors | `vec3()` gives zero, `vec3(x)` splats, `vec3(xy)` extends with zero, `vec4(rgb, 1.0)` appends alpha, `mat4()` gives the identity |
 | Math | `v.normalize`, `v.length`, `a.dot(b)`, `dist`, `cross`, `reflect`, `mix`, `smoothstep`, trig, powers, matrix inverse and transpose |
-| Textures | `Sampler2D`, `SamplerCube`, `texture`, `textureLod`, `textureSize`, 2D `texelFetch` |
+| Textures | `Sampler2D`, `SamplerCube`, `Sampler2DShadow`, `Sampler3D`, `Sampler2DArray`, `Sampler2DMS`, `texture`, `textureLod`, `textureSize`, 2D and multisample `texelFetch` |
 | Control | Integer constants, typed value-returning `func` helpers, `let`, `var`, assignment, `if/elif/else`, conditional expressions, constant range loops, `break`, `continue`, `return` |
 | Fragment only | `dFdx`, `dFdy`, `fwidth`, `discardFragment()` |
 
@@ -101,8 +102,45 @@ follows GLSL rules. The CPU range and overflow proofs do not apply. The
 compiler diagnoses unsupported operations, recursive calls, bad swizzles,
 read-only writes, never-written outputs and mismatched stage interfaces.
 Ensure every live path initializes its outputs. This subset excludes host
-calls, allocation, CPU globals, user objects, unbounded loops, compute and
-geometry stages. The host controls whether to submit a shader to the GPU.
+calls, allocation, CPU globals, user objects, unbounded loops and geometry
+stages. The host controls whether to submit a shader to the GPU. Treat GPU
+programs as trusted input. CPU execution budgets do not limit GPU work.
+
+## Sharing shader code
+
+Declare `shaderlib fullscreen:` at module scope and put a vertex entry point
+or helper routines inside it. Use `include fullscreen` at the top of each
+shader that needs them. Includes resolve earlier declarations in the same
+module without reading files. Helpers see the stage inputs and uniforms.
+Use a `proc` with `var` parameters for in-place updates. Each such argument
+must be writable and lowers to GLSL `inout`.
+
+## Compute programs
+
+Use a separate shader block for each compute dispatch. The host binds
+buffers and images, dispatches workgroups and orders accesses across passes.
+
+```nim
+shader copyTile:
+  const workgroupX = 16
+  const bindingData = 1
+  const bindingDest = 2
+  var tile: array[16, Vec4]
+  proc compute(data: ReadBuffer[Vec4], dest: Uniform[ImageRGBA16FArray]) =
+    let i = int(gl_LocalInvocationID.x)
+    tile[i] = data[int(gl_GlobalInvocationID.x)]
+    barrier()
+    imageStore(dest, ivec3(gl_GlobalInvocationID), tile[i])
+```
+
+`workgroupX`, `workgroupY` and `workgroupZ` default to one. Top-level
+fixed arrays are shared within the workgroup. Each storage parameter needs
+a `binding` constant followed by its capitalized name. `ReadBuffer[T]`,
+`WriteBuffer[T]` and `StorageBuffer[T]` use std430 layout. `Mat2x4` holds
+two columns of four floats. Use `Uniform[ImageR16FArray]` or
+`Uniform[ImageRGBA16FArray]` for write-only image arrays. Bind nonempty
+buffers, size the dispatch for the destination and ensure every invocation
+in a workgroup reaches each barrier together.
 
 ## Defines and targets
 
@@ -114,11 +152,12 @@ declarations inside the block for numeric settings.
 
 | Target switch | Output | Symbol inside the shader |
 | --- | --- | --- |
-| Default or `-d:glsl410` | Desktop GLSL 4.10 core | `glsl410` |
+| Graphics default or `-d:glsl410` | Desktop GLSL 4.10 core | `glsl410` |
+| Compute default or `-d:glsl430` | Desktop GLSL 4.30 core | `glsl430` |
 | `-d:glsl330` | Desktop GLSL 3.30 core | `glsl330` |
 | `-d:glslES` | GLSL ES 3.00 | `glslES` |
 
 Shader blocks additionally see `shader`, `glsl`, and the active stage
-(`vertex` or `fragment`). Automatic CPU operating-system symbols stay out
-of the shader. The emitted source defines `NIFTY_GLSL` and either
-`NIFTY_VERTEX` or `NIFTY_FRAGMENT`.
+(`vertex`, `fragment` or `compute`). Automatic CPU operating-system symbols
+stay out of the shader. The emitted source defines `NIFTY_GLSL` and one of
+`NIFTY_VERTEX`, `NIFTY_FRAGMENT` or `NIFTY_COMPUTE`.

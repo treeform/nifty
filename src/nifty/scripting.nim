@@ -335,17 +335,29 @@ proc checkSource(source: string, limits: Limits, filename: string): int =
     srcFiles = previousFiles
     symbolNames = previousNames
   var depth, expressionDepth, lineTokens: int
+  var signature = false
   let tokens = lexer.tokenize(source)
   if tokens.len > limits.maxTokens: fail("script token limit exceeded")
   result = tokens.len
-  for token in tokens:
+  for i, token in tokens:
     case token.kind
     of IndentToken:
       inc depth
       if depth > limits.maxSyntaxDepth: fail("script syntax depth limit exceeded")
     of DedentToken: dec depth
-    of NewlineToken: lineTokens = 0
+    of NewlineToken:
+      signature = false
+      lineTokens = 0
     else:
+      # A shader may declare dozens of independent uniforms in one signature.
+      # Keep the expression limit per parameter, including its nested types.
+      if lineTokens == 0 and token.kind == IdentToken and token.text == "proc" and
+          i + 2 < tokens.len and tokens[i+1].text in ["vertex", "fragment", "compute"] and
+          tokens[i+2].text == "(":
+        signature = true
+      if signature and expressionDepth == 1:
+        if token.text == ",": lineTokens = 0
+        elif token.text == ")": signature = false
       inc lineTokens
       if lineTokens > 256: fail("script expression size limit exceeded")
       if token.text in ["(", "["]:
