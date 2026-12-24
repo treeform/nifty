@@ -191,6 +191,16 @@ Memory includes globals, the arena, interpreter frames, allocation records,
 owned payloads, and copied callback string inputs. `run` returns `RunStats` with
 work, peak logical memory, and output bytes.
 
+Compilation time has no built-in limit. Set `stopCompiling` to a callback to
+end a long one: every compiler stage calls it on the compiling thread, usually
+within milliseconds, and returning true raises `ScriptError`. The callback may
+also keep a window responsive. Set it back to nil afterwards.
+
+Each `ShaderSource` has `longestLoop`, the most iterations of any single loop,
+and `loopSteps`, the most that one invocation can run in total. Both are known
+before anything reaches the GPU. They ignore early exits, so a shader that
+usually leaves its loops early can have a very large total and still be fast.
+
 These are VM resource limits, not a timer that can interrupt arbitrary Nim or
 native code. The compiler's own allocations, callback implementation's memory,
 and callback duration remain the host's responsibility. Nifty uses native

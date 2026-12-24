@@ -925,6 +925,7 @@ proc parseStmtInto(p: var Parser, dst: var seq[Stmt]) =
   dst.add p.parseStmt()
 
 proc parseStmt(p: var Parser): Stmt =
+  watchCompile()
   let t = p.peek
   if t.kind != IdentToken:
     err(t.line, "statement expected")

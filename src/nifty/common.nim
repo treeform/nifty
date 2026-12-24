@@ -13,8 +13,24 @@ import std/[tables, strutils]
 
 type
   NiftyError* = object of CatchableError
+  CompileStopped* = object of NiftyError ## The host ended the compilation.
 
 const fileLineBase* = 1_000_000
+
+var
+  stopCompiling* {.threadvar.}: proc(): bool {.closure.}
+    ## Set by a host that wants to end long compilations. Called every few
+    ## milliseconds on the compiling thread. Return true to stop.
+  watchCount {.threadvar.}: uint32
+
+proc watchCompile*() {.raises: [NiftyError].} =
+  ## Every compiler stage passes here once per statement or routine.
+  if stopCompiling == nil: return
+  inc watchCount
+  if (watchCount and 15) != 0: return
+  var stop = false
+  {.cast(raises: []), cast(gcsafe).}: stop = stopCompiling()
+  if stop: raise newException(CompileStopped, "compilation was stopped by the host")
 
 var srcFiles*: seq[string] ## display names, indexed by file id
 var symbolNames*: Table[string, string] ## Internal module bindings -> source spelling.
