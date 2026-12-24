@@ -11,7 +11,7 @@ when NativeSupported:
   export ircache
 
 export ExecutionLimitError, IrType
-export ShaderSource, ShaderStage
+export ShaderSource, ShaderStage, stopCompiling
 
 type
   ScriptError* = object of NiftyError
@@ -651,6 +651,7 @@ when NativeSupported:
         cast[uint](program.nativeCode.entry) + entryOffset.uint)
       program.nativeFrameBytes = bounds.frameBytes
       program.executionBackend = local
+    except CompileStopped: raise
     except NiftyError:
       if requested != AutoScript: raise
 

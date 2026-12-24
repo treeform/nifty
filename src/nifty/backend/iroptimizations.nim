@@ -1,4 +1,4 @@
-import std/tables, irs, irchecks, irconstants, irmotions, irmaterializations,
+import std/tables, common, irs, irchecks, irconstants, irmotions, irmaterializations,
   irscalarizations, ircalls, irreturns, irforwarding, iraddresses, irarguments,
   irdominators, irpredicates, irconditions, irregions, irstores,
   irrematerializations, irselects, irdivisions, irremainders, irbooleans,
@@ -1225,11 +1225,13 @@ proc optimizeIr*(module: var IrModule,
       continue
     if pass == PromoteIrSlots:
       for function in module.functions.mitems:
+        watchCompile()
         function.promoteSlots(module)
         if SimplifyIrConversions in selected:
           function.simplifyConversions(module.pointerBytes)
       scalarizeSlots(module, PreserveIrFloatSlots in selected)
     for function in module.functions.mitems:
+      watchCompile()
       case pass
       of PromoteIrArguments, PromoteIrReturns, ForwardIrFields,
           RemoveIrArguments, PreserveIrFloatSlots,
@@ -1306,6 +1308,7 @@ proc optimizeIr*(module: var IrModule,
   # Each successful cleanup removes instructions, so iteration is bounded.
   if {ForwardIrStores, ReuseIrLoads} * selected != {}:
     for function in module.functions.mitems:
+      watchCompile()
       while true:
         let previous = function.instructions.len
         if SimplifyIrConversions in selected:
@@ -1329,33 +1332,39 @@ proc optimizeIr*(module: var IrModule,
         PackIrByteLoads, HoistIrLoads}, fastMultiplyHigh)
   if PreserveIrFloatParameters in selected:
     for function in module.functions.mitems:
+      watchCompile()
       if function.preserveFloatParameters():
         function.simplifyConversions(module.pointerBytes)
         function.removeDead()
     verifyPass(module)
   if RematerializeIrAddresses in selected:
     for function in module.functions.mitems:
+      watchCompile()
       if function.rematerializeAddresses():
         function.removeDead()
     verifyPass(module)
   if RematerializeIrConstants in selected:
     for function in module.functions.mitems:
+      watchCompile()
       if function.rematerializeConstants():
         function.removeDead()
     verifyPass(module)
   if ReuseIrAddresses in selected:
     for function in module.functions.mitems:
+      watchCompile()
       if function.reuseAddresses(module.pointerBytes):
         function.removeDead()
     verifyPass(module)
   if PackIrByteLoads in selected:
     for function in module.functions.mitems:
+      watchCompile()
       if function.packByteLoads(module.pointerBytes):
         function.simplifyConversions(module.pointerBytes)
         function.removeDead()
     verifyPass(module)
   if VectorizeIrFloatPairs in selected:
     for function in module.functions.mitems:
+      watchCompile()
       if function.vectorizeFloatPairs(
           VectorizeIrFloatDivisions in selected,
           FoldIrFloatSums in selected
@@ -1365,6 +1374,7 @@ proc optimizeIr*(module: var IrModule,
     verifyPass(module)
   if FoldIrFloatSums in selected:
     for function in module.functions.mitems:
+      watchCompile()
       if function.foldFloatSums():
         function.removeDead()
     verifyPass(module)
@@ -1372,6 +1382,7 @@ proc optimizeIr*(module: var IrModule,
   # iteration. Read them once when no write in the loop can reach them.
   if HoistIrLoads in selected:
     for function in module.functions.mitems:
+      watchCompile()
       var moved = false
       # Each sweep lifts reads one loop level; nesting bounds the repetition.
       while function.hoistLoops(loads = function.provenances(module)):
@@ -1390,6 +1401,7 @@ proc optimizeIr*(module: var IrModule,
   # Settle their placement before allocating registers, then merge duplicates.
   if HoistIrInvariants in selected:
     for function in module.functions.mitems:
+      watchCompile()
       if function.hoistLoops():
         if ReuseIrExpressions in selected:
           function.reuse()
@@ -1400,10 +1412,12 @@ proc optimizeIr*(module: var IrModule,
     verifyPass(module)
   if SinkIrLoads in selected:
     for function in module.functions.mitems:
+      watchCompile()
       discard function.sinkLoads(module.hosts)
     verifyPass(module)
   if FoldIrBranches in selected:
     for function in module.functions.mitems:
+      watchCompile()
       if function.foldIdenticalBranches():
         if MergeIrBlocks in selected:
           function.mergeBlocks()
@@ -1412,6 +1426,7 @@ proc optimizeIr*(module: var IrModule,
     verifyPass(module)
   if RemoveIrContextLoads in selected:
     for function in module.functions.mitems:
+      watchCompile()
       let removable = removableContextLoads(module, function)
       if true in removable:
         function.removeDead(removable)
@@ -1420,6 +1435,7 @@ proc optimizeIr*(module: var IrModule,
   # through later rewrites. Settle these chains once the other passes finish.
   if HoistIrAddresses in selected:
     for function in module.functions.mitems:
+      watchCompile()
       if function.hoistLoops(addresses = true) and
           ReuseIrExpressions in selected:
         # Hoisting can reunite rematerialized copies in one preheader.
@@ -1430,6 +1446,7 @@ proc optimizeIr*(module: var IrModule,
     verifyPass(module)
   if ScaleIrInductions in selected:
     for function in module.functions.mitems:
+      watchCompile()
       if function.reduceScaledLoops():
         function.simplifyConversions(module.pointerBytes)
         if ReuseIrExpressions in selected:
@@ -1438,10 +1455,12 @@ proc optimizeIr*(module: var IrModule,
     verifyPass(module)
   if SettleIrBranches in selected:
     for function in module.functions.mitems:
+      watchCompile()
       function.settleBranches()
     verifyPass(module)
   if OrderIrBlocks in selected:
     for function in module.functions.mitems:
+      watchCompile()
       discard function.orderBlocks()
     verifyPass(module)
   if PruneIrProcedures in selected:

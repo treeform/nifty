@@ -23,6 +23,8 @@ type
     slots: HashSet[string]
     macros: HashSet[string]
     header, functions: string
+    helperSteps: Table[string, int64]
+    longestLoop: int64
   Body = ref object
     stage: Stage
     locals: Table[string, Binding]
@@ -31,6 +33,8 @@ type
     returns: GType
     depth, loops: int
     code: string
+    steps: int64 ## Loop iterations so far.
+    repeats: int64 ## How often the statement being compiled can run.
   ExpandShader* = proc(tokens: seq[Token], defines: HashSet[string]): seq[Token] {.closure.}
 
 const
@@ -57,6 +61,16 @@ typedef template this resource goto inline noinline public static extern externa
 interface long short half fixed unsigned superp input output filter sizeof cast
 namespace using sampler2DArray sampler3D sampler2DShadow
 """.splitWhitespace
+
+func saturatingProduct(a, b: int64): int64 =
+  if a == 0 or b == 0: 0'i64
+  elif a > high(int64) div b: high(int64)
+  else: a * b
+
+proc addSteps(b: Body, count: int64) =
+  ## Adds iterations of one loop or helper call at the current nesting.
+  let steps = saturatingProduct(b.repeats, count)
+  b.steps = if steps > high(int64) - b.steps: high(int64) else: b.steps + steps
 
 proc validName(name: string, line: int) =
   if name.len == 0 or not (name[0].isAlphaAscii or name[0] == '_') or
@@ -120,6 +134,7 @@ proc call(b: Body, e: Expr, statement = false): GValue =
     arg.require(shaderType(param.typ, r.line), e.line)
     args.add arg
   b.stage.emitHelper(r)
+  b.addSteps(b.stage.helperSteps[r.name])
   GValue(typ: shaderType(r.ret, r.line),
     code: "nifty_f" & r.name & "(" & args.mapIt(it.code).join(", ") & ")")
 
@@ -273,9 +288,15 @@ proc statements(b: Body, body: seq[Stmt]): bool {.discardable.} =
         elif st.inclusive: " <= " & highText else: " < " & highText
       b.emit "for (int " & v & " = " & start & "; " & v & stop & "; " &
         (if st.descending: "--" else: "++") & v & ") {"
+      let trips = max(0'i64, if st.inclusive: hi - lo + 1 else: hi - lo)
+      b.stage.longestLoop = max(b.stage.longestLoop, trips)
+      let outer = b.repeats
+      b.addSteps(trips)
+      b.repeats = saturatingProduct(outer, trips)
       inc b.loops
       b.statements(st.body)
       dec b.loops
+      b.repeats = outer
       b.emit "}"
       b.locals.del(name)
     of BreakStmt, ContinueStmt:
@@ -310,7 +331,7 @@ proc emitHelper(s: Stage, r: Routine) =
   if r.name in s.visiting: err(r.line, "recursive shader function '" & r.name & "'")
   if s.visiting.len >= 64: err(r.line, "shader helper nesting exceeds 64")
   s.visiting.incl r.name
-  let b = Body(stage: s, helper: true, returns: shaderType(r.ret, r.line))
+  let b = Body(stage: s, helper: true, repeats: 1, returns: shaderType(r.ret, r.line))
   if b.returns in Samplers: err(r.line, "invalid shader function return type")
   var parameters: seq[string]
   for p in r.params:
@@ -322,6 +343,7 @@ proc emitHelper(s: Stage, r: Routine) =
   if not b.statements(r.body) and b.returns != gVoid: err(r.line, "missing return in shader function " & r.name)
   s.functions.add $b.returns & " nifty_f" & r.name & "(" & parameters.join(", ") &
     ") {\n" & b.code & "}\n\n"
+  s.helperSteps[r.name] = b.steps
   s.visiting.excl r.name
   s.emitted.incl r.name
 
@@ -461,15 +483,15 @@ proc parseStage(s: Stage, body: seq[Token], line: int) =
     else:
       err(r.line, "expected a shader func or proc vertex/fragment")
 
-proc generate(s: Stage): string =
-  let b = Body(stage: s)
+proc generate(s: Stage): tuple[source: string, steps: int64] =
+  let b = Body(stage: s, repeats: 1)
   b.emitInterface()
   b.statements(s.entry.body)
   if s.kind == shaderVertex and "gl_Position" notin b.written:
     err(s.entry.line, "vertex shader must write gl_Position")
   for name in s.outputs.keys:
     if name notin b.written: err(s.entry.line, "shader output '" & name & "' is never written")
-  s.header & "\n" & s.functions & "void main() {\n" & b.code & "}\n"
+  (s.header & "\n" & s.functions & "void main() {\n" & b.code & "}\n", b.steps)
 
 proc link(vertex, fragment: Stage) =
   if vertex.entry == nil or fragment.entry == nil: return
@@ -526,8 +548,8 @@ proc compileShaderBlock*(name, file: string, line: int, body: seq[Token],
       s.header.add "precision highp float;\nprecision highp int;\n"
     s.parseStage(expand(body, symbols), line)
     if s.entry != nil:
-      let source = s.generate()
+      let (source, steps) = s.generate()
       result.add ShaderSource(file: file, name: name, stage: kind, source: source,
-        uniforms: s.declarations)
+        uniforms: s.declarations, longestLoop: s.longestLoop, loopSteps: steps)
   if result.len == 0: err(line, "shader requires proc vertex, fragment or compute")
   if not compute: link(stages[shaderVertex], stages[shaderFragment])

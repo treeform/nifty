@@ -1968,7 +1968,8 @@ proc accumWiden(c: Ctx, s: Stmt, assigned: HashSet[string],
     var sites: seq[tuple[sign: int, e: Expr]]
     var ok = true
 
-    proc walk(body: seq[Stmt], nested: bool) =
+    # Pass c along. Capturing it would copy the checker's whole state.
+    proc walk(c: Ctx, body: seq[Stmt], nested: bool) =
       for st in body:
         var touched: HashSet[string]
         for e in [st.init, st.lhs, st.rhs, st.cond, st.lo, st.hi, st.value]:
@@ -1991,12 +1992,12 @@ proc accumWiden(c: Ctx, s: Stmt, assigned: HashSet[string],
             else:
               ok = false
         let deeper = nested or st.kind in {WhileStmt, ForStmt, LoopStmt, ForEachStmt}
-        walk(st.body, deeper)
+        walk(c, st.body, deeper)
         for br in st.elifs:
-          walk(br.body, deeper)
-        walk(st.elseBody, deeper)
+          walk(c, br.body, deeper)
+        walk(c, st.elseBody, deeper)
 
-    walk(s.body, false)
+    walk(c, s.body, false)
     if not ok or sites.len == 0:
       continue
     # Per-iteration delta: each site runs at most once per iteration.
@@ -2074,7 +2075,8 @@ proc whileBound(c: Ctx, s: Stmt): int64 =
     bad: bool
   var cands: Table[string, Cand]
 
-  proc classify(st: Stmt, top: bool) =
+  # Pass c along. Capturing it would copy the checker's whole state.
+  proc classify(c: Ctx, st: Stmt, top: bool) =
     if st.kind == AssignStmt and st.lhs.kind == IdentExpr:
       let v = st.lhs.sval
       var cd = cands.getOrDefault(v, Cand())
@@ -2115,15 +2117,15 @@ proc whileBound(c: Ctx, s: Stmt): int64 =
       cd.bad = true
       cands[t] = cd
     for sub in st.body:
-      classify(sub, false)
+      classify(c, sub, false)
     for br in st.elifs:
       for sub in br.body:
-        classify(sub, false)
+        classify(c, sub, false)
     for sub in st.elseBody:
-      classify(sub, false)
+      classify(c, sub, false)
 
   for st in s.body:
-    classify(st, true)
+    classify(c, st, true)
 
   var conditionWrites: HashSet[string]
   c.collectAssignedExpr(s.cond, conditionWrites)
@@ -4281,6 +4283,7 @@ proc checkBody(c: var Ctx, body: seq[Stmt]) =
   discard c.scopes.pop
 
 proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
+  watchCompile()
   case s.kind
   of VarStmt, LetStmt:
     validateOwnedType(s.typ, s.line)

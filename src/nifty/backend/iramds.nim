@@ -548,6 +548,7 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
   if module.functions.len == 0 or maxBytes < 1 or maxBytes > MaxNativeBytes:
     error("AMD64 IR requires an entry procedure and a valid code limit")
   for index, function in module.functions:
+    watchCompile()
     if function.signature.parameters.len == 0 or
         function.signature.parameters[0] != ir.AddressType or
         (index == 0 and function.signature.parameters !=
@@ -559,6 +560,7 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
     entries: seq[XLabel]
     privateBanks: seq[bool]
   for index, function in module.functions:
+    watchCompile()
     privateBanks.add(when defined(windows) and
         not defined(nimkeyNoAmdArgumentBanks):
       index > 0 and function.directOnly
@@ -1495,9 +1497,11 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
       error("Native code size exceeds limits")
   if cache == nil:
     for function in module.functions:
+      watchCompile()
       entries.add(code.label())
     emitWrapper(code, entries[0])
     for index in 0 ..< module.functions.len:
+      watchCompile()
       result.frameBytes[index] = emitOne(code, index, entries[index], nil)
     code.resolve()
     for entry in entries:
@@ -1511,6 +1515,7 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
     var cachedFns = newSeq[CachedAmd64Function](module.functions.len)
     var totalBytes = wrapperCode.code.len
     for index in 0 ..< module.functions.len:
+      watchCompile()
       let h = hashIrFunction(module, index)
       if h in cache.amd64:
         inc cache.hits
@@ -1534,6 +1539,7 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
     result.bytes.add(wrapperCode.code)
     result.offsets = newSeq[int](module.functions.len)
     for index in 0 ..< module.functions.len:
+      watchCompile()
       while result.bytes.len mod CodeAlignment != 0:
         result.bytes.add(0x90'u8)
       result.offsets[index] = result.bytes.len
@@ -1550,6 +1556,7 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
       bytes[dispAt + 3] = byte((v shr 24) and 0xFF'u32)
     patchCall32(result.bytes, wrapperDisp, result.offsets[0])
     for index in 0 ..< module.functions.len:
+      watchCompile()
       let base = result.offsets[index]
       for s in cachedFns[index].callSites:
         patchCall32(result.bytes, base + s.offset, result.offsets[s.target])
