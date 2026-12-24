@@ -50,7 +50,7 @@ thread main() =
     for r in col + 1 ..< N:
       let factor = a[r][col] / piv
       for c in col .. N:
-        a[r][c] = a[r][c] - factor * a[col][c]
+        a[r][c] -= factor * a[col][c]
 
   # Back substitution
   var x: array[N, float64]
@@ -58,10 +58,10 @@ thread main() =
   while true max N:
     var sum = a[row][N]
     for c in row + 1 ..< N:
-      sum = sum - a[row][c] * x[c]
+      sum -= a[row][c] * x[c]
     x[row] = sum / a[row][row]
     if row == 0:
       break
-    row = row - 1
+    row -= 1
 
   echo "x=", x[0], " y=", x[1], " z=", x[2]

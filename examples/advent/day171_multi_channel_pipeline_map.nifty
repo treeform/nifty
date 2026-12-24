@@ -33,7 +33,7 @@ thread main() =
   var bestVal: 0 .. 10000 = 0
   for k, v in totals:
     if grand <= 100000 - v:
-      grand = grand + v
+      grand += v
     if v > bestVal:
       bestVal = v
       bestKey = k

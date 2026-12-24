@@ -9,7 +9,7 @@ func hasCycle(adj: array[N * N, 0 .. 1]): bool =
   for u in 0 ..< N:
     for v in 0 ..< N:
       if adj[u * N + v] == 1 and indeg[v] < N:
-        indeg[v] = indeg[v] + 1
+        indeg[v] += 1
 
   var q: queue[N, 0 .. N - 1]
   for u in 0 ..< N:
@@ -20,10 +20,10 @@ func hasCycle(adj: array[N * N, 0 .. 1]): bool =
   while q.len > 0 max N:
     let u = q.pop()
     if visited < N:
-      visited = visited + 1
+      visited += 1
     for v in 0 ..< N:
       if adj[u * N + v] == 1 and indeg[v] > 0:
-        indeg[v] = indeg[v] - 1
+        indeg[v] -= 1
         if indeg[v] == 0:
           discard q.push(v)
 

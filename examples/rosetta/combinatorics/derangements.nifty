@@ -30,5 +30,5 @@ thread main() =
           if d == a or d == b or d == c:
             continue
           if a != 0 and b != 1 and c != 2 and d != 3 and count4 < 24:
-            count4 = count4 + 1
+            count4 += 1
   echo "verified !4 = ", count4

@@ -21,6 +21,6 @@ thread main() =
   for i in 1 .. 12:
     let v = ch.recv()
     if sum <= 10000 - v:
-      sum = sum + v
+      sum += v
   # (1+2+3+4) * (10 + 20 + 30) = 10 * 60 = 600
   echo "sum=", sum

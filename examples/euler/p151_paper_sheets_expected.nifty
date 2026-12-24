@@ -30,13 +30,13 @@ thread main() =
               e = 1.0
             let invCnt = 1.0 / float64(cnt)
             if a2 > 0 and a3 < 2 and a4 < 4 and a5 < 8:
-              e = e + float64(a2) * invCnt * ev[packState(a2 - 1, a3 + 1, a4 + 1, a5 + 1)]
+              e += float64(a2) * invCnt * ev[packState(a2 - 1, a3 + 1, a4 + 1, a5 + 1)]
             if a3 > 0 and a4 < 4 and a5 < 8:
-              e = e + float64(a3) * invCnt * ev[packState(a2, a3 - 1, a4 + 1, a5 + 1)]
+              e += float64(a3) * invCnt * ev[packState(a2, a3 - 1, a4 + 1, a5 + 1)]
             if a4 > 0 and a5 < 8:
-              e = e + float64(a4) * invCnt * ev[packState(a2, a3, a4 - 1, a5 + 1)]
+              e += float64(a4) * invCnt * ev[packState(a2, a3, a4 - 1, a5 + 1)]
             if a5 > 0:
-              e = e + float64(a5) * invCnt * ev[packState(a2, a3, a4, a5 - 1)]
+              e += float64(a5) * invCnt * ev[packState(a2, a3, a4, a5 - 1)]
             ev[packState(a2, a3, a4, a5)] = e
 
   let ans = ev[packState(1, 1, 1, 1)]

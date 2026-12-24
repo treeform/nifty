@@ -48,9 +48,9 @@ thread main() =
     if val != prev:
       prev = val
       if total <= MaxN - val:
-        total = total + val
+        total += val
       if taken < 30:
-        taken = taken + 1
+        taken += 1
       if taken == 30:
         break
 

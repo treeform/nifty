@@ -27,12 +27,12 @@ thread main() =
     for v in 0 ..< N:
       if parent[v] == u:
         if dp0[u] <= N - dp1[v]:
-          dp0[u] = dp0[u] + dp1[v]
+          dp0[u] += dp1[v]
         let bestChild = min2(dp0[v], dp1[v])
         if dp1[u] <= N - bestChild:
-          dp1[u] = dp1[u] + bestChild
+          dp1[u] += bestChild
     if u == 0:
       break
-    u = u - 1
+    u -= 1
 
   echo "min vertex cover = ", min2(dp0[0], dp1[0])

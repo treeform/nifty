@@ -30,7 +30,7 @@ thread main() =
         var j: 4 .. 32000 = i * i
         while j <= 31623 max 32000:
           smallComp[j] = true
-          if j <= 32000 - i: j = j + i
+          if j <= 32000 - i: j += i
           else: break
       let rem = BASE % i
       var off: 0 .. 132000 = 0
@@ -38,7 +38,7 @@ thread main() =
         off = i - rem
       while off < SPAN max 100000:
         segComp[off] = true
-        if off <= 132000 - i: off = off + i
+        if off <= 132000 - i: off += i
         else: break
 
   var total: 0 .. MAX_ANS = 0
@@ -47,6 +47,6 @@ thread main() =
       let p = BASE + off
       let inv = powMod(99999, p - 2, p)
       if total <= MAX_ANS - inv:
-        total = total + inv
+        total += inv
 
   echo "Euler #515 = ", total

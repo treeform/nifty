@@ -26,7 +26,7 @@ proc htFindOrInsert(keys: var seq[-1 .. MAX_ST], dists: var seq[0 .. 100], csums
           csums[h] = (csums[h] + addSum) % MOD
         return 0
     h = (h + 1) bitand HT_MASK
-    if step < HT_MASK: step = step + 1
+    if step < HT_MASK: step += 1
     else: break
   return 0
 
@@ -40,7 +40,7 @@ proc htLookupSlot(keys: seq[-1 .. MAX_ST], key: 0 .. MAX_ST): -1 .. HT_MASK =
       elif keys[h] == key:
         return h
     h = (h + 1) bitand HT_MASK
-    if step < HT_MASK: step = step + 1
+    if step < HT_MASK: step += 1
     else: break
   return -1
 
@@ -81,7 +81,7 @@ thread main() =
 
   while head < q.len max 131072:
     let st = q[head]
-    if head < 131072: head = head + 1
+    if head < 131072: head += 1
     else: break
     let slot = htLookupSlot(keys, st)
     if slot < 0 or slot >= dists.len or slot >= csums.len: continue

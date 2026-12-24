@@ -17,9 +17,9 @@ object QNode =
 func childIdx(cx: float64, cy: float64, x: float64, y: float64): 0 .. 3 =
   var idx: 0 .. 3 = 0
   if x >= cx:
-    idx = idx + 1
+    idx += 1
   if y >= cy:
-    idx = idx + 2
+    idx += 2
   return idx
 
 proc qtInsert(pool: var array[MaxNodes, QNode], cnt: var 1 .. MaxNodes, x: float64, y: float64) =
@@ -46,7 +46,7 @@ proc qtInsert(pool: var array[MaxNodes, QNode], cnt: var 1 .. MaxNodes, x: float
       for k in 0 ..< 4:
         if cnt < MaxNodes:
           let ni = cnt
-          cnt = cnt + 1
+          cnt += 1
           pool[ni] = QNode(ox + dx[k], oy + dy[k], h, false, 0.0, 0.0, false, [0, 0, 0, 0])
           pool[cur].ch[k] = ni
       let oldQ = childIdx(ox, oy, oldX, oldY)
@@ -68,7 +68,7 @@ func qtCount(pool: array[MaxNodes, QNode], x0: float64, y0: float64, x1: float64
       continue
     if n.hasPt and n.px >= x0 and n.px <= x1 and n.py >= y0 and n.py <= y1:
       if hits < 32:
-        hits = hits + 1
+        hits += 1
     if n.split:
       for k in 0 ..< 4:
         discard stack.push(n.ch[k])

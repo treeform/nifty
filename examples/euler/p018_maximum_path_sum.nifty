@@ -20,7 +20,7 @@ proc loadRow(tri: var array[Rows, array[Rows, 0 .. 100]], r: 0 ..< Rows,
       num = 0
       hasNum = false
       if col < Rows - 1:
-        col = col + 1
+        col += 1
   if hasNum:
     tri[r][col] = num
 

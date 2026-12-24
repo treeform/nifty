@@ -20,11 +20,11 @@ proc add2D(bit: var Bit2D, r0: 1 .. 8, c0: 1 .. 8, delta: -100 .. 100) =
         let nv = bit[r][c] + delta
         if nv >= -10000 and nv <= 10000:
           bit[r][c] = nv
-        c = c + lowbit(c)
+        c += lowbit(c)
       else:
         break
     if r <= 8:
-      r = r + lowbit(r)
+      r += lowbit(r)
     else:
       break
 

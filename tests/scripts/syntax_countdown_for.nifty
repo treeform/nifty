@@ -19,6 +19,6 @@ thread main() =
 
   var emptyHits: 0 .. 10 = 0
   for i in countdown(2, 5):
-    if emptyHits < 10: emptyHits = emptyHits + 1
+    if emptyHits < 10: emptyHits += 1
 
   echo order, " ", order2, " ", emptyHits, " ", dynDown(3, 1), " ", dynDown(1, 3)

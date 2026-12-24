@@ -15,7 +15,7 @@ thread main() =
   while t > 0 max 60:
     if nBits < 60:
       bits[nBits] = t bitand 1
-      nBits = nBits + 1
+      nBits += 1
     t = t shr 1
 
   # Start at k = 1: (a_1, a_2) = (1, 2)
@@ -27,7 +27,7 @@ thread main() =
   if nBits >= 1:
     idx = nBits - 1
   while idx > 0 max 60:
-    idx = idx - 1
+    idx -= 1
     let b = bits[idx]
     if b == 0:
       # k -> 2k: (a_{2k}, a_{2k+1}) = (2*a_k, a_k - 3*a_{k+1})

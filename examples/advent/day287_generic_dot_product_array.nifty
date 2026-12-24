@@ -6,7 +6,7 @@ func countGreater(xs: array[$N, $T], thresh: $T): 0 .. $N =
   var cnt: 0 .. $N = 0
   for i in 0 ..< $N:
     if xs[i] > thresh:
-      if cnt < $N: cnt = cnt + 1
+      if cnt < $N: cnt += 1
   return cnt
 
 thread main() =

@@ -47,7 +47,7 @@ thread main() =
     if cur < 0:
       wPartner[w] = m
       mPartner[m] = w
-      freeCount = freeCount - 1
+      freeCount -= 1
     elif wRank[w * N + m] < wRank[w * N + cur]:
       wPartner[w] = m
       mPartner[m] = w

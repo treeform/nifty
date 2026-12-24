@@ -52,12 +52,12 @@ thread main() =
       let p = parent[cur]
       if p < 0: break
       if cap[p][cur] >= bottle:
-        cap[p][cur] = cap[p][cur] - bottle
+        cap[p][cur] -= bottle
       if cap[cur][p] <= 100 - bottle:
-        cap[cur][p] = cap[cur][p] + bottle
+        cap[cur][p] += bottle
       cur = p
 
     if maxFlow <= 1000 - bottle:
-      maxFlow = maxFlow + bottle
+      maxFlow += bottle
 
   echo "maxFlow=", maxFlow

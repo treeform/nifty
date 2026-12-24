@@ -40,14 +40,14 @@ thread main() =
     let m = inbox.pop()
     if type(m) == TextMsg:
       if m.body.len <= 1000 - charCount:
-        charCount = charCount + m.body.len
+        charCount += m.body.len
     elif type(m) == AlertMsg:
       if alertSum <= 100 - m.level:
-        alertSum = alertSum + m.level
+        alertSum += m.level
       if m.tag.len <= 1000 - charCount:
-        charCount = charCount + m.tag.len
+        charCount += m.tag.len
     else:
       if pingSum <= 10000 - m.seqNo:
-        pingSum = pingSum + m.seqNo
+        pingSum += m.seqNo
 
   echo "chars=", charCount, " alertSum=", alertSum, " pingSum=", pingSum

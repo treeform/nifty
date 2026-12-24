@@ -13,8 +13,8 @@ proc countNonBouncy(x: 1 .. MAX_N): 0 .. MAX_N =
   while t > 0 max 10:
     if nDig < 10:
       digits[nDig] = t % 10
-      nDig = nDig + 1
-    t = t / 10
+      nDig += 1
+    t /= 10
   # Reverse to MSB-first
   for i in 0 ..< nDig / 2:
     let j = nDig - 1 - i
@@ -46,7 +46,7 @@ proc countNonBouncy(x: 1 .. MAX_N): 0 .. MAX_N =
             if started == 1 or d > 0:
               ns = 1
             if nxt[nt][ns][d] <= MAX_N - cur:
-              nxt[nt][ns][d] = nxt[nt][ns][d] + cur
+              nxt[nt][ns][d] += cur
     dpInc = nxt
 
   var incCnt: 0 .. MAX_N = 0
@@ -54,7 +54,7 @@ proc countNonBouncy(x: 1 .. MAX_N): 0 .. MAX_N =
     for d in 1 .. 9:
       let v = dpInc[tight][1][d]
       if incCnt <= MAX_N - v:
-        incCnt = incCnt + v
+        incCnt += v
 
   # Decreasing DP: dpDec[tight][started][lastDigit]
   var dpDec: array[2, array[2, array[10, 0 .. MAX_N]]]
@@ -83,7 +83,7 @@ proc countNonBouncy(x: 1 .. MAX_N): 0 .. MAX_N =
             if ns == 1:
               nl = d
             if nxt[nt][ns][nl] <= MAX_N - cur:
-              nxt[nt][ns][nl] = nxt[nt][ns][nl] + cur
+              nxt[nt][ns][nl] += cur
     dpDec = nxt
 
   var decCnt: 0 .. MAX_N = 0
@@ -91,7 +91,7 @@ proc countNonBouncy(x: 1 .. MAX_N): 0 .. MAX_N =
     for d in 0 .. 9:
       let v = dpDec[tight][1][d]
       if decCnt <= MAX_N - v:
-        decCnt = decCnt + v
+        decCnt += v
 
   # Overlap = numbers with all identical digits (repdigits) <= x:
   # 9 per full length < nDig, plus those of length nDig <= x.
@@ -104,7 +104,7 @@ proc countNonBouncy(x: 1 .. MAX_N): 0 .. MAX_N =
       if repVal <= MAX_N / 10 - 1:
         repVal = repVal * 10 + d
     if repVal <= x and repCnt < 100:
-      repCnt = repCnt + 1
+      repCnt += 1
 
   let sumBoth = incCnt + decCnt
   if sumBoth >= repCnt:

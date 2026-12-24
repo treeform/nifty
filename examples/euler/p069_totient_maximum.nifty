@@ -8,7 +8,7 @@ func isPrime(n: 2 .. 100): bool =
     if n % d == 0:
       return false
     if d < 100:
-      d = d + 1
+      d += 1
     else:
       break
   return true

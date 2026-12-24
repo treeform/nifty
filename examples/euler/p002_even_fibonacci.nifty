@@ -10,7 +10,7 @@ thread main() =
   var total: 0 .. 20000000 = 0
   while a <= Limit max 100:
     if a bitand 1 == 0 and total <= 20000000 - a:
-      total = total + a
+      total += a
     if b <= 10000000 - a:
       let next = a + b
       a = b

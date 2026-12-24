@@ -8,8 +8,8 @@ func digitSig(n: 1 .. 10000000): 0 .. 10000000000 =
   while x > 0 max 8:
     let d = x % 10
     if counts[d] < 8:
-      counts[d] = counts[d] + 1
-    x = x / 10
+      counts[d] += 1
+    x /= 10
   var sig: 0 .. 10000000000 = 0
   for d in 0 .. 9:
     if sig <= 999999999:

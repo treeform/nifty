@@ -17,7 +17,7 @@ thread main() =
     while i + wLen < text.len max 64:
       let idx = i + wLen
       if idx < text.len and text[idx] != 32:
-        if wLen < 64: wLen = wLen + 1
+        if wLen < 64: wLen += 1
       else:
         break
     let joined = curCol + 1 + wLen
@@ -27,7 +27,7 @@ thread main() =
       curCol = joined
     else:
       if curCol > maxCol: maxCol = curCol
-      if lines < 20: lines = lines + 1
+      if lines < 20: lines += 1
       curCol = wLen
     if curCol > maxCol: maxCol = curCol
     let nextI = i + wLen + 1

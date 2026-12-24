@@ -21,9 +21,9 @@ thread main() =
   var cnt: 0 .. 30 = 0
   for _ in 0 ..< 18:
     let v = fanIn.recv()
-    if cnt < 30: cnt = cnt + 1
+    if cnt < 30: cnt += 1
     if total <= 100000 - v:
-      total = total + v
+      total += v
 
   # sum(1..6) = 21 -> 21 * (1 + 10 + 100) = 2331
   echo "received=", cnt, " total=", total

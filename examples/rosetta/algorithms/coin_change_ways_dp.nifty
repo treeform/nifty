@@ -13,7 +13,7 @@ thread main() =
       if amt >= c:
         let add = dp[amt - c]
         if dp[amt] <= 10000 - add:
-          dp[amt] = dp[amt] + add
+          dp[amt] += add
 
   # ways(10) = 4, ways(50) = 49, ways(100) = 242
   echo "w10=", dp[10], " w50=", dp[50], " w100=", dp[100]

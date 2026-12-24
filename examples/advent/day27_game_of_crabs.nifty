@@ -20,7 +20,7 @@ thread main() =
       dest = cur - 1
     while dest == p1 or dest == p2 or dest == p3 max 4:
       if dest > 1:
-        dest = dest - 1
+        dest -= 1
       else:
         dest = 9
 

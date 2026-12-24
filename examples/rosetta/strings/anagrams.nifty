@@ -11,20 +11,20 @@ func isAnagram(a, b: string[MaxLen]): bool =
     if ch >= 65 and ch <= 90:
       let idx = ch - 65
       if counts[idx] < 64:
-        counts[idx] = counts[idx] + 1
+        counts[idx] += 1
     elif ch >= 97 and ch <= 122:
       let idx = ch - 97
       if counts[idx] < 64:
-        counts[idx] = counts[idx] + 1
+        counts[idx] += 1
   for ch in b:
     if ch >= 65 and ch <= 90:
       let idx = ch - 65
       if counts[idx] > -64:
-        counts[idx] = counts[idx] - 1
+        counts[idx] -= 1
     elif ch >= 97 and ch <= 122:
       let idx = ch - 97
       if counts[idx] > -64:
-        counts[idx] = counts[idx] - 1
+        counts[idx] -= 1
   for c in counts:
     if c != 0:
       return false

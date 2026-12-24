@@ -9,7 +9,7 @@ thread main() =
   var counts: array[MaxVal + 1, 0 .. N]
   for x in input:
     if counts[x] < N:
-      counts[x] = counts[x] + 1
+      counts[x] += 1
 
   var output: array[N, 0 .. MaxVal]
   var pos: 0 .. N = 0
@@ -18,8 +18,8 @@ thread main() =
     while c > 0 max N:
       if pos < N:
         output[pos] = v
-        pos = pos + 1
-      c = c - 1
+        pos += 1
+      c -= 1
 
   for i in 0 ..< N:
     echo output[i]

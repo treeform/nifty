@@ -22,7 +22,7 @@ thread main() =
   for i in 0 ..< steps:
     let y = (float64(i) + 0.5) * dy
     let r2 = 2.0 * v * v / g * (hMax - y)
-    volNum = volNum + pi * r2 * dy
+    volNum += pi * r2 * dy
 
   echo "Euler #317 exact*10^4 = ", (volExact * 10000.0 + 0.5).toInt
   echo "Euler #317 num*10^4   = ", (volNum * 10000.0 + 0.5).toInt

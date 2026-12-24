@@ -7,11 +7,11 @@ object ScopeGuard =
   opens: 0 .. 100
 
 proc start(g: var ScopeGuard) =
-  if g.depth < 10: g.depth = g.depth + 1
-  if g.opens < 100: g.opens = g.opens + 1
+  if g.depth < 10: g.depth += 1
+  if g.opens < 100: g.opens += 1
 
 proc end(g: var ScopeGuard) =
-  if g.depth > 0: g.depth = g.depth - 1
+  if g.depth > 0: g.depth -= 1
 
 proc guardedMax(g: var ScopeGuard, xs: array[$N, $T]): $T =
   var best = xs[0]

@@ -8,7 +8,7 @@ proc expNeg(x: float64): float64 =
   var s: float64 = 1.0
   for k in 1 .. 20:
     term = -term * x / float64(k)
-    s = s + term
+    s += term
   return s
 
 object SubInt =
@@ -38,7 +38,7 @@ thread main() =
     if s.depth == 0 or absDiff <= 3.0 * s.tol:
       total = total + fine + diff / 3.0
     else:
-      if splits < 10000: splits = splits + 1
+      if splits < 10000: splits += 1
       let nd = s.depth - 1
       let ht = s.tol * 0.5
       discard stk.push(SubInt(m, s.b, fm, s.fb, ht, nd))

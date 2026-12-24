@@ -27,11 +27,11 @@ thread main() =
   for i in 0 ..< shapes.len:
     if type(shapes[i]) == Circle:
       let r = shapes[i].r
-      total = total + pi * r * r
+      total += pi * r * r
     elif type(shapes[i]) == Rect:
-      total = total + shapes[i].w * shapes[i].h
+      total += shapes[i].w * shapes[i].h
     else:
-      total = total + 0.5 * shapes[i].base * shapes[i].height
+      total += 0.5 * shapes[i].base * shapes[i].height
 
   # pi*4 + 14 + 15 + pi*1 + 5 = 34 + 5*pi ~= 49.707963
   echo "count=", shapes.len, " area*1000=", (total * 1000.0 + 0.5).toInt()

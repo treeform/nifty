@@ -34,12 +34,12 @@ proc unite(d: var Dsu, a, b: 0 ..< N) =
     child = ra
   d.parent[child] = root
   if d.rank[root] == d.rank[child] and d.rank[root] < N:
-    d.rank[root] = d.rank[root] + 1
+    d.rank[root] += 1
   let merged = d.compSize[root] + d.compSize[child]
   if merged <= N:
     d.compSize[root] = merged
   if d.components > 1:
-    d.components = d.components - 1
+    d.components -= 1
 
 thread main() =
   var d: Dsu

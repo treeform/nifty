@@ -13,7 +13,7 @@ func lagrange(xs: array[N, float64], ys: array[N, float64], x: float64): float64
         let denom = xs[i] - xs[j]
         if denom != 0.0:
           term = term * (x - xs[j]) / denom
-    total = total + term
+    total += term
   return total
 
 thread main() =

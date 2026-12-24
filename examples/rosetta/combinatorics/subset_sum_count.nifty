@@ -13,9 +13,9 @@ thread main() =
     while s >= x max TARGET + 1:
       let prev = dp[s - x]
       if dp[s] <= 1000 - prev:
-        dp[s] = dp[s] + prev
+        dp[s] += prev
       if s > 0:
-        s = s - 1
+        s -= 1
       else:
         break
 

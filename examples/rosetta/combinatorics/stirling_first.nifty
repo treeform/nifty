@@ -19,6 +19,6 @@ thread main() =
   for k in 0 .. MaxN:
     let v = c[MaxN * (MaxN + 1) + k]
     if rowSum <= 100000 - v:
-      rowSum = rowSum + v
+      rowSum += v
 
   echo "c(8, 3) = ", c[8 * (MaxN + 1) + 3], " sum = ", rowSum

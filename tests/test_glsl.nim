@@ -20,7 +20,7 @@ thread main() =
   if score == 0:
     install(tint.id)
   if score < 99:
-    score = score + 1
+    score += 1
 """
 
 proc rejects(src, reason: string) =
@@ -32,6 +32,28 @@ proc rejects(src, reason: string) =
     check reason in e.msg
 
 suite "Nifty embedded shaders":
+  test "numeric updates use compound syntax, including vectors":
+    const source = """
+shader updates:
+  proc fragment(color: var Vec4) =
+    var i = 9
+    i += 3
+    i -= 2
+    i *= 2
+    i /= 4
+    i %= 3
+    var rgb = vec3(2.0)
+    rgb *= 2
+    rgb.x += float32(i)
+    color = vec4(rgb, 1)
+"""
+    let emitted = compileShaders(source)[0].source
+    for op in ["+=", "-=", "*=", "/=", "%="]:
+      check op in emitted
+    rejects(source.replace("i += 3", "i = i + 3"), "numeric self-update must use '+='")
+    rejects(source.replace("rgb *= 2", "rgb = rgb * 2"), "numeric self-update must use '*='")
+    rejects(source.replace("i += 3", "let flag = true\n    flag += true"), "read-only")
+
   test "uniform reflection uses declared types and stable parameter order":
     let source = """
 shader surface:
@@ -113,7 +135,9 @@ shader surface:
     check hot.syncRuntime(rt)
     check hot.program.shaders[1].id == installed
     check "smoothstep(0.5, 0.8" in hot.program.shaders[1].source
-    store.setFile("main.nifty", edited.replace("score + 1", "score + 0"))
+    let paused = edited.replace("score += 1", "score += 0")
+    check paused != edited
+    store.setFile("main.nifty", paused)
     check not hot.checkForChanges().fullRecompile
     check hot.syncRuntime(rt)
     discard rt.run()
@@ -248,7 +272,7 @@ shaderlib quad:
 shader first:
   include quad
   proc multiply(color: var Vec3) =
-    color = color * texture(tex, uv).rgb
+    color *= texture(tex, uv).rgb
   proc fragment(uv: Vec2, tex: Uniform[Sampler2D], color: var Vec4) =
     var rgb = vec3(1)
     multiply(rgb)

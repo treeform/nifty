@@ -31,11 +31,11 @@ thread main() =
       w = ((w shl 1) bitand 15) bitor bits[(start + j) bitand 15]
     if not check[w]:
       check[w] = true
-      if uniqueCnt < 16: uniqueCnt = uniqueCnt + 1
+      if uniqueCnt < 16: uniqueCnt += 1
 
   var ones: 0 .. 16 = 0
   for i in 0 .. 15:
     if bits[i] == 1 and ones < 16:
-      ones = ones + 1
+      ones += 1
 
   echo "unique=", uniqueCnt, " ones=", ones, " ok=", (uniqueCnt == 16 and ones == 8)

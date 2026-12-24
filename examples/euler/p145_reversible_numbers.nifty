@@ -32,6 +32,6 @@ thread main() =
         if term <= 10000000:
           count = term
     if total <= 10000000 - count:
-      total = total + count
+      total += count
 
   echo "Euler #145 = ", total

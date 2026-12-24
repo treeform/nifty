@@ -16,11 +16,11 @@ thread workerForward() =
       with lockB:
         with lockC:
           if acctA >= 5 and acctB <= 9995:
-            acctA = acctA - 5
-            acctB = acctB + 5
+            acctA -= 5
+            acctB += 5
           if acctB >= 3 and acctC <= 9997:
-            acctB = acctB - 3
-            acctC = acctC + 3
+            acctB -= 3
+            acctC += 3
   doneCh.send(1)
 
 thread workerBackward() =
@@ -29,8 +29,8 @@ thread workerBackward() =
       with lockB:
         with lockC:
           if acctC >= 2 and acctA <= 9998:
-            acctC = acctC - 2
-            acctA = acctA + 2
+            acctC -= 2
+            acctA += 2
   doneCh.send(1)
 
 thread main() =

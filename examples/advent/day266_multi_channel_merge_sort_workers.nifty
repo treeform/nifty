@@ -12,7 +12,7 @@ proc sort4(a: var array[4, 0 .. 100]) =
     while j > 0 max 4:
       if a[j - 1] > key:
         a[j] = a[j - 1]
-        j = j - 1
+        j -= 1
       else:
         break
     a[j] = key
@@ -42,10 +42,10 @@ thread main() =
   for k in 0 .. 7:
     if ia < 4 and (ib == 4 or (ib < 4 and a[ia] <= b[ib])):
       merged[k] = a[ia]
-      ia = ia + 1
+      ia += 1
     elif ib < 4:
       merged[k] = b[ib]
-      ib = ib + 1
+      ib += 1
 
   var sorted = true
   for i in 0 .. 6:

@@ -22,7 +22,7 @@ thread worker() =
     else:
       let p = m.x * m.y
       if acc <= 100000 - p:
-        acc = acc + p
+        acc += p
   resCh.send(acc)
 
 thread main() =

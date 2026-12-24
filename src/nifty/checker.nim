@@ -12,7 +12,7 @@
 ## parameters require an exclusive borrow before facts can attach.
 
 import std/[algorithm, strutils, tables, sets]
-import common, lexer, types, parser, semantics, progress
+import common, lexer, types, parser, semantics, progress, assignmentupdates
 
 type
   Fact = object
@@ -2854,6 +2854,8 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
       let b = c.expectVal(e.kids[1])
       rejectOpt(a, e.kids[0])
       rejectOpt(b, e.kids[1])
+      if a.kind notin {IntType, FloatType} or b.kind notin {IntType, FloatType}:
+        e.checkNumericUpdate(false)
       var fa = a
       var fb = b
       if a.kind == OpaqueType or b.kind == OpaqueType:
@@ -2873,6 +2875,7 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
             "; convert explicitly (float64(x), float32(x), or x.toInt)")
         case e.sval
         of "+", "-", "*", "/":
+          e.checkNumericUpdate(true)
           # IEEE never traps: x / 0.0 is inf, overflow is inf, 0.0 / 0.0
           # is NaN - all values, no exits. Floats carry no proofs.
           e.typ = fa
@@ -2891,6 +2894,7 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
           return e.typ
         if a.kind != IntType or b.kind != IntType:
           err(e.line, "'" & e.sval & "' needs int operands, got " & $a & " and " & $b)
+        e.checkNumericUpdate(true)
         let af = exprFact(e.kids[0])
         let bf = exprFact(e.kids[1])
         case e.sval
@@ -4382,7 +4386,12 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
           Fact(lo: s.init.sval.len, hi: s.init.sval.len)
       elif s.init.kind == IdentExpr and c.factEligibleIdent(s.init):
         c.facts[s.name & ".len"] = c.curFact(s.init.sval & ".len")
+    if s.capturedIndex:
+      c.capturedIndexFacts(s)
   of AssignStmt:
+    if s.updateOp != "" and c.expandIndexedUpdate(s):
+      c.checkStmt(s, topLevel)
+      return
     if s.lhs.kind == FieldExpr and c.expandPropertyWrite(s):
       c.checkStmt(s, topLevel)
       return

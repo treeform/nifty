@@ -14,7 +14,7 @@ thread main() =
       while m <= Limit max Limit:
         composite.incl(m)
         if m <= Limit - p:
-          m = m + p
+          m += p
         else:
           break
 
@@ -30,7 +30,7 @@ thread main() =
       if composite.contains(r):
         ok = false
         break
-      r = r / 10
+      r /= 10
     if not ok:
       continue
     # Left-truncate
@@ -40,14 +40,14 @@ thread main() =
         ok = false
         break
       if pow10 <= 100000:
-        pow10 = pow10 * 10
+        pow10 *= 10
       else:
         break
     if ok:
       if total <= 2000000 - n:
-        total = total + n
+        total += n
       if found < 20:
-        found = found + 1
+        found += 1
       if found == 11:
         break
 

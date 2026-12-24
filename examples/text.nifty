@@ -20,7 +20,7 @@ func score(s: string[20]): int =
   # Iteration is safe by construction - no index, no proof needed.
   var total = 0
   for b in s:
-    total = total + b
+    total += b
   return total
 
 thread main() =
@@ -43,6 +43,6 @@ thread main() =
       echo "pushed ", i * 10
     else:
       echo "full at ", i * 10
-    i = i + 1
+    i += 1
   if nums.len > 2:
     echo nums[0], " ", nums[2]

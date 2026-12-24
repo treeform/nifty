@@ -10,27 +10,27 @@ proc radixSort(a: var array[N, 0 .. 9999]) =
     for i in 0 ..< N:
       let d = (a[i] / exp) % 10
       if count[d] < N:
-        count[d] = count[d] + 1
+        count[d] += 1
     for d in 1 .. 9:
       let add = count[d - 1]
       if count[d] <= N - add:
-        count[d] = count[d] + add
+        count[d] += add
     var output: array[N, 0 .. 9999]
     var i: 0 .. N - 1 = N - 1
     while true max N:
       let v = a[i]
       let d = (v / exp) % 10
       if count[d] > 0:
-        count[d] = count[d] - 1
+        count[d] -= 1
         let pos = count[d]
         if pos < N:
           output[pos] = v
       if i == 0:
         break
-      i = i - 1
+      i -= 1
     a = output
     if exp <= 1000:
-      exp = exp * 10
+      exp *= 10
 
 thread main() =
   var data: array[N, 0 .. 9999] = [170, 45, 75, 90, 802, 24, 2, 66, 9999, 0]

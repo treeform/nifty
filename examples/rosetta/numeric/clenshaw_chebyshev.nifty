@@ -13,7 +13,7 @@ proc clenshawCheb(c: array[DEG + 1, float64], x: float64): float64 =
     b2 = b1
     b1 = b0
     if k > 1:
-      k = k - 1
+      k -= 1
   return x * b1 - b2 + c[0]
 
 thread main() =

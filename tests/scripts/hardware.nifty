@@ -11,7 +11,7 @@ thread main() =
   small[1] = 255
   var total: 0 .. 1020 = 0
   for i in 0 ..< 4:
-    total = total + small[i]
+    total += small[i]
   echo total
 
   let p = Pixel(r: 255, g: 128)
@@ -31,7 +31,7 @@ thread main() =
   f = f * 2.0 + 0.25
   echo f
   var g32: float32 = 0.5
-  g32 = g32 + 0.25
+  g32 += 0.25
   echo g32
 
   # Division by zero is a value, not a crash.

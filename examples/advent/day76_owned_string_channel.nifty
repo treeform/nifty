@@ -19,7 +19,7 @@ thread main() =
       break
     echo "recv: ", msg
     if count < 10:
-      count = count + 1
+      count += 1
     if totalLen <= 1000 - msg.len:
-      totalLen = totalLen + msg.len
+      totalLen += msg.len
   echo "count=", count, " totalLen=", totalLen

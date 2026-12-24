@@ -20,10 +20,10 @@ proc josephusSim(n: 1 .. 50, k: 1 .. 20): 0 .. 49 =
     var steps: 0 .. 20 = 0
     while steps < k max 1000:
       if alive[pos]:
-        steps = steps + 1
+        steps += 1
         if steps == k:
           alive[pos] = false
-          if rem > 0: rem = rem - 1
+          if rem > 0: rem -= 1
           break
       pos = (pos + 1) % n
   for i in 0 ..< n:

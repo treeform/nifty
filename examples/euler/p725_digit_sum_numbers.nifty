@@ -53,7 +53,7 @@ thread main() =
         if s >= d:
           let prev = ways[k - 1][s - d]
           if acc <= 1000 - prev:
-            acc = acc + prev
+            acc += prev
       ways[k][s] = acc
 
   # Compute C(N_DIG - 1, k) for k = 1..9 (fits easily in int64: C(2019, 9) ~ 1.5e24? Wait!)

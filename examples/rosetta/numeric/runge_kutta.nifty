@@ -29,5 +29,5 @@ thread main() =
     let k2 = dt * deriv(t + 0.5 * dt, y + 0.5 * k1)
     let k3 = dt * deriv(t + 0.5 * dt, y + 0.5 * k2)
     let k4 = dt * deriv(t + dt, y + k3)
-    y = y + (k1 + 2.0 * k2 + 2.0 * k3 + k4) / 6.0
-    t = t + dt
+    y += (k1 + 2.0 * k2 + 2.0 * k3 + k4) / 6.0
+    t += dt

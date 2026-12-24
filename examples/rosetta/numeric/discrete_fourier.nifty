@@ -18,8 +18,8 @@ thread main() =
     var im: float64 = 0.0
     for n in 0 ..< N:
       let idx = (k * n) bitand 7
-      re = re + sig[n] * cosTab[idx]
-      im = im - sig[n] * sinTab[idx]
+      re += sig[n] * cosTab[idx]
+      im -= sig[n] * sinTab[idx]
     let mag2 = re * re + im * im
     let scaled = (mag2 * 100.0 + 0.5).toInt
     echo "k=", k, " |X[k]|^2*100=", scaled

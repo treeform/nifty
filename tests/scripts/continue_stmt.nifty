@@ -9,7 +9,7 @@ thread main() =
     if i % 2 == 0:
       continue
     if oddSum <= 90:
-      oddSum = oddSum + i
+      oddSum += i
   echo "oddSum=", oddSum
 
   # 2. for-in over array with continue
@@ -24,7 +24,7 @@ thread main() =
     if x < 10:
       continue
     if bigSum <= 80:
-      bigSum = bigSum + x
+      bigSum += x
   echo "bigSum=", bigSum
 
   # 3. while ... max N must still count iterations across continue
@@ -32,8 +32,8 @@ thread main() =
   var n: 0 .. 10 = 0
   while n < 10 max 4:
     if trips < 10:
-      trips = trips + 1
+      trips += 1
     if n < 10:
-      n = n + 1
+      n += 1
     continue
   echo "trips=", trips

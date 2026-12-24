@@ -45,8 +45,8 @@ thread main() =
               discard edgeU.push(ka)
               discard edgeV.push(kb)
               if deg[ka] < 500:
-                deg[ka] = deg[ka] + 1
-            if k < LIM: k = k + 1
+                deg[ka] += 1
+            if k < LIM: k += 1
             else: break
 
   # Build CSR offsets
@@ -55,7 +55,7 @@ thread main() =
   for i in 1 .. LIM:
     start[i] = totalE
     if totalE <= MAX_EDGES - deg[i]:
-      totalE = totalE + deg[i]
+      totalE += deg[i]
   start[LIM + 1] = totalE
 
   var cur: array[120001, 0 .. MAX_EDGES]
@@ -93,7 +93,7 @@ thread main() =
               break
           if j < 160000:
             adj[j] = key
-        if i < MAX_EDGES: i = i + 1
+        if i < MAX_EDGES: i += 1
         else: break
 
   # Find triangles (p < q < r) with p + q + r <= LIM
@@ -138,10 +138,10 @@ thread main() =
           if s >= 1 and s <= LIM and not seen[s]:
             seen[s] = true
             if ans <= 10000000000 - s:
-              ans = ans + s
-        if j < MAX_EDGES: j = j + 1
+              ans += s
+        if j < MAX_EDGES: j += 1
         else: break
-      if i < MAX_EDGES: i = i + 1
+      if i < MAX_EDGES: i += 1
       else: break
 
   echo "Euler #143 = ", ans

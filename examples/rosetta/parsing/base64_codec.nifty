@@ -60,7 +60,7 @@ proc b64Encode(src: string): string =
       else:
         discard outStr.addByte(61)
     if i <= 93:
-      i = i + 3
+      i += 3
     else:
       break
   return outStr
@@ -87,7 +87,7 @@ proc b64Decode(enc: string): string =
             let b2 = (((v2 bitand 3) shl 6) bitor v3) bitand 255
             discard outStr.addByte(b2)
     if i <= 124:
-      i = i + 4
+      i += 4
     else:
       break
   return outStr

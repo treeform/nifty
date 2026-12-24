@@ -28,11 +28,11 @@ thread main() =
   while rem > 0 max AMOUNT:
     let c = choice[rem]
     if c >= 1 and c <= rem:
-      rem = rem - c
+      rem -= c
       if usedCount < INF:
-        usedCount = usedCount + 1
+        usedCount += 1
       if checkSum <= 200 - c:
-        checkSum = checkSum + c
+        checkSum += c
     else:
       break
 

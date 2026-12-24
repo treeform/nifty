@@ -38,11 +38,11 @@ proc stoneham10(pos: 10 .. MAX_V): 0 .. 10000000000 =
     let exp = pos - 1 - p3
     if exp >= 0:
       let rem = pow10Mod(exp, p3)
-      frac = frac + float64(rem) / float64(p3)
+      frac += float64(rem) / float64(p3)
       let whole = frac.toInt
-      frac = frac - float64(whole)
+      frac -= float64(whole)
     if p3 <= MAX_V / 3:
-      p3 = p3 * 3
+      p3 *= 3
     else:
       break
   let digits = (frac * 10000000000.0).toInt

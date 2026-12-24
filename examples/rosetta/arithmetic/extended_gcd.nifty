@@ -45,5 +45,5 @@ thread main() =
   let inv = extGcd(17, 3120)
   var m = inv.x % 3120
   if m < 0:
-    m = m + 3120
+    m += 3120
   echo "inv(17, 3120) = ", m

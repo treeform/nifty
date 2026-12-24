@@ -18,5 +18,5 @@ thread main() =
     state = nextRand(state)
     let top8 = (state shr 54) bitand 255
     if hiSum <= 1000000 - top8:
-      hiSum = hiSum + top8
+      hiSum += top8
   echo "final=", state, " hiSum=", hiSum

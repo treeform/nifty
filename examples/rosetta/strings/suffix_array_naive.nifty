@@ -12,8 +12,8 @@ proc cmpSuffix(s: string[16], a: 0 ..< N, b: 0 ..< N): -1 .. 1 =
       return -1
     if s[i] > s[j]:
       return 1
-    if i < N: i = i + 1
-    if j < N: j = j + 1
+    if i < N: i += 1
+    if j < N: j += 1
   if a > b:
     return -1
   if a < b:

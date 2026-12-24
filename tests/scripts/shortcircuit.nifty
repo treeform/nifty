@@ -49,6 +49,6 @@ thread main() =
   # note runs three times, then i < 3 fails and short-circuits it away.
   var i: 0 .. 5 = 0
   while i < 3 and note(20 + i, true):
-    i = i + 1
+    i += 1
   echo i
   dump()

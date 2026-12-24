@@ -17,7 +17,7 @@ proc parseUInt(s: string[64], start: 0 .. 256, stop: 0 .. 256): (0 .. 1000000)? 
         return none
       acc = acc * 10 + d
     if i < 256:
-      i = i + 1
+      i += 1
     else:
       break
   return acc
@@ -35,7 +35,7 @@ proc eqSlice(s: string[64], start: 0 .. 256, stop: 0 .. 256, target: string[16])
       if s[idx] != target[k]:
         return false
     if k < 256:
-      k = k + 1
+      k += 1
     else:
       break
   return true
@@ -49,7 +49,7 @@ proc lookupInt(cfg: string[64], key: string[16]): (0 .. 1000000)? =
       if eqPos < cfg.len and (cfg[eqPos] == '=' or cfg[eqPos] == ';'):
         break
       if eqPos < 256:
-        eqPos = eqPos + 1
+        eqPos += 1
       else:
         break
     var semiPos: 0 .. 256 = eqPos
@@ -57,7 +57,7 @@ proc lookupInt(cfg: string[64], key: string[16]): (0 .. 1000000)? =
       if semiPos < cfg.len and cfg[semiPos] == ';':
         break
       if semiPos < 256:
-        semiPos = semiPos + 1
+        semiPos += 1
       else:
         break
     if eqPos < semiPos and eqPos < cfg.len and cfg[eqPos] == '=':

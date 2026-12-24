@@ -9,19 +9,19 @@ thread main() =
     for amt in coin .. 10:
       let prev = ways[amt - coin]
       if ways[amt] <= 100 - prev:
-        ways[amt] = ways[amt] + prev
+        ways[amt] += prev
 
   # 2. Multiplication guard `if total <= MAX / mult:` proves `total * mult <= MAX`
   var total: 1 .. 10000 = 1
   for mult in [3, 7, 11, 13, 17]:
     if total <= 10000 / mult:
-      total = total * mult
+      total *= mult
 
   # 3. Subtraction lower-bound guard `if acc >= MIN + term:` proves `acc - term >= MIN`
   var acc: -1000 .. 1000 = 50
   for term in [300, 400, 500, 200]:
     if acc >= -1000 + term:
-      acc = acc - term
+      acc -= term
 
   # 4. Squaring `x * x` proves >= 0
   let d = distSq(-30, 40)

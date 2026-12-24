@@ -11,7 +11,7 @@ proc insertionRun(a: var array[N, -100 .. 100], lo: 0 .. N - 1, hi: 0 .. N) =
     while j > lo max N:
       if a[j - 1] > key:
         a[j] = a[j - 1]
-        j = j - 1
+        j -= 1
       else:
         break
     a[j] = key
@@ -23,21 +23,21 @@ proc mergeRuns(a: var array[N, -100 .. 100], tmp: var array[N, -100 .. 100], lo:
   while i < mid and j < hi and k < N max N:
     if a[i] <= a[j]:
       tmp[k] = a[i]
-      i = i + 1
+      i += 1
     else:
       tmp[k] = a[j]
-      j = j + 1
-    k = k + 1
+      j += 1
+    k += 1
   while i < mid max N:
     if k < N:
       tmp[k] = a[i]
-      k = k + 1
-    i = i + 1
+      k += 1
+    i += 1
   while j < hi max N:
     if k < N:
       tmp[k] = a[j]
-      k = k + 1
-    j = j + 1
+      k += 1
+    j += 1
   for p in lo ..< hi:
     a[p] = tmp[p]
 
@@ -52,7 +52,7 @@ thread main() =
       stop = start + Run
     insertionRun(data, start, stop)
     if start <= N - Run:
-      start = start + Run
+      start += Run
     else:
       break
 
@@ -72,11 +72,11 @@ thread main() =
         mergeRuns(data, tmp, lo, mid, hi)
       let step = size * 2
       if lo <= N - step:
-        lo = lo + step
+        lo += step
       else:
         break
     if size <= N:
-      size = size * 2
+      size *= 2
     else:
       break
 

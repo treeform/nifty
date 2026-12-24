@@ -15,7 +15,7 @@ proc cmpBig(a: array[Len, 0 .. 9], b: array[Len, 0 .. 9]): -1 .. 1 =
       return -1
     if i == 0:
       break
-    i = i - 1
+    i -= 1
   return 0
 
 proc subBig(a: var array[Len, 0 .. 9], b: array[Len, 0 .. 9]) =
@@ -47,7 +47,7 @@ proc mul100(a: var array[Len, 0 .. 9]) =
       a[i] = 0
     if i == 0:
       break
-    i = i - 1
+    i -= 1
 
 proc insertZeroBeforeLast(b: var array[Len, 0 .. 9]) =
   # Replaces trailing digit 5 with 05 (i.e. b = (b / 10) * 100 + 5)
@@ -61,7 +61,7 @@ proc insertZeroBeforeLast(b: var array[Len, 0 .. 9]) =
       b[i] = 5
     if i == 0:
       break
-    i = i - 1
+    i -= 1
 
 proc sqrtDigitSum100(n: 1 .. 100): 0 .. 1000 =
   var a: array[Len, 0 .. 9]
@@ -77,12 +77,12 @@ proc sqrtDigitSum100(n: 1 .. 100): 0 .. 1000 =
     else:
       mul100(a)
       insertZeroBeforeLast(b)
-      digits = digits + 1
+      digits += 1
 
   # b now has 102 digits: first 100 significant digits are at indices 101 down to 2
   var hiIdx: 0 .. Len - 1 = Len - 1
   while hiIdx > 0 and b[hiIdx] == 0 max Len:
-    hiIdx = hiIdx - 1
+    hiIdx -= 1
 
   var s: 0 .. 1000 = 0
   for k in 0 ..< 100:
@@ -90,7 +90,7 @@ proc sqrtDigitSum100(n: 1 .. 100): 0 .. 1000 =
       let idx = hiIdx - k
       let d = b[idx]
       if s <= 1000 - d:
-        s = s + d
+        s += d
   return s
 
 thread main() =
@@ -104,5 +104,5 @@ thread main() =
     if not isSq:
       let ds = sqrtDigitSum100(n)
       if total <= 100000 - ds:
-        total = total + ds
+        total += ds
   echo "Euler #80 = ", total

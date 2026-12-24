@@ -18,7 +18,7 @@ thread main() =
         var j: 4 .. 7100 = i * i
         while j <= 7071 max 7072:
           isComp[j] = true
-          if j <= 7100 - i: j = j + i
+          if j <= 7100 - i: j += i
           else: break
 
   var seen: seq[0 .. WORD_MAX]
@@ -49,6 +49,6 @@ thread main() =
           if (seen[w] bitand bit) == 0:
             seen[w] = seen[w] bitor bit
             if count < 5000000:
-              count = count + 1
+              count += 1
 
   echo "Euler #87 = ", count

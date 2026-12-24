@@ -15,7 +15,7 @@ thread main() =
 
   for step in 1 .. 1000:
     if nLen > dLen and count < 1000:
-      count = count + 1
+      count += 1
     var nextDen: array[MaxD, 0 .. 9]
     var nextNum: array[MaxD, 0 .. 9]
     var maxL = nLen
@@ -31,7 +31,7 @@ thread main() =
     var newDLen: 1 .. MaxD = maxL
     if carry > 0 and newDLen < MaxD:
       nextDen[newDLen] = carry
-      newDLen = newDLen + 1
+      newDLen += 1
 
     # nextNum = nextDen + den
     carry = 0
@@ -42,7 +42,7 @@ thread main() =
     var newNLen: 1 .. MaxD = newDLen
     if carry > 0 and newNLen < MaxD:
       nextNum[newNLen] = carry
-      newNLen = newNLen + 1
+      newNLen += 1
 
     num = nextNum
     den = nextDen

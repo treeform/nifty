@@ -15,7 +15,7 @@ thread main() =
     let predCov = errCov + q
     # Update
     let gain = predCov / (predCov + r)
-    est = est + gain * (meas[i] - est)
+    est += gain * (meas[i] - est)
     errCov = (1.0 - gain) * predCov
 
   echo "est*100=", (est * 100.0 + 0.5).toInt, " cov*1000=", (errCov * 1000.0 + 0.5).toInt

@@ -40,6 +40,6 @@ thread main() =
       if mag > maxGrad:
         maxGrad = mag
       if totalGrad <= 100000 - mag:
-        totalGrad = totalGrad + mag
+        totalGrad += mag
 
   echo "maxGrad=", maxGrad, " totalGrad=", totalGrad

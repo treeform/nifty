@@ -21,8 +21,8 @@ proc longestPalin(s: string[64]): string? =
             bestLen = curLen
             bestStart = lo
         if lo > 0 and hi < 63:
-          lo = lo - 1
-          hi = hi + 1
+          lo -= 1
+          hi += 1
         else:
           break
       else:
@@ -39,8 +39,8 @@ proc longestPalin(s: string[64]): string? =
             bestLen = curLen
             bestStart = lo
         if lo > 0 and hi < 63:
-          lo = lo - 1
-          hi = hi + 1
+          lo -= 1
+          hi += 1
         else:
           break
       else:

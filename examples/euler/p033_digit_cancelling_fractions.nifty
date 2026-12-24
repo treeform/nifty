@@ -25,8 +25,8 @@ thread main() =
       let d0 = den % 10
       if n0 == d1 and d0 != 0 and num * d0 == den * n1:
         if numProd <= 1000000 and denProd <= 1000000:
-          numProd = numProd * num
-          denProd = denProd * den
+          numProd *= num
+          denProd *= den
 
   let g = gcd(numProd, denProd)
   echo "Euler #33 = ", denProd / g

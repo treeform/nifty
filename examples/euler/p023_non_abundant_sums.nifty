@@ -10,9 +10,9 @@ thread main() =
     var m: 0 .. Limit = d * 2
     while m <= Limit max Limit:
       if divSum[m] <= 10000 - d:
-        divSum[m] = divSum[m] + d
+        divSum[m] += d
       if m <= Limit - d:
-        m = m + d
+        m += d
       else:
         break
 
@@ -35,5 +35,5 @@ thread main() =
   var total: 0 .. 10000000 = 0
   for n in 1 .. Limit:
     if not isSum.contains(n) and total <= 10000000 - n:
-      total = total + n
+      total += n
   echo "Euler #23 (<= 2000) = ", total

@@ -26,7 +26,7 @@ thread main() =
       var j: 4 .. 600 = i * i
       while j <= N max 500:
         isPrime[j] = false
-        j = j + i
+        j += i
 
   # "PPPPNNPPPNPPNPN" encoded as 1 = 'P', 0 = 'N' (length 15)
   let seq15: array[15, 0 .. 1] = [1, 1, 1, 1, 0, 0, 1, 1, 1, 0, 1, 1, 0, 1, 0]
@@ -55,7 +55,7 @@ thread main() =
         if prev <= MAX_NUM / mult:
           let term = prev * mult
           if moveSum <= MAX_NUM - term:
-            moveSum = moveSum + term
+            moveSum += term
       # Coming from s + 1
       if s < N:
         let prev = dp[s + 1]
@@ -65,7 +65,7 @@ thread main() =
         if prev <= MAX_NUM / mult:
           let term = prev * mult
           if moveSum <= MAX_NUM - term:
-            moveSum = moveSum + term
+            moveSum += term
       var croak: 1 .. 2 = 1
       if isPrime[s] == wantPrime:
         croak = 2
@@ -77,13 +77,13 @@ thread main() =
   var num: 0 .. MAX_NUM = 0
   for s in 1 .. N:
     if num <= MAX_NUM - dp[s]:
-      num = num + dp[s]
+      num += dp[s]
 
   # Denom = 500 * 3 * 6^14
   var den: 1 .. MAX_NUM = 1500
   for _ in 1 ..< 15:
     if den <= MAX_NUM / 6:
-      den = den * 6
+      den *= 6
 
   let g = gcd64(num, den)
   echo "Euler #329 = ", num / g, "/", den / g

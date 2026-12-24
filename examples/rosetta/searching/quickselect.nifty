@@ -14,7 +14,7 @@ proc partition(data: var array[N, 0 .. 100], lo: 0 ..< N, hi: 0 ..< N): 0 ..< N 
       data[store] = data[j]
       data[j] = tmp
       if store < N - 1:
-        store = store + 1
+        store += 1
   let tmp = data[store]
   data[store] = data[hi]
   data[hi] = tmp

@@ -34,5 +34,5 @@ thread main() =
       echo "pick id=", acts[i].id, " [", acts[i].startT, ",", acts[i].endT, "]"
       lastEnd = acts[i].endT
       if picked < N:
-        picked = picked + 1
+        picked += 1
   echo "total picked = ", picked

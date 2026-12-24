@@ -12,8 +12,8 @@ thread main() =
       let d = x % 10
       let p = pow5[d]
       if s <= 400000 - p:
-        s = s + p
-      x = x / 10
+        s += p
+      x /= 10
     if s == n and total <= 1000000 - n:
-      total = total + n
+      total += n
   echo "Euler #30 = ", total

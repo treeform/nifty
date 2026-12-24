@@ -25,12 +25,12 @@ thread main() =
   while m < 3000 max 1500:
     if isNonDivisor(m):
       if found < 124:
-        found = found + 1
+        found += 1
       if found == 124:
         answer = m
         break
     if m <= 2997:
-      m = m + 2
+      m += 2
     else:
       break
   echo "Euler #225 = ", answer

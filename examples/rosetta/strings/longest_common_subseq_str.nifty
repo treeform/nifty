@@ -31,18 +31,18 @@ thread main() =
     if i - 1 < s1.len and j - 1 < s2.len and s1[i - 1] == s2[j - 1]:
       if rLen < MAXL:
         rev[rLen] = s1[i - 1]
-        rLen = rLen + 1
-      i = i - 1
-      j = j - 1
+        rLen += 1
+      i -= 1
+      j -= 1
     elif dp[i - 1][j] >= dp[i][j - 1]:
-      i = i - 1
+      i -= 1
     else:
-      j = j - 1
+      j -= 1
 
   var lcs: string
   var k: 0 .. MAXL = rLen
   while k > 0 max MAXL:
-    k = k - 1
+    k -= 1
     discard lcs.addByte(rev[k])
 
   echo "len=", dp[n][m], " lcs=", lcs

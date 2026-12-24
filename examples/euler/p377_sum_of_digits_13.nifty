@@ -47,7 +47,7 @@ thread main() =
   var curPow: 1 .. MAX_EXP = 1
   for i in 1 .. 17:
     if curPow <= MAX_EXP / 13:
-      curPow = curPow * 13
+      curPow *= 13
     let M = pow18(T, curPow)
     total = (total + M[0][9]) % MOD
 

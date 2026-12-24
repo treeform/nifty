@@ -26,14 +26,14 @@ thread main() =
   for id in incoming:
     if enqueueUnique(sc, id):
       if accepted < 20:
-        accepted = accepted + 1
+        accepted += 1
 
   var sumIds: 0 .. 200 = 0
   var ran: 0 .. 20 = 0
   while sc.ring.len > 0 max 20:
     let t = dequeueTask(sc)
     if t.ok:
-      if ran < 20: ran = ran + 1
-      if sumIds <= 200 - t: sumIds = sumIds + t
+      if ran < 20: ran += 1
+      if sumIds <= 200 - t: sumIds += t
 
   echo "accepted=", accepted, " ran=", ran, " sumIds=", sumIds, " left=", sc.queued.len

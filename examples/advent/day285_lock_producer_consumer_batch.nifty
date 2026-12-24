@@ -18,7 +18,7 @@ thread producer() =
       if i <= COUNT:
         pushed = q.push(i)
     if pushed:
-      i = i + 1
+      i += 1
 
 thread consumer() =
   var got: 0 .. COUNT = 0
@@ -34,8 +34,8 @@ thread consumer() =
         hasItem = true
     if hasItem:
       if total <= 2000 - item:
-        total = total + item
-      got = got + 1
+        total += item
+      got += 1
   doneCh.send(total)
 
 thread main() =

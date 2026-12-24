@@ -13,18 +13,18 @@ proc lnApprox(x0: float64): float64 =
   var x = x0
   var k: -60 .. 60 = 0
   while x > 1.5 max 60:
-    x = x * 0.5
-    if k < 60: k = k + 1
+    x *= 0.5
+    if k < 60: k += 1
   while x < 0.75 max 60:
-    x = x * 2.0
-    if k > -60: k = k - 1
+    x *= 2.0
+    if k > -60: k -= 1
   let u = (x - 1.0) / (x + 1.0)
   let u2 = u * u
   var term = u
   var s = u
   for j in 1 .. 18:
-    term = term * u2
-    s = s + term / float64(2 * j + 1)
+    term *= u2
+    s += term / float64(2 * j + 1)
   return 2.0 * s + float64(k) * 0.6931471805599453
 
 proc powMod(base0: 0 .. MODP, exp0: 0 .. MAX_M, m: 1 .. MODP): 0 .. MODP =
@@ -52,9 +52,9 @@ proc solveS(n: 2 .. 10000, m: 1 .. MAX_M): 0 .. MODP =
     var lv = lnApprox(lnApprox(float64(x)) / ln2) / ln2
     var c: 0 .. 32 = 0
     while lv < targetLog and rem > 0 max 16:
-      lv = lv + 1.0
-      if c < 32: c = c + 1
-      rem = rem - 1
+      lv += 1.0
+      if c < 32: c += 1
+      rem -= 1
     ops[x] = c
     val[x] = lv
 
@@ -74,9 +74,9 @@ proc solveS(n: 2 .. 10000, m: 1 .. MAX_M): 0 .. MODP =
       for x in 3 .. n:
         if curVal[x] < curVal[bestX]:
           bestX = x
-      curVal[bestX] = curVal[bestX] + 1.0
+      curVal[bestX] += 1.0
       if curOps[bestX] < 1000:
-        curOps[bestX] = curOps[bestX] + 1
+        curOps[bestX] += 1
     var s: 0 .. MODP = 0
     for x in 2 .. n:
       let e = powMod(2, curOps[x], MODP - 1)
@@ -93,7 +93,7 @@ proc solveS(n: 2 .. 10000, m: 1 .. MAX_M): 0 .. MODP =
     var below: 0 .. 10000 = 0
     for x in 2 .. n:
       if val[x] < mid and below < 10000:
-        below = below + 1
+        below += 1
     if below < extra:
       lo = mid
     else:
@@ -102,7 +102,7 @@ proc solveS(n: 2 .. 10000, m: 1 .. MAX_M): 0 .. MODP =
   var strictlyBelow: 0 .. 10000 = 0
   for x in 2 .. n:
     if val[x] < lo and strictlyBelow < 10000:
-      strictlyBelow = strictlyBelow + 1
+      strictlyBelow += 1
   var tiesLeft: 0 .. 10000 = 0
   if extra > strictlyBelow:
     tiesLeft = extra - strictlyBelow
@@ -111,14 +111,14 @@ proc solveS(n: 2 .. 10000, m: 1 .. MAX_M): 0 .. MODP =
   for x in 2 .. n:
     var totalOps: 0 .. MAX_M = fullRounds
     if totalOps <= MAX_M - ops[x]:
-      totalOps = totalOps + ops[x]
+      totalOps += ops[x]
     if val[x] < lo:
       if totalOps < MAX_M:
-        totalOps = totalOps + 1
+        totalOps += 1
     elif val[x] <= hi and tiesLeft > 0:
-      tiesLeft = tiesLeft - 1
+      tiesLeft -= 1
       if totalOps < MAX_M:
-        totalOps = totalOps + 1
+        totalOps += 1
     let expMod = powMod(2, totalOps, MODP - 1)
     let term = powMod(x, expMod, MODP)
     total = (total + term) % MODP

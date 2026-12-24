@@ -12,13 +12,13 @@ proc claimWorker() =
     var id: 0 .. 41 = 0
     with claimLock:
       if nextTask < 40:
-        nextTask = nextTask + 1
+        nextTask += 1
         id = nextTask
     if id == 0:
       break
     let sq = id * id
     if localSum <= 50000 - sq:
-      localSum = localSum + sq
+      localSum += sq
   sumCh.send(localSum)
 
 thread w1() =
@@ -38,7 +38,7 @@ thread main() =
   for _ in 0 ..< 4:
     let part = sumCh.recv()
     if total <= 200000 - part:
-      total = total + part
+      total += part
 
   # sum(k^2, k=1..40) = 40*41*81/6 = 22140
   echo "sumSquares(1..40) = ", total

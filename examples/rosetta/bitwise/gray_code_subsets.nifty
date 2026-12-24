@@ -23,14 +23,14 @@ thread main() =
 
     if (nxtGray bitand diff) != 0:
       if curSum <= 400 - weights[bitIdx]:
-        curSum = curSum + weights[bitIdx]
+        curSum += weights[bitIdx]
     else:
       if curSum >= weights[bitIdx]:
-        curSum = curSum - weights[bitIdx]
+        curSum -= weights[bitIdx]
 
     curGray = nxtGray
     if totalOfSums <= 10000 - curSum:
-      totalOfSums = totalOfSums + curSum
+      totalOfSums += curSum
 
   # Each element appears in 8 of the 16 subsets -> 8 * (10+20+30+40) = 800
   echo "singleBit=", singleBitOk, " totalOfSums=", totalOfSums

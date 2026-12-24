@@ -14,7 +14,7 @@ thread main() =
       var m: 0 .. 200 = p * p
       while m <= Limit max Limit:
         isComp.incl(m)
-        m = m + p
+        m += p
 
   var ways: array[Limit + 1, 0 .. 1000000]
   ways[0] = 1
@@ -25,7 +25,7 @@ thread main() =
         if s >= p:
           let add = ways[s - p]
           if ways[s] <= 1000000 - add:
-            ways[s] = ways[s] + add
+            ways[s] += add
 
   var answer: 0 .. Limit = 0
   for n in 2 .. Limit:

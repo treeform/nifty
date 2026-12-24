@@ -12,15 +12,15 @@ proc sameField(c: var Counter) =
   # The loop bound is rewritten inside the loop.
   for i in 0 ..< 20:
     if c.total < c.limit and c.total < 1000 and c.limit > -50:
-      c.total = c.total + 3
+      c.total += 3
       if c.total > 6:
-        c.limit = c.limit - 1
+        c.limit -= 1
 
 proc otherField(c: var Counter) =
   # Writes land beside the bound, never on it.
   for i in 0 ..< 20:
     if c.total < c.limit and c.total < 1000:
-      c.total = c.total + 3
+      c.total += 3
 
 proc indexedField(c: var Counter) =
   # A variable index reaches the element that is read every time.
@@ -43,14 +43,14 @@ proc bytes(text: var string, mark: var Counter) =
   for i in 0 ..< text.len:
     if i < text.len and mark.total < 1000 and text.len < 100:
       text[i] = 65 + i % 26
-      mark.total = mark.total + text.len
+      mark.total += text.len
 
 proc globals() =
   for i in 0 ..< 40:
     if shared[0] < 1000 and sharedLimit < 1000:
       shared[i] = shared[0] + sharedLimit
       if i == 1:
-        sharedLimit = sharedLimit + 5
+        sharedLimit += 5
 
 proc locals(): 0 .. 400000 =
   var values: array[40, 0 .. 100000]

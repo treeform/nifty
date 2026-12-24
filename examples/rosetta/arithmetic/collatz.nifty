@@ -18,7 +18,7 @@ func hailstoneLength(start: 1 .. 10000): 1 .. 501 =
       if n <= 33333333:
         n = 3 * n + 1
     if steps <= MaxSteps:
-      steps = steps + 1
+      steps += 1
   return steps
 
 thread main() =

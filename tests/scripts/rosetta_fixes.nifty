@@ -32,10 +32,10 @@ thread main() =
   var sum: 0 .. 20 = 0
   while true max Base + 1:
     if sum <= 16:
-      sum = sum + c
+      sum += c
     if c == 0:
       break
-    c = c - 1
+    c -= 1
   echo "sum=", sum
 
   # 3. .len narrowing on var bounded string and seq parameters.

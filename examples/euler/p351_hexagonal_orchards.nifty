@@ -21,8 +21,8 @@ thread main() =
         if j < phi.len:
           let dec = phi[j] / i
           if phi[j] >= dec:
-            phi[j] = phi[j] - dec
-        if j <= S: j = j + i
+            phi[j] -= dec
+        if j <= S: j += i
         else: break
 
   var pre: seq[0 .. MAX_SUM]
@@ -30,7 +30,7 @@ thread main() =
   var runSum: 0 .. MAX_SUM = 0
   for i in 1 .. S:
     if i < phi.len and runSum <= MAX_SUM - phi[i]:
-      runSum = runSum + phi[i]
+      runSum += phi[i]
     discard pre.push(runSum)
 
   # memo[k] stores Phi(N / k) for k >= 1 where N / k > S
@@ -55,14 +55,14 @@ thread main() =
         if idx >= 1 and idx <= MAXK: phiQ = memo[idx]
       if span <= 1000:
         let sub = span * phiQ
-        if res >= sub: res = res - sub
+        if res >= sub: res -= sub
       elif phiQ <= 50000000000:
         let sub = span * phiQ
-        if res >= sub: res = res - sub
+        if res >= sub: res -= sub
       if r < N: l = r + 1
       else: break
     memo[k] = res
-    if k > 1: k = k - 1
+    if k > 1: k -= 1
     else: break
 
   let totalPts: 0 .. MAX_SUM = N * (N + 1) / 2

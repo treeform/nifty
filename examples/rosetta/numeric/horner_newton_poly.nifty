@@ -14,6 +14,6 @@ thread main() =
       dp = dp * x + p
       p = p * x + coeffs[i]
     if dp > 0.0000001 or dp < -0.0000001:
-      x = x - p / dp
+      x -= p / dp
 
   echo "root*10^8 = ", (x * 100000000.0 + 0.5).toInt

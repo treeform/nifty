@@ -35,7 +35,7 @@ proc binomSmall(n: 0 .. P - 1, k: 0 .. P - 1): 0 .. P - 1 =
       let term = diff % P
       num = (num * term) % P
     den = (den * (i % P)) % P
-    if i < 100000: i = i + 1
+    if i < 100000: i += 1
     else: break
   let invDen = powMod(den, P - 2, P)
   return (num * invDen) % P
@@ -47,8 +47,8 @@ proc binomLucas(n0: 0 .. N_VAL, k0: 0 .. N_VAL): 0 .. P - 1 =
   while n > 0 or k > 0 max 4:
     let b = binomSmall(n % P, k % P)
     res = (res * b) % P
-    n = n / P
-    k = k / P
+    n /= P
+    k /= P
   return res
 
 thread main() =

@@ -17,7 +17,7 @@ thread main() =
       if y >= 1:
         let fromBelow = dp[x][y - 1]
         if ways <= 100000 - fromBelow:
-          ways = ways + fromBelow
+          ways += fromBelow
       dp[x][y] = ways
 
   echo "C4=", dp[4][4], " C7=", dp[7][7], " C10=", dp[10][10]

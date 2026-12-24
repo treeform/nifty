@@ -20,6 +20,6 @@ thread main() =
       let areaMod = (((m * n) % 84) * diff) % 84
       if areaMod != 0:
         if exceptions < 10000:
-          exceptions = exceptions + 1
+          exceptions += 1
 
   echo "Euler #218 = ", exceptions

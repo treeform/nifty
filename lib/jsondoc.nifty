@@ -61,7 +61,7 @@ proc jsonDocumentBody(text: string, doc: var JsonDocument, error: var JsonError,
     if byte <= 32 and (byte == 32 or byte == 9 or byte == 10 or byte == 13):
       if position >= 9223372036854775807:
         return jsonFail(error, position, JsonSyntaxError, "JSON offset overflow")
-      position = position + 1
+      position += 1
     else:
       var state = -1
       var consumed = false
@@ -78,7 +78,7 @@ proc jsonDocumentBody(text: string, doc: var JsonDocument, error: var JsonError,
           discard frames.pop()
           if position >= 9223372036854775807:
             return jsonFail(error, position, JsonSyntaxError, "JSON offset overflow")
-          position = position + 1
+          position += 1
           consumed = true
         elif state == 2 or state == 7:
           if byte != 44:
@@ -89,7 +89,7 @@ proc jsonDocumentBody(text: string, doc: var JsonDocument, error: var JsonError,
             frames[top].state = 4
           if position >= 9223372036854775807:
             return jsonFail(error, position, JsonSyntaxError, "JSON offset overflow")
-          position = position + 1
+          position += 1
           consumed = true
         elif state == 3 or state == 4:
           if byte != 34:
@@ -108,7 +108,7 @@ proc jsonDocumentBody(text: string, doc: var JsonDocument, error: var JsonError,
           frames[top].state = 6
           if position >= 9223372036854775807:
             return jsonFail(error, position, JsonSyntaxError, "JSON offset overflow")
-          position = position + 1
+          position += 1
           consumed = true
       elif rootDone:
         return jsonFail(error, position, JsonSyntaxError, "Trailing JSON content")
@@ -125,7 +125,7 @@ proc jsonDocumentBody(text: string, doc: var JsonDocument, error: var JsonError,
             node.kind = JsonDocObject
           if position >= 9223372036854775807:
             return jsonFail(error, position, JsonSyntaxError, "JSON offset overflow")
-          position = position + 1
+          position += 1
         elif byte == 34:
           let begin = doc.bytes.len
           let next = jsonAppendString(text, position, doc.bytes, error)
@@ -148,17 +148,17 @@ proc jsonDocumentBody(text: string, doc: var JsonDocument, error: var JsonError,
           node.boolean = true
           if position > 9223372036854775803:
             return jsonFail(error, position, JsonSyntaxError, "JSON offset overflow")
-          position = position + 4
+          position += 4
         elif byte == 102 and jsonLiteral(text, position, "false"):
           node.kind = JsonDocBool
           if position > 9223372036854775802:
             return jsonFail(error, position, JsonSyntaxError, "JSON offset overflow")
-          position = position + 5
+          position += 5
         elif byte == 110 and jsonLiteral(text, position, "null"):
           node.kind = JsonDocNull
           if position > 9223372036854775803:
             return jsonFail(error, position, JsonSyntaxError, "JSON offset overflow")
-          position = position + 4
+          position += 4
         else:
           return jsonFail(error, position, JsonSyntaxError, "Expected JSON value")
         let id = doc.nodes.len

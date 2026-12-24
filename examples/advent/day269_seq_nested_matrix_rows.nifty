@@ -24,8 +24,8 @@ thread main() =
   for r in 0 ..< mat.len:
     for c in 0 ..< mat[r].len:
       let v = mat[r][c]
-      if total <= 2000 - v: total = total + v
-      if r == c and diag <= 500 - v: diag = diag + v
+      if total <= 2000 - v: total += v
+      if r == c and diag <= 500 - v: diag += v
 
   var mutVal: 0 .. 100 = 0
   if mat.len >= 2:

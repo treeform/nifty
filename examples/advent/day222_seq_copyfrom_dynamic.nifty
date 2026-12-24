@@ -16,11 +16,11 @@ thread main() =
   var origSum: 0 .. 10000 = 0
   for i in 0 ..< orig.len:
     if origSum <= 10000 - orig[i]:
-      origSum = origSum + orig[i]
+      origSum += orig[i]
 
   var cloneSum: 0 .. 10000 = 0
   for i in 0 ..< clone.len:
     if cloneSum <= 10000 - clone[i]:
-      cloneSum = cloneSum + clone[i]
+      cloneSum += clone[i]
 
   echo "origLen=", orig.len, " origSum=", origSum, " cloneLen=", clone.len, " cloneSum=", cloneSum

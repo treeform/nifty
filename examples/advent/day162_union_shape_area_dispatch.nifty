@@ -45,7 +45,7 @@ thread main() =
   var maxArea: float64 = 0.0
   for i in 0 ..< 6:
     let a = shapeArea(shapes[i])
-    totalArea = totalArea + a
+    totalArea += a
     if a > maxArea:
       maxArea = a
 

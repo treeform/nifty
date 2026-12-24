@@ -29,21 +29,21 @@ thread main() =
           if n > LIM:
             break
           if counts[n] < 5000:
-            counts[n] = counts[n] + 1
+            counts[n] += 1
           if k < 1000:
-            k = k + 1
+            k += 1
           else:
             break
         if a < LIM:
-          a = a + 1
+          a += 1
         else:
           break
       if b < 200:
-        b = b + 1
+        b += 1
       else:
         break
     if c < 100:
-      c = c + 1
+      c += 1
     else:
       break
 

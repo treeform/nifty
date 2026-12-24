@@ -50,6 +50,6 @@ thread main() =
     let p = prev[cur]
     if p < 0: break
     cur = p
-    if hops < 6: hops = hops + 1
+    if hops < 6: hops += 1
 
   echo "dist4=", dist[4], " dist5=", dist[5], " hops4=", hops

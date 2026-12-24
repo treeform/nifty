@@ -13,24 +13,24 @@ thread main() =
     let b0 = bytes[i]
     if (b0 bitand 128) == 0:
       echo "cp = ", b0
-      i = i + 1
+      i += 1
     elif (b0 bitand 224) == 192 and i + 1 < N:
       let b1 = bytes[i + 1]
       let cp = ((b0 bitand 31) shl 6) bitor (b1 bitand 63)
       echo "cp = ", cp
-      i = i + 2
+      i += 2
     elif (b0 bitand 240) == 224 and i + 2 < N:
       let b1 = bytes[i + 1]
       let b2 = bytes[i + 2]
       let cp = ((b0 bitand 15) shl 12) bitor ((b1 bitand 63) shl 6) bitor (b2 bitand 63)
       echo "cp = ", cp
-      i = i + 3
+      i += 3
     elif (b0 bitand 248) == 240 and i + 3 < N:
       let b1 = bytes[i + 1]
       let b2 = bytes[i + 2]
       let b3 = bytes[i + 3]
       let cp = ((b0 bitand 7) shl 18) bitor ((b1 bitand 63) shl 12) bitor ((b2 bitand 63) shl 6) bitor (b3 bitand 63)
       echo "cp = ", cp
-      i = i + 4
+      i += 4
     else:
       break

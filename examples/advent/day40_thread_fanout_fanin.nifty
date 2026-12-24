@@ -17,7 +17,7 @@ func collatzLen(start: 1 .. 1000): 1 .. 500 =
       else:
         break
     if steps < 500:
-      steps = steps + 1
+      steps += 1
   return steps
 
 var jobs: channel[32, 0 .. 1000]
@@ -45,5 +45,5 @@ thread main() =
   for i in 0 ..< 16:
     let r = results.recv()
     if totalSteps <= 10000 - r:
-      totalSteps = totalSteps + r
+      totalSteps += r
   echo "total Collatz steps (1..16) = ", totalSteps

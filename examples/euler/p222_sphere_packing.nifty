@@ -27,7 +27,7 @@ thread main() =
   for i in 0 ..< 20:
     let s = float64(order[i] + order[i + 1])
     let dz = mySqrt(200.0 * s - 10000.0)
-    lengthMm = lengthMm + dz
+    lengthMm += dz
 
   let um = (lengthMm * 1000.0 + 0.5).toInt
   echo "Euler #222 = ", um

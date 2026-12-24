@@ -33,9 +33,9 @@ proc countDigit(n: 0 .. MAX_N, d: 1 .. 9): 0 .. MAX_F =
     else:
       add = hf + factor
     if res <= MAX_F - add:
-      res = res + add
+      res += add
     if factor <= MAX_N / 10:
-      factor = factor * 10
+      factor *= 10
     else:
       break
   return res
@@ -53,7 +53,7 @@ thread main() =
         continue
       if iv.lo == iv.hi:
         if fLo == iv.lo and grandTotal <= MAX_ANS - iv.lo:
-          grandTotal = grandTotal + iv.lo
+          grandTotal += iv.lo
         continue
       let mid = (iv.lo + iv.hi) / 2
       discard stk.push(Interval(iv.lo, mid))

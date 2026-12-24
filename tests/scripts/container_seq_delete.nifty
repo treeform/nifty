@@ -27,12 +27,12 @@ thread main() =
 
   var fSum: 0 .. 500 = 0
   for i in 0 ..< fs.len:
-    if fSum <= 500 - fs[i]: fSum = fSum + fs[i]
+    if fSum <= 500 - fs[i]: fSum += fs[i]
   var dSum: 0 .. 500 = 0
   for i in 0 ..< ds.len:
-    if dSum <= 500 - ds[i]: dSum = dSum + ds[i]
+    if dSum <= 500 - ds[i]: dSum += ds[i]
   var oLen: 0 .. 100 = 0
   for i in 0 ..< owned.len:
-    if oLen <= 100 - owned[i].len: oLen = oLen + owned[i].len
+    if oLen <= 100 - owned[i].len: oLen += owned[i].len
 
   echo fs.len, " ", fSum, " ", ds.len, " ", dSum, " ", owned.len, " ", oLen

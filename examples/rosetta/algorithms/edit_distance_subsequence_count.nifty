@@ -16,7 +16,7 @@ proc countSubseq(src: string[32], pat: string[16]): 0 .. 10000 =
       if src[i0] == pat[j0]:
         let add = dp[i0][j0]
         if ways <= 10000 - add:
-          ways = ways + add
+          ways += add
       dp[i0 + 1][j0 + 1] = ways
 
   if src.len <= 32 and pat.len <= 16:

@@ -5,7 +5,7 @@
 proc isqrt(n: 1 .. 1000): 1 .. 32 =
   var r: 1 .. 32 = 1
   while r < 32 and (r + 1) * (r + 1) <= n max 32:
-    r = r + 1
+    r += 1
   return r
 
 proc cfPeriod(n: 2 .. 1000): 0 .. 200 =
@@ -32,7 +32,7 @@ proc cfPeriod(n: 2 .. 1000): 0 .. 200 =
     if na < 1 or na > 1000:
       break
     a = na
-    period = period + 1
+    period += 1
     if a == 2 * a0:
       break
   return period

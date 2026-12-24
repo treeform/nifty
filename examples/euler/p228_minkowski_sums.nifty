@@ -18,7 +18,7 @@ proc minkowskiSides(lo: 3 .. MAX_N, hi: 3 .. MAX_N): 0 .. 1000000 =
         let sub = cur / p
         if cur >= sub:
           phi[m] = cur - sub
-        m = m + p
+        m += p
 
   var hasDiv: array[MAX_N + 1, bool]
   for n in lo .. hi:
@@ -29,13 +29,13 @@ proc minkowskiSides(lo: 3 .. MAX_N, hi: 3 .. MAX_N): 0 .. 1000000 =
         let q = n / d
         if q <= MAX_N:
           hasDiv[q] = true
-      if d < MAX_N: d = d + 1
+      if d < MAX_N: d += 1
       else: break
 
   var total: 0 .. 1000000 = 0
   for d in 1 .. hi:
     if hasDiv[d] and total <= 1000000 - phi[d]:
-      total = total + phi[d]
+      total += phi[d]
   return total
 
 thread main() =

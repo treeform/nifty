@@ -41,6 +41,6 @@ thread main() =
   var sumVals: 0 .. 1000 = 0
   for i in 0 ..< ss.n:
     if sumVals <= 1000 - ss.dense[i]:
-      sumVals = sumVals + ss.dense[i]
+      sumVals += ss.dense[i]
 
   echo "len=", ss.n, " has23=", ssContains(ss, 23), " has14=", ssContains(ss, 14), " sum=", sumVals

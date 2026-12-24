@@ -9,7 +9,7 @@ proc ethiopianMul(a0: 0 .. 10000, b0: 0 .. 10000): 0 .. 100000000 =
   while b > 0 max 16:
     if (b bitand 1) == 1:
       if acc <= 100000000 - a:
-        acc = acc + a
+        acc += a
     b = b shr 1
     if b > 0:
       if a <= 50000000:

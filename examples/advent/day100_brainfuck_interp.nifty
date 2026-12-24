@@ -31,10 +31,10 @@ thread main() =
     let op = prog[ip]
     if op == 62:
       if dp < TapeSize - 1:
-        dp = dp + 1
+        dp += 1
     elif op == 60:
       if dp > 0:
-        dp = dp - 1
+        dp -= 1
     elif op == 43:
       tape[dp] = (tape[dp] + 1) % 256
     elif op == 45:
@@ -53,6 +53,6 @@ thread main() =
       if tape[dp] != 0:
         ip = jump[ip]
     if ip < ProgCap:
-      ip = ip + 1
+      ip += 1
 
   echo "BF output = ", outStr

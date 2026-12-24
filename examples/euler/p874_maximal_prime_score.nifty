@@ -18,7 +18,7 @@ thread main() =
         var j: 4 .. 81000 = i * i
         while j < 80000 max 80000:
           isComp[j] = true
-          if j <= 81000 - i: j = j + i
+          if j <= 81000 - i: j += i
           else: break
 
   if primes.len > K:

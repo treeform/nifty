@@ -24,14 +24,14 @@ thread main() =
 
   for start in 0 ..< Cells:
     if grid[start] == 1 and not vis.contains(start):
-      if islands < Cells: islands = islands + 1
+      if islands < Cells: islands += 1
       var q: queue[Cells, 0 .. Cells - 1]
       vis.incl(start)
       discard q.push(start)
       var area: 0 .. Cells = 0
       while q.len > 0 max Cells:
         let u = q.pop()
-        if area < Cells: area = area + 1
+        if area < Cells: area += 1
         let ux = u % W
         let uy = u / W
         for d in 0 ..< 4:

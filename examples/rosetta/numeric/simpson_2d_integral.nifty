@@ -23,7 +23,7 @@ thread main() =
     for j in 0 .. M:
       let y = float64(j) * h
       let wy = simpsonWeight(j)
-      sum = sum + wx * wy * f(x, y)
+      sum += wx * wy * f(x, y)
 
   let integral = sum * (h / 3.0) * (h / 3.0)
   echo "integral*10^6 = ", (integral * 1000000.0 + 0.5).toInt

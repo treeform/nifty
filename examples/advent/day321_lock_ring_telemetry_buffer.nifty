@@ -21,9 +21,9 @@ proc pushReadings(base: 10 .. 20) =
       tel.ring[tel.head] = val
       tel.head = (tel.head + 1) % 8
       if tel.count < 100:
-        tel.count = tel.count + 1
+        tel.count += 1
       if tel.sumAll <= 10000 - val:
-        tel.sumAll = tel.sumAll + val
+        tel.sumAll += val
   doneCh.send(1)
 
 thread sensorA() =

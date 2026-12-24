@@ -29,6 +29,6 @@ thread main() =
         w[i1] = merged
         active[i2] = false
         if totalBits <= 10000 - merged:
-          totalBits = totalBits + merged
+          totalBits += merged
 
   echo "huffmanBits=", totalBits

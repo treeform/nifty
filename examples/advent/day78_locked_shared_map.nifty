@@ -34,5 +34,5 @@ thread main() =
       if tally.contains(b):
         let v = tally[b]
         if grandTotal <= 5000 - v:
-          grandTotal = grandTotal + v
+          grandTotal += v
   echo "grandTotal = ", grandTotal

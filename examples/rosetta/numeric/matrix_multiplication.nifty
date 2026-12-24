@@ -18,7 +18,7 @@ proc matMul(
       for k in 0 ..< K:
         let prod = a[i][k] * b[k][j]
         if acc >= -90000 and acc <= 90000:
-          acc = acc + prod
+          acc += prod
       c[i][j] = acc
 
 thread main() =

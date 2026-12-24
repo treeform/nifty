@@ -19,7 +19,7 @@ thread main() =
     let raw = pos + mv
     if raw < 0 or raw >= DIAL:
       if zeroCross < 100:
-        zeroCross = zeroCross + 1
+        zeroCross += 1
     pos = wrapDial(raw)
 
   echo "finalPos=", pos, " wraps=", zeroCross

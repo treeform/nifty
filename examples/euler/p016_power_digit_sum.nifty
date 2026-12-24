@@ -17,10 +17,10 @@ thread main() =
       carry = v / 10
     if carry == 1 and size < MaxDigits:
       digits[size] = 1
-      size = size + 1
+      size += 1
 
   var total: 0 .. 3000 = 0
   for i in 0 ..< size:
     if total <= 3000 - digits[i]:
-      total = total + digits[i]
+      total += digits[i]
   echo "Euler #16 = ", total

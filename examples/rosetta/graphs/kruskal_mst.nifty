@@ -43,8 +43,8 @@ thread main() =
     if ru != rv:
       parent[ru] = rv
       if mstWeight <= 1000 - e.w:
-        mstWeight = mstWeight + e.w
+        mstWeight += e.w
       if chosen < V:
-        chosen = chosen + 1
+        chosen += 1
 
   echo "MST edges=", chosen, " total weight=", mstWeight

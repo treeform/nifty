@@ -40,6 +40,6 @@ thread main() =
           c2 = k4
         let add = c1 + c2
         if total <= 100000 - add:
-          total = total + add
+          total += add
 
   echo "Euler #91 = ", total

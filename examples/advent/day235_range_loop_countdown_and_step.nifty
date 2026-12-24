@@ -16,7 +16,7 @@ thread main() =
     if v % 4 == 0:
       continue
     if sumA <= 500 - v:
-      sumA = sumA + v
+      sumA += v
 
   # Reverse scan from last index to 0, finding first pair summing to 27
   var foundL: -1 .. 9 = -1
@@ -42,6 +42,6 @@ thread main() =
       if x + y > 7:
         break
       if cells < 100:
-        cells = cells + 1
+        cells += 1
 
   echo "sumA=", sumA, " pair=", foundL, ",", foundR, " cells=", cells

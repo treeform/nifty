@@ -45,7 +45,7 @@ proc parseRequest(raw: string): HttpRequest? =
       elif sp2 < 0:
         sp2 = i
         break
-    if i < 1000000: i = i + 1
+    if i < 1000000: i += 1
     else: break
   if sp1 <= 0 or sp2 <= sp1 + 1:
     return none
@@ -55,7 +55,7 @@ proc parseRequest(raw: string): HttpRequest? =
   while k < sp1 max 1000000:
     if k < raw.len:
       discard req.method.addByte(raw[k])
-    if k < 1000000: k = k + 1
+    if k < 1000000: k += 1
     else: break
 
   var qPos: -1 .. 1000000 = -1
@@ -64,7 +64,7 @@ proc parseRequest(raw: string): HttpRequest? =
     if k < raw.len and raw[k] == 63:
       qPos = k
       break
-    if k < 1000000: k = k + 1
+    if k < 1000000: k += 1
     else: break
 
   let pathStop: 0 .. 1000000 = if qPos >= 0: qPos else: sp2
@@ -72,7 +72,7 @@ proc parseRequest(raw: string): HttpRequest? =
   while k < pathStop max 1000000:
     if k < raw.len:
       discard req.path.addByte(raw[k])
-    if k < 1000000: k = k + 1
+    if k < 1000000: k += 1
     else: break
 
   if qPos >= 0 and qPos < 1000000:
@@ -80,7 +80,7 @@ proc parseRequest(raw: string): HttpRequest? =
     while k < sp2 max 1000000:
       if k < raw.len:
         discard req.query.addByte(raw[k])
-      if k < 1000000: k = k + 1
+      if k < 1000000: k += 1
       else: break
 
   let hdrEnd = cstr.findSubstr(raw, "\r\n\r\n", 0)
@@ -88,7 +88,7 @@ proc parseRequest(raw: string): HttpRequest? =
     k = hdrEnd + 4
     while k < raw.len max 1000000:
       discard req.body.addByte(raw[k])
-      if k < 1000000: k = k + 1
+      if k < 1000000: k += 1
       else: break
   return req
 

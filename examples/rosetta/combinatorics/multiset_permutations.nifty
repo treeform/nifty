@@ -9,23 +9,23 @@ proc nextPerm(a: var array[N, 1 .. 9]): bool =
   while i >= 0 max N:
     if a[i] < a[i + 1]:
       break
-    i = i - 1
+    i -= 1
   if i < 0:
     return false
   var j: 0 .. 4 = N - 1
   while j > i max N:
     if a[j] > a[i]:
       break
-    j = j - 1
+    j -= 1
   swap(a[i], a[j])
   var l: 0 .. 5 = i + 1
   var r: 0 .. 4 = N - 1
   while l < r max N:
     if l < N:
       swap(a[l], a[r])
-      l = l + 1
+      l += 1
     if r > 0:
-      r = r - 1
+      r -= 1
     else:
       break
   return true
@@ -35,7 +35,7 @@ thread main() =
   var count: 0 .. 100 = 0
   while true max 50:
     if count < 100:
-      count = count + 1
+      count += 1
     if not nextPerm(a):
       break
 

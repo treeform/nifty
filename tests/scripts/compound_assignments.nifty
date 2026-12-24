@@ -1,0 +1,103 @@
+# All five integer operators, float arithmetic, loop proofs and target order.
+object Vector =
+  x: float64
+  y: float64
+
+object Node =
+  point: Vector
+  amount: float64
+
+object Row =
+  values: array[2, float64]
+
+func getPosition(n: Node): Vector =
+  return n.point
+
+proc setPosition(n: var Node, p: Vector) =
+  n.point = p
+
+func getValue(n: Node): float64 =
+  return n.amount
+
+proc setValue(n: var Node, v: float64) =
+  n.amount = v
+
+proc pick(calls: var 0 .. 10): 0 .. 1 =
+  if calls < 10:
+    calls += 1
+  return 0
+
+proc operand(calls: var 0 .. 10): float64 =
+  if calls < 10:
+    calls += 1
+  return 3.0
+
+proc redirect(index: var 0 .. 1): float64 =
+  index = 1
+  return 2.0
+
+proc increment(value: var 0 .. 100) =
+  if value < 100:
+    value += 1
+
+proc updateRow(rows: var seq[Row], index: 0 .. 2,
+               calls: var 0 .. 10): float64 =
+  if index < rows.len:
+    rows[index].values[pick(calls)] += 5.0
+    return rows[index].values[0]
+  return 0.0
+
+thread main() =
+  var i: 0 .. 100 = 10
+  i += 5
+  i -= 3
+  i *= 4
+  i /= 2
+  i %= 5
+  increment(i)
+  echo i
+  var total: 0 .. 100 = 0
+  for k in 0 ..< 4:
+    total += k
+  while i > 0:
+    i -= 1
+  var divisor: 0 .. 64 = 64
+  while divisor > 0:
+    divisor /= 2
+  echo total, ",", i, ",", divisor
+  var f: float32 = 8.0
+  f +=
+    2.0
+  f -= 1.0; f *= 2.0; f /= 3.0
+  echo f
+  var numbers: array[2, float64]
+  numbers[0] = 10.0
+  var calls: 0 .. 10 = 0
+  numbers[pick(calls)] += operand(calls)
+  echo numbers[0], ",", calls
+  var index: 0 .. 1 = 0
+  numbers[index] *= redirect(index)
+  echo numbers[0], ",", numbers[1], ",", index
+  var nodes: array[2, Node]
+  nodes[pick(calls)].position.y += operand(calls)
+  nodes[pick(calls)].value += operand(calls)
+  nodes[0].position.y *= 4.0
+  nodes[0].value /= 2.0
+  echo nodes[0].position.y, ",", nodes[0].value, ",", calls
+  var data: seq[float64]
+  discard data.add(10.0)
+  if data.len > 0:
+    data[0] -= 2.0
+    echo data[0]
+  var scores: table[0 .. 3, float64]
+  scores[0] = 7.0
+  if scores.contains(0):
+    scores[0] += 2.0
+    echo scores[0]
+  var rows: seq[Row]
+  let row = Row(values: [0.0, 0.0])
+  discard rows.add(row)
+  echo updateRow(rows, 0, calls), ",", calls
+  # These are two intentional calls, so this is not a shorthand candidate.
+  numbers[pick(calls)] = numbers[pick(calls)] + 1.0
+  echo numbers[0], ",", calls

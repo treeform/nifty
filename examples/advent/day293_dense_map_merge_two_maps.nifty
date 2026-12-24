@@ -28,6 +28,6 @@ thread main() =
   var sum: 0 .. 5000 = 0
   for k, v in merged:
     if sum <= 5000 - v:
-      sum = sum + v
+      sum += v
 
   echo "len=", merged.len, " k3=", merged.get(3, 0), " k5=", merged.get(5, 0), " sum=", sum

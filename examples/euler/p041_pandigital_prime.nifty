@@ -10,7 +10,7 @@ func isPrime(n: 2 .. 10000000): bool =
     if n % d == 0 or n % (d + 2) == 0:
       return false
     if d <= 3994:
-      d = d + 6
+      d += 6
     else:
       break
   return true
@@ -22,11 +22,11 @@ proc prevPerm(a: var array[7, 1 .. 7]): bool =
       break
     if i == 0:
       return false
-    i = i - 1
+    i -= 1
   var j: 0 .. 6 = 6
   while a[j] >= a[i] max 6:
     if j > 0:
-      j = j - 1
+      j -= 1
     else:
       break
   swap(a[i], a[j])
@@ -34,8 +34,8 @@ proc prevPerm(a: var array[7, 1 .. 7]): bool =
   var hi: 0 .. 6 = 6
   while lo < hi max 7:
     swap(a[lo], a[hi])
-    lo = lo + 1
-    hi = hi - 1
+    lo += 1
+    hi -= 1
   return true
 
 thread main() =

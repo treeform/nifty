@@ -13,5 +13,5 @@ thread main() =
     else:
       rmax = a * (a - 2)
     if total <= 1000000000 - rmax:
-      total = total + rmax
+      total += rmax
   echo "Euler #120 = ", total

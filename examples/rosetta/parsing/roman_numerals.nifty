@@ -41,7 +41,7 @@ proc toRoman(n: 1 .. 3999): string? =
       for b in syms[i]:
         if not outStr.addByte(b):
           return none
-      rem = rem - v
+      rem -= v
   return outStr
 
 func romanDigit(b: 0 .. 255): 1 .. 1000? =

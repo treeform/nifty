@@ -11,7 +11,7 @@ proc popcount62(x0: 0 .. U62_MAX): 0 .. 62 =
   while x > 0 max 62:
     x = x bitand (x - 1)
     if c < 62:
-      c = c + 1
+      c += 1
   return c
 
 proc reverseBits32(x0: 0 .. U32_MAX): 0 .. U32_MAX =

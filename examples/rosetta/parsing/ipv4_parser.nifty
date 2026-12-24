@@ -16,7 +16,7 @@ func parseIpv4(s: string[32]): 0 .. Mask32? =
       if not hasDig or cur > 255 or octets >= 3:
         return none
       acc = (((acc bitand 16777215) shl 8) bitor cur) bitand Mask32
-      octets = octets + 1
+      octets += 1
       cur = 0
       hasDig = false
     elif ch >= 48 and ch <= 57:

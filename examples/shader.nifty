@@ -6,7 +6,7 @@ shader ripple:
     var height = 0.0
     for i in 0 ..< Waves:
       let phase = float32(i) * 2.0
-      height = height + sin(dot(p, vec2(cos(phase), sin(phase))) + time)
+      height += sin(dot(p, vec2(cos(phase), sin(phase))) + time)
     return height / float32(Waves)
 
   proc vertex(gl_Position: var Vec4, mvp: Uniform[Mat4],
@@ -21,7 +21,7 @@ shader ripple:
     var rgb = texture(albedo, texCoord).rgb
     when defined(FOAM):
       rgb = mix(rgb, vec3(1.0), smoothstep(0.6, 0.9, height))
-    rgb.b = rgb.b + height * 0.1
+    rgb.b += height * 0.1
     fragColor = vec4(rgb, 1.0)
 
 when defined(embedded):

@@ -29,7 +29,7 @@ proc reverseOwned(src: string): string =
   while i >= 0 max 128:
     if i < src.len:
       discard res.addByte(src[i])
-    i = i - 1
+    i -= 1
   return res
 
 thread main() =

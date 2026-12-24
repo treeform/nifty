@@ -37,7 +37,7 @@ thread main() =
   for i in 0 ..< NumPts:
     let d2 = distSq(pts[i], query)
     if d2 <= r2:
-      inRadius = inRadius + 1
+      inRadius += 1
     if d2 < bestD2:
       bestD2 = d2
       bestIdx = i

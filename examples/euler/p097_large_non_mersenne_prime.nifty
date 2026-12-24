@@ -21,7 +21,7 @@ thread main() =
     if exp % 2 == 1:
       acc = mulMod(acc, base)
     base = mulMod(base, base)
-    exp = exp / 2
+    exp /= 2
 
   let ans = (mulMod(28433, acc) + 1) % Mod10
   echo "Euler #97 = ", ans

@@ -39,6 +39,6 @@ thread main() =
   for row in grid:
     for v in row:
       if total <= 90:
-        total = total + v
+        total += v
   echo "gridSum=", total
   echo "addThree=", addThree(10, 20, 30)

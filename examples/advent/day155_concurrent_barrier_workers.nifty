@@ -25,7 +25,7 @@ proc isPrime(n: 2 .. 4000): bool =
     if n % d == 0 or n % (d + 2) == 0:
       return false
     if d <= 64:
-      d = d + 6
+      d += 6
     else:
       break
   return true
@@ -38,16 +38,16 @@ proc runWorker() =
   while x <= s.hi max 4000:
     if isPrime(x):
       if cnt < 4000:
-        cnt = cnt + 1
+        cnt += 1
       if sum <= 10000000 - x:
-        sum = sum + x
+        sum += x
     if x < 4000:
-      x = x + 1
+      x += 1
     else:
       break
   with totalLock:
     if sharedTotal <= 10000 - cnt:
-      sharedTotal = sharedTotal + cnt
+      sharedTotal += cnt
   reports.send(Report(cnt, sum))
 
 thread worker1() =
@@ -73,9 +73,9 @@ thread main() =
   for _ in 0 ..< 4:
     let r = reports.recv()
     if totalCnt <= 10000 - r.count:
-      totalCnt = totalCnt + r.count
+      totalCnt += r.count
     if totalSum <= 40000000 - r.sum:
-      totalSum = totalSum + r.sum
+      totalSum += r.sum
 
   var lockedVal: 0 .. 10000 = 0
   with totalLock:

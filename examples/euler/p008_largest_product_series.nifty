@@ -40,7 +40,7 @@ thread main() =
     for k in 0 ..< 13:
       let d = digits[i + k]
       if prod <= 1000000000000:
-        prod = prod * d
+        prod *= d
     if prod > best:
       best = prod
 

@@ -12,9 +12,9 @@ thread main() =
 
   for x in a:
     if cnt1 > 0 and x == cand1:
-      if cnt1 < N: cnt1 = cnt1 + 1
+      if cnt1 < N: cnt1 += 1
     elif cnt2 > 0 and x == cand2:
-      if cnt2 < N: cnt2 = cnt2 + 1
+      if cnt2 < N: cnt2 += 1
     elif cnt1 == 0:
       cand1 = x
       cnt1 = 1
@@ -22,16 +22,16 @@ thread main() =
       cand2 = x
       cnt2 = 1
     else:
-      cnt1 = cnt1 - 1
-      cnt2 = cnt2 - 1
+      cnt1 -= 1
+      cnt2 -= 1
 
   var verify1: 0 .. N = 0
   var verify2: 0 .. N = 0
   for x in a:
     if x == cand1 and verify1 < N:
-      verify1 = verify1 + 1
+      verify1 += 1
     elif x == cand2 and verify2 < N:
-      verify2 = verify2 + 1
+      verify2 += 1
 
   if verify1 > N / 3:
     echo "heavy1=", cand1, " count=", verify1

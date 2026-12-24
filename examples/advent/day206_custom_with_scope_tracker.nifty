@@ -9,15 +9,15 @@ object Scope =
 
 proc start(s: var Scope) =
   if s.depth < 16:
-    s.depth = s.depth + 1
+    s.depth += 1
   if s.depth > s.maxDepth:
     s.maxDepth = s.depth
   if s.entries < 100:
-    s.entries = s.entries + 1
+    s.entries += 1
 
 proc end(s: var Scope) =
   if s.depth > 0:
-    s.depth = s.depth - 1
+    s.depth -= 1
 
 thread main() =
   var sc: Scope

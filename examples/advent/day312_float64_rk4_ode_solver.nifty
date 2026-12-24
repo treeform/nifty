@@ -20,8 +20,8 @@ thread main() =
     let k4y = v + h * k3v
     let k4v = -(y + h * k3y)
 
-    y = y + (h / 6.0) * (k1y + 2.0 * k2y + 2.0 * k3y + k4y)
-    v = v + (h / 6.0) * (k1v + 2.0 * k2v + 2.0 * k3v + k4v)
+    y += (h / 6.0) * (k1y + 2.0 * k2y + 2.0 * k3y + k4y)
+    v += (h / 6.0) * (k1v + 2.0 * k2v + 2.0 * k3v + k4v)
 
   let energy = 0.5 * (y * y + v * v)
   echo "y*1e6=", (y * 1000000.0 + 0.5).toInt(), " E*1e6=", (energy * 1000000.0 + 0.5).toInt()

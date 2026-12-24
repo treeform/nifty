@@ -35,7 +35,7 @@ thread main() =
   var best = 0.0
   for i in 0 .. 4:
     let a = shapeArea(shapes[i])
-    total = total + a
+    total += a
     if a > best: best = a
 
   echo "total*100=", (total * 100.0 + 0.5).toInt(), " best*100=", (best * 100.0 + 0.5).toInt()

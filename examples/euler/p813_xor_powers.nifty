@@ -49,7 +49,7 @@ thread main() =
           bits[d] = false
     for j in 0 ..< base.len:
       if base[j] <= MAX_DEG / 2:
-        base[j] = base[j] * 2
+        base[j] *= 2
     exp = exp shr 1
 
   let p2_52 = powMod(2, 52, MOD - 1)

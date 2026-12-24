@@ -31,7 +31,7 @@ thread main() =
         numSum = nxt
     elif type(v) == BoolVal:
       if v.b and trueCount < 16:
-        trueCount = trueCount + 1
+        trueCount += 1
     else:
       let nxt = numSum + v.x + v.y
       if nxt >= -10000 and nxt <= 10000:

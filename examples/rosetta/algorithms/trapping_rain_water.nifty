@@ -18,8 +18,8 @@ thread main() =
       else:
         let add = leftMax - h[lo]
         if water <= 200 - add:
-          water = water + add
-      if lo < N - 1: lo = lo + 1
+          water += add
+      if lo < N - 1: lo += 1
       else: break
     else:
       if h[hi] >= rightMax:
@@ -27,8 +27,8 @@ thread main() =
       else:
         let add = rightMax - h[hi]
         if water <= 200 - add:
-          water = water + add
-      if hi > 0: hi = hi - 1
+          water += add
+      if hi > 0: hi -= 1
       else: break
 
   echo "trapped water = ", water

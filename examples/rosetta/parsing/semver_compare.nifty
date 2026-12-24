@@ -18,7 +18,7 @@ proc parseSemVer(s: string[16]): SemVer? =
       if not hasDig or partIdx >= 2:
         return none
       parts[partIdx] = acc
-      partIdx = partIdx + 1
+      partIdx += 1
       acc = 0
       hasDig = false
     elif c >= '0' and c <= '9':

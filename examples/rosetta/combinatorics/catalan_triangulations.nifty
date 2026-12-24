@@ -14,7 +14,7 @@ thread main() =
       if j >= 0 and j <= MAX_N:
         let prod = cat[i] * cat[j]
         if s <= 1000000 - prod:
-          s = s + prod
+          s += prod
     cat[n] = s
 
   echo "triangulations(6-gon)=", cat[4], " (10-gon)=", cat[8], " (14-gon)=", cat[12]

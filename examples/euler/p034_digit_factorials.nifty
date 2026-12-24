@@ -11,8 +11,8 @@ thread main() =
     while x > 0 max 6:
       let p = fact[x % 10]
       if s <= 2000000 - p:
-        s = s + p
-      x = x / 10
+        s += p
+      x /= 10
     if s == n and total <= 1000000 - n:
-      total = total + n
+      total += n
   echo "Euler #34 = ", total

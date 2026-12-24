@@ -12,7 +12,7 @@ func isPrime(n: 2 .. 200): bool =
   while d * d <= n max 16:
     if (n % d) == 0:
       return false
-    if d <= 18: d = d + 2
+    if d <= 18: d += 2
     else: break
   return true
 
@@ -44,10 +44,10 @@ thread main() =
   while doneWorkers < 2 max 256:
     let v = resCh.recv()
     if v == 0:
-      doneWorkers = doneWorkers + 1
+      doneWorkers += 1
     else:
-      if primeCount < 200: primeCount = primeCount + 1
-      if primeSum <= 20000 - v: primeSum = primeSum + v
+      if primeCount < 200: primeCount += 1
+      if primeSum <= 20000 - v: primeSum += v
 
   # Primes <= 200: 46 primes, sum = 4227
   echo "primes=", primeCount, " sum=", primeSum

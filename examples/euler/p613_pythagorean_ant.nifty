@@ -11,7 +11,7 @@ proc atanSeries(x: float64): float64 =
   var s = x
   for k in 1 .. 25:
     term = -term * x2
-    s = s + term / float64(2 * k + 1)
+    s += term / float64(2 * k + 1)
   return s
 
 proc lnRatio(num: float64, den: float64): float64 =
@@ -21,8 +21,8 @@ proc lnRatio(num: float64, den: float64): float64 =
   var term = u
   var s = u
   for k in 1 .. 30:
-    term = term * u2
-    s = s + term / float64(2 * k + 1)
+    term *= u2
+    s += term / float64(2 * k + 1)
   return 2.0 * s
 
 thread main() =

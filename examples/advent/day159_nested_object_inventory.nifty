@@ -36,6 +36,6 @@ thread main() =
   for s in inv:
     let w = slotWorth(s)
     if totalWorth <= 5000000 - w:
-      totalWorth = totalWorth + w
+      totalWorth += w
 
   echo "topId=", inv[0].item.id, " topWorth=", slotWorth(inv[0]), " lowId=", inv[4].item.id, " total=", totalWorth

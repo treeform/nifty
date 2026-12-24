@@ -24,10 +24,10 @@ proc mulSafe(a0: 0 .. MAX_ANS, b0: 0 .. 3000000000): 0 .. MAX_ANS =
   while b > 0 max 34:
     if (b bitand 1) == 1:
       if res <= MAX_ANS - a:
-        res = res + a
+        res += a
     b = b shr 1
     if b > 0 and a <= MAX_ANS / 2:
-      a = a + a
+      a += a
   return res
 
 proc solve(lim: 1 .. 1000000000): 0 .. MAX_ANS =
@@ -48,7 +48,7 @@ proc solve(lim: 1 .. 1000000000): 0 .. MAX_ANS =
       if baseSum <= 3000000000 and tri <= MAX_ANS:
         let add = mulSafe(tri, baseSum)
         if total <= MAX_ANS - add:
-          total = total + add
+          total += add
   return total
 
 thread main() =

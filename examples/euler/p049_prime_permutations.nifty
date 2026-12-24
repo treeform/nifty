@@ -9,8 +9,8 @@ func digitSig(n: 1000 .. 9999): 0 .. 10000000000 =
   for i in 0 ..< 4:
     let d = x % 10
     if counts[d] < 4:
-      counts[d] = counts[d] + 1
-    x = x / 10
+      counts[d] += 1
+    x /= 10
   var sig: 0 .. 10000000000 = 0
   for d in 0 .. 9:
     if sig <= 999999999:
@@ -27,7 +27,7 @@ thread main() =
       while m <= 10000 max 10000:
         composite.incl(m)
         if m <= 10000 - p:
-          m = m + p
+          m += p
         else:
           break
 

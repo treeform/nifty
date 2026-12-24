@@ -10,7 +10,7 @@ thread main() =
   for i in 0 .. 4:
     outArr[i] = pref
     if pref <= 1000:
-      pref = pref * arr[i]
+      pref *= arr[i]
 
   var suff: 1 .. 10000 = 1
   for step in 0 .. 4:
@@ -20,7 +20,7 @@ thread main() =
       if prod >= 1 and prod <= 10000:
         outArr[i] = prod
     if suff <= 1000:
-      suff = suff * arr[i]
+      suff *= arr[i]
 
   # Expected: [360, 240, 180, 144, 120]
   echo outArr[0], ",", outArr[1], ",", outArr[2], ",", outArr[3], ",", outArr[4]

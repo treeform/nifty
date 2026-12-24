@@ -29,7 +29,7 @@ thread main() =
         u = i
     inMst[u] = true
     if total <= 100000 - best:
-      total = total + best
+      total += best
     for v in 0 ..< V:
       if not inMst[v] and w[u][v] < key[v]:
         key[v] = w[u][v]

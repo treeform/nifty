@@ -21,7 +21,7 @@ thread main() =
     if a.start >= lastEnd:
       lastEnd = a.finish
       if chosen < N:
-        chosen = chosen + 1
+        chosen += 1
 
   # Picks (1,4), (5,7), (8,11) -> 3 activities
   echo "maxActivities=", chosen, " lastEnd=", lastEnd

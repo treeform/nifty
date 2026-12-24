@@ -13,7 +13,7 @@ thread main() =
   for step in 0 ..< 10:
     let f = fact[9 - step]
     let pick = rem / f
-    rem = rem % f
+    rem %= f
     if pick < avail.len:
       if outStr.len < 10:
         outStr.addByte(48 + avail[pick])

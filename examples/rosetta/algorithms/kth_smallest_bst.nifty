@@ -13,7 +13,7 @@ proc bstInsert(pool: var array[MaxNodes, BstNode], cnt: var 0 .. MaxNodes, val: 
   if cnt >= MaxNodes:
     return
   let idx = cnt
-  cnt = cnt + 1
+  cnt += 1
   pool[idx] = BstNode(val, -1, -1)
   if idx == 0:
     return
@@ -44,7 +44,7 @@ func kthSmallest(pool: array[MaxNodes, BstNode], k: 1 .. MaxNodes): -100 .. 100 
     if stack.len > 0:
       let nodeIdx = stack.pop()
       if seen < MaxNodes:
-        seen = seen + 1
+        seen += 1
       if seen == k:
         return pool[nodeIdx].key
       cur = pool[nodeIdx].right

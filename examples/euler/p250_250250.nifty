@@ -48,10 +48,10 @@ proc polyMul(
       var nLo: 0 .. 199999998 = rLo[k] + lo
       var nHi: 0 .. 199999999 = rHi[k] + hi
       if nLo >= BASE:
-        nLo = nLo - BASE
-        nHi = nHi + 1
+        nLo -= BASE
+        nHi += 1
       if nHi >= BASE:
-        nHi = nHi - BASE
+        nHi -= BASE
       if nLo < BASE: rLo[k] = nLo
       if nHi < BASE: rHi[k] = nHi
 
@@ -70,10 +70,10 @@ proc mulStep(
     var lo: 0 .. 199999998 = nLo[nxt] + pLo[j]
     var hi: 0 .. 199999999 = nHi[nxt] + pHi[j]
     if lo >= BASE:
-      lo = lo - BASE
-      hi = hi + 1
+      lo -= BASE
+      hi += 1
     if hi >= BASE:
-      hi = hi - BASE
+      hi -= BASE
     if lo < BASE: nLo[nxt] = lo
     if hi < BASE: nHi[nxt] = hi
   for j in 0 ..< M:
@@ -119,8 +119,8 @@ thread main() =
   var lo: -1 .. 99999999 = resLo[0] - 1
   var hi: -1 .. 99999999 = resHi[0]
   if lo < 0:
-    lo = lo + BASE
-    hi = hi - 1
+    lo += BASE
+    hi -= 1
   if hi >= 0 and lo >= 0:
     let ans: 0 .. 9999999999999999 = hi * BASE + lo
     echo "Euler #250 = ", ans

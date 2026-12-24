@@ -17,7 +17,7 @@ thread main() =
   for k in 0 ..< 48:
     let oddPart = (rem + 1) / 2
     cnt[k] = oddPart % MODP
-    rem = rem / 2
+    rem /= 2
 
   var losing: 0 .. MODP = 0
   for k1 in 0 ..< 48:

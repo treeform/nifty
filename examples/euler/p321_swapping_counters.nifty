@@ -19,9 +19,9 @@ thread main() =
     let n1 = x1 - 1
     let n2 = x2 - 1
     if total <= MAX_V - n1:
-      total = total + n1
+      total += n1
     if total <= MAX_V - n2:
-      total = total + n2
+      total += n2
 
     if x1 <= MAX_V / 12 and y1 <= MAX_V / 12:
       let nx1 = 3 * x1 + y1

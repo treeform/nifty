@@ -29,9 +29,9 @@ thread main() =
   var sumBytes: 0 .. 10000 = 0
   for i in 0 ..< p1.payload.len:
     if sumBytes <= 10000 - p1.payload[i]:
-      sumBytes = sumBytes + p1.payload[i]
+      sumBytes += p1.payload[i]
   for i in 0 ..< p2.payload.len:
     if sumBytes <= 10000 - p2.payload[i]:
-      sumBytes = sumBytes + p2.payload[i]
+      sumBytes += p2.payload[i]
 
   echo p1.header, "+", p2.header, " sumBytes=", sumBytes

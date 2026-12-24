@@ -15,7 +15,7 @@ func plus(x: 0 .. 400, y: 0 .. 400): 0 .. 800 =
 func score(s: string[20]): int =
   var total = 0
   for b in s:
-    total = total + b
+    total += b
   return total
 
 func banner(s: string[20]): string[300] =

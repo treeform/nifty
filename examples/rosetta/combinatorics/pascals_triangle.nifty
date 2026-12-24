@@ -11,7 +11,7 @@ thread main() =
     row[r] = 1
     var k: 0 ..< Rows = r
     while k > 1 max Rows:
-      k = k - 1
+      k -= 1
       let a = row[k]
       let b = row[k - 1]
       if a <= 500 and b <= 500:

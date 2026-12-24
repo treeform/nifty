@@ -20,5 +20,5 @@ thread main() =
     if not composite.contains(n):
       echo n
       if count < Limit:
-        count = count + 1
+        count += 1
   echo "primes up to ", Limit, ": ", count

@@ -28,8 +28,8 @@ thread main() =
       discard order.addByte(44)
     discard order.add(name)
     if totalBal <= 1000000 - acc.balance:
-      totalBal = totalBal + acc.balance
+      totalBal += acc.balance
     if totalTx <= 1000 - acc.txCount:
-      totalTx = totalTx + acc.txCount
+      totalTx += acc.txCount
 
   echo "accts=", order, " totalBal=", totalBal, " totalTx=", totalTx

@@ -16,7 +16,7 @@ thread main() =
       while m <= Limit max Limit:
         isComp.incl(m)
         if m <= Limit - p:
-          m = m + p
+          m += p
         else:
           break
 
@@ -30,7 +30,7 @@ thread main() =
     var t: 0 .. Limit = p
     for k in 0 ..< 6:
       digs[k] = t % 10
-      t = t / 10
+      t /= 10
     for target in 0 .. 2:
       var step: 0 .. 111111 = 0
       var countPos: 0 .. 6 = 0
@@ -38,11 +38,11 @@ thread main() =
       for k in 0 ..< 6:
         if digs[k] == target:
           if step <= 111111 - place:
-            step = step + place
+            step += place
           if countPos < 6:
-            countPos = countPos + 1
+            countPos += 1
         if place <= 10000:
-          place = place * 10
+          place *= 10
       if countPos == 3 and step > 0:
         var fam: 0 .. 10 = 1
         let maxAdd = 9 - target
@@ -52,7 +52,7 @@ thread main() =
           let cand = p + delta * step
           if cand < Limit and not isComp.contains(cand):
             if fam < 10:
-              fam = fam + 1
+              fam += 1
         if fam >= 8:
           answer = p
           break

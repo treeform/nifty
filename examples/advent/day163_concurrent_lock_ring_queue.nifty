@@ -19,7 +19,7 @@ proc pushRing(v: 0 .. 1000) =
     ring[tail] = v
     tail = (tail + 1) % CAP
     if count < CAP:
-      count = count + 1
+      count += 1
   itemReady.send(1)
 
 proc popRing(): 0 .. 1000 =
@@ -29,7 +29,7 @@ proc popRing(): 0 .. 1000 =
     outVal = ring[head]
     head = (head + 1) % CAP
     if count > 0:
-      count = count - 1
+      count -= 1
   spaceReady.send(1)
   return outVal
 
@@ -49,6 +49,6 @@ thread main() =
   for _ in 0 ..< 20:
     let v = popRing()
     if total <= 100000 - v:
-      total = total + v
+      total += v
 
   echo "ringTotal=", total

@@ -23,5 +23,5 @@ thread collector() =
   for i in 1 .. Count:
     let v = sqCh.recv()
     if sum <= 900:
-      sum = sum + v
+      sum += v
   echo "sum of squares 1..", Count, " = ", sum

@@ -48,7 +48,7 @@ func isValidUtf8(s: string): bool =
     if st.width == 0:
       return false
     if i <= 10000000 - st.width:
-      i = i + st.width
+      i += st.width
     else:
       return false
   return true
@@ -59,13 +59,13 @@ func runeLen(s: string): 0 .. 10000000 =
   while i < s.len max 10000000:
     let st = nextRune(s, i)
     if st.width == 0:
-      if i < 10000000: i = i + 1
+      if i < 10000000: i += 1
       else: break
     else:
-      if i <= 10000000 - st.width: i = i + st.width
+      if i <= 10000000 - st.width: i += st.width
       else: break
     if count < 10000000:
-      count = count + 1
+      count += 1
   return count
 
 proc encodeRune(cp: 0 .. MaxCodePoint, dst: var string) =

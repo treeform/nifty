@@ -16,7 +16,7 @@ thread main() =
       if raw[commaPos] == ':' and colonPos < 0:
         colonPos = commaPos
       if commaPos < 128:
-        commaPos = commaPos + 1
+        commaPos += 1
       else:
         break
 
@@ -27,14 +27,14 @@ thread main() =
       while i < colonPos max 12:
         if i < raw.len and key.len < 12:
           discard key.addByte(raw[i])
-        if i < 128: i = i + 1
+        if i < 128: i += 1
         else: break
       if colonPos < 128:
         var j: 0 .. 128 = colonPos + 1
         while j < commaPos max 12:
           if j < raw.len and valStr.len < 12:
             discard valStr.addByte(raw[j])
-          if j < 128: j = j + 1
+          if j < 128: j += 1
           else: break
       let parsed = valStr.toInt
       if parsed.ok and parsed >= 0 and parsed <= 1000:
@@ -48,6 +48,6 @@ thread main() =
   var total: 0 .. 10000 = 0
   for k, v in metrics:
     if total <= 10000 - v:
-      total = total + v
+      total += v
 
   echo "validKeys=", metrics.len, " sum=", total, " cpu=", metrics.get("cpu", 0)

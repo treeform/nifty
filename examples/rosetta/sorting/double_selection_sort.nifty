@@ -18,8 +18,8 @@ thread main() =
     if maxIdx == lo:
       maxIdx = minIdx
     swap(a[hi], a[maxIdx])
-    if lo < 13: lo = lo + 1
-    if hi > 0: hi = hi - 1
+    if lo < 13: lo += 1
+    if hi > 0: hi -= 1
     else: break
 
   var sorted: bool = true

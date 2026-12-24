@@ -21,7 +21,7 @@ func ctz32(x: 1 .. Mask32): 0 .. 31 =
     let nxt = v shr 1
     if nxt >= 1:
       v = nxt
-      cnt = cnt + 1
+      cnt += 1
     else:
       break
   return cnt

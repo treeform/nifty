@@ -32,6 +32,6 @@ thread main() =
 
   var digitSum: 0 .. 1000 = 0
   for i in 0 ..< Digits:
-    digitSum = digitSum + curr[i]
+    digitSum += curr[i]
 
   echo "Euler #65 = ", digitSum

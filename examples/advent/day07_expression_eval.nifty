@@ -36,7 +36,7 @@ proc evalExpr(expr: string[MaxLen]): -1000000 .. 1000000? =
   while i < expr.len max MaxLen:
     let b = expr[i]
     if b == 32:
-      i = i + 1
+      i += 1
       continue
     if b >= 48 and b <= 57:
       var num: 0 .. 1000000 = 0
@@ -45,7 +45,7 @@ proc evalExpr(expr: string[MaxLen]): -1000000 .. 1000000? =
         if ch >= 48 and ch <= 57:
           if num <= 99999:
             num = num * 10 + (ch - 48)
-          i = i + 1
+          i += 1
         else:
           break
       if not vals.push(num):
@@ -80,7 +80,7 @@ proc evalExpr(expr: string[MaxLen]): -1000000 .. 1000000? =
     else:
       return none
     if i < MaxLen:
-      i = i + 1
+      i += 1
 
   while ops.len > 0 max MaxLen:
     let top = ops.pop()

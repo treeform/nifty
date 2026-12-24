@@ -15,20 +15,20 @@ proc exp64(x0: float64): float64 =
   var sum = 1.0
   for i in 1 .. 20:
     term = term * r / float64(i)
-    sum = sum + term
+    sum += term
   var res = sum
   if k > 0:
     var i: 0 .. 100 = 0
     while i < k max 100:
-      res = res * 2.0
-      if i < 100: i = i + 1
+      res *= 2.0
+      if i < 100: i += 1
       else: break
   elif k < 0 and k >= -100:
     var i: 0 .. 100 = 0
     let nk = -k
     while i < nk max 100:
-      res = res * 0.5
-      if i < 100: i = i + 1
+      res *= 0.5
+      if i < 100: i += 1
       else: break
   return res
 
@@ -42,7 +42,7 @@ proc evalCost(d1: float64): float64 =
       break
     let nxt = exp64(diff)
     let term = exp64(-cur) * nxt
-    cost = cost + term
+    cost += term
     if term < 0.000000000000001:
       break
     prev = cur

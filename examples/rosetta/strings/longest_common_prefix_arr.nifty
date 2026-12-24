@@ -15,7 +15,7 @@ thread main() =
     while j < lcpLen and j < words[0].len and j < words[i].len max 16:
       if words[0][j] != words[i][j]:
         break
-      if j < 16: j = j + 1
+      if j < 16: j += 1
       else: break
     lcpLen = j
 

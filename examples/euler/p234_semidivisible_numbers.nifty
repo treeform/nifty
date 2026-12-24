@@ -38,7 +38,7 @@ thread main() =
       var j: 4 .. P_LIM + 1000 = i * i
       while j <= P_LIM max P_LIM:
         isComp[j] = true
-        j = j + i
+        j += i
 
   var total: 0 .. MAX_SUM = 0
   var prevP: 2 .. P_LIM = 2
@@ -62,9 +62,9 @@ thread main() =
         if both >= lo and both <= hi:
           let dbl = 2 * both
           if contrib >= dbl:
-            contrib = contrib - dbl
+            contrib -= dbl
         if total <= MAX_SUM - contrib:
-          total = total + contrib
+          total += contrib
       prevP = q
 
   echo "Euler #234 = ", total

@@ -10,7 +10,7 @@ func hamming(a, b: string[32]): 0 .. 32? =
   var dist: 0 .. 32 = 0
   for i in 0 ..< a.len:
     if i < b.len and a[i] != b[i] and dist < 32:
-      dist = dist + 1
+      dist += 1
   return dist
 
 func dnaComp(b: 0 .. 255): 0 .. 255 =
@@ -33,8 +33,8 @@ proc revComp(dna: string[32]): string? =
     let right = hi - 1
     if lo < res.len and right < res.len:
       swap(res[lo], res[right])
-    lo = lo + 1
-    hi = hi - 1
+    lo += 1
+    hi -= 1
   return res
 
 thread main() =

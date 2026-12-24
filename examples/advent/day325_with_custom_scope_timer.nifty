@@ -9,12 +9,12 @@ object ScopeTracker =
   work: 0 .. 10000
 
 proc start(t: var ScopeTracker) =
-  if t.depth < 16: t.depth = t.depth + 1
-  if t.entered < 64: t.entered = t.entered + 1
+  if t.depth < 16: t.depth += 1
+  if t.entered < 64: t.entered += 1
 
 proc end(t: var ScopeTracker) =
-  if t.depth > 0: t.depth = t.depth - 1
-  if t.exited < 64: t.exited = t.exited + 1
+  if t.depth > 0: t.depth -= 1
+  if t.exited < 64: t.exited += 1
 
 thread main() =
   var tr = ScopeTracker(0, 0, 0, 0)
@@ -22,9 +22,9 @@ thread main() =
     with tr:
       let w: 1 .. 100 = step * 10
       if tr.work <= 10000 - w:
-        tr.work = tr.work + w
+        tr.work += w
       if step == 3:
         if tr.work <= 9995:
-          tr.work = tr.work + 5
+          tr.work += 5
 
   echo "depth=", tr.depth, " entered=", tr.entered, " exited=", tr.exited, " work=", tr.work

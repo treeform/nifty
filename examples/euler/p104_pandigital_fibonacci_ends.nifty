@@ -14,7 +14,7 @@ func isPan9(n: 0 .. Mod9): bool =
     if d == 0:
       return false
     mask = mask bitor (1 shl d)
-    t = t / 10
+    t /= 10
   return mask == 1022
 
 thread main() =
@@ -33,13 +33,13 @@ thread main() =
     hiA = hiB
     hiB = hiC
     if hiB >= 1000000000000000.0:
-      hiA = hiA / 10.0
-      hiB = hiB / 10.0
+      hiA /= 10.0
+      hiB /= 10.0
 
     if isPan9(loB):
       var top: float64 = hiB
       while top >= 1000000000.0 max 12:
-        top = top / 10.0
+        top /= 10.0
       let topInt = top.toInt
       if topInt >= 0 and topInt <= Mod9 and isPan9(topInt):
         answer = k

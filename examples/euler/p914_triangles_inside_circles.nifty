@@ -69,9 +69,9 @@ proc solveF(rad: 10 .. MAX_R): 0 .. MAX_R =
               if r > best and r <= MAX_R:
                 best = r
               break
-          if n > 1: n = n - 1
+          if n > 1: n -= 1
           else: break
-    if m < 2000000000: m = m + 1
+    if m < 2000000000: m += 1
     else: break
   return best
 

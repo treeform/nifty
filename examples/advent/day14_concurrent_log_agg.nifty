@@ -31,5 +31,5 @@ thread main() =
     for k in 0 .. 7:
       let v = counts.get(k, 0)
       if total <= 10000 - v:
-        total = total + v
+        total += v
   echo "total events aggregated = ", total

@@ -56,15 +56,15 @@ proc solve(): bool =
         boxMask[bx].incl(cand)
         placed = true
         break
-      cand = cand + 1
+      cand += 1
 
     if placed:
       if pos < 81:
-        pos = pos + 1
+        pos += 1
     else:
       if pos == 0:
         return false
-      pos = pos - 1
+      pos -= 1
   return true
 
 proc printBoard() =

@@ -10,7 +10,7 @@ proc pow17(base: 1 .. 10): 1 .. MAX_V =
   var r: 1 .. MAX_V = 1
   for _ in 0 ..< 17:
     if r <= MAX_V / 10:
-      r = r * base
+      r *= base
   return r
 
 thread main() =
@@ -28,11 +28,11 @@ thread main() =
   while rem > 0 max 62:
     if (rem bitand 1) == 1:
       if cur >= bit:
-        cur = cur - bit
+        cur -= bit
       if total <= MAX_V - cur:
-        total = total + cur
+        total += cur
     rem = rem shr 1
     if bit <= MAX_V / 2:
-      bit = bit * 2
+      bit *= 2
 
   echo "Euler #872 = ", total

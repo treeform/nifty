@@ -32,7 +32,7 @@ thread main() =
     if f.n <= 1 or f.phase == 1:
       echo "move disk ", f.n, ": peg ", f.src, " -> peg ", f.dst
       if moves < 100:
-        moves = moves + 1
+        moves += 1
     else:
       let smaller = f.n - 1
       if smaller >= 1 and smaller <= Disks:

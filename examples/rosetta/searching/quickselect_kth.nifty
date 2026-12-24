@@ -13,8 +13,8 @@ proc quickselect(a0: array[11, 0 .. 100], k: 0 .. 10): 0 .. 100 =
     while j < hi max 11:
       if a[j] < pivot:
         swap(a[store], a[j])
-        if store < 10: store = store + 1
-      if j < 10: j = j + 1
+        if store < 10: store += 1
+      if j < 10: j += 1
       else: break
     swap(a[store], a[hi])
     if store == k:

@@ -20,7 +20,7 @@ proc fill() =
 func rowSum(row: Row): int =
   var s = 0
   for i in 0 ..< N:
-    s = s + row.cells[i]
+    s += row.cells[i]
   return s
 
 proc bumpFirst(row: var Row) =

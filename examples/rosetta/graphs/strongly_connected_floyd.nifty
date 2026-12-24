@@ -28,7 +28,7 @@ thread main() =
   for u in 0 ..< N:
     if comp[u] == 0:
       if numSccs < N:
-        numSccs = numSccs + 1
+        numSccs += 1
       for v in 0 ..< N:
         if reach[u * N + v] == 1 and reach[v * N + u] == 1:
           comp[v] = numSccs

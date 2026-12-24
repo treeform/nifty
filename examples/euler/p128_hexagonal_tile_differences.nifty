@@ -18,7 +18,7 @@ proc isPrime(n: 0 .. 2000000): bool =
     if n % d == 0 or n % (d + 2) == 0:
       return false
     if d <= 1490:
-      d = d + 6
+      d += 6
     else:
       break
   return true
@@ -34,18 +34,18 @@ thread main() =
     if p6m1:
       # Top tile of ring r
       if isPrime(6 * r + 1) and isPrime(12 * r + 5):
-        count = count + 1
+        count += 1
         if count == 2000:
           ans = 3 * r * (r - 1) + 2
           break
       # Last tile of ring r (for r >= 2)
       if r >= 2 and isPrime(6 * r + 5) and isPrime(12 * r - 7):
-        count = count + 1
+        count += 1
         if count == 2000:
           ans = 3 * r * r + 3 * r + 1
           break
     if r < 99999:
-      r = r + 1
+      r += 1
     else:
       break
 

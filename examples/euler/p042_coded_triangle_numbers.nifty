@@ -8,7 +8,7 @@ func wordValue(w: string[16]): 0 .. 500 =
     if b >= 65 and b <= 90:
       let v = b - 64
       if total <= 500 - v:
-        total = total + v
+        total += v
   return total
 
 thread main() =
@@ -26,5 +26,5 @@ thread main() =
   for w in words:
     let v = wordValue(w)
     if v >= 1 and tris.contains(v) and count < 10:
-      count = count + 1
+      count += 1
   echo "Euler #42 (sample triangle words) = ", count

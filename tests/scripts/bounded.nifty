@@ -4,7 +4,7 @@
 # 1. for loops and ranged induction: a finite-ranged counter that
 #    strictly steps toward a bound every iteration (t below, and the
 #    i/j counters in the sort example).
-# 2. Halving progress: d = d / 2 with a condition that exits at zero
+# 2. Halving progress: d /= 2 with a condition that exits at zero
 #    (see the division example).
 # 3. An explicit cap: while cond max N. The loop is bounded by
 #    construction - it ALSO stops after N iterations. No trap, no
@@ -36,6 +36,6 @@ thread main() =
   var t: 0 .. 5 = 5
   while t > 0:
     echo t
-    t = t - 1
+    t -= 1
   echo gcd(12, 18)
   echo gcd(1071, 462)

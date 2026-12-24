@@ -13,7 +13,7 @@ func countNeighbors(grid: array[Size, array[Size, 0 .. 1]], r, c: 0 ..< Size): 0
         let nr = (r + dr + Size) % Size
         let nc = (c + dc + Size) % Size
         if total < 8:
-          total = total + grid[nr][nc]
+          total += grid[nr][nc]
   return total
 
 proc step(src: array[Size, array[Size, 0 .. 1]], dst: var array[Size, array[Size, 0 .. 1]]) =

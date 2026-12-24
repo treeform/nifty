@@ -25,7 +25,7 @@ thread main() =
         discard codes.push(dict[cur])
       if nextCode < 60:
         discard dict.put(cand, nextCode)
-        nextCode = nextCode + 1
+        nextCode += 1
       cur.clear()
       discard cur.addByte(ch)
   if cur.len > 0 and dict.contains(cur):
@@ -61,7 +61,7 @@ thread main() =
           if newWord.len < 16:
             discard newWord.addByte(entry[0])
           inv[invSize] = newWord
-          invSize = invSize + 1
+          invSize += 1
         prev = entry
 
   echo "inLen=", input.len, " codes=", codes.len, " match=", decoded == input

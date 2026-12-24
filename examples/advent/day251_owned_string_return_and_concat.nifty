@@ -19,7 +19,7 @@ thread main() =
   for i in 1 .. 4:
     let tag = makeTag("job", i * 7)
     if totalLen <= 1000 - tag.len:
-      totalLen = totalLen + tag.len
+      totalLen += tag.len
     if i == 3:
       discard buf.copyFrom(tag)
   let eq = buf == "job-21"

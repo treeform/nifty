@@ -20,7 +20,7 @@ proc copySpan(src: string, dst: var string, cursor: var int, start: int, count: 
       cursor = cur
       return false
     dst[cur] = src[idx]
-    cur = cur + 1
+    cur += 1
   cursor = cur
   return true
 
@@ -48,7 +48,7 @@ proc scanWordsCap(buf: string, baseA: int, baseB: int, finish: int, capIdx: var 
     if matched > 40:
       capIdx = matched
       return false
-    matched = matched + 4
+    matched += 4
   capIdx = matched
   return true
 
@@ -61,7 +61,7 @@ proc scanWordsLimitedTrips(buf: string, baseA: int, baseB: int, finish: int): in
     let b = baseB + matched
     if loadWordLE(buf, a) != loadWordLE(buf, b):
       break
-    matched = matched + 4
+    matched += 4
   return matched
 
 func testPow2Ops(): int =
@@ -75,7 +75,7 @@ func testPow2Ops(): int =
       return -1
     acc = (acc + q + r) % 1000000007
     if divVal >= 8:
-      divVal = divVal / 8
+      divVal /= 8
   return acc
 
 proc runAll() =

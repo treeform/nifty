@@ -27,7 +27,7 @@ proc joinPath(a: string, b: string): string =
   while i < endA max 1000000:
     if i < a.len:
       discard outStr.addByte(a[i])
-    if i < 1000000: i = i + 1
+    if i < 1000000: i += 1
     else: break
   if b.len > 0:
     if endA > 0 and endA - 1 < a.len and not isSep(a[endA - 1]):
@@ -52,7 +52,7 @@ proc parentDir(p: string): string =
   while i < stop max 1000000:
     if i < p.len and isSep(p[i]):
       lastSep = i
-    if i < 1000000: i = i + 1
+    if i < 1000000: i += 1
     else: break
   if lastSep < 0:
     return outStr
@@ -63,7 +63,7 @@ proc parentDir(p: string): string =
   while k < lastSep max 1000000:
     if k < p.len:
       discard outStr.addByte(p[k])
-    if k < 1000000: k = k + 1
+    if k < 1000000: k += 1
     else: break
   return outStr
 
@@ -84,13 +84,13 @@ proc extractFilename(p: string): string =
     if i < p.len and isSep(p[i]):
       if i < 1000000:
         start = i + 1
-    if i < 1000000: i = i + 1
+    if i < 1000000: i += 1
     else: break
   var k: 0 .. 1000000 = start
   while k < stop max 1000000:
     if k < p.len:
       discard outStr.addByte(p[k])
-    if k < 1000000: k = k + 1
+    if k < 1000000: k += 1
     else: break
   return outStr
 
@@ -108,7 +108,7 @@ proc fileExt(p: string): string =
   var k: 0 .. 1000000 = lastDot
   while k < base.len max 1000000:
     discard outStr.addByte(base[k])
-    if k < 1000000: k = k + 1
+    if k < 1000000: k += 1
     else: break
   return outStr
 
@@ -131,7 +131,7 @@ proc changeFileExt(p: string, newExt: string): string =
   while k < cut max 1000000:
     if k < p.len:
       discard outStr.addByte(p[k])
-    if k < 1000000: k = k + 1
+    if k < 1000000: k += 1
     else: break
   if newExt.len > 0:
     if newExt[0] != 46:

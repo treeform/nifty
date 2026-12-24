@@ -10,7 +10,7 @@ object Mixed =
 func sum(data: array[$N, $T]): $N * $T.lo .. $N * $T.hi =
   var total: $N * $T.lo .. $N * $T.hi = 0
   for i in 0 ..< $N:
-    total = total + data[i]
+    total += data[i]
   return total
 
 thread main() =
@@ -65,7 +65,7 @@ thread main() =
   var x = 1.5
   x = x * 2.0 + 0.25
   var y: float32 = 0.5
-  y = y + 0.25
+  y += 0.25
   echo x, " ", y
   echo 2.5e3, " ", 1.0 / 4.0
 
@@ -88,7 +88,7 @@ thread main() =
   samples.add(1.25)
   var total = 0.0
   for s in samples:
-    total = total + float64(s)
+    total += float64(s)
   echo samples[1], " ", total
 
   var curve: table[0 .. 3, float64]

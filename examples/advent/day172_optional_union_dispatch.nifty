@@ -35,10 +35,10 @@ thread main() =
     let maybe = log.get(i)
     if maybe.ok:
       if presentCnt < 10:
-        presentCnt = presentCnt + 1
+        presentCnt += 1
     let ev = maybe.or(Tick(1))
     let sc = scoreEvent(ev)
     if totalScore <= 100000 - sc:
-      totalScore = totalScore + sc
+      totalScore += sc
 
   echo "present=", presentCnt, " totalScore=", totalScore

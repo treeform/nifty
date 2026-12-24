@@ -29,12 +29,12 @@ thread main() =
           let nmask = mask bitor bit
           let nlast3 = w4 bitand 63
           if ndp[nlast3][nmask] <= MAX_W - ways:
-            ndp[nlast3][nmask] = ndp[nlast3][nmask] + ways
+            ndp[nlast3][nmask] += ways
     dp = ndp
 
   var ans: 0 .. MAX_W = 0
   for last3 in 0 .. 63:
     if ans <= MAX_W - dp[last3][15]:
-      ans = ans + dp[last3][15]
+      ans += dp[last3][15]
 
   echo "Euler #679 = ", ans

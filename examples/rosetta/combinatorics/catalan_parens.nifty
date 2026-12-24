@@ -13,13 +13,13 @@ thread main() =
     var ok = true
     for pos in 0 ..< Bits:
       if ((mask shr pos) bitand 1) == 1:
-        if bal < 10: bal = bal + 1
+        if bal < 10: bal += 1
       else:
-        if bal > -10: bal = bal - 1
+        if bal > -10: bal -= 1
       if bal < 0:
         ok = false
         break
     if ok and bal == 0 and validCount < 256:
-      validCount = validCount + 1
+      validCount += 1
 
   echo "C_4 (Dyck words of len 8) = ", validCount

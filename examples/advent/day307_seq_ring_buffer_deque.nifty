@@ -37,7 +37,7 @@ proc pushBack(d: var Deque, v: 0 .. 1000) =
   let idx = (d.head + d.size) % d.cap
   if idx < d.buf.len and d.size < 128:
     d.buf[idx] = v
-    d.size = d.size + 1
+    d.size += 1
 
 proc pushFront(d: var Deque, v: 0 .. 1000) =
   if d.size >= d.cap:
@@ -48,7 +48,7 @@ proc pushFront(d: var Deque, v: 0 .. 1000) =
   if newHead < d.buf.len and d.size < 128:
     d.head = newHead
     d.buf[newHead] = v
-    d.size = d.size + 1
+    d.size += 1
 
 proc popFront(d: var Deque): -1 .. 1000 =
   if d.size == 0:
@@ -57,7 +57,7 @@ proc popFront(d: var Deque): -1 .. 1000 =
   if idx < d.buf.len:
     let v = d.buf[idx]
     d.head = (d.head + 1) % d.cap
-    d.size = d.size - 1
+    d.size -= 1
     return v
   return -1
 
@@ -67,7 +67,7 @@ proc popBack(d: var Deque): -1 .. 1000 =
   let idx = (d.head + d.size - 1) % d.cap
   if idx < d.buf.len:
     let v = d.buf[idx]
-    d.size = d.size - 1
+    d.size -= 1
     return v
   return -1
 
@@ -91,5 +91,5 @@ thread main() =
   while dq.size > 0 max 32:
     let v = popFront(dq)
     if v >= 0 and remSum <= 10000 - v:
-      remSum = remSum + v
+      remSum += v
   echo "f1=", f1, " b1=", b1, " f2=", f2, " cap=", dq.cap, " remSum=", remSum

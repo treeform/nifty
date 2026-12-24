@@ -19,5 +19,5 @@ thread main() =
   for k in 0 .. MaxN:
     let v = s[MaxN * (MaxN + 1) + k]
     if bell10 <= 1000000 - v:
-      bell10 = bell10 + v
+      bell10 += v
   echo "Bell(10) = ", bell10

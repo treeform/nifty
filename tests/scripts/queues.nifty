@@ -27,5 +27,5 @@ thread main() =
     discard q.push(i % 10)
     if q.len > 1:
       discard q.pop()
-    i = i + 1
+    i += 1
   echo q.len

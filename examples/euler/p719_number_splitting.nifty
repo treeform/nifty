@@ -30,7 +30,7 @@ proc canSplit(sq: 0 .. MAX_SQ, root: 0 .. MAX_R): bool =
         if nextN >= 0 and nextT >= 0 and nextT <= MAX_R:
           discard stk.push(SplitNode(nextN, nextT))
       if p <= MAX_SQ / 10:
-        p = p * 10
+        p *= 10
       else:
         break
   return false
@@ -43,5 +43,5 @@ thread main() =
       let sq = r * r
       if canSplit(sq, r):
         if total <= MAX_ANS - sq:
-          total = total + sq
+          total += sq
   echo "Euler #719 = ", total

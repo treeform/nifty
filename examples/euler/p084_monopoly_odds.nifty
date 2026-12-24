@@ -22,36 +22,36 @@ proc nextUtil(pos: 0 .. 39): 0 .. 39 =
 proc addLanding(row: var array[N, float64], pos: 0 .. 39, prob: float64) =
   if pos == 30:
     # Go To Jail
-    row[10] = row[10] + prob
+    row[10] += prob
   elif pos == 2 or pos == 17 or pos == 33:
     # Community Chest: 1/16 GO, 1/16 JAIL, 14/16 stay
-    row[0] = row[0] + prob / 16.0
-    row[10] = row[10] + prob / 16.0
-    row[pos] = row[pos] + prob * (14.0 / 16.0)
+    row[0] += prob / 16.0
+    row[10] += prob / 16.0
+    row[pos] += prob * (14.0 / 16.0)
   elif pos == 7 or pos == 22 or pos == 36:
     # Chance: 10/16 move, 6/16 stay
     let p16 = prob / 16.0
-    row[0] = row[0] + p16
-    row[10] = row[10] + p16
-    row[11] = row[11] + p16
-    row[24] = row[24] + p16
-    row[39] = row[39] + p16
-    row[5] = row[5] + p16
+    row[0] += p16
+    row[10] += p16
+    row[11] += p16
+    row[24] += p16
+    row[39] += p16
+    row[5] += p16
     let nr = nextRail(pos)
-    row[nr] = row[nr] + p16 * 2.0
+    row[nr] += p16 * 2.0
     let nu = nextUtil(pos)
-    row[nu] = row[nu] + p16
+    row[nu] += p16
     let back3 = (pos + 37) % 40
     if back3 == 33:
       # CH3 -> back 3 lands on CC3
-      row[0] = row[0] + p16 / 16.0
-      row[10] = row[10] + p16 / 16.0
-      row[33] = row[33] + p16 * (14.0 / 16.0)
+      row[0] += p16 / 16.0
+      row[10] += p16 / 16.0
+      row[33] += p16 * (14.0 / 16.0)
     else:
-      row[back3] = row[back3] + p16
-    row[pos] = row[pos] + p16 * 6.0
+      row[back3] += p16
+    row[pos] += p16 * 6.0
   else:
-    row[pos] = row[pos] + prob
+    row[pos] += prob
 
 thread main() =
   var trans: array[N, array[N, float64]]
@@ -60,7 +60,7 @@ thread main() =
 
   for src in 0 ..< N:
     # 3 consecutive doubles -> JAIL (square 10)
-    trans[src][10] = trans[src][10] + tripleDouble
+    trans[src][10] += tripleDouble
     for d1 in 1 .. 4:
       for d2 in 1 .. 4:
         let dst = (src + d1 + d2) % N
@@ -74,7 +74,7 @@ thread main() =
       let p = dist[src]
       if p > 0.0:
         for dst in 0 ..< N:
-          nxt[dst] = nxt[dst] + p * trans[src][dst]
+          nxt[dst] += p * trans[src][dst]
     dist = nxt
 
   var top1: 0 .. 39 = 0

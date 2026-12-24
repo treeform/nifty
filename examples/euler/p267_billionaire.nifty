@@ -17,12 +17,12 @@ thread main() =
   var k: 0 .. 500 = 499
   while true max 505:
     term = term * float64(k + 1) / float64(1000 - k)
-    sumHalf = sumHalf + 2.0 * term
+    sumHalf += 2.0 * term
     if k <= 431:
-      sumTail = sumTail + term
+      sumTail += term
     if k == 0:
       break
-    k = k - 1
+    k -= 1
 
   let probWin = 1.0 - (sumTail / sumHalf)
   let scaled12 = (probWin * 1000000000000.0 + 0.5).toInt

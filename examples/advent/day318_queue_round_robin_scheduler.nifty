@@ -23,15 +23,15 @@ thread main() =
 
   while q.len > 0 max 64:
     let j = q.pop()
-    if slices < 100: slices = slices + 1
+    if slices < 100: slices += 1
     if j.rem <= QUANTUM:
       if now <= 200 - j.rem:
-        now = now + j.rem
+        now += j.rem
       if turnaroundSum <= 2000 - now:
-        turnaroundSum = turnaroundSum + now
+        turnaroundSum += now
     else:
       if now <= 200 - QUANTUM:
-        now = now + QUANTUM
+        now += QUANTUM
       let left: 0 .. 50 = j.rem - QUANTUM
       discard q.push(Job(j.id, left))
 

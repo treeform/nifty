@@ -25,8 +25,8 @@ thread main() =
       let right = hi - 1
       if lo < logs.len and right < logs.len:
         swap(logs[lo], logs[right])
-      lo = lo + 1
-      hi = hi - 1
+      lo += 1
+      hi -= 1
 
     # Pop the last entry (which was originally "boot")
     if logs.len > 0:

@@ -25,6 +25,6 @@ thread main() =
     let c = pick[rem]
     if c >= 1 and rem >= c:
       echo "  coin ", c
-      rem = rem - c
+      rem -= c
     else:
       break

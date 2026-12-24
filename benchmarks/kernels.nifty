@@ -25,7 +25,7 @@ proc header(started, finished: Timespec, startStatus, finishStatus: int32) =
 proc dot(a, b: array[Size, int16]): int64 =
   var total: int64 = 0
   for i in 0 ..< Size:
-    total = total + a[i] * b[i]
+    total += a[i] * b[i]
   return total
 
 proc runDot() =

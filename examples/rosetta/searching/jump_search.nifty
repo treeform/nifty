@@ -10,7 +10,7 @@ proc jumpSearch(a: array[16, 0 .. 1000], target: 0 .. 1000): -1 .. 15 =
   while cur < 16 max 8:
     if a[cur - 1] < target:
       prev = cur
-      if cur <= 12: cur = cur + STEP
+      if cur <= 12: cur += STEP
       else:
         cur = 16
         break
@@ -23,7 +23,7 @@ proc jumpSearch(a: array[16, 0 .. 1000], target: 0 .. 1000): -1 .. 15 =
       return i
     if a[i] > target:
       return -1
-    i = i + 1
+    i += 1
   return -1
 
 thread main() =

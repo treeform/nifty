@@ -16,7 +16,7 @@ thread main() =
       if diff >= 1 and diff <= 3:
         let w = ways[j]
         if acc <= 1000000 - w:
-          acc = acc + w
+          acc += w
     ways[i] = acc
 
   echo "distinct adapter chains = ", ways[N - 1]

@@ -13,7 +13,7 @@ thread main() =
   while i < expr.len max 64:
     let c = expr[i]
     if c == ' ':
-      if i < 64: i = i + 1
+      if i < 64: i += 1
     elif c >= '0' and c <= '9':
       var num: 0 .. 1000 = 0
       while i < expr.len max 8:
@@ -21,7 +21,7 @@ thread main() =
         if d < '0' or d > '9': break
         let dig: 0 .. 9 = d - '0'
         if num <= 99: num = num * 10 + dig
-        if i < 64: i = i + 1
+        if i < 64: i += 1
       discard stk.push(num)
       if stk.len > maxDepth and stk.len <= 32:
         maxDepth = stk.len
@@ -40,7 +40,7 @@ thread main() =
       else:
         if a >= -100 and a <= 100 and b >= -100 and b <= 100:
           discard stk.push(a * b)
-      if i < 64: i = i + 1
+      if i < 64: i += 1
     else:
       valid = false
       break

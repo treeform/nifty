@@ -24,14 +24,14 @@ thread main() =
     for d in 0 .. 9:
       let c = cnt[d]
       if oddCount <= 20 - c:
-        oddCount = oddCount + c
+        oddCount += c
       let addS = d * c
       if oddSum <= 90 - addS:
-        oddSum = oddSum + addS
+        oddSum += addS
       if c == 2 and dupOdd < 10:
-        dupOdd = dupOdd + 1
+        dupOdd += 1
       elif c == 0 and dupEven < 10:
-        dupEven = dupEven + 1
+        dupEven += 1
 
     if oddCount == 10:
       let diff = 2 * oddSum - 90
@@ -42,12 +42,12 @@ thread main() =
         let waysEven = fact10 / (1 shl dupEven)
         let add = waysOdd * waysEven
         if total <= 1000000000000000 - add:
-          total = total + add
+          total += add
 
     # Increment base-3 counter
     for d in 0 .. 9:
       if cnt[d] < 2:
-        cnt[d] = cnt[d] + 1
+        cnt[d] += 1
         break
       else:
         cnt[d] = 0

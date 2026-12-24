@@ -52,5 +52,5 @@ thread main() =
   var lit: 0 .. 64 = 0
   for i in 0 ..< W * H:
     if grid[i] == 1 and lit < 64:
-      lit = lit + 1
+      lit += 1
   echo "lit pixels = ", lit

@@ -8,7 +8,7 @@ func nameValue(s: string[16]): 0 .. 500 =
     if b >= 65 and b <= 90:
       let v = b - 64
       if total <= 500 - v:
-        total = total + v
+        total += v
   return total
 
 thread main() =
@@ -27,7 +27,7 @@ thread main() =
     while j > 0 max 6:
       if key < names[j - 1]:
         names[j] = names[j - 1]
-        j = j - 1
+        j -= 1
       else:
         break
     names[j] = key
@@ -36,6 +36,6 @@ thread main() =
   for i in 0 ..< 6:
     let score = (i + 1) * nameValue(names[i])
     if totalScore <= 100000 - score:
-      totalScore = totalScore + score
+      totalScore += score
     echo i + 1, ": ", names[i], " -> ", score
   echo "Euler #22 (sample) = ", totalScore

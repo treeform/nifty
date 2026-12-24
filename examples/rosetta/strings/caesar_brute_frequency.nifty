@@ -26,7 +26,7 @@ func scoreEnglish(s: string): 0 .. 10000 =
       let idx: 0 .. 25 = c - 'A'
       let w = weights[idx]
       if total <= 10000 - w:
-        total = total + w
+        total += w
   return total
 
 thread main() =

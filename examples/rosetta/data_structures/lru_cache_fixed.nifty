@@ -51,7 +51,7 @@ proc lruPut(c: var LruCache, key: 0 .. 15, val: 0 .. 1000) =
   var slot: 0 .. 2 = 0
   if c.size < CAP:
     slot = c.size
-    c.size = c.size + 1
+    c.size += 1
     c.keys[slot] = key
     c.vals[slot] = val
     c.prev[slot] = -1

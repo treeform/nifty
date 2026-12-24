@@ -12,10 +12,10 @@ func rankPerm(p: array[N, 0 .. N - 1]): 0 .. Total - 1 =
     var smaller: 0 .. N - 1 = 0
     for j in i + 1 ..< N:
       if p[j] < p[i] and smaller < N - 1:
-        smaller = smaller + 1
+        smaller += 1
     let add = smaller * facts[i]
     if r <= Total - 1 - add:
-      r = r + add
+      r += add
   return r
 
 func unrankPerm(r: 0 .. Total - 1): array[N, 0 .. N - 1] =
@@ -26,7 +26,7 @@ func unrankPerm(r: 0 .. Total - 1): array[N, 0 .. N - 1] =
   for i in 0 ..< N:
     let f = facts[i]
     let q = rem / f
-    rem = rem % f
+    rem %= f
     var seen: 0 .. N = 0
     for d in 0 ..< N:
       if not used[d]:
@@ -35,7 +35,7 @@ func unrankPerm(r: 0 .. Total - 1): array[N, 0 .. N - 1] =
           used[d] = true
           break
         if seen < N:
-          seen = seen + 1
+          seen += 1
   return res
 
 thread main() =
@@ -43,6 +43,6 @@ thread main() =
   for r in 0 ..< Total:
     let p = unrankPerm(r)
     if rankPerm(p) == r and ok < Total:
-      ok = ok + 1
+      ok += 1
   let p42 = unrankPerm(42)
   echo "verified=", ok, "/", Total, " perm[42]=", p42[0], p42[1], p42[2], p42[3], p42[4]

@@ -11,10 +11,10 @@ func encodePerm(b: array[6, 0 .. 5]): 0 .. States - 1 =
     var smaller: 0 .. 5 = 0
     for j in i + 1 ..< 6:
       if b[j] < b[i] and smaller < 5:
-        smaller = smaller + 1
+        smaller += 1
     let add = smaller * facts[i]
     if code <= States - 1 - add:
-      code = code + add
+      code += add
   return code
 
 func decodePerm(rank: 0 .. States - 1): array[6, 0 .. 5] =
@@ -25,7 +25,7 @@ func decodePerm(rank: 0 .. States - 1): array[6, 0 .. 5] =
   for i in 0 ..< 6:
     let f = facts[i]
     let q = rem / f
-    rem = rem % f
+    rem %= f
     var seen: 0 .. 6 = 0
     for d in 0 ..< 6:
       if not used[d]:
@@ -34,7 +34,7 @@ func decodePerm(rank: 0 .. States - 1): array[6, 0 .. 5] =
           used[d] = true
           break
         if seen < 6:
-          seen = seen + 1
+          seen += 1
   return res
 
 thread main() =

@@ -2,7 +2,7 @@
 ## Named type shapes support forward references; routines retain source order.
 
 import std/[strutils, tables, sequtils, sets]
-import common, lexer, types
+import common, lexer, types, assignmentupdates
 
 const
   MaxNesting* = 128
@@ -863,16 +863,20 @@ proc parseSimpleStmt(p: var Parser): Stmt =
         call.kids.add p.parseExpr()
       return Stmt(kind: CallStmt, line: t.line, value: call)
     let e = p.parseExpr()
-    if p.atOp("="):
-      discard p.next
+    if p.peek.kind == OpToken and p.peek.text in ["=", "+=", "-=", "*=", "/=", "%="]:
+      let assignment = p.next.text
       if e.kind notin {IdentExpr, IndexExpr, FieldExpr}:
         err(e.line, "cannot assign to this expression")
+      let rhs = p.parseExpr()
+      if assignment != "=":
+        return updateStmt(e, rhs, assignment[0..0], t.line)
       # The ownership and loop passes need possible calls before type checking.
       var target = e
       while target.kind == FieldExpr:
         target.propertyUse = if target == e: WriteProperty else: UpdateProperty
         target = target.kids[0]
-      Stmt(kind: AssignStmt, line: t.line, lhs: e, rhs: p.parseExpr())
+      rhs.expandedUpdate = isExpandedUpdate(e, rhs)
+      Stmt(kind: AssignStmt, line: t.line, lhs: e, rhs: rhs)
     else:
       if e.kind notin {CallExpr, MethodExpr}:
         err(e.line, "expression has no effect")

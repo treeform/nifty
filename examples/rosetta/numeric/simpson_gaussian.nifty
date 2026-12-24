@@ -8,7 +8,7 @@ proc expNegSq(t: float64): float64 =
   var s: float64 = 1.0
   for k in 1 .. 18:
     term = -term * x / float64(k)
-    s = s + term
+    s += term
   return s
 
 thread main() =
@@ -18,9 +18,9 @@ thread main() =
   for i in 1 ..< 100:
     let t = float64(i) * h
     if (i bitand 1) == 1:
-      sum = sum + 4.0 * expNegSq(t)
+      sum += 4.0 * expNegSq(t)
     else:
-      sum = sum + 2.0 * expNegSq(t)
+      sum += 2.0 * expNegSq(t)
 
   let erf1 = twoOverSqrtPi * sum * (h / 3.0)
   echo "erf(1)*10^8 = ", (erf1 * 100000000.0 + 0.5).toInt

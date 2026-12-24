@@ -17,7 +17,7 @@ proc parseCsvRow(line: string[128]): seq[string]? =
           if not cur.addByte(34):
             return none
           if i <= 126:
-            i = i + 2
+            i += 2
           continue
         else:
           inQuotes = false
@@ -35,7 +35,7 @@ proc parseCsvRow(line: string[128]): seq[string]? =
         if not cur.addByte(b):
           return none
     if i < 128:
-      i = i + 1
+      i += 1
   if inQuotes:
     return none
   if not fields.add(cur):

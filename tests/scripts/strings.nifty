@@ -70,5 +70,5 @@ thread main() =
   for i in 0 ..< s.len:
     let b = s[i]
     if b >= '0' and b <= '9':
-      digits = digits + 1
+      digits += 1
   echo digits

@@ -30,7 +30,7 @@ proc parseUrl(url: string): ParsedUrl? =
   while i < schemeEnd max 16:
     if i < url.len:
       discard outUrl.scheme.addByte(url[i])
-    if i < 4096: i = i + 1
+    if i < 4096: i += 1
     else: break
   var defPort: 1 .. 65535 = 80
   if outUrl.scheme == "https":
@@ -49,7 +49,7 @@ proc parseUrl(url: string): ParsedUrl? =
       break
     elif b == 58 and colonPos < 0:
       colonPos = i
-    if i < 4096: i = i + 1
+    if i < 4096: i += 1
     else: break
 
   let hostEnd: 0 .. 4096 = if colonPos >= 0: colonPos else: pathStart
@@ -59,7 +59,7 @@ proc parseUrl(url: string): ParsedUrl? =
   while i < hostEnd max 4096:
     if i < url.len:
       discard outUrl.host.addByte(url[i])
-    if i < 4096: i = i + 1
+    if i < 4096: i += 1
     else: break
 
   outUrl.port = defPort
@@ -69,7 +69,7 @@ proc parseUrl(url: string): ParsedUrl? =
     while i < pathStart max 16:
       if i < url.len:
         discard portStr.addByte(url[i])
-      if i < 4096: i = i + 1
+      if i < 4096: i += 1
       else: break
     let p = cparse.parseInt(portStr)
     if not p.ok or p < 1 or p > 65535:
@@ -80,7 +80,7 @@ proc parseUrl(url: string): ParsedUrl? =
     i = pathStart
     while i < url.len max 4096:
       discard outUrl.path.addByte(url[i])
-      if i < 4096: i = i + 1
+      if i < 4096: i += 1
       else: break
   else:
     discard outUrl.path.addByte(47)
@@ -98,7 +98,7 @@ proc parseResponse(raw: string): HttpResponse? =
     if i < raw.len and raw[i] == 32:
       sp1 = i
       break
-    if i < 1000000: i = i + 1
+    if i < 1000000: i += 1
     else: break
   if sp1 < 0 or sp1 + 3 >= lineEnd:
     return none
@@ -118,7 +118,7 @@ proc parseResponse(raw: string): HttpResponse? =
     i = hdrEnd + 4
     while i < raw.len max 1000000:
       discard resp.body.addByte(raw[i])
-      if i < 1000000: i = i + 1
+      if i < 1000000: i += 1
       else: break
   return resp
 

@@ -12,9 +12,9 @@ thread main() =
 
   for x in arr:
     if k1 > 0 and x == c1:
-      if k1 < N: k1 = k1 + 1
+      if k1 < N: k1 += 1
     elif k2 > 0 and x == c2:
-      if k2 < N: k2 = k2 + 1
+      if k2 < N: k2 += 1
     elif k1 == 0:
       c1 = x
       k1 = 1
@@ -22,13 +22,13 @@ thread main() =
       c2 = x
       k2 = 1
     else:
-      k1 = k1 - 1
-      k2 = k2 - 1
+      k1 -= 1
+      k2 -= 1
 
   var cnt1: 0 .. N = 0
   var cnt2: 0 .. N = 0
   for x in arr:
-    if x == c1 and cnt1 < N: cnt1 = cnt1 + 1
-    elif x == c2 and cnt2 < N: cnt2 = cnt2 + 1
+    if x == c1 and cnt1 < N: cnt1 += 1
+    elif x == c2 and cnt2 < N: cnt2 += 1
 
   echo "c1=", c1, "(", cnt1, ") c2=", c2, "(", cnt2, ") bothGt4=", (cnt1 * 3 > N and cnt2 * 3 > N)

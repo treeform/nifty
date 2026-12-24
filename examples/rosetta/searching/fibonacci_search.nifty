@@ -27,7 +27,7 @@ func fibSearch(xs: array[20, 0 .. 200], target: 0 .. 200): -1 .. 19 =
       offset = idx
     elif xs[idx] > target:
       fibM = fib2
-      if fib1 >= fib2: fib1 = fib1 - fib2
+      if fib1 >= fib2: fib1 -= fib2
       if fibM >= fib1: fib2 = fibM - fib1
     else:
       return idx

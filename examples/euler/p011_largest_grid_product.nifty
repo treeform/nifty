@@ -19,7 +19,7 @@ proc loadRow(g: var array[N, array[N, 0 .. 99]], r: 0 ..< N, line: string[40]) =
       num = 0
       hasNum = false
       if col < N - 1:
-        col = col + 1
+        col += 1
   if hasNum:
     g[r][col] = num
 

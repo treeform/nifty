@@ -19,7 +19,7 @@ thread main() =
   var keySum: 0 .. 1000 = 0
   for k, v in hist:
     if keySum <= 1000 - k:
-      keySum = keySum + k
+      keySum += k
     if v > maxVal:
       maxVal = v
       maxKey = k

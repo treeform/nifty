@@ -30,5 +30,5 @@ func jsonLiteral(text: string, start: int, literal: string[5]): bool =
       return false
     if cursor >= 9223372036854775807:
       return false
-    cursor = cursor + 1
+    cursor += 1
   return true

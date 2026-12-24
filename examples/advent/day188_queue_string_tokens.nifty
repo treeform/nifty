@@ -18,9 +18,9 @@ thread main() =
     if q.len > 0:
       let s = q.pop()
       if totalLen <= 1000 - s.len:
-        totalLen = totalLen + s.len
+        totalLen += s.len
       if popped < 100:
-        popped = popped + 1
+        popped += 1
 
   # Push 6 more (wraps around capacity 8)
   for w in batch2:
@@ -30,8 +30,8 @@ thread main() =
   while q.len > 0 max 16:
     let s = q.pop()
     if totalLen <= 1000 - s.len:
-      totalLen = totalLen + s.len
+      totalLen += s.len
     if popped < 100:
-      popped = popped + 1
+      popped += 1
 
   echo "popped=", popped, " totalLen=", totalLen, " remaining=", q.len

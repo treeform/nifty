@@ -44,14 +44,14 @@ proc snappyLiteral(input: string, output: var string, pos: var int, start: int, 
     var bytes = 0
     var remaining = n
     while remaining > 0 max 4:
-      remaining = remaining / 256
-      bytes = bytes + 1
+      remaining /= 256
+      bytes += 1
     if not snappyByte(output, pos, (59 + bytes) * 4):
       return false
     while n > 0 max 4:
       if not snappyByte(output, pos, n % 256):
         return false
-      n = n / 256
+      n /= 256
   if start < 0 or start > 4294967295 or start > input.len - count:
     return false
   var cursor = pos
@@ -61,7 +61,7 @@ proc snappyLiteral(input: string, output: var string, pos: var int, start: int, 
       pos = cursor
       return false
     output[cursor] = input[index]
-    cursor = cursor + 1
+    cursor += 1
   pos = cursor
   return true
 
@@ -90,11 +90,11 @@ proc snappyCopy(output: var string, pos: var int, offset: int, count: int): bool
   while remaining >= 68 max 1024:
     if not snappyCopyPart(output, pos, offset, 64):
       return false
-    remaining = remaining - 64
+    remaining -= 64
   if remaining > 64:
     if not snappyCopyPart(output, pos, offset, 60):
       return false
-    remaining = remaining - 60
+    remaining -= 60
   return snappyCopyPart(output, pos, offset, remaining)
 
 proc snappyFragment(input: string, output: var string, pos: var int, start: int, count: int, table: var array[16384, uint16]): bool =
@@ -108,11 +108,11 @@ proc snappyFragment(input: string, output: var string, pos: var int, start: int,
   var divisor: 262144 .. 16777216 = 16777216
   while tableSize < 16384 and tableSize < count max 6:
     if tableSize <= 8192:
-      tableSize = tableSize * 2
+      tableSize *= 2
     else:
       tableSize = 16384
     if divisor >= 524288:
-      divisor = divisor / 2
+      divisor /= 2
   for i in 0 ..< tableSize:
     if i >= 0 and i < 16384:
       table[i] = 0
@@ -120,7 +120,7 @@ proc snappyFragment(input: string, output: var string, pos: var int, start: int,
   var nextEmit: 0 .. 4295032831 = start
   if count >= 15:
     let limit = finish - 15
-    ip = ip + 1
+    ip += 1
     var nextHash = snappyHash(snappyWord(input, ip), divisor)
     var done = false
     while not done max 65536:
@@ -136,7 +136,7 @@ proc snappyFragment(input: string, output: var string, pos: var int, start: int,
         let step = skip / 32
         if skip >= 65568:
           return false
-        skip = skip + 1
+        skip += 1
         if ip < 0 or ip > 4295032831:
           return false
         nextIp = ip + step
@@ -169,7 +169,7 @@ proc snappyFragment(input: string, output: var string, pos: var int, start: int,
             break
           if matched > 65532:
             return false
-          matched = matched + 4
+          matched += 4
         while matched < finish - ip max 65536:
           let a = ip + matched
           let b = candidate + matched
@@ -179,7 +179,7 @@ proc snappyFragment(input: string, output: var string, pos: var int, start: int,
             break
           if matched >= 65536:
             return false
-          matched = matched + 1
+          matched += 1
         if not snappyCopy(output, pos, ip - candidate, matched):
           return false
         let matchedEnd = ip + matched
@@ -205,7 +205,7 @@ proc snappyFragment(input: string, output: var string, pos: var int, start: int,
         nextHash = snappyHash(snappyWord(input, ip + 1), divisor)
         if ip >= 4295032831:
           return false
-        ip = ip + 1
+        ip += 1
   if nextEmit < finish:
     return snappyLiteral(input, output, pos, nextEmit, finish - nextEmit)
   return true
@@ -227,7 +227,7 @@ proc compressSnappy(input: string, output: var string, error: var SnappyError): 
     if not snappyByte(output, pos, remaining % 128 + 128):
       output.clear()
       return snappyFail(error, 0, SnappyLimitError, "Snappy output capacity exceeded")
-    remaining = remaining / 128
+    remaining /= 128
   if not snappyByte(output, pos, remaining):
     output.clear()
     return snappyFail(error, 0, SnappyLimitError, "Snappy output capacity exceeded")

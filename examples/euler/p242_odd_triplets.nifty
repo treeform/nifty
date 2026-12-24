@@ -17,14 +17,14 @@ thread main() =
     var p2: 1 .. N_LIMIT = 1
     var term: 1 .. MAX_ANS = mult
     while p2 <= rem / 2 max 40:
-      p2 = p2 * 2
+      p2 *= 2
       if term <= MAX_ANS / 3:
-        term = term * 3
+        term *= 3
     if ans <= MAX_ANS - term:
-      ans = ans + term
-    if rem >= p2: rem = rem - p2
+      ans += term
+    if rem >= p2: rem -= p2
     else: break
     if mult <= 549755813888:
-      mult = mult * 2
+      mult *= 2
 
   echo "Euler #242 = ", ans

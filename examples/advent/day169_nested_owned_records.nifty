@@ -26,10 +26,10 @@ thread main() =
   while roster.len > 0 max 16:
     let st = roster.pop()
     if st.name.len <= 1000 - nameBytes:
-      nameBytes = nameBytes + st.name.len
+      nameBytes += st.name.len
     for i in 0 ..< st.scores.len:
       let v = st.scores[i]
       if totalScore <= 10000 - v:
-        totalScore = totalScore + v
+        totalScore += v
 
   echo "nameBytes=", nameBytes, " totalScore=", totalScore

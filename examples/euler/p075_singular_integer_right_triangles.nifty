@@ -29,12 +29,12 @@ thread main() =
         var l: 1 .. LIM + LIM = l0
         while l <= LIM max LIM:
           if cnt[l] < 2:
-            cnt[l] = cnt[l] + 1
-          l = l + l0
+            cnt[l] += 1
+          l += l0
 
   var singular: 0 .. LIM = 0
   for l in 1 .. LIM:
     if cnt[l] == 1 and singular < LIM:
-      singular = singular + 1
+      singular += 1
 
   echo "Euler #75 = ", singular

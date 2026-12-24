@@ -40,7 +40,7 @@ thread main() =
           if w > 0 and w <= 2000:
             ways = w
         if total <= 2000000 - ways:
-          total = total + ways
+          total += ways
     if total > 1000000:
       answer = a
       break

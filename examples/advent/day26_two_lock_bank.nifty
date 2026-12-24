@@ -13,8 +13,8 @@ thread transferAB() =
     with lockA:
       with lockB:
         if acctA >= 10 and acctB <= 99990:
-          acctA = acctA - 10
-          acctB = acctB + 10
+          acctA -= 10
+          acctB += 10
   doneCh.send(1)
 
 thread transferBA() =
@@ -22,8 +22,8 @@ thread transferBA() =
     with lockA:
       with lockB:
         if acctB >= 7 and acctA <= 99993:
-          acctB = acctB - 7
-          acctA = acctA + 7
+          acctB -= 7
+          acctA += 7
   doneCh.send(1)
 
 thread main() =

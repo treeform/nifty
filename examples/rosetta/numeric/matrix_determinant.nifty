@@ -29,10 +29,10 @@ func det4(matIn: array[N * N, float64]): float64 =
     for row in col + 1 ..< N:
       let factor = m[row * N + col] / diag
       for k in col ..< N:
-        m[row * N + k] = m[row * N + k] - factor * m[col * N + k]
+        m[row * N + k] -= factor * m[col * N + k]
   var det: float64 = sign
   for i in 0 ..< N:
-    det = det * m[i * N + i]
+    det *= m[i * N + i]
   return det
 
 thread main() =

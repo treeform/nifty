@@ -32,7 +32,7 @@ thread main() =
             if not used.contains(d):
               lone = d
               if opts < 4:
-                opts = opts + 1
+                opts += 1
           if opts == 1:
             grid[r][c] = lone
             changed = true

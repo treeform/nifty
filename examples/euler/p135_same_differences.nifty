@@ -21,15 +21,15 @@ thread main() =
       let n = u * v
       if n < LIM:
         if sols[n] < 11:
-          sols[n] = sols[n] + 1
+          sols[n] += 1
       if v <= 3000000:
-        v = v + 4
+        v += 4
       else:
         break
 
   var ans: 0 .. LIM = 0
   for n in 1 ..< LIM:
     if sols[n] == 10 and ans < LIM:
-      ans = ans + 1
+      ans += 1
 
   echo "Euler #135 = ", ans

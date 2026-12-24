@@ -24,6 +24,6 @@ thread main() =
   for n in 1 .. 1000:
     let nim = (n bitxor (2 * n)) bitxor (3 * n)
     if nim == 0 and smallCnt < 1000:
-      smallCnt = smallCnt + 1
+      smallCnt += 1
 
   echo "Euler #301 = ", total, " (verified <=1000: ", smallCnt, ")"

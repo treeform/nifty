@@ -19,8 +19,8 @@ thread main() =
   var totalQty: 0 .. 500 = 0
   for name, it in inv:
     let cost = it.qty * it.price
-    if totalCost <= 100000 - cost: totalCost = totalCost + cost
-    if totalQty <= 500 - it.qty: totalQty = totalQty + it.qty
+    if totalCost <= 100000 - cost: totalCost += cost
+    if totalQty <= 500 - it.qty: totalQty += it.qty
 
   # apple(30) + bread(35) + cheese(24) = 89, qty = 10+7+2 = 19
   echo "len=", inv.len, " qty=", totalQty, " cost=", totalCost

@@ -23,10 +23,10 @@ thread main() =
     let aNext = (a + b) * 0.5
     let bNext = sqrt64(a * b)
     let diff = a - aNext
-    t = t - p * diff * diff
+    t -= p * diff * diff
     a = aNext
     b = bNext
-    p = p * 2.0
+    p *= 2.0
 
   let pi = (a + b) * (a + b) / (4.0 * t)
   echo "pi*10^9 = ", (pi * 1000000000.0 + 0.5).toInt

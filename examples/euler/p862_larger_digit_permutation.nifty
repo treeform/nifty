@@ -39,7 +39,7 @@ thread main() =
             if k >= 2:
               let pairs = (k * (k - 1)) / 2
               if total <= MAX_ANS - pairs:
-                total = total + pairs
+                total += pairs
       continue
     for c in 0 .. 12:
       if c > f.rem: break

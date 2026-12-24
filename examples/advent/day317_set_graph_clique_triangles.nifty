@@ -40,7 +40,7 @@ thread main() =
       for w in v + 1 ..< V:
         if w in adj[u] and w in adj[v]:
           if triangles < 500:
-            triangles = triangles + 1
+            triangles += 1
 
   var maxDeg: 0 .. 16 = 0
   for u in 0 ..< V:

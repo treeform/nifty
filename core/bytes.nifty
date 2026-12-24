@@ -82,7 +82,7 @@ proc hexDecode(src: string): string? =
       return none
     discard outStr.addByte((hi shl 4) bitor lo)
     if i <= 9999998:
-      i = i + 2
+      i += 2
     else:
       break
   return outStr
@@ -132,7 +132,7 @@ proc base64Encode(src: string): string =
     else:
       discard outStr.addByte(61)
     if i <= 9999997:
-      i = i + 3
+      i += 3
     else:
       break
   return outStr
@@ -162,7 +162,7 @@ proc base64Decode(src: string): string? =
     if not p3:
       discard outStr.addByte(triple bitand 255)
     if i <= 9999996:
-      i = i + 4
+      i += 4
     else:
       break
   return outStr

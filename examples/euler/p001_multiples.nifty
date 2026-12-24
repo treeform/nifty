@@ -7,5 +7,5 @@ thread main() =
   for n in 1 ..< 1000:
     if n % 3 == 0 or n % 5 == 0:
       if total <= 1000000 - n:
-        total = total + n
+        total += n
   echo "Euler #1 = ", total

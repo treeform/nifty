@@ -29,19 +29,19 @@ proc parseIpv4(s: string[32]): Ipv4Res =
         let d = ch - '0'
         if val <= 99: val = val * 10 + d
         else: return Ipv4Res(false, 0)
-        digits = digits + 1
-        if pos < 32: pos = pos + 1
+        digits += 1
+        if pos < 32: pos += 1
         else: break
       else:
         break
     if digits == 0 or val > 255:
       return Ipv4Res(false, 0)
     octets[octIdx] = val
-    octIdx = octIdx + 1
+    octIdx += 1
     if octIdx < 4:
       if pos >= s.len or s[pos] != '.':
         return Ipv4Res(false, 0)
-      if pos < 32: pos = pos + 1
+      if pos < 32: pos += 1
 
   if pos != s.len:
     return Ipv4Res(false, 0)

@@ -46,5 +46,5 @@ thread main() =
     let e = edges[i]
     if not isReachableWithout(edges, i, e.u, e.v):
       echo "bridge: ", e.u, "-", e.v
-      bridgeCount = bridgeCount + 1
+      bridgeCount += 1
   echo "total bridges = ", bridgeCount

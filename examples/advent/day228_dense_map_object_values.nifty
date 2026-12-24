@@ -19,8 +19,8 @@ thread main() =
   var activeCnt: 0 .. 16 = 0
   for id, info in nodes:
     if info.active:
-      if activeCnt < 16: activeCnt = activeCnt + 1
+      if activeCnt < 16: activeCnt += 1
       if activeSum <= 1000 - info.weight:
-        activeSum = activeSum + info.weight
+        activeSum += info.weight
 
   echo "len=", nodes.len, " activeCnt=", activeCnt, " activeSum=", activeSum

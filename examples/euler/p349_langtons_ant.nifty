@@ -25,11 +25,11 @@ thread main() =
     let idx = y * Grid + x
     if board[idx] == 0:
       board[idx] = 1
-      if black < 20000: black = black + 1
+      if black < 20000: black += 1
       dir = (dir + 1) % 4
     else:
       board[idx] = 0
-      if black > 0: black = black - 1
+      if black > 0: black -= 1
       dir = (dir + 3) % 4
     let nx = x + dx[dir]
     let ny = y + dy[dir]

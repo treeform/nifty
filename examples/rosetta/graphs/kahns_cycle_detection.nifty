@@ -9,7 +9,7 @@ proc kahnVisited(adj: Adj6): 0 .. 6 =
   for u in 0 .. 5:
     for v in 0 .. 5:
       if adj[u][v] == 1 and indeg[v] < 6:
-        indeg[v] = indeg[v] + 1
+        indeg[v] += 1
 
   var q: queue[16, 0 .. 5]
   for i in 0 .. 5:
@@ -19,10 +19,10 @@ proc kahnVisited(adj: Adj6): 0 .. 6 =
   var visited: 0 .. 6 = 0
   while q.len > 0 max 16:
     let u = q.pop()
-    if visited < 6: visited = visited + 1
+    if visited < 6: visited += 1
     for v in 0 .. 5:
       if adj[u][v] == 1 and indeg[v] > 0:
-        indeg[v] = indeg[v] - 1
+        indeg[v] -= 1
         if indeg[v] == 0:
           discard q.push(v)
   return visited

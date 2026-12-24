@@ -6,7 +6,7 @@ func popcount16(x0: 0 .. 65535): 0 .. 16 =
   var cnt: 0 .. 16 = 0
   for b in 0 ..< 16:
     if (x bitand 1) != 0 and cnt < 16:
-      cnt = cnt + 1
+      cnt += 1
     x = x shr 1
   return cnt
 
@@ -24,6 +24,6 @@ thread main() =
       let d = popcount16(words[i] bitxor words[j])
       if d < minDist: minDist = d
       if d > maxDist: maxDist = d
-      if totalDist <= 1000 - d: totalDist = totalDist + d
+      if totalDist <= 1000 - d: totalDist += d
 
   echo "minDist=", minDist, " maxDist=", maxDist, " totalDist=", totalDist

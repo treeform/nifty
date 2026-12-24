@@ -11,9 +11,9 @@ thread main() =
       var m: 0 .. Limit = p
       while m < Limit max Limit:
         if factors[m] < 10:
-          factors[m] = factors[m] + 1
+          factors[m] += 1
         if m <= Limit - p:
-          m = m + p
+          m += p
         else:
           break
 
@@ -21,7 +21,7 @@ thread main() =
   for n in 2 ..< Limit:
     if factors[n] == 4:
       if run < 4:
-        run = run + 1
+        run += 1
       if run == 4:
         echo "Euler #47 = ", n - 3
         break

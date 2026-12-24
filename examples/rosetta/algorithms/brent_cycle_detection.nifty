@@ -16,11 +16,11 @@ thread main() =
     if power == lam:
       tortoise = hare
       if power <= 512:
-        power = power * 2
+        power *= 2
       lam = 0
     hare = step(hare)
     if lam < 1024:
-      lam = lam + 1
+      lam += 1
 
   var mu: 0 .. 512 = 0
   tortoise = 3
@@ -31,6 +31,6 @@ thread main() =
     tortoise = step(tortoise)
     hare = step(hare)
     if mu < 512:
-      mu = mu + 1
+      mu += 1
 
   echo "cycle start mu=", mu, " length lambda=", lam

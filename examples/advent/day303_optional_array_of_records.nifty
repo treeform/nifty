@@ -27,7 +27,7 @@ thread main() =
   for i in 0 .. 5:
     let s = slots[i]
     if s.ok:
-      if active < 6: active = active + 1
-      if sumW <= 3000 - s.weight: sumW = sumW + s.weight
+      if active < 6: active += 1
+      if sumW <= 3000 - s.weight: sumW += s.weight
 
   echo "a=", a, " b=", b, " c=", c, " d=", d, " active=", active, " sumW=", sumW

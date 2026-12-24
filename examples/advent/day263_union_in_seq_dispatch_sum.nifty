@@ -34,10 +34,10 @@ thread main() =
     if type(ev) == Click:
       let s = ev.x + ev.y
       if clickSum <= 10000 - s:
-        clickSum = clickSum + s
+        clickSum += s
     elif type(ev) == Scroll:
       if scrollNet >= -900 and scrollNet <= 900:
-        scrollNet = scrollNet + ev.dy
+        scrollNet += ev.dy
     else:
       lastW = ev.w
       lastH = ev.h

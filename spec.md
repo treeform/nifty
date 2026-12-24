@@ -802,6 +802,21 @@ deterministic floats. Generics exist — see Generics above.
   inside one long, readable routine. Owned growable payloads are freed
   when their block exits.
 - `name = expr`, `a[i] = expr`, `o.f = expr`, `m[k] = expr` — assignment.
+- `target += expr`, `-=`, `*=`, `/=`, `%=` — numeric update. Integers support
+  all five; floats support all except `%=`. The target must be mutable and
+  readable. Its location is evaluated once, then its current value, then the
+  right-hand operand, followed by the write. Integer overflow, destination
+  ranges, nonzero divisors, indexing, ownership, and locking use the same
+  checks as ordinary arithmetic and assignment. A map update requires a
+  proven existing key; a property update uses its getter and setter once.
+  Compound operators also allow an indented continuation after the operator.
+  Numeric `target = target + expr` (and the other four operators) is a
+  compile error when the repeated target is syntactically the same stable
+  location: write `target += expr`. This rule does not commute or reassociate
+  expressions, so `x = 1 + x` and `x = x * 2 + 1` remain valid. Repeated
+  effectful targets, such as `a[next()] = a[next()] + 1`, are not rewritten
+  or rejected by this style rule because the two calls may select different
+  locations. Set union, difference, and intersection continue to use `=`.
 - `if cond: ... elif cond: ... else: ...`
 - `for i in lo ..< hi:` / `for i in lo .. hi:` — bounded by construction;
   `i` is immutable; bounds are evaluated once.
@@ -813,8 +828,8 @@ deterministic floats. Generics exist — see Generics above.
   their runtime length and are reported as runtime-dependent work.
 - `while cond:` — must be provably bounded. Either the compiler
   recognizes induction — a finite-ranged local that strictly steps
-  toward a bound on every iteration (`i = i + 1` at the top level of the
-  body), or halves toward a zero-exit condition (`d = d / 2` under
+  toward a bound on every iteration (`i += 1` at the top level of the
+  body), or halves toward a zero-exit condition (`d /= 2` under
   `while d != 0:`) — or the loop carries an explicit cap:
   `while cond max N:`, bounded *by construction*: the loop also stops
   after N iterations (no trap; worst case is exactly N passes). Facts
@@ -856,7 +871,7 @@ than needed is a compile error:
   before every read is an error: cross-call persistence is
   unobservable, so it is a local (a scratch buffer masquerading as
   state). If any path reads first, it is honest cross-call state and
-  stays a global — `seen = seen + 1` counters are untouched.
+  stays a global — `seen += 1` counters are untouched.
 - A local (with a zero or literal initializer — timing-independent by
   construction) whose every use sits inside one block, one `with`, or
   one `if` branch must be declared there. Inside one **loop** body it
@@ -1029,7 +1044,7 @@ introduced by argument evaluation. For owned storage, this also prevents
 accessing an element while another argument reallocates its container.
 
 **Accumulator induction** — the one loop exception: in any loop with a
-proven trip bound, a local assigned *only* as `v = v + e` / `v = v - e`
+proven trip bound, a local updated *only* as `v += e` / `v -= e`
 (with `e` independent of `v`, outside nested loops) keeps a widened
 fact: its entry value plus `tripCount ×` the per-iteration delta,
 clamped to its declared range. So this proves with zero annotations:
@@ -1037,7 +1052,7 @@ clamped to its declared range. So this proves with zero annotations:
 ```nim
 var sum = 0
 for i in 0 ..< 5:
-  sum = sum + i     # proven: sum stays within 0 .. 20
+  sum += i     # proven: sum stays within 0 .. 20
 echo sum
 ```
 
@@ -1062,7 +1077,7 @@ graph, which threads touch each global:
 with queueLock:
   if count < QueueSize:
     queue[tail] = v
-    count = count + 1   # proven: count is ours while we hold the lock
+    count += 1   # proven: count is ours while we hold the lock
 ```
 
 ### The proof obligations

@@ -9,7 +9,7 @@ func taylorExp(x: float64): float64 =
   var acc: float64 = 1.0
   for k in 1 .. 18:
     term = term * x / float64(k)
-    acc = acc + term
+    acc += term
   return acc
 
 func pow2Float(x: float64): float64 =
@@ -19,7 +19,7 @@ func pow2Float(x: float64): float64 =
   var p: float64 = 1.0
   if ip >= 0 and ip <= 40:
     for i in 0 ..< ip:
-      p = p * 2.0
+      p *= 2.0
   return p * taylorExp(frac * ln2)
 
 func stepU(u: float64): float64 =

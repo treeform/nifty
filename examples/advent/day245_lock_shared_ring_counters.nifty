@@ -14,15 +14,15 @@ var doneCh: channel[4, 0 .. 1]
 thread workerA() =
   for i in 1 .. 100:
     with statsLock:
-      if stats.aCount < 1000: stats.aCount = stats.aCount + 1
-      if stats.total < 2000: stats.total = stats.total + 1
+      if stats.aCount < 1000: stats.aCount += 1
+      if stats.total < 2000: stats.total += 1
   doneCh.send(1)
 
 thread workerB() =
   for i in 1 .. 150:
     with statsLock:
-      if stats.bCount < 1000: stats.bCount = stats.bCount + 1
-      if stats.total < 2000: stats.total = stats.total + 1
+      if stats.bCount < 1000: stats.bCount += 1
+      if stats.total < 2000: stats.total += 1
   doneCh.send(1)
 
 thread main() =

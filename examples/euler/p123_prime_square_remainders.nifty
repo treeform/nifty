@@ -17,7 +17,7 @@ thread main() =
       while m <= Limit max Limit:
         isComp.incl(m)
         if m <= Limit - p:
-          m = m + p
+          m += p
         else:
           break
 
@@ -26,7 +26,7 @@ thread main() =
   for p in 2 .. Limit:
     if not isComp.contains(p):
       if n < 30000:
-        n = n + 1
+        n += 1
       if n % 2 == 1:
         let rem = 2 * n * p
         if rem > Target:

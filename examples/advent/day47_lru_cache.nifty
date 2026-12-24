@@ -15,7 +15,7 @@ object LruCache =
 
 proc lruPut(c: var LruCache, k: 0 .. 100, v: 0 .. 1000) =
   if c.clock < 1000:
-    c.clock = c.clock + 1
+    c.clock += 1
   for i in 0 ..< Cap:
     if c.slots[i].used and c.slots[i].key == k:
       c.slots[i].val = v
@@ -36,7 +36,7 @@ proc lruGet(c: var LruCache, k: 0 .. 100): 0 .. 1000? =
   for i in 0 ..< Cap:
     if c.slots[i].used and c.slots[i].key == k:
       if c.clock < 1000:
-        c.clock = c.clock + 1
+        c.clock += 1
       c.slots[i].stamp = c.clock
       return c.slots[i].val
   return none

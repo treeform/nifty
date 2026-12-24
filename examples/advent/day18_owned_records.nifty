@@ -24,7 +24,7 @@ func sumScores(r: Record): 0 .. 1000 =
   for i in 0 ..< r.scores.len:
     let v = r.scores[i]
     if total <= 1000 - v:
-      total = total + v
+      total += v
   return total
 
 thread main() =

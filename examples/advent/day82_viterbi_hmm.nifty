@@ -44,6 +44,6 @@ thread main() =
   var t: 0 .. T - 1 = T - 1
   while t > 0 max T:
     path[t - 1] = back[t * 2 + path[t]]
-    t = t - 1
+    t -= 1
 
   echo "bestScore=", dp[(T - 1) * 2 + lastState], " path=", path[0], path[1], path[2], path[3], path[4], path[5]

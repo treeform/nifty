@@ -18,14 +18,14 @@ thread main() =
         let prod = rad[m] * p
         if prod <= N:
           rad[m] = prod
-        m = m + p
+        m += p
 
   # Count how many numbers have each radical value
   var counts: array[N + 1, 0 .. N]
   for i in 1 .. N:
     let r = rad[i]
     if counts[r] < N:
-      counts[r] = counts[r] + 1
+      counts[r] += 1
 
   # Find which radical bucket contains the TARGET_K-th element
   var acc: 0 .. N = 0
@@ -38,7 +38,7 @@ thread main() =
         offsetInBucket = TARGET_K - acc
       break
     if acc <= N - counts[r]:
-      acc = acc + counts[r]
+      acc += counts[r]
 
   # Scan n = 1..N in ascending order to pick the offsetInBucket-th n with rad[n] == targetRad
   var seen: 0 .. N = 0
@@ -46,7 +46,7 @@ thread main() =
   for i in 1 .. N:
     if rad[i] == targetRad:
       if seen < N:
-        seen = seen + 1
+        seen += 1
       if seen == offsetInBucket:
         ans = i
         break

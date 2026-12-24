@@ -37,7 +37,7 @@ func cfPeriod(n: 1 .. 10000): 0 .. 500 =
       break
     a = nextA
     if period < 500:
-      period = period + 1
+      period += 1
     if a == 2 * a0:
       break
   return period
@@ -46,5 +46,5 @@ thread main() =
   var oddCount: 0 .. 10000 = 0
   for n in 2 .. 10000:
     if cfPeriod(n) % 2 == 1 and oddCount < 10000:
-      oddCount = oddCount + 1
+      oddCount += 1
   echo "Euler #64 = ", oddCount

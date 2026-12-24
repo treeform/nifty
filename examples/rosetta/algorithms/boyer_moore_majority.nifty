@@ -14,14 +14,14 @@ func findMajority(a: array[N, 0 .. 100]): 0 .. 100? =
       votes = 1
     elif x == cand:
       if votes < N:
-        votes = votes + 1
+        votes += 1
     else:
-      votes = votes - 1
+      votes -= 1
 
   var count: 0 .. N = 0
   for x in a:
     if x == cand and count < N:
-      count = count + 1
+      count += 1
   if count * 2 > N:
     return cand
   return none

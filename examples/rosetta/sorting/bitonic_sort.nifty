@@ -14,9 +14,9 @@ proc bitonicSort(a: var array[N, -100 .. 100]) =
           let asc = (i bitand k) == 0
           if (asc and a[i] > a[ixj]) or (not asc and a[i] < a[ixj]):
             swap(a[i], a[ixj])
-      j = j / 2
+      j /= 2
     if k <= N:
-      k = k * 2
+      k *= 2
     else:
       break
 

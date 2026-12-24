@@ -30,7 +30,7 @@ proc asin64(x: float64): float64 =
   for k in 1 .. 25:
     let kf = float64(k)
     term = term * v2 * (2.0 * kf - 1.0) * (2.0 * kf - 1.0) / ((2.0 * kf) * (2.0 * kf + 1.0))
-    sum = sum + term
+    sum += term
   if reduced:
     let piHalf = 1.5707963267948966
     sum = piHalf - 2.0 * sum
@@ -46,9 +46,9 @@ proc blanc(x0: float64): float64 =
     var s = f
     if f >= 0.5:
       s = 1.0 - f
-    res = res + s / p
-    x = x * 2.0
-    p = p * 2.0
+    res += s / p
+    x *= 2.0
+    p *= 2.0
   return res
 
 proc blancInt(x0: float64): float64 =
@@ -57,12 +57,12 @@ proc blancInt(x0: float64): float64 =
   var coeff = 1.0
   for i in 0 .. 55:
     if x > 0.5:
-      res = res + coeff * 0.5
+      res += coeff * 0.5
       coeff = -coeff
       x = 1.0 - x
-    res = res + coeff * (x * x * 0.5)
-    coeff = coeff * 0.25
-    x = x * 2.0
+    res += coeff * (x * x * 0.5)
+    coeff *= 0.25
+    x *= 2.0
   return res
 
 thread main() =

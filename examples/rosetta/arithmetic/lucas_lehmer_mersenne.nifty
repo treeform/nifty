@@ -22,7 +22,7 @@ thread main() =
   var count: 0 .. 10 = 0
   for i in 0 .. 9:
     if isMersennePrime(ps[i]):
-      if count < 10: count = count + 1
+      if count < 10: count += 1
 
   # Prime for p = 3, 5, 7, 13, 17, 19, 31 (7 total; composite for 11, 23, 29)
   echo "count=", count, " M11=", isMersennePrime(11), " M19=", isMersennePrime(19), " M31=", isMersennePrime(31)

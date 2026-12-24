@@ -34,7 +34,7 @@ thread main() =
     for rep in 0 ..< 4:
       if idx < NumVNodes:
         ring[idx] = VNode(hashKey(srv * 100 + rep * 17 + 5), srv)
-        idx = idx + 1
+        idx += 1
 
   for i in 0 ..< NumVNodes:
     for j in i + 1 ..< NumVNodes:
@@ -45,6 +45,6 @@ thread main() =
   for k in 1 .. 30:
     let srv = routeKey(ring, hashKey(k * 13 + 7))
     if load[srv] < 100:
-      load[srv] = load[srv] + 1
+      load[srv] += 1
 
   echo "loads: s0=", load[0], " s1=", load[1], " s2=", load[2]

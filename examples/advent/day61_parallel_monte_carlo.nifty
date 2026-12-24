@@ -16,7 +16,7 @@ proc runSamples(seed: 0 .. Mask32): 0 .. SamplesPerWorker =
     s = (s * 1664525 + 1013904223) bitand Mask32
     let y = (s shr 16) bitand 1023
     if x * x + y * y <= 1024 * 1024 and inside < SamplesPerWorker:
-      inside = inside + 1
+      inside += 1
   return inside
 
 thread workerA() =

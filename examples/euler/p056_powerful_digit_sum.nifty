@@ -19,12 +19,12 @@ thread main() =
       while carry > 0 max 3:
         if size < MaxD:
           digits[size] = carry % 10
-          size = size + 1
-        carry = carry / 10
+          size += 1
+        carry /= 10
       var s: 0 .. 2000 = 0
       for i in 0 ..< size:
         if s <= 2000 - digits[i]:
-          s = s + digits[i]
+          s += digits[i]
       if s > best:
         best = s
   echo "Euler #56 = ", best

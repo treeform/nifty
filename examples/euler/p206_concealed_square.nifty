@@ -11,10 +11,10 @@ func matchesPattern(sq: 0 .. 200000000000000000): bool =
   while true max 9:
     if t % 10 != expected:
       return false
-    t = t / 100
+    t /= 100
     if expected == 1:
       break
-    expected = expected - 1
+    expected -= 1
   return t == 0
 
 thread main() =
@@ -28,7 +28,7 @@ thread main() =
         answer = m * 10
         break
     if m > 100000000:
-      m = m - 1
+      m -= 1
     else:
       break
   echo "Euler #206 = ", answer

@@ -22,7 +22,7 @@ thread main() =
   var iters: 0 .. 100 = 0
 
   for step in 1 .. 60:
-    if iters < 100: iters = iters + 1
+    if iters < 100: iters += 1
     if (fb > 0.0 and fc > 0.0) or (fb < 0.0 and fc < 0.0):
       c = a
       fc = fa
@@ -69,11 +69,11 @@ thread main() =
     a = b
     fa = fb
     if abs64(d) > tol:
-      b = b + d
+      b += d
     elif m > 0.0:
-      b = b + tol
+      b += tol
     else:
-      b = b - tol
+      b -= tol
     fb = f(b)
 
   let scaled = (b * 100000000.0 + 0.5).toInt()

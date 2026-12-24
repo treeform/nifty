@@ -56,7 +56,7 @@ thread main() =
               pe = npe
         if pe >= 2:
           discard pps.push(pe)
-      if d < 10000: d = d + 1
+      if d < 10000: d += 1
       else: break
     if tmp >= 2:
       discard pps.push(tmp)
@@ -92,16 +92,16 @@ thread main() =
           let b = n % B
           if a > 0 and b >= B / 10 and a + b == r:
             if total <= MAX_ANS - n:
-              total = total + n
+              total += n
         if r <= MAX_R - M:
-          r = r + M
+          r += M
         else:
           break
 
-      if mask < 256: mask = mask + 1
+      if mask < 256: mask += 1
       else: break
 
     if B <= MAX_R / 10:
-      B = B * 10
+      B *= 10
 
   echo "Euler #932 = ", total

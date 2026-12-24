@@ -67,6 +67,6 @@ thread main() =
           comp[v] = sccCount
           discard q.push(v)
     if sccCount < V:
-      sccCount = sccCount + 1
+      sccCount += 1
 
   echo "SCC count = ", sccCount

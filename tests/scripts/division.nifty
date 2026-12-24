@@ -58,4 +58,4 @@ thread main() =
   var d = 8
   while d != 0:
     echo 64 / d
-    d = d / 2
+    d /= 2

@@ -1,18 +1,18 @@
 # Loop-induction for accumulators: in a counted for loop, a local
-# assigned only as v = v + e (or v - e) keeps a widened fact:
+# updated only as v += e (or v -= e) keeps a widened fact:
 # start + tripCount * per-iteration delta. No guard, no range needed.
 
 thread main() =
   # Plain int, zero annotations: sum is proven <= 5 * 4 = 20.
   var sum = 0
   for i in 0 ..< 5:
-    sum = sum + i
+    sum += i
   echo sum
 
   # Widened result must still fit a declared range: 10 * 10 = 100 <= 1000.
   var total: 0 .. 1000 = 0
   for j in 1 .. 10:
-    total = total + j
+    total += j
   echo total
 
   # Mixed directions: delta per pass is [-3, 3], so wave stays in
@@ -20,9 +20,9 @@ thread main() =
   var wave = 0
   for k in 0 ..< 4:
     if k % 2 == 0:
-      wave = wave + k
+      wave += k
     else:
-      wave = wave - k
+      wave -= k
   echo wave
 
   # The widened fact survives the loop: sum + total still proves.
@@ -33,6 +33,6 @@ thread main() =
   var i: 0 .. 5 = 0
   var wsum = 0
   while i < 5:
-    wsum = wsum + i
-    i = i + 1
+    wsum += i
+    i += 1
   echo wsum

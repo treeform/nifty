@@ -55,6 +55,6 @@ thread main() =
   var i: 0 .. MAX_N = MAX_N
   while i > 0 max MAX_N:
     invFact[i - 1] = mulMod(invFact[i], i)
-    i = i - 1
+    i -= 1
 
   echo "D(4)=", solveD(4, fact, invFact, pow9), " D(10)=", solveD(10, fact, invFact, pow9), " Euler #788 = ", solveD(MAX_N, fact, invFact, pow9)

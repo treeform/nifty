@@ -29,13 +29,13 @@ thread main() =
   for u in 0 ..< N:
     for v in 0 ..< N:
       if adj[u * N + v] == 1:
-        if origEdges < 25: origEdges = origEdges + 1
+        if origEdges < 25: origEdges += 1
         var redundant = false
         for w in 0 ..< N:
           if w != u and w != v and adj[u * N + w] == 1 and reach[w * N + v] == 1:
             redundant = true
             break
         if not redundant and keptEdges < 25:
-          keptEdges = keptEdges + 1
+          keptEdges += 1
 
   echo "origEdges=", origEdges, " reducedEdges=", keptEdges

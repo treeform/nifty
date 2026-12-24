@@ -26,14 +26,14 @@ thread main() =
 
   startJob(slot, 7, 3)
   while slot.ok max 10:
-    if ticks < 20: ticks = ticks + 1
+    if ticks < 20: ticks += 1
     if tickJob(slot):
-      if completed < 10: completed = completed + 1
+      if completed < 10: completed += 1
 
   startJob(slot, 12, 2)
   while slot.ok max 10:
-    if ticks < 20: ticks = ticks + 1
+    if ticks < 20: ticks += 1
     if tickJob(slot):
-      if completed < 10: completed = completed + 1
+      if completed < 10: completed += 1
 
   echo "ticks=", ticks, " completed=", completed, " active=", slot.ok

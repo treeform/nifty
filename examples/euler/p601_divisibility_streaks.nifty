@@ -31,7 +31,7 @@ thread main() =
 
   for i in 1 .. 31:
     if pow4 <= MAX_V / 4:
-      pow4 = pow4 * 4
+      pow4 *= 4
     lcmCur = lcm64(lcmCur, i)
     let lcmNext = lcm64(lcmCur, i + 1)
     # Count 1 < n < pow4 with lcmCur | (n - 1) and not lcmNext | (n - 1)
@@ -43,6 +43,6 @@ thread main() =
       if c1 >= c2:
         let p = c1 - c2
         if total <= MAX_V - p:
-          total = total + p
+          total += p
 
   echo "Euler #601 = ", total

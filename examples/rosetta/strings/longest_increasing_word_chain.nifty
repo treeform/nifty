@@ -12,11 +12,11 @@ proc isPred(shorter: string[12], longer: string[12]): bool =
   var skipped = false
   while i < shorter.len and j < longer.len max 16:
     if shorter[i] == longer[j]:
-      if i < 12: i = i + 1
-      if j < 12: j = j + 1
+      if i < 12: i += 1
+      if j < 12: j += 1
     elif not skipped:
       skipped = true
-      if j < 12: j = j + 1
+      if j < 12: j += 1
     else:
       return false
   return true

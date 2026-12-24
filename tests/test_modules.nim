@@ -20,7 +20,7 @@ source("counter.nifty", """
 var counter: 0 .. 1000
 proc next(): int =
   if counter < 1000:
-    counter = counter + 1
+    counter += 1
   return counter
 """)
 source("a.nifty", """
@@ -94,7 +94,7 @@ var gate: Lock
 proc increment() =
   with gate:
     if value < 9:
-      value = value + 1
+      value += 1
 thread writer() =
   increment()
 """)
@@ -102,7 +102,7 @@ source("keyword_var.nifty", """
 func count(max: 0 .. 2): int =
   var i: 0 .. 2 = 0
   while i < max max 2:
-    i = i + 1
+    i += 1
   return i
 """)
 source("keyword_fn.nifty", """
@@ -139,7 +139,7 @@ import union_number
 var count: 0 .. 10
 proc record(item: Number) =
   if count < 10:
-    count = count + 1
+    count += 1
 """)
 source("union_effect_flag.nifty", """
 import union_flag

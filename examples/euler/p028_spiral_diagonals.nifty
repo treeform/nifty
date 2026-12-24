@@ -9,7 +9,7 @@ thread main() =
     let step = ring * 2
     for corner in 0 ..< 4:
       if cur <= 2000000 - step:
-        cur = cur + step
+        cur += step
       if total <= 1000000000 - cur:
-        total = total + cur
+        total += cur
   echo "Euler #28 = ", total

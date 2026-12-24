@@ -19,13 +19,13 @@ thread main() =
     tortoise = f(tortoise)
     hare = f(hare)
     if mu < 512:
-      mu = mu + 1
+      mu += 1
 
   var lam: 1 .. 512 = 1
   hare = f(tortoise)
   while tortoise != hare max 512:
     hare = f(hare)
     if lam < 512:
-      lam = lam + 1
+      lam += 1
 
   echo "floyd mu=", mu, " lambda=", lam

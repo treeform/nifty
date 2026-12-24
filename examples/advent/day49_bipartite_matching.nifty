@@ -53,6 +53,6 @@ thread main() =
         matchR[curJob] = u
         curJob = prevMatchedJob
       if matched < N:
-        matched = matched + 1
+        matched += 1
 
   echo "max bipartite matching = ", matched

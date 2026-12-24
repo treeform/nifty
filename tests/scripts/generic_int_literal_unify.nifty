@@ -2,7 +2,7 @@ func countTarget(xs: array[$N, $T], target: $T): 0 .. $N =
   var cnt: 0 .. $N = 0
   for i in 0 ..< $N:
     if xs[i] == target:
-      if cnt < $N: cnt = cnt + 1
+      if cnt < $N: cnt += 1
   return cnt
 
 func countFirst(target: $T, xs: array[$N, $T]): 0 .. $N =

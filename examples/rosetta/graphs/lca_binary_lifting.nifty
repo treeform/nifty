@@ -25,7 +25,7 @@ proc lca(up: array[LOGN, array[N, 0 ..< N]], depth: array[N, 0 .. N], u0: 0 ..< 
       u = up[k][u]
       v = up[k][v]
     if k > 0:
-      k = k - 1
+      k -= 1
   return up[0][u]
 
 thread main() =

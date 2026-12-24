@@ -43,16 +43,16 @@ thread main() =
   var hits: 0 .. 4 = 0
   var stepSum: 0 .. 64 = 0
   if h1.ok:
-    hits = hits + 1
-    stepSum = stepSum + h1.steps
+    hits += 1
+    stepSum += h1.steps
   if h2.ok:
-    hits = hits + 1
-    stepSum = stepSum + h2.steps
+    hits += 1
+    stepSum += h2.steps
   if h3.ok:
-    hits = hits + 1
-    stepSum = stepSum + h3.steps
+    hits += 1
+    stepSum += h3.steps
   if h4.ok:
-    hits = hits + 1
-    stepSum = stepSum + h4.steps
+    hits += 1
+    stepSum += h4.steps
 
   echo "hits=", hits, " stepSum=", stepSum, " h4ok=", h4.ok

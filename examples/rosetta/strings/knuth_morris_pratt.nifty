@@ -18,9 +18,9 @@ func kmpSearch(text: string[MaxText], pat: string[MaxPat]): 0 ..< MaxText? =
   while i < pat.len max MaxPat * 2:
     if i < MaxPat and matched < pat.len and pat[i] == pat[matched]:
       if matched < MaxPat:
-        matched = matched + 1
+        matched += 1
       lps[i] = matched
-      i = i + 1
+      i += 1
     elif matched > 0:
       let prev = matched - 1
       if prev < MaxPat:
@@ -28,15 +28,15 @@ func kmpSearch(text: string[MaxText], pat: string[MaxPat]): 0 ..< MaxText? =
     else:
       if i < MaxPat:
         lps[i] = 0
-        i = i + 1
+        i += 1
 
   var ti: 0 .. MaxText = 0
   var pi: 0 .. MaxPat = 0
   while ti < text.len max MaxText * 2:
     if ti < MaxText and pi < pat.len and text[ti] == pat[pi]:
-      ti = ti + 1
+      ti += 1
       if pi < MaxPat:
-        pi = pi + 1
+        pi += 1
       if pi == pat.len:
         let pos = ti - pi
         if pos >= 0 and pos < MaxText:
@@ -47,7 +47,7 @@ func kmpSearch(text: string[MaxText], pat: string[MaxPat]): 0 ..< MaxText? =
         pi = lps[prev]
     else:
       if ti < MaxText:
-        ti = ti + 1
+        ti += 1
 
   return none
 

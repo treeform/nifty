@@ -9,7 +9,7 @@ proc fill() =
 func sum(arr: array[N, 0 .. 100]): int =
   var s = 0
   for i in 0 ..< N:
-    s = s + arr[i]
+    s += arr[i]
   return s
 
 thread main() =

@@ -27,7 +27,7 @@ thread main() =
     while j > 0 max 10:
       if lessEv(key, evs[j - 1]):
         evs[j] = evs[j - 1]
-        j = j - 1
+        j -= 1
       else:
         break
     evs[j] = key

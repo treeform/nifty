@@ -19,19 +19,19 @@ thread main() =
       let backIdx = dq[backPos]
       if arr[backIdx] >= arr[i]:
         tail = backPos
-        size = size - 1
+        size -= 1
       else:
         break
     # Push i at tail
     dq[tail] = i
     tail = (tail + 1) bitand 15
-    if size < 16: size = size + 1
+    if size < 16: size += 1
 
     # Evict head if outside window [i - K + 1 .. i]
     if size > 0 and i >= K:
       if dq[head] <= i - K:
         head = (head + 1) bitand 15
-        size = size - 1
+        size -= 1
 
     if i >= K - 1 and size > 0:
       discard mins.push(arr[dq[head]])
@@ -39,7 +39,7 @@ thread main() =
   var sumMins: 0 .. 1000 = 0
   for i in 0 ..< mins.len:
     if sumMins <= 1000 - mins[i]:
-      sumMins = sumMins + mins[i]
+      sumMins += mins[i]
 
   # Windows of size 4: mins = [3, 3, 3, 2, 2, 2, 2, 4, 4] -> len=9, sum=25
   if mins.len > 0:

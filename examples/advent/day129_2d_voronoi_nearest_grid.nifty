@@ -22,6 +22,6 @@ thread main() =
           bestD2 = d2
           bestId = s
       if area[bestId] < 64:
-        area[bestId] = area[bestId] + 1
+        area[bestId] += 1
 
   echo "areas: ", area[0], " ", area[1], " ", area[2], " ", area[3]

@@ -31,7 +31,7 @@ proc gauss5(a: float64, b: float64, mode: 0 .. 1): float64 =
       fx = x9 + 3.0 * x4 + 1.0
     else:
       fx = 1.0 / (1.0 + x * x)
-    sum = sum + weights[i] * fx
+    sum += weights[i] * fx
   return half * sum
 
 thread main() =

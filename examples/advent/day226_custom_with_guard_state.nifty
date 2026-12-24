@@ -9,24 +9,24 @@ object TxLog =
 
 proc start(t: var TxLog) =
   if t.active < 16:
-    t.active = t.active + 1
+    t.active += 1
 
 proc end(t: var TxLog) =
   if t.active > 0:
-    t.active = t.active - 1
+    t.active -= 1
     if t.committed < 100:
-      t.committed = t.committed + 1
+      t.committed += 1
 
 thread main() =
   var tx: TxLog
   with tx:
     if tx.balance <= 9900:
-      tx.balance = tx.balance + 100
+      tx.balance += 100
     with tx:
       if tx.balance <= 9750:
-        tx.balance = tx.balance + 250
+        tx.balance += 250
   with tx:
     if tx.balance <= 9950:
-      tx.balance = tx.balance + 50
+      tx.balance += 50
 
   echo "active=", tx.active, " committed=", tx.committed, " balance=", tx.balance

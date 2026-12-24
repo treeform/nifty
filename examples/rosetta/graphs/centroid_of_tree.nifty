@@ -25,14 +25,14 @@ thread main() =
   var qt: 0 .. N = 1
   while qh < qt max N:
     let u = order[qh]
-    qh = qh + 1
+    qh += 1
     for nb in adj[u]:
       if not vis.contains(nb):
         vis.incl(nb)
         parent[nb] = u
         if qt < N:
           order[qt] = nb
-          qt = qt + 1
+          qt += 1
 
   # Bottom-up subtree sizes
   var sub: array[N, 1 .. N]
@@ -40,11 +40,11 @@ thread main() =
     sub[i] = 1
   var idx: 0 .. N = qt
   while idx > 0 max N:
-    idx = idx - 1
+    idx -= 1
     let u = order[idx]
     let p = parent[u]
     if p >= 0 and sub[p] <= N - sub[u]:
-      sub[p] = sub[p] + sub[u]
+      sub[p] += sub[u]
 
   # Find centroid: max(max child sub[c], N - sub[u]) <= N / 2
   var centroid: -1 .. 7 = -1

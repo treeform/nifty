@@ -12,8 +12,8 @@ func digitSig(n: 0 .. Limit): 0 .. 1099511627775 =
   while t > 0 max 10:
     let d = t % 10
     if counts[d] < 15:
-      counts[d] = counts[d] + 1
-    t = t / 10
+      counts[d] += 1
+    t /= 10
   var sig: 0 .. 1099511627775 = 0
   for d in 0 .. 9:
     sig = (sig * 16 + counts[d]) bitand 1099511627775
@@ -29,7 +29,7 @@ thread main() =
       while m <= MaxP max MaxP:
         isComp.incl(m)
         if m <= MaxP - p:
-          m = m + p
+          m += p
         else:
           break
 

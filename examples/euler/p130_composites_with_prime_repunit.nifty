@@ -13,7 +13,7 @@ proc isPrime(n: 2 .. 100000): bool =
     if n % d == 0 or n % (d + 2) == 0:
       return false
     if d <= 390:
-      d = d + 6
+      d += 6
     else:
       break
   return true
@@ -24,7 +24,7 @@ proc repunitOrder(n: 2 .. 100000): 1 .. 100000 =
   while rem != 0 max 100000:
     rem = (rem * 10 + 1) % n
     if k < 100000:
-      k = k + 1
+      k += 1
     else:
       break
   return k
@@ -38,11 +38,11 @@ thread main() =
     if n % 2 != 0 and n % 5 != 0 and not isPrime(n):
       let a = repunitOrder(n)
       if (n - 1) % a == 0:
-        found = found + 1
+        found += 1
         if total <= 10000000 - n:
-          total = total + n
+          total += n
     if n < 99998:
-      n = n + 2
+      n += 2
     else:
       break
 

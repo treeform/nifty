@@ -24,7 +24,7 @@ thread main() =
           let rr = nr + dr[m]
           let cc = nc + dc[m]
           if rr >= 0 and rr <= 7 and cc >= 0 and cc <= 7 and board[rr][cc] == 0:
-            if deg < 8: deg = deg + 1
+            if deg < 8: deg += 1
         if deg < bestDeg:
           bestDeg = deg
           bestK = k
@@ -36,6 +36,6 @@ thread main() =
       r = nr
       c = nc
       board[r][c] = step
-      if visited < 64: visited = visited + 1
+      if visited < 64: visited += 1
 
   echo "visited=", visited, " end=", r, ",", c

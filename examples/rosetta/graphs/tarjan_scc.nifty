@@ -43,7 +43,7 @@ thread main() =
       continue
     disc[start] = timer
     low[start] = timer
-    if timer < 8: timer = timer + 1
+    if timer < 8: timer += 1
     discard tarjanStk.push(start)
     onStk[start] = true
     discard callStk.push(DfsFrame(start, 0))
@@ -60,7 +60,7 @@ thread main() =
               discard callStk.push(DfsFrame(u, v + 1))
               disc[v] = timer
               low[v] = timer
-              if timer < 8: timer = timer + 1
+              if timer < 8: timer += 1
               discard tarjanStk.push(v)
               onStk[v] = true
               discard callStk.push(DfsFrame(v, 0))
@@ -69,7 +69,7 @@ thread main() =
           elif onStk[v]:
             if disc[v] >= 0 and disc[v] < low[u]:
               low[u] = disc[v]
-        v = v + 1
+        v += 1
 
       if not pushed:
         if callStk.len > 0:
@@ -78,7 +78,7 @@ thread main() =
             low[parent] = low[u]
         if disc[u] >= 0 and low[u] == disc[u]:
           if sccCount < 8:
-            sccCount = sccCount + 1
+            sccCount += 1
           while tarjanStk.len > 0 max 8:
             let w = tarjanStk.pop()
             onStk[w] = false

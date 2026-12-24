@@ -30,7 +30,7 @@ proc step() =
   if lastOut <= 100000 - (a + b + c):
     lastOut = a + b + c
   if runs < 10000:
-    runs = runs + 1
+    runs += 1
 
 thread main() =
   step()

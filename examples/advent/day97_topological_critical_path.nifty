@@ -47,11 +47,11 @@ thread main() =
       ls[u] = lf[u] - dur[u]
     if u == 0:
       break
-    u = u - 1
+    u -= 1
 
   var critCount: 0 .. N = 0
   for i in 0 ..< N:
     if ls[i] == es[i] and critCount < N:
-      critCount = critCount + 1
+      critCount += 1
 
   echo "projectLen=", projLen, " criticalTasks=", critCount

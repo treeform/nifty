@@ -14,7 +14,7 @@ func isPrime(n: -100000 .. 100000): bool =
     if n % d == 0 or n % (d + 2) == 0:
       return false
     if d <= 394:
-      d = d + 6
+      d += 6
     else:
       break
   return true
@@ -31,7 +31,7 @@ thread main() =
       while n < 100 max 100:
         let val = n * n + a * n + b
         if val >= -100000 and val <= 100000 and isPrime(val):
-          n = n + 1
+          n += 1
         else:
           break
       if n > bestRun:

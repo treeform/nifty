@@ -29,9 +29,9 @@ thread reducer() =
     if v == 0:
       break
     if total <= 100000 - v:
-      total = total + v
+      total += v
     if count < 64:
-      count = count + 1
+      count += 1
   chTotal.send(total)
   chCount.send(count)
 

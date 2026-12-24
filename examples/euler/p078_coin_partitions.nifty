@@ -21,24 +21,24 @@ thread main() =
       let v1 = p[n - g1]
       if k % 2 == 1:
         if acc <= 10000000 - v1:
-          acc = acc + v1
+          acc += v1
       else:
         if acc >= -10000000 + v1:
-          acc = acc - v1
+          acc -= v1
       let g2 = k * (3 * k + 1) / 2
       if g2 <= n:
         let v2 = p[n - g2]
         if k % 2 == 1:
           if acc <= 10000000 - v2:
-            acc = acc + v2
+            acc += v2
         else:
           if acc >= -10000000 + v2:
-            acc = acc - v2
+            acc -= v2
       # Keep acc bounded in (-Mod, Mod)
-      acc = acc % Mod
+      acc %= Mod
     var rem: -Mod .. Mod = acc % Mod
     if rem < 0:
-      rem = rem + Mod
+      rem += Mod
     if rem >= 0 and rem < Mod:
       p[n] = rem
     if rem == 0:

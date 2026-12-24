@@ -30,7 +30,7 @@ thread main() =
   for i in 1 .. 10:
     let v = done.recv()
     if sum <= 100000 - v:
-      sum = sum + v
+      sum += v
 
   # sum_{i=1..10} i^3 = 55^2 = 3025
   echo "sumCubes=", sum

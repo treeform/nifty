@@ -11,9 +11,9 @@ thread main() =
     let x = float64(i) * h
     let fx = 4.0 / (1.0 + x * x)
     if (i bitand 1) == 1:
-      sum = sum + 4.0 * fx
+      sum += 4.0 * fx
     else:
-      sum = sum + 2.0 * fx
+      sum += 2.0 * fx
   let piApprox = sum * (h / 3.0)
   let scaled = (piApprox * 100000000.0 + 0.5).toInt()
   echo "pi*1e8=", scaled

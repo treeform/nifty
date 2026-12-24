@@ -16,7 +16,7 @@ thread main() =
     if not adj[u].contains(v):
       adj[u].incl(v)
       if indeg[v] < V:
-        indeg[v] = indeg[v] + 1
+        indeg[v] += 1
 
   var used: set[0 .. 6]
   var order: string
@@ -32,6 +32,6 @@ thread main() =
     discard order.addByte(48 + pick)
     for nb in adj[pick]:
       if indeg[nb] > 0:
-        indeg[nb] = indeg[nb] - 1
+        indeg[nb] -= 1
 
   echo "lexTopo = ", order

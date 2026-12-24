@@ -24,10 +24,10 @@ proc d2xy(n: 1 .. 16, d0: 0 .. 255): Pt =
     let rx = 1 bitand (t shr 1)
     let ry = 1 bitand (t bitxor rx)
     rot(s, x, y, rx, ry)
-    if rx == 1 and x <= 15 - s: x = x + s
-    if ry == 1 and y <= 15 - s: y = y + s
+    if rx == 1 and x <= 15 - s: x += s
+    if ry == 1 and y <= 15 - s: y += s
     t = t shr 2
-    if s <= 8: s = s * 2
+    if s <= 8: s *= 2
     else: break
   return Pt(x, y)
 
@@ -44,9 +44,9 @@ proc xy2d(n: 1 .. 16, x0: 0 .. 15, y0: 0 .. 15): 0 .. 255 =
     let quad = (3 * rx) bitxor ry
     let add = s * s * quad
     if d <= 255 - add:
-      d = d + add
+      d += add
     rot(n, x, y, rx, ry)
-    s = s / 2
+    s /= 2
   return d
 
 thread main() =

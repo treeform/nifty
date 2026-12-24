@@ -17,6 +17,6 @@ thread main() =
         prev = curr
         curr = nxt
         if total <= 2000000000000000 - curr:
-          total = total + curr
+          total += curr
 
   echo "Euler #138 = ", total

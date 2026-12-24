@@ -21,10 +21,10 @@ thread main() =
   var bell12: 0 .. MAX_VAL = 0
   for k in 0 .. 10:
     if bell10 <= MAX_VAL - st[10][k]:
-      bell10 = bell10 + st[10][k]
+      bell10 += st[10][k]
   for k in 0 .. 12:
     if bell12 <= MAX_VAL - st[12][k]:
-      bell12 = bell12 + st[12][k]
+      bell12 += st[12][k]
 
   # S(10, 5) = 42525, B_10 = 115975, B_12 = 4213597
   echo "S(10,5)=", st[10][5], " B10=", bell10, " B12=", bell12

@@ -15,7 +15,7 @@ proc countOverlaps(segs: array[N, Seg], q: Seg): 0 .. N =
   var cnt: 0 .. N = 0
   for s in segs:
     if overlaps(s, q) and cnt < N:
-      cnt = cnt + 1
+      cnt += 1
   return cnt
 
 thread main() =

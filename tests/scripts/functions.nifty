@@ -13,7 +13,7 @@ proc bump(x: var 0 .. 100) =
 
 proc addTotal(x: 0 .. 100) =
   if total <= 900:
-    total = total + x
+    total += x
 
 thread main() =
   echo square(4)

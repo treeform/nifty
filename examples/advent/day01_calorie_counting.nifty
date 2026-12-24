@@ -28,14 +28,14 @@ thread main() =
     elif b == 10:  # '\n'
       if inNum:
         if curGroup <= 1000000 - curNum:
-          curGroup = curGroup + curNum
+          curGroup += curNum
         curNum = 0
         inNum = false
       else:
         updateTop3(curGroup, top)
         curGroup = 0
   if inNum and curGroup <= 1000000 - curNum:
-    curGroup = curGroup + curNum
+    curGroup += curNum
   if curGroup > 0:
     updateTop3(curGroup, top)
 

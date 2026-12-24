@@ -67,9 +67,9 @@ thread main() =
           if not seen.contains(n):
             discard seen.put(n, 1)
             if total <= 10000000000000 - n:
-              total = total + n
+              total += n
         if c < 400000:
-          c = c + 1
+          c += 1
         else:
           break
 

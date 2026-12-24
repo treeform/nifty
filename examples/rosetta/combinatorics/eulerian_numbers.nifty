@@ -22,12 +22,12 @@ thread main() =
   var fact: 1 .. MAX_E = 1
   var allMatch = true
   for n in 1 .. 9:
-    if fact <= MAX_E / 9: fact = fact * n
+    if fact <= MAX_E / 9: fact *= n
     var rowSum: 0 .. MAX_E = 0
     for k in 0 .. 8:
       if k >= n: break
       if rowSum <= MAX_E - e[n][k]:
-        rowSum = rowSum + e[n][k]
+        rowSum += e[n][k]
     if rowSum != fact:
       allMatch = false
 

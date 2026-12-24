@@ -19,7 +19,7 @@ proc arrayMax(xs: array[$N, $T]): $T =
 proc arrayFloatSum(xs: array[$N, $T]): $T =
   var acc: $T = xs[0]
   for i in 1 ..< $N:
-    acc = acc + xs[i]
+    acc += xs[i]
   return acc
 
 thread main() =

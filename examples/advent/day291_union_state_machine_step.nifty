@@ -21,7 +21,7 @@ thread main() =
   while ticks < 20 max 20:
     if type(st) == Done:
       break
-    ticks = ticks + 1
+    ticks += 1
     if type(st) == Idle:
       if st.delay > 1:
         st = Idle(st.delay - 1)

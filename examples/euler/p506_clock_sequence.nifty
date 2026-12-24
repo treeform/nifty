@@ -44,9 +44,9 @@ thread main() =
     while rem > 0 max 16:
       let d = cyc[pos % 6]
       val = (val * 10 + d) % MOD
-      if rem >= d: rem = rem - d
+      if rem >= d: rem -= d
       else: break
-      if pos < 1000: pos = pos + 1
+      if pos < 1000: pos += 1
     var tail: 0 .. MOD - 1 = 0
     for j in 0 .. 5:
       tail = (tail * 10 + cyc[(pos + j) % 6]) % MOD

@@ -14,7 +14,7 @@ thread main() =
   for year in 1900 .. 2000:
     for m in 0 ..< 12:
       if year >= 1901 and dow == 0 and sundays < 2000:
-        sundays = sundays + 1
+        sundays += 1
       var days: 28 .. 31 = monthDays[m]
       if m == 1 and isLeap(year):
         days = 29

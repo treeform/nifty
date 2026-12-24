@@ -28,6 +28,6 @@ thread main() =
     lastKey = k
     let c = rec.qty * rec.price
     if totalCost <= 1000000 - c:
-      totalCost = totalCost + c
+      totalCost += c
 
   echo "len=", inv.len, " first=", firstKey, " last=", lastKey, " cost=", totalCost

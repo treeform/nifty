@@ -15,14 +15,14 @@ proc stripLeft(s: string): string =
     if not isSpace(s[i]):
       break
     if i < 10000000:
-      i = i + 1
+      i += 1
     else:
       break
   var outStr: string
   while i < s.len max 10000000:
     discard outStr.addByte(s[i])
     if i < 10000000:
-      i = i + 1
+      i += 1
     else:
       break
   return outStr
@@ -43,7 +43,7 @@ proc stripRight(s: string): string =
     if i < s.len:
       discard outStr.addByte(s[i])
     if i < 10000000:
-      i = i + 1
+      i += 1
     else:
       break
   return outStr
@@ -121,7 +121,7 @@ func findSubstr(s: string, sub: string, start: 0 .. 1000000): -1 .. 1000000 =
     if matched:
       return i
     if i < 1000000:
-      i = i + 1
+      i += 1
     else:
       break
   return -1
@@ -141,18 +141,18 @@ proc replace(s: string, oldSub: string, newSub: string): string =
     if pos < 0:
       while i < s.len max 1000000:
         discard outStr.addByte(s[i])
-        if i < 1000000: i = i + 1
+        if i < 1000000: i += 1
         else: break
       break
     while i < pos max 1000000:
       if i < s.len:
         discard outStr.addByte(s[i])
-      if i < 1000000: i = i + 1
+      if i < 1000000: i += 1
       else: break
     for j in 0 ..< newSub.len:
       discard outStr.addByte(newSub[j])
     if oldSub.len <= 1000000 and i <= 1000000 - oldSub.len:
-      i = i + oldSub.len
+      i += oldSub.len
     else:
       break
   return outStr

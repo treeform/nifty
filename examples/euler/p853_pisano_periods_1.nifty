@@ -22,23 +22,23 @@ proc addFactors(n0: 1 .. MAX_F, primes: var seq[2 .. MAX_F], maxE: var seq[0 .. 
         let q = n / d
         if q >= 1: n = q
         else: break
-        if e < 20: e = e + 1
+        if e < 20: e += 1
       var found = false
       for i in 0 ..< primes.len:
         if primes[i] == d and i < maxE.len:
-          if maxE[i] <= 20 - e: maxE[i] = maxE[i] + e
+          if maxE[i] <= 20 - e: maxE[i] += e
           found = true
           break
       if not found:
         discard primes.push(d)
         discard maxE.push(e)
-    if d < 2000000: d = d + 1
+    if d < 2000000: d += 1
     else: break
   if n >= 2:
     var found = false
     for i in 0 ..< primes.len:
       if primes[i] == n and i < maxE.len:
-        if maxE[i] < 20: maxE[i] = maxE[i] + 1
+        if maxE[i] < 20: maxE[i] += 1
         found = true
         break
     if not found:
@@ -83,7 +83,7 @@ thread main() =
     let idx = f.idx
     if idx >= primes.len:
       if pisanoIs120(f.cur) and total <= MAX_ANS - f.cur:
-        total = total + f.cur
+        total += f.cur
       continue
     if idx >= maxE.len: continue
     let pr = primes[idx]

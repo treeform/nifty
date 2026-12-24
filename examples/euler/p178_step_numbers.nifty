@@ -26,17 +26,17 @@ thread main() =
           let nm = mask bitor (1 shl nd)
           let idx = nd * 1024 + nm
           if nxt[idx] <= MaxCnt - ways:
-            nxt[idx] = nxt[idx] + ways
+            nxt[idx] += ways
         if d < 9:
           let nd = d + 1
           let nm = mask bitor (1 shl nd)
           let idx = nd * 1024 + nm
           if nxt[idx] <= MaxCnt - ways:
-            nxt[idx] = nxt[idx] + ways
+            nxt[idx] += ways
     dp = nxt
     for d in 0 .. 9:
       let good = dp[d * 1024 + 1023]
       if total <= MaxCnt - good:
-        total = total + good
+        total += good
 
   echo "Euler #178 = ", total

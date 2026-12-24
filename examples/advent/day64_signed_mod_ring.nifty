@@ -21,13 +21,13 @@ thread main() =
   for i in 0 ..< 10:
     let m = moves[i]
     if cursor >= -500 and cursor <= 500:
-      cursor = cursor + m
+      cursor += m
     let idx = wrapIdx(cursor)
     let v = tape[idx]
     if sumVals <= 5000 - v:
-      sumVals = sumVals + v
+      sumVals += v
     let q = m / 3
     if negDivSum >= -500 and negDivSum <= 500:
-      negDivSum = negDivSum + q
+      negDivSum += q
 
   echo "finalIdx=", wrapIdx(cursor), " sumVals=", sumVals, " negDivSum=", negDivSum

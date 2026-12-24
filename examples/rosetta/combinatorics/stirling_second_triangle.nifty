@@ -20,6 +20,6 @@ thread main() =
   var bell10: 0 .. 1000000 = 0
   for k in 0 .. N:
     if bell10 <= 1000000 - s[N][k]:
-      bell10 = bell10 + s[N][k]
+      bell10 += s[N][k]
 
   echo "S(8,4)=", s[8][4], " S(10,5)=", s[10][5], " B10=", bell10

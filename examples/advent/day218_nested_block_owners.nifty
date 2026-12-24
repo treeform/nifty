@@ -20,10 +20,10 @@ thread main() =
       while inner.len > 0 max 4:
         let s = inner.pop()
         if s.len <= 1000 - total:
-          total = total + s.len
+          total += s.len
     while outer.len > 0 max 4:
       let s = outer.pop()
       if s.len <= 1000 - total:
-        total = total + s.len
+        total += s.len
 
   echo "nestedBlockBytes = ", total

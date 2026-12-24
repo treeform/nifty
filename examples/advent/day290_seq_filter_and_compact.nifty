@@ -13,7 +13,7 @@ thread main() =
     if (xs[i] bitand 1) == 0:
       if w < xs.len:
         xs[w] = xs[i]
-      if w < 20: w = w + 1
+      if w < 20: w += 1
 
   while xs.len > w max 20:
     discard xs.pop()
@@ -21,7 +21,7 @@ thread main() =
   var sum: 0 .. 1000 = 0
   for i in 0 ..< xs.len:
     if sum <= 1000 - xs[i]:
-      sum = sum + xs[i]
+      sum += xs[i]
 
   # Kept evens: [8, 4, 16, 2, 10] -> len=5, sum=40
   echo "len=", xs.len, " sum=", sum

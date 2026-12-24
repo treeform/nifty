@@ -17,14 +17,14 @@ thread main() =
       dir = (dir + 1) bitand 3
       grid[y][x] = true
 
-    if dir == 0 and y > 0: y = y - 1
-    elif dir == 1 and x < Size - 1: x = x + 1
-    elif dir == 2 and y < Size - 1: y = y + 1
-    elif dir == 3 and x > 0: x = x - 1
+    if dir == 0 and y > 0: y -= 1
+    elif dir == 1 and x < Size - 1: x += 1
+    elif dir == 2 and y < Size - 1: y += 1
+    elif dir == 3 and x > 0: x -= 1
 
   var blacks: 0 .. 1024 = 0
   for r in 0 ..< Size:
     for c in 0 ..< Size:
       if grid[r][c] and blacks < 1024:
-        blacks = blacks + 1
+        blacks += 1
   echo "ant=(", x, ",", y, ") black=", blacks

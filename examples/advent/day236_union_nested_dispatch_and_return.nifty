@@ -24,11 +24,11 @@ proc makeCmd(idx: 0 .. 5): Cmd =
 proc applyCmd(acc: var 0 .. 10000, c: Cmd): 0 .. 9 =
   if type(c) == AddCmd:
     if acc <= 10000 - c.delta:
-      acc = acc + c.delta
+      acc += c.delta
     return 0
   elif type(c) == MulCmd:
     if acc <= 1000:
-      acc = acc * c.factor
+      acc *= c.factor
     return 0
   else:
     return c.code
@@ -42,10 +42,10 @@ thread main() =
     var cmd = makeCmd(i)
     if type(cmd) == AddCmd:
       if cmd.delta < 100:
-        cmd.delta = cmd.delta + 1
+        cmd.delta += 1
     let code = applyCmd(acc, cmd)
     if steps < 10:
-      steps = steps + 1
+      steps += 1
     if code != 0:
       haltCode = code
       break

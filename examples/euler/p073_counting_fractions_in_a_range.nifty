@@ -14,7 +14,7 @@ func rawCount(limit: 0 .. D): 0 .. 15000000 =
     if hi > lo:
       let add = hi - lo
       if total <= 15000000 - add:
-        total = total + add
+        total += add
   return total
 
 thread main() =
@@ -31,7 +31,7 @@ thread main() =
           isComp.incl(m)
         mu[m] = -mu[m]
         if m <= D - p:
-          m = m + p
+          m += p
         else:
           break
       let p2 = p * p
@@ -40,7 +40,7 @@ thread main() =
         while m2 <= D max D:
           mu[m2] = 0
           if m2 <= D - p2:
-            m2 = m2 + p2
+            m2 += p2
           else:
             break
 
@@ -50,7 +50,7 @@ thread main() =
     if mk != 0:
       let term = rawCount(D / k)
       if mk == 1 and ans <= 20000000 - term:
-        ans = ans + term
+        ans += term
       elif mk == -1:
         let next = ans - term
         if next >= -20000000:

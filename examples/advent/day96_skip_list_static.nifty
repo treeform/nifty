@@ -23,12 +23,12 @@ proc skipInsert(pool: var array[MaxNodes, SkipNode], cnt: var 1 .. MaxNodes, val
     update[l] = cur
     if l == 0:
       break
-    l = l - 1
+    l -= 1
 
   if cnt >= MaxNodes:
     return
   let idx = cnt
-  cnt = cnt + 1
+  cnt += 1
   pool[idx].key = val
   for k in 0 .. lvl:
     let prev = update[k]
@@ -47,7 +47,7 @@ func skipFind(pool: array[MaxNodes, SkipNode], target: -1000 .. 1000): bool =
         break
     if l == 0:
       break
-    l = l - 1
+    l -= 1
   let cand = pool[cur].next[0]
   return cand != 0 and pool[cand].key == target
 

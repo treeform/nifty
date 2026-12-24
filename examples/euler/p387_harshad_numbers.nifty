@@ -19,7 +19,7 @@ func isPrime(n: 0 .. MaxP): bool =
     if n % d == 0 or n % (d + 2) == 0:
       return false
     if d <= 10000000:
-      d = d + 6
+      d += 6
     else:
       break
   return true
@@ -48,7 +48,7 @@ thread main() =
             let cand = item.val * 10 + oddEnd[k]
             if cand < MaxP and isPrime(cand):
               if total <= 10000000000000000 - cand:
-                total = total + cand
+                total += cand
       # Extend to length + 1 (up to 13 digits)
       if length < 13 and item.val <= MaxH / 10:
         for d in 0 .. 9:

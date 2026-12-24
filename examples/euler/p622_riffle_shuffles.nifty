@@ -25,13 +25,13 @@ proc mulCapped(a0: 1 .. MAX60, b0: 1 .. 2000): 1 .. MAX60 + 1 =
   while b > 0 max 12:
     if (b bitand 1) == 1:
       if res <= MAX60 - a:
-        res = res + a
+        res += a
       else:
         return MAX60 + 1
     b = b shr 1
     if b > 0:
       if a <= MAX60 / 2:
-        a = a + a
+        a += a
       else:
         return MAX60 + 1
   if res >= 1:
@@ -62,7 +62,7 @@ thread main() =
         else:
           break
       if idx < 5000:
-        idx = idx + 1
+        idx += 1
       else:
         break
 
@@ -72,6 +72,6 @@ thread main() =
     if hasExactOrder60(d):
       let n = d + 1
       if total <= MAX_SUM - n:
-        total = total + n
+        total += n
 
   echo "Euler #622 = ", total

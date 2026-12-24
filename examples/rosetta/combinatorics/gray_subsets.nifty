@@ -9,7 +9,7 @@ func pop4(x: 0 .. 15): 0 .. 4 =
   var cnt: 0 .. 4 = 0
   for b in 0 ..< K:
     if ((x shr b) bitand 1) == 1 and cnt < 4:
-      cnt = cnt + 1
+      cnt += 1
   return cnt
 
 thread main() =
@@ -22,10 +22,10 @@ thread main() =
     if i > 0:
       let diff = (g bitxor prev) bitand 15
       if pop4(diff) != 1 and badSteps < 16:
-        badSteps = badSteps + 1
+        badSteps += 1
     let sz = pop4(g)
     if sizeSum <= 100 - sz:
-      sizeSum = sizeSum + sz
+      sizeSum += sz
     prev = g
 
   echo "subsets=", Total, " badSteps=", badSteps, " sumOfSizes=", sizeSum

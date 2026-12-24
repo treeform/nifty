@@ -27,12 +27,12 @@ proc segQueryMin(tree: array[16, 0 .. INF], l0: 0 .. 7, r0: 0 .. 7): 0 .. INF =
   while l < r max 6:
     if (l bitand 1) == 1:
       if l < 16 and tree[l] < best: best = tree[l]
-      if l < 16: l = l + 1
+      if l < 16: l += 1
     if (r bitand 1) == 1:
-      if r > 1: r = r - 1
+      if r > 1: r -= 1
       if r < 16 and tree[r] < best: best = tree[r]
-    l = l / 2
-    r = r / 2
+    l /= 2
+    r /= 2
   return best
 
 thread main() =

@@ -21,7 +21,7 @@ thread main() =
   while i < src.len max 32:
     let ch = src[i]
     if ch == 32:
-      i = i + 1
+      i += 1
     elif ch >= 48 and ch <= 57:
       var num: 0 .. 10000 = 0
       while i < src.len max 10:
@@ -30,16 +30,16 @@ thread main() =
           let d = dch - 48
           if num <= 999:
             num = num * 10 + d
-          i = i + 1
+          i += 1
         else:
           break
       discard toks.push(TokNum(num))
     elif ch >= 97 and ch <= 122:
       discard toks.push(TokIdent(ch))
-      i = i + 1
+      i += 1
     else:
       discard toks.push(TokOp(ch))
-      i = i + 1
+      i += 1
 
   var numSum: 0 .. 100000 = 0
   var idents: 0 .. 32 = 0
@@ -48,10 +48,10 @@ thread main() =
     let t = toks[k]
     if type(t) == TokNum:
       if numSum <= 100000 - t.val:
-        numSum = numSum + t.val
+        numSum += t.val
     elif type(t) == TokIdent:
-      if idents < 32: idents = idents + 1
+      if idents < 32: idents += 1
     else:
-      if ops < 32: ops = ops + 1
+      if ops < 32: ops += 1
 
   echo "toks=", toks.len, " numSum=", numSum, " idents=", idents, " ops=", ops

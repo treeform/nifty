@@ -42,11 +42,11 @@ thread main() =
   var okIns: 0 .. 12 = 0
   for k in keys:
     if cuckooInsert(t1, t2, k) and okIns < 12:
-      okIns = okIns + 1
+      okIns += 1
 
   var found: 0 .. 12 = 0
   for k in keys:
     if cuckooHas(t1, t2, k) and found < 12:
-      found = found + 1
+      found += 1
 
   echo "inserted=", okIns, " found=", found, " absent(999)=", cuckooHas(t1, t2, 999)

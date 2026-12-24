@@ -20,6 +20,6 @@ thread main() =
   for k, v in suites:
     if type(v) == SuiteCount:
       if total <= 1000 - v.n:
-        total = total + v.n
+        total += v.n
 
   echo "Nifty milestone: ", total, " verified examples across C, ARM64, WASM64, and Interpreter!"

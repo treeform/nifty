@@ -21,7 +21,7 @@ thread subSum() =
     if v == 0:
       break
     if acc <= 10000 - v:
-      acc = acc + v
+      acc += v
   resCh1.send(acc)
 
 thread subSq() =
@@ -32,7 +32,7 @@ thread subSq() =
       break
     let sq = v * v
     if acc <= 10000 - sq:
-      acc = acc + sq
+      acc += sq
   resCh2.send(acc)
 
 thread main() =

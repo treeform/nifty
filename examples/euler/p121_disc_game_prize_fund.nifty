@@ -22,14 +22,14 @@ thread main() =
       if b >= 1:
         let fromBlue = dp[b - 1]
         if nxt[b] <= 100000000000000 - fromBlue:
-          nxt[b] = nxt[b] + fromBlue
+          nxt[b] += fromBlue
     dp = nxt
 
   var winWeight: 0 .. 100000000000000 = 0
   for b in 8 .. Turns:
     let v = dp[b]
     if winWeight <= 100000000000000 - v:
-      winWeight = winWeight + v
+      winWeight += v
 
   var fact16: 1 .. 100000000000000 = 1
   for k in 2 .. Turns + 1:

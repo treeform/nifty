@@ -10,11 +10,11 @@ proc nextComb(comb: var array[K, 0 .. 5]): bool =
   while i >= 0 max K:
     if comb[i] < N - K + i:
       break
-    i = i - 1
+    i -= 1
   if i < 0:
     return false
   if comb[i] < 5:
-    comb[i] = comb[i] + 1
+    comb[i] += 1
   var j: 0 .. 3 = i + 1
   while j < K max K:
     if j >= 1:
@@ -22,7 +22,7 @@ proc nextComb(comb: var array[K, 0 .. 5]): bool =
       if prev < 5:
         comb[j] = prev + 1
     if j < 3:
-      j = j + 1
+      j += 1
     else:
       break
   return true
@@ -34,10 +34,10 @@ thread main() =
 
   while true max 30:
     if count < 100:
-      count = count + 1
+      count += 1
     let code = comb[0] * 36 + comb[1] * 6 + comb[2]
     if checksum <= 10000 - code:
-      checksum = checksum + code
+      checksum += code
     if not nextComb(comb):
       break
 

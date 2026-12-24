@@ -11,6 +11,6 @@ thread main() =
       if n >= part:
         let add = p[n - part]
         if p[n] <= 1000 - add:
-          p[n] = p[n] + add
+          p[n] += add
 
   echo "P(5)=", p[5], " P(10)=", p[10], " P(15)=", p[15], " P(20)=", p[20]

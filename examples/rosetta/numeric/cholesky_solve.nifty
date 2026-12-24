@@ -28,7 +28,7 @@ thread main() =
     for j in 0 .. i:
       var sum: float64 = 0.0
       for k in 0 ..< j:
-        sum = sum + l[i * N + k] * l[j * N + k]
+        sum += l[i * N + k] * l[j * N + k]
       if i == j:
         l[i * N + j] = mySqrt(a[i * N + i] - sum)
       else:
@@ -41,7 +41,7 @@ thread main() =
   for i in 0 ..< N:
     var sum: float64 = b[i]
     for k in 0 ..< i:
-      sum = sum - l[i * N + k] * y[k]
+      sum -= l[i * N + k] * y[k]
     let diag = l[i * N + i]
     if diag != 0.0:
       y[i] = sum / diag
@@ -52,12 +52,12 @@ thread main() =
   while true max N:
     var sum: float64 = y[i]
     for k in i + 1 ..< N:
-      sum = sum - l[k * N + i] * x[k]
+      sum -= l[k * N + i] * x[k]
     let diag = l[i * N + i]
     if diag != 0.0:
       x[i] = sum / diag
     if i == 0:
       break
-    i = i - 1
+    i -= 1
 
   echo "x = [", (x[0] + 0.5).toInt, ", ", (x[1] + 0.5).toInt, ", ", (x[2] + 0.5).toInt, "]"

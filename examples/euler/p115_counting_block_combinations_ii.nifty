@@ -17,13 +17,13 @@ thread main() =
       for k in M .. n:
         if k == n:
           if total < 10000000:
-            total = total + 1
+            total += 1
         else:
           let idx = n - k - 1
           if idx >= 0 and idx <= MaxN:
             let rem = ways[idx]
             if total <= 10000000 - rem:
-              total = total + rem
+              total += rem
     ways[n] = total
     if total > 1000000:
       answer = n

@@ -42,9 +42,9 @@ thread main() =
   for i in 1 ..< 800:
     let t = float64(i) * h
     if (i bitand 1) == 1:
-      sum = sum + 4.0 * speedAt(t, v)
+      sum += 4.0 * speedAt(t, v)
     else:
-      sum = sum + 2.0 * speedAt(t, v)
+      sum += 2.0 * speedAt(t, v)
   let length = sum * (h / 3.0)
   let pctDiff = 100.0 * (length - pi * 0.5) / (pi * 0.5)
   echo "Euler #363 * 10^10 = ", (pctDiff * 10000000000.0 + 0.5).toInt

@@ -18,11 +18,11 @@ thread main() =
       if (k bitand 1) == 0: sign = -1
       let v1 = p[n - g1]
       if acc >= -100000 and acc <= 100000 and v1 <= 100000:
-        acc = acc + sign * v1
+        acc += sign * v1
       if g2 <= n:
         let v2 = p[n - g2]
         if acc >= -100000 and acc <= 100000 and v2 <= 100000:
-          acc = acc + sign * v2
+          acc += sign * v2
     if acc >= 0 and acc <= MAX_P:
       p[n] = acc
 

@@ -24,8 +24,8 @@ thread main() =
       if state == ST_NUM:
         let val = sign * cur
         if total >= -9000 and total <= 9000:
-          total = total + val
-        if count < 20: count = count + 1
+          total += val
+        if count < 20: count += 1
         cur = 0
         sign = 1
       state = ST_COMMENT
@@ -44,8 +44,8 @@ thread main() =
       if state == ST_NUM:
         let val = sign * cur
         if total >= -9000 and total <= 9000:
-          total = total + val
-        if count < 20: count = count + 1
+          total += val
+        if count < 20: count += 1
         cur = 0
         sign = 1
         state = ST_IDLE
@@ -53,8 +53,8 @@ thread main() =
   if state == ST_NUM:
     let val = sign * cur
     if total >= -9000 and total <= 9000:
-      total = total + val
-    if count < 20: count = count + 1
+      total += val
+    if count < 20: count += 1
 
   # Numbers: 12, -5, 40, -17, 8 -> count=5, total=38
   echo "count=", count, " total=", total

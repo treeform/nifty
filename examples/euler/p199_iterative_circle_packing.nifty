@@ -31,7 +31,7 @@ proc fillGap(k1: float64, k2: float64, k3: float64, maxDepth: 1 .. 10): float64 
     let k4 = g.k1 + g.k2 + g.k3 + 2.0 * sqrt64(rad)
     if k4 > 0.0:
       let r4 = 1.0 / k4
-      areaSum = areaSum + r4 * r4
+      areaSum += r4 * r4
     if g.depth > 1:
       let nd = g.depth - 1
       discard stack.push(Gap(g.k1, g.k2, k4, nd))

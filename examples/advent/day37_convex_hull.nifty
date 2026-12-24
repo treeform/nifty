@@ -52,7 +52,7 @@ thread main() =
     discard hull.push(p)
     if i == 0:
       break
-    i = i - 1
+    i -= 1
 
   if hull.len > 0:
     discard hull.pop()  # remove duplicate start point

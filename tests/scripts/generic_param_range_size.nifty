@@ -3,7 +3,7 @@ proc pushAt(buf: var array[$N, $T], head: 0 ..< $N, count: var 0 .. $N, val: $T)
     return false
   let idx = (head + count) % $N
   buf[idx] = val
-  count = count + 1
+  count += 1
   return true
 
 proc popAt(buf: array[$N, $T], head: var 0 ..< $N, count: var 0 .. $N): $T? =
@@ -11,7 +11,7 @@ proc popAt(buf: array[$N, $T], head: var 0 ..< $N, count: var 0 .. $N): $T? =
     return none
   let v = buf[head]
   head = (head + 1) % $N
-  count = count - 1
+  count -= 1
   return v
 
 thread main() =

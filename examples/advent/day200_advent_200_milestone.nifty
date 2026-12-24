@@ -11,6 +11,6 @@ thread main() =
   var total: 0 .. 1000 = 0
   for k, v in counts:
     if total <= 1000 - v:
-      total = total + v
+      total += v
 
   echo "Nifty milestone: ", total, " verified examples (200 Euler, 205 Advent, 255 Rosetta)!"

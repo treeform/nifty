@@ -7,7 +7,7 @@ proc countMatches(items: seq[string], target: string): 0 .. 100 =
   for i in 0 ..< items.len:
     if items[i] == target:
       if hits < 100:
-        hits = hits + 1
+        hits += 1
   return hits
 
 proc makeDyn(src: string[16]): string =

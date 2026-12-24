@@ -20,9 +20,9 @@ proc rev(a: var array[$N, $T]) =
   while lo < hi max $N:
     if lo < $N and hi < $N:
       swap(a[lo], a[hi])
-    if lo < $N: lo = lo + 1
+    if lo < $N: lo += 1
     else: break
-    if hi > 0: hi = hi - 1
+    if hi > 0: hi -= 1
     else: break
 
 proc rev(s: var seq[$T]) =
@@ -32,9 +32,9 @@ proc rev(s: var seq[$T]) =
   while lo < hi max 1000:
     if lo < s.len and hi < s.len:
       swap(s[lo], s[hi])
-    if lo < 1000: lo = lo + 1
+    if lo < 1000: lo += 1
     else: break
-    if hi > 0: hi = hi - 1
+    if hi > 0: hi -= 1
     else: break
 
 thread main() =

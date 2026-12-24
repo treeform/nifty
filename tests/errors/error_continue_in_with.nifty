@@ -5,5 +5,5 @@ thread main() =
   for i in 0 ..< 3:
     with lk:
       if shared < 10:
-        shared = shared + 1
+        shared += 1
       continue

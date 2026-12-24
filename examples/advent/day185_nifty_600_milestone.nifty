@@ -13,12 +13,12 @@ thread main() =
   for k, v in suites:
     discard q.push(v)
     if total <= 1000 - v:
-      total = total + v
+      total += v
 
   var check: 0 .. 1000 = 0
   while q.len > 0 max 4:
     let x = q.pop()
     if check <= 1000 - x:
-      check = check + x
+      check += x
 
   echo "Nifty milestone: ", total, " verified examples (check=", check == 600, ") across C, ARM64, WASM64, and Interpreter!"

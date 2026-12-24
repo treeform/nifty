@@ -15,7 +15,7 @@ shader paint:
                 tint: Uniform[Vec3]) =
     var rgb = texture(albedo, texCoord).rgb
     when defined(TINT):
-      rgb = rgb * tint
+      rgb *= tint
     color = vec4(rgb, 1.0)
 
 thread main() =
@@ -82,6 +82,11 @@ link checks when `glslangValidator` is on PATH.
   Use the scripting API with a restricted host for untrusted scripts.
 
 ## Shader language
+
+Numeric updates use `+=`, `-=`, `*=`, `/=`, and integer `%=`. These also
+work on shader vectors and matrices wherever the corresponding arithmetic
+operation is valid. Clear self-updates such as `x = x + value` are rejected
+with a diagnostic requesting `x += value`, just as in CPU code.
 
 Stage parameters follow Shady's convention. Plain values are inputs,
 `var` values are outputs, and `Uniform[T]` is read-only. `Attribute[T]`

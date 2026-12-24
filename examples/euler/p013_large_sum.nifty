@@ -30,7 +30,7 @@ thread main() =
         if b >= 48 and b <= 57:
           let d = b - 48
           if colSum <= 200 - d:
-            colSum = colSum + d
+            colSum += d
     acc[pos] = colSum % 10
     carry = colSum / 10
 
@@ -40,8 +40,8 @@ thread main() =
     if idx < SumLen:
       acc[idx] = carry % 10
       top = idx
-      idx = idx + 1
-    carry = carry / 10
+      idx += 1
+    carry /= 10
 
   var outStr: string[10]
   var k: 0 ..< SumLen = top
@@ -49,5 +49,5 @@ thread main() =
     if outStr.len < 10:
       outStr.addByte(48 + acc[k])
     if k > 0:
-      k = k - 1
+      k -= 1
   echo "Euler #13 (first 10 of 10-row sum) = ", outStr

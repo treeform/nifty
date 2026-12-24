@@ -53,7 +53,7 @@ thread main() =
         rem = cand
         break
     if step <= MaxVal / 3:
-      step = step * 3
+      step *= 3
 
   # Smallest a_1 = rem + m * step > 10^15
   var ans: 0 .. MaxVal = rem

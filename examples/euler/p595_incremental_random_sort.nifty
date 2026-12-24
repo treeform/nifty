@@ -31,7 +31,7 @@ thread main() =
     for k in 1 .. 51:
       if k >= n: break
       let pnk = binom[n - 1][k - 1] * dArr[k] / fact[n]
-      sum = sum + pnk * expArr[k]
+      sum += pnk * expArr[k]
     let pnn = dArr[n] / fact[n]
     expArr[n] = sum / (1.0 - pnn)
 

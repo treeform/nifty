@@ -19,11 +19,11 @@ thread main() =
         let sub = cur / p
         if cur >= sub:
           phi[m] = cur - sub
-        m = m + p
+        m += p
 
   var total: 0 .. MAX_SUM = 0
   for d in 2 .. LIM:
     if total <= MAX_SUM - phi[d]:
-      total = total + phi[d]
+      total += phi[d]
 
   echo "Euler #72 = ", total

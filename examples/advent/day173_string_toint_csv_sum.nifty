@@ -15,13 +15,13 @@ thread main() =
     let parsed = tok.toInt
     if parsed.ok:
       if valid < 10:
-        valid = valid + 1
+        valid += 1
       if parsed >= -1000 and parsed <= 1000:
         let nxt = total + parsed
         if nxt >= -10000 and nxt <= 10000:
           total = nxt
     else:
       if invalid < 10:
-        invalid = invalid + 1
+        invalid += 1
 
   echo "valid=", valid, " invalid=", invalid, " sum=", total

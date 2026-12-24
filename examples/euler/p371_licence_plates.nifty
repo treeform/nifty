@@ -31,6 +31,6 @@ thread main() =
     e1 = curE1
     e0 = curE0
     if k > 0:
-      k = k - 1
+      k -= 1
 
   echo "Euler #371 * 10^8 = ", (e0 * 100000000.0 + 0.5).toInt

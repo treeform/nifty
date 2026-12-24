@@ -11,7 +11,7 @@ proc skipWs(s: string[64], pos: var 0 .. 64) =
   while pos < s.len max 64:
     let ch = s[pos]
     if ch == ' ' or ch == '\t':
-      if pos < 64: pos = pos + 1
+      if pos < 64: pos += 1
       else: break
     else:
       break
@@ -21,13 +21,13 @@ proc parseJsonIntArray(s: string[64]): ParseResult =
   skipWs(s, pos)
   if pos >= s.len or s[pos] != '[':
     return ParseResult(false, 0, 0)
-  if pos < 64: pos = pos + 1
+  if pos < 64: pos += 1
   skipWs(s, pos)
 
   var count: 0 .. 32 = 0
   var sum: -10000 .. 10000 = 0
   if pos < s.len and s[pos] == ']':
-    if pos < 64: pos = pos + 1
+    if pos < 64: pos += 1
     skipWs(s, pos)
     return ParseResult(pos == s.len, 0, 0)
 
@@ -36,7 +36,7 @@ proc parseJsonIntArray(s: string[64]): ParseResult =
     var neg = false
     if pos < s.len and s[pos] == '-':
       neg = true
-      if pos < 64: pos = pos + 1
+      if pos < 64: pos += 1
     var hasDigit = false
     var mag: 0 .. 1000 = 0
     while pos < s.len max 16:
@@ -45,7 +45,7 @@ proc parseJsonIntArray(s: string[64]): ParseResult =
         hasDigit = true
         let d = ch - '0'
         if mag <= 99: mag = mag * 10 + d
-        if pos < 64: pos = pos + 1
+        if pos < 64: pos += 1
         else: break
       else:
         break
@@ -54,15 +54,15 @@ proc parseJsonIntArray(s: string[64]): ParseResult =
     var val: -1000 .. 1000 = mag
     if neg: val = -mag
     if sum >= -9000 and sum <= 9000:
-      sum = sum + val
-    if count < 32: count = count + 1
+      sum += val
+    if count < 32: count += 1
 
     skipWs(s, pos)
     if pos < s.len and s[pos] == ',':
-      if pos < 64: pos = pos + 1
+      if pos < 64: pos += 1
       continue
     elif pos < s.len and s[pos] == ']':
-      if pos < 64: pos = pos + 1
+      if pos < 64: pos += 1
       skipWs(s, pos)
       return ParseResult(pos == s.len, count, sum)
     else:

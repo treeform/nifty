@@ -43,6 +43,6 @@ thread main() =
           total = nxt
       else:
         if total <= 100000000 - n:
-          total = total + n
+          total += n
 
   echo "Euler #183 = ", total

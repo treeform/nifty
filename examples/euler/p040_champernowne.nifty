@@ -12,12 +12,12 @@ func champDigit(pos: 1 .. 1000000): 0 .. 9 =
     let blockLen = count * width
     if rem < blockLen:
       break
-    rem = rem - blockLen
-    width = width + 1
+    rem -= blockLen
+    width += 1
     if count <= 100000:
-      count = count * 10
+      count *= 10
     if start <= 100000:
-      start = start * 10
+      start *= 10
 
   let numOffset = rem / width
   let digitIdx = rem % width
@@ -25,7 +25,7 @@ func champDigit(pos: 1 .. 1000000): 0 .. 9 =
   let shifts = width - 1 - digitIdx
   if shifts > 0:
     for s in 0 ..< shifts:
-      num = num / 10
+      num /= 10
   return num % 10
 
 thread main() =
@@ -34,5 +34,5 @@ thread main() =
   for p in positions:
     let d = champDigit(p)
     if prod <= 1000000:
-      prod = prod * d
+      prod *= d
   echo "Euler #40 = ", prod

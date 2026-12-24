@@ -13,7 +13,7 @@ thread main() =
   var comp64: float64 = 0.0
 
   for i in 1 .. 10000:
-    naive32 = naive32 + step32
+    naive32 += step32
 
     let y32 = step32 - comp32
     let t32 = kahan32 + y32

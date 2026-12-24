@@ -29,7 +29,7 @@ proc heapsort(data: var array[N, -100 .. 100]) =
   while start >= 0:
     if start < N:
       siftDown(data, start, N)
-    start = start - 1
+    start -= 1
 
   var last: 0 ..< N = N - 1
   while last > 0:
@@ -37,7 +37,7 @@ proc heapsort(data: var array[N, -100 .. 100]) =
     data[0] = data[last]
     data[last] = tmp
     siftDown(data, 0, last)
-    last = last - 1
+    last -= 1
 
 thread main() =
   var nums: array[N, -100 .. 100]

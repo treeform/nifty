@@ -171,7 +171,7 @@ proc run() =
   echo "clock_status ", startStatus, " ", finishStatus
   for repetition in 0 ..< Repetitions:
     if results[repetition].ok:
-      successes = successes + 1
+      successes += 1
   echo "successes ", successes
   for repetition in 0 ..< Repetitions:
     if not results[repetition].ok:
@@ -179,7 +179,7 @@ proc run() =
     echo "parse_checksum ", repetition, " ", results[repetition].checksum
     let checksum = results[repetition].checksum
     if batchChecksum >= 0 and batchChecksum <= 9223372035854775800 and checksum >= 0 and checksum < 1000000007:
-      batchChecksum = batchChecksum + checksum
+      batchChecksum += checksum
   echo "batch_checksum ", batchChecksum
 
 thread main() =

@@ -31,9 +31,9 @@ proc solveD(x0: 0 .. LIM, dCube: seq[0 .. MAX_D]): 0 .. MAX_D =
       let span = x - m3
       let base = dCube[m]
       if res <= MAX_D - base:
-        res = res + base
+        res += base
       if res <= MAX_D - span:
-        res = res + span
+        res += span
       x = span
     else:
       break

@@ -52,4 +52,4 @@ proc shuffle(r: var Rng, a: var array[$N, $T]) =
       let j = randBelow(r, bound)
       if j < $N and i < $N:
         swap(a[i], a[j])
-    i = i - 1
+    i -= 1

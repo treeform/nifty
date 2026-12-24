@@ -49,7 +49,7 @@ proc verify(body: string, expected: int64, remaining = 0,
 verify("""var answer: -1000 .. 1000 = 0
 for i in 0 ..< 0:
   if answer >= -900 and answer <= 900:
-    answer = answer + i
+    answer += i
 return answer""", 0)
 verify("""var answer: -1000 .. 1000 = 0
 for i in 0 ..< 1:
@@ -60,24 +60,24 @@ verify("""var answer: -1000 .. 1000 = 0
 for i in 3 ..< 6:
   let value = i
   if answer >= -900 and answer <= 900:
-    answer = answer + value
+    answer += value
 return answer""", 12)
 verify("""var answer: -1000 .. 1000 = 0
 for i in -3 ..< 1:
   if answer >= -900 and answer <= 900:
-    answer = answer + i
+    answer += i
 return answer""", -6)
 verify("""var answer: -1000 .. 1000 = 0
 for i in 2 .. 4:
   if answer >= -900 and answer <= 900:
-    answer = answer + i
+    answer += i
 return answer""", 9)
 verify("""var answer: -1000 .. 1000 = 0
 for i in 0 ..< 5:
   if i == 2:
     break
   if answer >= -900 and answer <= 900:
-    answer = answer + i
+    answer += i
 return answer""", 1)
 verify("""for i in 0 ..< 5:
   if i == 2:
@@ -92,17 +92,17 @@ return answer""", 15, 1)
 verify("""var answer: -1000 .. 1000 = 0
 for i in 0 ..< 33:
   if answer >= -900 and answer <= 900:
-    answer = answer + i
+    answer += i
 return answer""", 528, 1)
 verify("""var answer: -1000 .. 1000 = 0
 for i in 3 ..< 2:
   if answer >= -900 and answer <= 900:
-    answer = answer + i
+    answer += i
 return answer""", 0)
 verify("""var answer: -1000 .. 1000 = 0
 for i in 1 ..< 4:
   if answer <= 900:
-    answer = answer + i
+    answer += i
 return answer""", 6, 1,
   NativeUnrollConfig(maxIterations: 32, maxBodyNodes: 100, maxGrowth: 0))
 verify("""var answer: -1000 .. 1000 = 0
@@ -121,7 +121,7 @@ for i in 0 ..< 3:
     if j == 2:
       break
     if answer <= 900:
-      answer = answer + j
+      answer += j
 return answer""", 3, 1)
 
 let transitiveText = """const Count = 4

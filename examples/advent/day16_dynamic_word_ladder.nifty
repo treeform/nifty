@@ -9,7 +9,7 @@ func oneDiff(a, b: string): bool =
   for i in 0 ..< a.len:
     if i < b.len and a[i] != b[i]:
       if diffs < 64:
-        diffs = diffs + 1
+        diffs += 1
   return diffs == 1
 
 proc addWord(dict: var seq[string], lit: string[8]): bool =

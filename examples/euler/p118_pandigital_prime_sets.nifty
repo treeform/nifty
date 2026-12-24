@@ -16,7 +16,7 @@ proc isPrime(n: 0 .. 999999999): bool =
   while d * d <= n max 6000:
     if n % d == 0 or n % (d + 2) == 0:
       return false
-    if d <= 31994: d = d + 6
+    if d <= 31994: d += 6
     else: break
   return true
 
@@ -59,7 +59,7 @@ thread main() =
         if rem <= 511:
           let add = pCount[sub] * dp[rem]
           if add <= 1000000 and total <= 1000000 - add:
-            total = total + add
+            total += add
       sub = (sub - 1) bitand mask
     dp[mask] = total
 

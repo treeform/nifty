@@ -58,9 +58,9 @@ thread main() =
         if ru != rv:
           parent[ru] = rv
           if mstWeight <= 10000 - e.w:
-            mstWeight = mstWeight + e.w
+            mstWeight += e.w
           if comps > 1:
-            comps = comps - 1
+            comps -= 1
           mergedAny = true
     if not mergedAny:
       break

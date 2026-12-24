@@ -23,7 +23,7 @@ proc htInsert(keys: var seq[0 .. LIM], val: 1 .. LIM): bool =
       elif keys[h] == val:
         return false
     h = (h + 1) bitand HT_MASK
-    if step < HT_MASK: step = step + 1
+    if step < HT_MASK: step += 1
     else: break
   return false
 
@@ -36,7 +36,7 @@ proc htContains(keys: seq[0 .. LIM], val: 1 .. LIM): bool =
       if keys[h] == 0: return false
       elif keys[h] == val: return true
     h = (h + 1) bitand HT_MASK
-    if step < HT_MASK: step = step + 1
+    if step < HT_MASK: step += 1
     else: break
   return false
 
@@ -52,7 +52,7 @@ thread main() =
       var j: 4 .. 1001000 = i * i
       while j <= 1000000 max 1000000:
         if j < isComp.len: isComp[j] = true
-        if j <= 1000000: j = j + i
+        if j <= 1000000: j += i
         else: break
 
   var highKeys: seq[0 .. LIM]
@@ -82,8 +82,8 @@ thread main() =
       if pw != 16 and (aComp or bComp):
         if htInsert(highKeys, pw):
           if total <= MAX_ANS - pw:
-            total = total + pw
-      if a < 10000: a = a + 1
+            total += pw
+      if a < 10000: a += 1
       else: break
 
   for a in 4 .. 1000000:
@@ -91,6 +91,6 @@ thread main() =
       let sq = a * a
       if sq != 16 and not htContains(highKeys, sq):
         if total <= MAX_ANS - sq:
-          total = total + sq
+          total += sq
 
   echo "Euler #616 = ", total

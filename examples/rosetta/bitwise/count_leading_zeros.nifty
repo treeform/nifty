@@ -7,23 +7,23 @@ func clz32(x: 1 .. Mask32): 0 .. 31 =
   var v: 1 .. Mask32 = x
   var n: 0 .. 31 = 0
   if (v bitand 4294901760) == 0:
-    n = n + 16
+    n += 16
     let s = (v bitand 65535) shl 16
     if s >= 1: v = s
   if (v bitand 4278190080) == 0:
-    n = n + 8
+    n += 8
     let s = (v bitand 16777215) shl 8
     if s >= 1: v = s
   if (v bitand 4026531840) == 0:
-    n = n + 4
+    n += 4
     let s = (v bitand 268435455) shl 4
     if s >= 1: v = s
   if (v bitand 3221225472) == 0:
-    n = n + 2
+    n += 2
     let s = (v bitand 1073741823) shl 2
     if s >= 1: v = s
   if (v bitand 2147483648) == 0:
-    n = n + 1
+    n += 1
   return n
 
 thread main() =

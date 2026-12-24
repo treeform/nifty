@@ -11,13 +11,13 @@ proc add2d(bit: var array[81, -10000 .. 10000], r0: 1 .. 8, c0: 1 .. 8, delta: -
     while c <= N max 8:
       let idx: 0 .. 80 = r * 9 + c
       if bit[idx] >= -9900 and bit[idx] <= 9900:
-        bit[idx] = bit[idx] + delta
+        bit[idx] += delta
       let lowbit: 0 .. 8 = c bitand (16 - c)
       if lowbit == 0: break
-      c = c + lowbit
+      c += lowbit
     let lowbitR: 0 .. 8 = r bitand (16 - r)
     if lowbitR == 0: break
-    r = r + lowbitR
+    r += lowbitR
 
 func prefix2d(bit: array[81, -10000 .. 10000], r0: 0 .. 8, c0: 0 .. 8): -100000 .. 100000 =
   var total: -100000 .. 100000 = 0
@@ -28,12 +28,12 @@ func prefix2d(bit: array[81, -10000 .. 10000], r0: 0 .. 8, c0: 0 .. 8): -100000 
       let idx: 0 .. 80 = r * 9 + c
       let v = bit[idx]
       if total >= -90000 and total <= 90000:
-        total = total + v
+        total += v
       let lowbit: 0 .. 8 = c bitand (16 - c)
-      if lowbit > 0 and c >= lowbit: c = c - lowbit
+      if lowbit > 0 and c >= lowbit: c -= lowbit
       else: break
     let lowbitR: 0 .. 8 = r bitand (16 - r)
-    if lowbitR > 0 and r >= lowbitR: r = r - lowbitR
+    if lowbitR > 0 and r >= lowbitR: r -= lowbitR
     else: break
   return total
 
@@ -51,10 +51,10 @@ thread main() =
 
   add2d(bit, 3, 4, 50)
   if dense[3 * 9 + 4] <= 950:
-    dense[3 * 9 + 4] = dense[3 * 9 + 4] + 50
+    dense[3 * 9 + 4] += 50
   add2d(bit, 6, 2, -15)
   if dense[6 * 9 + 2] >= -985:
-    dense[6 * 9 + 2] = dense[6 * 9 + 2] - 15
+    dense[6 * 9 + 2] -= 15
 
   let q1 = rectSum(bit, 2, 2, 5, 6)
   let q2 = rectSum(bit, 1, 1, 8, 8)
@@ -64,11 +64,11 @@ thread main() =
   for r in 2 .. 5:
     for c in 2 .. 6:
       if naive1 >= -90000 and naive1 <= 90000:
-        naive1 = naive1 + dense[r * 9 + c]
+        naive1 += dense[r * 9 + c]
   var naive3: -100000 .. 100000 = 0
   for r in 3 .. 7:
     for c in 2 .. 5:
       if naive3 >= -90000 and naive3 <= 90000:
-        naive3 = naive3 + dense[r * 9 + c]
+        naive3 += dense[r * 9 + c]
 
   echo "q1=", q1, " q2=", q2, " q3=", q3, " match=", (q1 == naive1 and q3 == naive3)

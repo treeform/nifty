@@ -25,6 +25,6 @@ thread main() =
     for n in 1 .. 43:
       let c = countGrid(m, n)
       if total <= 2000000000 - c:
-        total = total + c
+        total += c
 
   echo "Euler #147 = ", total

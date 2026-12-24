@@ -17,7 +17,7 @@ thread main() =
         break
     if not placed and numPiles < N:
       discard piles[numPiles].push(x)
-      numPiles = numPiles + 1
+      numPiles += 1
 
   # Repeatedly extract minimum top across piles
   for step in 0 ..< N:

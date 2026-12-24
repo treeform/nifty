@@ -18,12 +18,12 @@ proc phi(n0: 1 .. MOD): 1 .. MOD =
         if q >= 1: n = q
         else: break
       let sub = r / d
-      if r > sub: r = r - sub
-    if d < 40000: d = d + 1
+      if r > sub: r -= sub
+    if d < 40000: d += 1
     else: break
   if n > 1:
     let sub = r / n
-    if r > sub: r = r - sub
+    if r > sub: r -= sub
   return r
 
 proc powMod(a0: 0 .. MOD, e0: 0 .. 3000000000, m: 1 .. MOD): 0 .. MOD - 1 =
@@ -46,7 +46,7 @@ proc tet2(height: 1 .. 25, m0: 1 .. MOD): 0 .. MOD - 1 =
   while depth < height and cur > 1 max 25:
     chain[depth] = cur
     cur = phi(cur)
-    depth = depth + 1
+    depth += 1
   chain[depth] = cur
 
   # Evaluate bottom-up from depth down to 0
@@ -63,9 +63,9 @@ proc tet2(height: 1 .. 25, m0: 1 .. MOD): 0 .. MOD - 1 =
 
   while depth > 0 max 25:
     let p = chain[depth]
-    depth = depth - 1
+    depth -= 1
     let m = chain[depth]
-    if remH < 25: remH = remH + 1
+    if remH < 25: remH += 1
     if remH <= 4:
       if remH == 1: val = 2 % m
       elif remH == 2: val = 4 % m

@@ -13,7 +13,7 @@ proc addTotal(x: 0 .. 200) =
   # total is only touched by the main thread, so the checker treats it
   # like a local: the test below proves the store fits 0 .. 1000.
   if total <= 800:
-    total = total + x
+    total += x
 
 thread main() =
   for i in 0 ..< MaxItems:

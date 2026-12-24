@@ -16,7 +16,7 @@ func intPow(base: 0 .. 20, exp: 0 .. 12): 0 .. 1000000 =
   var res: 0 .. 1000000 = 1
   for i in 0 ..< exp:
     if res <= 50000:
-      res = res * base
+      res *= base
   return res
 
 proc evalInfix(expr: string[32]): 0 .. 1000000? =

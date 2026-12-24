@@ -15,9 +15,9 @@ proc record(m: var table[16, string[16], Stats], key: string[16], v: 0 .. 1000) 
     var nMax = cur.maxVal
     if v > nMax: nMax = v
     var nCnt = cur.count
-    if nCnt < 100: nCnt = nCnt + 1
+    if nCnt < 100: nCnt += 1
     var nTot = cur.total
-    if nTot <= 10000 - v: nTot = nTot + v
+    if nTot <= 10000 - v: nTot += v
     discard m.put(key, Stats(nCnt, nTot, nMin, nMax))
   else:
     discard m.put(key, Stats(1, v, v, v))

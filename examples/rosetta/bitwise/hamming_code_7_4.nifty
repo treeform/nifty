@@ -44,5 +44,5 @@ thread main() =
     for flipBit in 0 .. 6:
       let corrupted = cw bitxor (1 shl flipBit)
       if decode74(corrupted) == nibble:
-        if recovered < 200: recovered = recovered + 1
+        if recovered < 200: recovered += 1
   echo "recovered=", recovered, "/112 ok=", (recovered == 112)

@@ -16,13 +16,13 @@ thread main() =
     for k in 3 .. n:
       if k == n:
         if total < 100000000000:
-          total = total + 1
+          total += 1
       else:
         let idx = n - k - 1
         if idx >= 0 and idx <= RowLen:
           let rem = ways[idx]
           if total <= 100000000000 - rem:
-            total = total + rem
+            total += rem
     ways[n] = total
 
   echo "Euler #114 = ", ways[RowLen]

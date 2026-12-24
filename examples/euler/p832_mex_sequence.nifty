@@ -41,12 +41,12 @@ proc sumBC(k0: 0 .. 30, rem0: 0 .. MAX_N, offB0: 0 .. MAX_N, offC0: 0 .. MAX_N):
       if rem >= q:
         if nb <= MAX_N and nc <= MAX_N:
           total = (total + sumRange(nb, q) + sumRange(nc, q)) % MOD
-        rem = rem - q
+        rem -= q
       else:
         if k > 0 and nb <= MAX_N and nc <= MAX_N:
           offB = nb
           offC = nc
-          k = k - 1
+          k -= 1
           advanced = true
         break
     if not advanced:
@@ -67,9 +67,9 @@ proc solveMex(n: 1 .. 1000000000000000000): 0 .. MOD - 1 =
     if offB <= MAX_N and offC <= MAX_N:
       let sBC = sumBC(k, take, offB, offC)
       total = (total + sumA + sBC) % MOD
-    if rem >= take: rem = rem - take
+    if rem >= take: rem -= take
     else: break
-    if k < 30: k = k + 1
+    if k < 30: k += 1
     else: break
   return total
 

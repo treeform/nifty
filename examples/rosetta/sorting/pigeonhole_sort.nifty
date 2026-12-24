@@ -12,7 +12,7 @@ thread main() =
   for x in a:
     let idx: 0 .. 40 = x - LO
     if holes[idx] < 16:
-      holes[idx] = holes[idx] + 1
+      holes[idx] += 1
 
   var pos: 0 .. 16 = 0
   for h in 0 ..< HOLES:
@@ -20,8 +20,8 @@ thread main() =
     while cnt > 0 max 16:
       if pos < N:
         a[pos] = h + LO
-        pos = pos + 1
-      cnt = cnt - 1
+        pos += 1
+      cnt -= 1
 
   var sorted: bool = true
   for i in 1 ..< N:

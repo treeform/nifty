@@ -14,13 +14,13 @@ proc processRange(lo: 1 .. 40, hi: 1 .. 40) =
     if (x bitand 1) == 1:
       with oddLock:
         if oddSum <= 10000 - x:
-          oddSum = oddSum + x
+          oddSum += x
     else:
       with evenLock:
         if evenSum <= 10000 - x:
-          evenSum = evenSum + x
+          evenSum += x
     if x < 40:
-      x = x + 1
+      x += 1
     else:
       break
   doneCh.send(1)

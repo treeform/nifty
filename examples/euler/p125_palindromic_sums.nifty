@@ -13,7 +13,7 @@ func isPalindrome(n: 1 .. Limit): bool =
     let d = t % 10
     if rev < Limit:
       rev = rev * 10 + d
-    t = t / 10
+    t /= 10
   return rev == orig
 
 thread main() =
@@ -26,11 +26,11 @@ thread main() =
       let sq = b * b
       if sum >= Limit - sq:
         break
-      sum = sum + sq
+      sum += sq
       if sum >= 1 and isPalindrome(sum):
         if not seen.contains(sum):
           discard seen.put(sum, 1)
           if total <= 10000000000 - sum:
-            total = total + sum
+            total += sum
 
   echo "Euler #125 = ", total

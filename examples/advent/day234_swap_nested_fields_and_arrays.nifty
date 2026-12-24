@@ -19,8 +19,8 @@ proc reverseArr(a: var array[6, 0 .. 100]) =
   var r: 0 .. 5 = 5
   while l < r max 6:
     swap(a[l], a[r])
-    if l < 5: l = l + 1
-    if r > 0: r = r - 1
+    if l < 5: l += 1
+    if r > 0: r -= 1
 
 thread main() =
   var b = Box(Pair(42, 7), 99)

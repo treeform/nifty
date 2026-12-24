@@ -23,6 +23,6 @@ thread main() =
             let prev = dp[(b - gb) * Stride + (w - gw)]
             let idx = b * Stride + w
             if dp[idx] <= MaxVal - prev:
-              dp[idx] = dp[idx] + prev
+              dp[idx] += prev
 
   echo "Euler #181 = ", dp[MaxB * Stride + MaxW]

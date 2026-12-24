@@ -28,6 +28,6 @@ thread main() =
     for p in perms:
       allPerms.incl(p)
       if totalEntries < 100:
-        totalEntries = totalEntries + 1
+        totalEntries += 1
 
   echo "roles=", roles.len, " uniquePerms=", allPerms.len, " totalGrants=", totalEntries

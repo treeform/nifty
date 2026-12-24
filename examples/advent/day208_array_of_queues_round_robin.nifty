@@ -17,9 +17,9 @@ thread main() =
   for prio in 0 ..< 4:
     while qs[prio].len > 0 max 8:
       let task = qs[prio].pop()
-      if step < 20: step = step + 1
+      if step < 20: step += 1
       let add = step * task
       if weightedSum <= 10000 - add:
-        weightedSum = weightedSum + add
+        weightedSum += add
 
   echo "ran=", step, " weightedSum=", weightedSum

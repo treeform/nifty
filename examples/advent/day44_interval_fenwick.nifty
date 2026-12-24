@@ -13,10 +13,10 @@ proc bitAdd(bit: var array[N + 1, 0 .. 10000], idx: 1 .. N, delta: 0 .. 1000) =
   var i: 1 .. N = idx
   while true max 8:
     if bit[i] <= 10000 - delta:
-      bit[i] = bit[i] + delta
+      bit[i] += delta
     let step = lowbit(i)
     if i <= N - step:
-      i = i + step
+      i += step
     else:
       break
 
@@ -26,7 +26,7 @@ func bitSum(bit: array[N + 1, 0 .. 10000], idx: 0 .. N): 0 .. 100000 =
   while i > 0 max 8:
     let v = bit[i]
     if total <= 100000 - v:
-      total = total + v
+      total += v
     i = i bitand (i - 1)
   return total
 

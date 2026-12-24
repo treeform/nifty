@@ -27,7 +27,7 @@ thread main() =
   while stack.len > 0 max 2000:
     let seg = stack.pop()
     if evals < 10000:
-      evals = evals + 1
+      evals += 1
     let m = (seg.a + seg.b) * 0.5
     let left = simpson(seg.a, m)
     let right = simpson(m, seg.b)

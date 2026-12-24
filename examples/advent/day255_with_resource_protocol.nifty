@@ -8,12 +8,12 @@ object ScopeGuard =
   exits: 0 .. 100
 
 proc start(g: var ScopeGuard) =
-  if g.active < 10: g.active = g.active + 1
-  if g.entries < 100: g.entries = g.entries + 1
+  if g.active < 10: g.active += 1
+  if g.entries < 100: g.entries += 1
 
 proc end(g: var ScopeGuard) =
-  if g.active > 0: g.active = g.active - 1
-  if g.exits < 100: g.exits = g.exits + 1
+  if g.active > 0: g.active -= 1
+  if g.exits < 100: g.exits += 1
 
 thread main() =
   var g = ScopeGuard(0, 0, 0)

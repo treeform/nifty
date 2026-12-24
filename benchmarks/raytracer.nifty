@@ -246,7 +246,7 @@ proc traceRay(primary: Ray): Vec3 =
       break
   var remaining: 0 .. 6 = count
   while remaining > 0:
-    remaining = remaining - 1
+    remaining -= 1
     color = add(naturals[remaining], scale(color, reflectivities[remaining]))
   return color
 
@@ -295,15 +295,15 @@ thread main() =
     # Consume every frame so repeated renders contribute observable work.
     var frameChecksum: 0 .. ChannelCount * 255 = 0
     for i in 0 ..< ChannelCount:
-      frameChecksum = frameChecksum + pixels[i]
+      frameChecksum += pixels[i]
     checksums[repetition] = frameChecksum
   let finishStatus = clock_gettime(ClockId, finished)
   var batchChecksum: 0 .. Repetitions * ChannelCount * 255 = 0
   for repetition in 0 ..< Repetitions:
-    batchChecksum = batchChecksum + checksums[repetition]
+    batchChecksum += checksums[repetition]
   var checksum: 0 .. ChannelCount * 255 = 0
   for i in 0 ..< ChannelCount:
-    checksum = checksum + pixels[i]
+    checksum += pixels[i]
   echo "NIFTY_RAY_V1"
   echo "size ", ImageSize
   echo "repeat ", Repetitions

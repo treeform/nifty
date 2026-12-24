@@ -30,7 +30,7 @@ func maxPalinLen(s: string[30]): 0 .. 30 =
       let lo = i - radius - 1
       let hi = i + radius + 1
       if lo >= 0 and lo < t.len and hi < t.len and t[lo] == t[hi] and radius < MaxT:
-        radius = radius + 1
+        radius += 1
       else:
         break
     if i < MaxT:

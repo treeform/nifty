@@ -18,7 +18,7 @@ proc bitAdd(tree: var array[N + 1, -10000 .. 10000], idx: 1 .. N, delta: -1000 .
       tree[i] = nxt
     let step = lowbit(i)
     if i <= N + 16 - step:
-      i = i + step
+      i += step
     else:
       break
 
@@ -31,7 +31,7 @@ proc bitPrefix(tree: array[N + 1, -10000 .. 10000], idx: 0 .. N): -100000 .. 100
       s = nxt
     let step = lowbit(i)
     if i >= step:
-      i = i - step
+      i -= step
     else:
       break
   return s

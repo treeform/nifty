@@ -49,7 +49,7 @@ proc sleepMs(ms: 0 .. 60000) =
   while rem > 0 max 600:
     if rem >= 100:
       discard cUsleep(100000)
-      rem = rem - 100
+      rem -= 100
     else:
       discard cUsleep(rem * 1000)
       rem = 0

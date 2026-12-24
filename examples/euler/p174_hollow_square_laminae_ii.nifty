@@ -14,11 +14,11 @@ thread main() =
     for s in k + 1 .. maxS:
       let q = k * s
       if q <= Quarter and counts[q] < 11:
-        counts[q] = counts[q] + 1
+        counts[q] += 1
 
   var total: 0 .. Quarter = 0
   for q in 1 .. Quarter:
     if counts[q] >= 1 and counts[q] <= 10 and total < Quarter:
-      total = total + 1
+      total += 1
 
   echo "Euler #174 = ", total

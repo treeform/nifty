@@ -27,9 +27,9 @@ proc shellSort(arr: var seq[1 .. LIM]) =
           break
       if j < arr.len:
         arr[j] = tmp
-      if i < MAX_ARR: i = i + 1
+      if i < MAX_ARR: i += 1
       else: break
-    gap = gap / 2
+    gap /= 2
 
 thread main() =
   let leftPrimes: array[8, 2 .. 100] = [2, 3, 5, 7, 11, 13, 17, 19]
@@ -51,7 +51,7 @@ thread main() =
           discard left.push(v)
         else:
           break
-      if i < MAX_ARR: i = i + 1
+      if i < MAX_ARR: i += 1
       else: break
 
   var right: seq[1 .. LIM]
@@ -70,7 +70,7 @@ thread main() =
           discard right.push(v)
         else:
           break
-      if i < MAX_ARR: i = i + 1
+      if i < MAX_ARR: i += 1
       else: break
 
   shellSort(left)
@@ -84,11 +84,11 @@ thread main() =
     let x = left[i]
     while j >= 0 max MAX_ARR:
       if j < right.len and x > LIM / right[j]:
-        j = j - 1
+        j -= 1
       else:
         break
     let add = j + 1
     if add > 0 and count <= 10000000000 - add:
-      count = count + add
+      count += add
 
   echo "Euler #204 = ", count

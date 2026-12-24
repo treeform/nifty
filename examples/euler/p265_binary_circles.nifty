@@ -30,7 +30,7 @@ thread main() =
         for i in 0 ..< 32:
           val = ((val bitand 2147483647) shl 1) bitor bits[i]
         if total <= 1000000000000 - val:
-          total = total + val
+          total += val
       pos = 31
       let prevW = (bits[27] shl 4) bitor (bits[28] shl 3) bitor (bits[29] shl 2) bitor (bits[30] shl 1) bitor bits[31]
       used[prevW] = false
@@ -43,11 +43,11 @@ thread main() =
       if not used[w]:
         bits[pos] = b
         used[w] = true
-        pos = pos + 1
+        pos += 1
         if pos < 32:
           choice[pos] = 0
     else:
-      pos = pos - 1
+      pos -= 1
       if pos >= 6:
         let prevW = (bits[pos - 4] shl 4) bitor (bits[pos - 3] shl 3) bitor (bits[pos - 2] shl 2) bitor (bits[pos - 1] shl 1) bitor bits[pos]
         used[prevW] = false

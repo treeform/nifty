@@ -18,5 +18,5 @@ thread consumer() =
   for i in 1 .. Items:
     let v = jobs.recv()
     if sum <= 5000:
-      sum = sum + v
+      sum += v
   echo "sum ", sum

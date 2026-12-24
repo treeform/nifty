@@ -19,6 +19,6 @@ thread main() =
   for k, v in m:
     discard order.add(k)
     if sum <= 10000 - v:
-      sum = sum + v
+      sum += v
 
   echo "ok=", p1 and p2 and p3 and p4, " full=", pFull, " upd=", pUpdate, " refill=", pRefill, " keys=", order, " sum=", sum

@@ -1,7 +1,7 @@
 ## Compile a shader block with the Nifty parser and shader-specific type rules.
 ## Only data types and pure operations mapped here can reach GLSL.
 import std/[sets, tables, strutils, sequtils, math]
-import common, lexer, parser, types, glsltypes
+import common, lexer, parser, types, glsltypes, assignmentupdates
 export ShaderStage, ShaderSource
 
 type
@@ -187,6 +187,8 @@ proc expr(b: Body, e: Expr, write = false): GValue =
   of BinExpr:
     var a = b.expr(e.kids[0])
     var c = b.expr(e.kids[1])
+    if a.typ notin Floats + Integers + Matrices or c.typ notin Floats + Integers + Matrices:
+      e.checkNumericUpdate(false)
     # vmath accepts integer literals in float/vector arithmetic. Make the
     # conversion explicit for GLSL ES, which has no implicit numeric casts.
     if e.kids[0].kind == IntExpr and c.typ in Floats + Matrices:
@@ -194,6 +196,7 @@ proc expr(b: Body, e: Expr, write = false): GValue =
     if e.kids[1].kind == IntExpr and a.typ in Floats + Matrices:
       c = GValue(typ: gFloat, code: c.code & ".0")
     result = binary(e.sval, a, c, e.line)
+    e.checkNumericUpdate(true)
   of IfExpr:
     let c = b.expr(e.kids[0])
     c.require(gBool, e.line)
@@ -234,7 +237,13 @@ proc statements(b: Body, body: seq[Stmt]): bool {.discardable.} =
       let lhs = b.expr(st.lhs, true)
       let rhs = b.expr(st.rhs)
       rhs.require(lhs.typ, st.line)
-      b.emit lhs.code & " = " & rhs.code & ";"
+      if st.updateOp == "":
+        b.emit lhs.code & " = " & rhs.code & ";"
+      else:
+        var operand = b.expr(st.rhs.kids[1])
+        if st.rhs.kids[1].kind == IntExpr and lhs.typ in Floats + Matrices:
+          operand.code.add ".0"
+        b.emit lhs.code & " " & st.updateOp & "= " & operand.code & ";"
     of ReturnStmt:
       if st.value == nil:
         if b.returns != gVoid: err(st.line, "shader function needs a return value")

@@ -18,6 +18,6 @@ thread main() =
     let tetra = m * (m + 1) * (m + 2) / 6
     let term = k * tetra
     if total <= MAX_SUM - term:
-      total = total + term
+      total += term
 
   echo "Euler #577 = ", total

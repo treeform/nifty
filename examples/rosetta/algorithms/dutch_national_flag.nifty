@@ -17,13 +17,13 @@ thread main() =
     if v == 0:
       if lo < N:
         swap(a[lo], a[mid])
-        lo = lo + 1
-        mid = mid + 1
+        lo += 1
+        mid += 1
     elif v == 1:
-      mid = mid + 1
+      mid += 1
     else:
       swap(a[mid], a[hi])
-      hi = hi - 1
+      hi -= 1
 
   for x in a:
     echo x

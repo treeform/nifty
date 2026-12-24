@@ -22,9 +22,10 @@ type
     resourceHooks*: seq[string]
     dotHooks*: DotHooks
 
-const multiOps = ["..<", "..", "==", "!=", "<=", ">="]
+const multiOps = ["..<", "..", "==", "!=", "<=", ">=", "+=", "-=", "*=", "/=", "%="]
 const singleOps = {'+', '-', '*', '/', '%', '(', ')', '[', ']', ':', ',', '=', '<', '>', '.', '?', '$', ';'}
-const contOps = [",", "+", "-", "*", "/", "%", "==", "!=", "<=", ">=", "<", ">"]
+const contOps = [",", "+", "-", "*", "/", "%", "==", "!=", "<=", ">=", "<", ">",
+  "+=", "-=", "*=", "/=", "%="]
 const contIdents = ["and", "or", "shl", "shr", "bitand", "bitor", "bitxor"]
 
 proc tokenize*(src: string, baseLine = 0): seq[Token] =

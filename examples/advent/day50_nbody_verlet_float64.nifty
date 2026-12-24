@@ -22,12 +22,12 @@ func totalEnergy(b: array[Bodies, Body]): float64 =
   var ke: float64 = 0.0
   var pe: float64 = 0.0
   for i in 0 ..< Bodies:
-    ke = ke + 0.5 * b[i].m * (b[i].vx * b[i].vx + b[i].vy * b[i].vy)
+    ke += 0.5 * b[i].m * (b[i].vx * b[i].vx + b[i].vy * b[i].vy)
     for j in i + 1 ..< Bodies:
       let dx = b[j].x - b[i].x
       let dy = b[j].y - b[i].y
       let dist = fsqrt(dx * dx + dy * dy + 0.01)
-      pe = pe - (b[i].m * b[j].m) / dist
+      pe -= (b[i].m * b[j].m) / dist
   return ke + pe
 
 thread main() =
@@ -52,13 +52,13 @@ thread main() =
           let dy = b[j].y - b[i].y
           let r2 = dx * dx + dy * dy + 0.01
           let invR3 = 1.0 / (r2 * fsqrt(r2))
-          ax[i] = ax[i] + b[j].m * dx * invR3
-          ay[i] = ay[i] + b[j].m * dy * invR3
+          ax[i] += b[j].m * dx * invR3
+          ay[i] += b[j].m * dy * invR3
     for i in 0 ..< Bodies:
-      b[i].vx = b[i].vx + ax[i] * dt
-      b[i].vy = b[i].vy + ay[i] * dt
-      b[i].x = b[i].x + b[i].vx * dt
-      b[i].y = b[i].y + b[i].vy * dt
+      b[i].vx += ax[i] * dt
+      b[i].vy += ay[i] * dt
+      b[i].x += b[i].vx * dt
+      b[i].y += b[i].vy * dt
 
   let e1 = totalEnergy(b)
   echo "E0*1000 = ", (e0 * 1000.0).toInt, " E1*1000 = ", (e1 * 1000.0).toInt

@@ -2,4 +2,4 @@ thread main() =
   var b: 0 .. 5 = 5
   loop:
     echo 10 / b
-    b = b - 1
+    b -= 1

@@ -8,7 +8,7 @@ thread main() =
   var s = 0.0
   var p2 = 1.0
   for k in 2 .. 30:
-    p2 = p2 * 2.0
-    s = s + (p2 - 1.0) / float64(k)
+    p2 *= 2.0
+    s += (p2 - 1.0) / float64(k)
   let scaled = (s * 100.0 + 0.5).toInt()
   echo "Euler #523 = ", scaled

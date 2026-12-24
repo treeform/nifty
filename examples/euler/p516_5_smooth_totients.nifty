@@ -30,7 +30,7 @@ proc isPrime64(n: 2 .. LIM + 10): bool =
     if n % d == 0 or n % (d + 2) == 0:
       return false
     if d <= 1000000:
-      d = d + 6
+      d += 6
     else:
       break
   return true
@@ -77,11 +77,11 @@ thread main() =
       var p235: 1 .. LIM = p23
       while p235 <= LIM max 20:
         discard smooth.push(p235)
-        if p235 <= LIM / 5: p235 = p235 * 5
+        if p235 <= LIM / 5: p235 *= 5
         else: break
-      if p23 <= LIM / 3: p23 = p23 * 3
+      if p23 <= LIM / 3: p23 *= 3
       else: break
-    if p2 <= LIM / 2: p2 = p2 * 2
+    if p2 <= LIM / 2: p2 *= 2
     else: break
 
   # Sort smooth ascending (shell sort)
@@ -104,9 +104,9 @@ thread main() =
           break
       if j < smooth.len:
         smooth[j] = tmp
-      if i < 4000: i = i + 1
+      if i < 4000: i += 1
       else: break
-    gap = gap / 2
+    gap /= 2
 
   # Prefix sums of smooth mod 2^32
   var pref: seq[0 .. MOD32]
@@ -167,13 +167,13 @@ thread main() =
       var overflow = false
       while bb > 0 max 42:
         if (bb bitand 1) == 1:
-          if np <= LIM - aa: np = np + aa
+          if np <= LIM - aa: np += aa
           else:
             overflow = true
             break
         bb = bb shr 1
         if bb > 0:
-          if aa <= LIM / 2: aa = aa + aa
+          if aa <= LIM / 2: aa += aa
           else:
             overflow = true
             break
@@ -186,7 +186,7 @@ thread main() =
           if pos2 > 0 and pos2 - 1 < pref.len:
             let term2 = mulMod32(np % MOD32, pref[pos2 - 1])
             total = (total + term2) % MOD32
-      if k < 800: k = k + 1
+      if k < 800: k += 1
       else: break
 
   echo "Euler #516 = ", total

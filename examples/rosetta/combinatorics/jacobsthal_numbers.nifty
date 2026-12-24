@@ -36,6 +36,6 @@ thread main() =
     if jlSeq[n] != pow2 + sign:
       allOk = false
     if pow2 <= 33554432:
-      pow2 = pow2 * 2
+      pow2 *= 2
 
   echo "J10=", jSeq[10], " J20=", jSeq[20], " j10=", jlSeq[10], " allOk=", allOk

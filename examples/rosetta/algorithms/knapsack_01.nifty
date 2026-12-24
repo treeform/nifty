@@ -35,6 +35,6 @@ thread main() =
             dp[c] = cand
       if c == 0:
         break
-      c = c - 1
+      c -= 1
 
   echo "max value for capacity ", MaxCap, " = ", dp[MaxCap]

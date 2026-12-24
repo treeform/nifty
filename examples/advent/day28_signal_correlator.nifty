@@ -10,7 +10,7 @@ thread main() =
   for lag in 0 .. 9:
     var score: float32 = float32(0.0)
     for k in 0 ..< 3:
-      score = score + signal[lag + k] * tmpl[k]
+      score += signal[lag + k] * tmpl[k]
     if score > bestScore:
       bestScore = score
       bestLag = lag

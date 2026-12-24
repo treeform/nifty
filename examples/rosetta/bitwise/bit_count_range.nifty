@@ -17,11 +17,11 @@ proc countBitsFast(n: 0 .. 1000000): 0 .. 50000000 =
     if rem > bit:
       let extra = rem - bit
       if ones <= 1000000 - extra:
-        ones = ones + extra
+        ones += extra
     if total <= 50000000 - ones:
-      total = total + ones
+      total += ones
     if bit <= 1000000:
-      bit = bit * 2
+      bit *= 2
     else:
       break
   return total
@@ -31,7 +31,7 @@ proc popcnt(x: 0 .. 1000): 0 .. 12 =
   var c: 0 .. 12 = 0
   while v > 0 max 12:
     if (v bitand 1) == 1 and c < 12:
-      c = c + 1
+      c += 1
     v = v shr 1
   return c
 
@@ -40,7 +40,7 @@ thread main() =
   for i in 1 .. 500:
     let p = popcnt(i)
     if brute <= 50000 - p:
-      brute = brute + p
+      brute += p
 
   let fast500 = countBitsFast(500)
   let fast100k = countBitsFast(100000)

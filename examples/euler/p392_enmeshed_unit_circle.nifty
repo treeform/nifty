@@ -54,7 +54,7 @@ thread main() =
     var sNext = 1.0
     if k < M:
       sNext = sCur + (cPrev - cCur) * (cCur / sCur)
-    area = area + (sNext - sCur) * cCur
+    area += (sNext - sCur) * cCur
     cPrev = cCur
     sCur = sNext
     if k < M:

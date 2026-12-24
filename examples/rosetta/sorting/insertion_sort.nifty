@@ -10,9 +10,9 @@ proc insertionSort(data: var array[$N, $T]) =
     var j: -1 .. $N - 2 = i - 1
     while j >= 0 and data[j] > key:
       data[j + 1] = data[j]
-      j = j - 1
+      j -= 1
     data[j + 1] = key
-    i = i + 1
+    i += 1
 
 thread main() =
   var nums: array[7, 0 .. 100]

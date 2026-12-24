@@ -14,5 +14,5 @@ thread main() =
   for i in 0 ..< 20:
     let d = df(x)
     if d != 0.0:
-      x = x - f(x) / d
+      x -= f(x) / d
   echo "root * 1000000 = ", (x * 1000000.0 + 0.5).toInt

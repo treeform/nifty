@@ -42,7 +42,7 @@ proc dfs(start: 0 ..< V) =
       while v >= 0:
         if adj[u][v] == 1 and not visited.contains(v):
           discard stack.push(v)
-        v = v - 1
+        v -= 1
 
 thread main() =
   addEdge(0, 1)

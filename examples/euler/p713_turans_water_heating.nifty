@@ -50,7 +50,7 @@ thread main() =
     if term1 >= term2:
       let diff = term1 - term2
       if total <= MAX_TOTAL - diff:
-        total = total + diff
+        total += diff
     if r < N: l = r + 1
     else: break
 

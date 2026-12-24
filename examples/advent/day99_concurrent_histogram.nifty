@@ -12,7 +12,7 @@ thread workerLeft() =
   var h: Hist
   for x in data:
     if h.bins[x] < 100:
-      h.bins[x] = h.bins[x] + 1
+      h.bins[x] += 1
   histCh.send(h)
 
 thread workerRight() =
@@ -20,7 +20,7 @@ thread workerRight() =
   var h: Hist
   for x in data:
     if h.bins[x] < 100:
-      h.bins[x] = h.bins[x] + 1
+      h.bins[x] += 1
   histCh.send(h)
 
 thread main() =
@@ -33,5 +33,5 @@ thread main() =
     if s <= 100:
       merged.bins[b] = s
     if total <= 200 - s:
-      total = total + s
+      total += s
   echo "total=", total, " b0=", merged.bins[0], " b3=", merged.bins[3], " b7=", merged.bins[7]

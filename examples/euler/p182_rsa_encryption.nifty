@@ -44,6 +44,6 @@ thread main() =
         let m607 = e % 607
         if m607 != 0 and m607 != 1:
           if total <= MAX_SUM - e:
-            total = total + e
+            total += e
 
   echo "Euler #182 = ", total

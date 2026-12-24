@@ -44,13 +44,13 @@ thread main() =
               s.incl(d5)
               if nCubes < 210:
                 cubes[nCubes] = s
-                nCubes = nCubes + 1
+                nCubes += 1
 
   var count: 0 .. 50000 = 0
   for i in 0 ..< nCubes:
     for j in i ..< nCubes:
       if validPair(cubes[i], cubes[j]):
         if count < 50000:
-          count = count + 1
+          count += 1
 
   echo "Euler #90 = ", count

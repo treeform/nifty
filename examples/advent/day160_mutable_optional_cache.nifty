@@ -30,10 +30,10 @@ thread main() =
     let cur = cache[idx]
     if cur.ok and cur.key == k:
       if hits < 100:
-        hits = hits + 1
+        hits += 1
     if putEntry(cache[idx], k, vals[i]):
       if evictions < 100:
-        evictions = evictions + 1
+        evictions += 1
 
   # Clear slot 2 and count live entries + sum of values
   clearEntry(cache[2])
@@ -43,7 +43,7 @@ thread main() =
     let cur = cache[i]
     if cur.ok:
       if live < SLOTS:
-        live = live + 1
+        live += 1
       let v = cur.val
       let nxt = valSum + v
       if nxt >= -100000 and nxt <= 100000:

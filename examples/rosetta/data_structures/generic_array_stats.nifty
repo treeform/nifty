@@ -21,7 +21,7 @@ func dotProduct(a, b: array[$N, $T]): int =
     if a[i] >= -1000 and a[i] <= 1000 and b[i] >= -1000 and b[i] <= 1000:
       let p = a[i] * b[i]
       if total >= -1000000000 and total <= 1000000000:
-        total = total + p
+        total += p
   return total
 
 thread main() =

@@ -25,9 +25,9 @@ thread main() =
     let it = items.pop()
     if type(it) == Note:
       if it.text.len <= 1000 - chars:
-        chars = chars + it.text.len
+        chars += it.text.len
     else:
       if nums <= 1000 - it.val:
-        nums = nums + it.val
+        nums += it.val
 
   echo chars, " ", nums

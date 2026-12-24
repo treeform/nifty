@@ -19,7 +19,7 @@ proc toRoman(n0: 0 .. 999): string[16] =
         res.addByte(c1[i])
       if c2[i] != 0 and res.len < 16:
         res.addByte(c2[i])
-      n = n - vals[i]
+      n -= vals[i]
   return res
 
 proc strHash(s: string[16]): 0 .. HT_MASK =
@@ -43,7 +43,7 @@ thread main() =
         htVal[slot] = n
         break
       slot = (slot + 1) bitand HT_MASK
-      if step < HT_MASK: step = step + 1
+      if step < HT_MASK: step += 1
       else: break
 
   let alpha: array[7, 67 .. 88] = [73, 86, 88, 76, 67, 68, 77] # I V X L C D M
@@ -66,11 +66,11 @@ thread main() =
             if idx == -1:
               break
             if roms[idx] == cand:
-              totalW = totalW + 0.14
-              sumE = sumE + 0.14 * expVal[idx]
+              totalW += 0.14
+              sumE += 0.14 * expVal[idx]
               break
             slot = (slot + 1) bitand HT_MASK
-            if probe < HT_MASK: probe = probe + 1
+            if probe < HT_MASK: probe += 1
             else: break
       expVal[n] = sumE / totalW
 
@@ -78,8 +78,8 @@ thread main() =
   var totalW0 = 0.02 + 0.14
   var sumE0 = 0.14 * 1000.0
   for i in 0 .. 5:
-    totalW0 = totalW0 + 0.14
-    sumE0 = sumE0 + 0.14 * expVal[firstVals[i]]
+    totalW0 += 0.14
+    sumE0 += 0.14 * expVal[firstVals[i]]
   let e0 = sumE0 / (totalW0 - 0.14)
   let scaled = (e0 * 100000000.0 + 0.5).toInt()
   echo "Euler #610 = ", scaled

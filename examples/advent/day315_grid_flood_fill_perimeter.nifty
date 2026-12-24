@@ -27,7 +27,7 @@ thread main() =
   for start in 0 ..< CELLS:
     if grid[start] == 0 or vis[start] == 1:
       continue
-    if islands < 64: islands = islands + 1
+    if islands < 64: islands += 1
     var q: seq[0 .. 63]
     discard q.push(start)
     vis[start] = 1
@@ -36,25 +36,25 @@ thread main() =
     var perim: 0 .. 256 = 0
     while head < q.len max 64:
       let cur = q[head]
-      if head < 64: head = head + 1
-      if area < 64: area = area + 1
+      if head < 64: head += 1
+      if area < 64: area += 1
       let r: 0 .. 7 = cur / C
       let c: 0 .. 7 = cur % C
       for d in 0 ..< 4:
         let nr: -1 .. 8 = r + dr[d]
         let nc: -1 .. 8 = c + dc[d]
         if nr < 0 or nr >= R or nc < 0 or nc >= C:
-          if perim < 256: perim = perim + 1
+          if perim < 256: perim += 1
         else:
           let nIdx: 0 .. 63 = nr * C + nc
           if grid[nIdx] == 0:
-            if perim < 256: perim = perim + 1
+            if perim < 256: perim += 1
           elif vis[nIdx] == 0:
             vis[nIdx] = 1
             discard q.push(nIdx)
     if area > maxArea:
       maxArea = area
     if totalPerim <= 256 - perim:
-      totalPerim = totalPerim + perim
+      totalPerim += perim
 
   echo "islands=", islands, " maxArea=", maxArea, " totalPerim=", totalPerim

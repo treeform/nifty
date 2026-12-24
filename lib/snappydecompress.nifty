@@ -55,7 +55,7 @@ proc snappyUncompressBody(input: string, output: var string, maxOutput: int, err
     if position >= input.len:
       return snappyFail(error, position, SnappyFormatError, "Truncated length varint")
     let byte = input[position]
-    position = position + 1
+    position += 1
     if i == 4 and byte > 15:
       return snappyFail(error, position - 1, SnappyFormatError, "Length varint overflow")
     let digit = byte % 128
@@ -70,7 +70,7 @@ proc snappyUncompressBody(input: string, output: var string, maxOutput: int, err
       break
     if i < 4:
       if multiplier <= 2097152:
-        multiplier = multiplier * 128
+        multiplier *= 128
   if not complete:
     return snappyFail(error, position, SnappyFormatError, "Length varint overflow")
   if maxOutput < 0 or expected > maxOutput:
@@ -89,7 +89,7 @@ proc snappyUncompressBody(input: string, output: var string, maxOutput: int, err
     let tag = input[position]
     if position >= 9223372036854775807:
       return snappyFail(error, position, SnappyFormatError, "Input position overflow")
-    position = position + 1
+    position += 1
     let kind = tag % 4
     var length: 1 .. 4294967296 = 1
     var distance: 0 .. 4294967295 = 0
@@ -121,7 +121,7 @@ proc snappyUncompressBody(input: string, output: var string, maxOutput: int, err
         distance = input[position] + tag / 32 * 256
         if position >= 9223372036854775807:
           return snappyFail(error, position, SnappyFormatError, "Truncated copy offset")
-        position = position + 1
+        position += 1
       elif kind == 2:
         length = tag / 4 + 1
         if position < 0 or position > input.len - 2:
@@ -132,7 +132,7 @@ proc snappyUncompressBody(input: string, output: var string, maxOutput: int, err
         if position >= input.len or second >= input.len:
           return snappyFail(error, position, SnappyFormatError, "Truncated copy offset")
         distance = input[position] + input[second] * 256
-        position = position + 2
+        position += 2
       else:
         length = tag / 4 + 1
         let offset = snappyReadLittle(input, position, 4)
@@ -170,7 +170,7 @@ proc snappyUncompressBody(input: string, output: var string, maxOutput: int, err
         output[destination] = input[position]
         if position >= 9223372036854775807:
           return snappyFail(error, position, SnappyFormatError, "Input position overflow")
-        position = position + 1
+        position += 1
     else:
       # A forward loop preserves short-distance overlapping copy semantics.
       for destination in produced ..< finish:

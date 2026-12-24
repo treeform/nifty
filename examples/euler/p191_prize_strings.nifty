@@ -20,22 +20,22 @@ thread main() =
         # Append 'O': resets consecutive absences
         let idxO = late * 3
         if nxt[idxO] <= 10000000000 - ways:
-          nxt[idxO] = nxt[idxO] + ways
+          nxt[idxO] += ways
         # Append 'A': allowed if absCnt < 2
         if absCnt < 2:
           let idxA = late * 3 + (absCnt + 1)
           if nxt[idxA] <= 10000000000 - ways:
-            nxt[idxA] = nxt[idxA] + ways
+            nxt[idxA] += ways
         # Append 'L': allowed if late == 0, resets consecutive absences
         if late == 0:
           let idxL = 3
           if nxt[idxL] <= 10000000000 - ways:
-            nxt[idxL] = nxt[idxL] + ways
+            nxt[idxL] += ways
     dp = nxt
 
   var total: 0 .. 10000000000 = 0
   for s in 0 ..< 6:
     let v = dp[s]
     if total <= 10000000000 - v:
-      total = total + v
+      total += v
   echo "Euler #191 = ", total

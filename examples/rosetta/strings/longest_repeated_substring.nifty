@@ -10,8 +10,8 @@ func suffixLess(s: string[Len], a: 0 .. Len - 1, b: 0 .. Len - 1): bool =
   while i < s.len and j < s.len max Len:
     if s[i] != s[j]:
       return s[i] < s[j]
-    i = i + 1
-    j = j + 1
+    i += 1
+    j += 1
   return i == s.len and j < s.len
 
 func lcpLen(s: string[Len], a: 0 .. Len - 1, b: 0 .. Len - 1): 0 .. Len =
@@ -21,10 +21,10 @@ func lcpLen(s: string[Len], a: 0 .. Len - 1, b: 0 .. Len - 1): 0 .. Len =
   while i < s.len and j < s.len max Len:
     if s[i] != s[j]:
       break
-    i = i + 1
-    j = j + 1
+    i += 1
+    j += 1
     if cnt < Len:
-      cnt = cnt + 1
+      cnt += 1
   return cnt
 
 thread main() =

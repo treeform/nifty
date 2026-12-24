@@ -29,7 +29,7 @@ proc jsonScanNumber(text: string, start: int, error: var JsonError): int =
   if text[start] == 45:
     if position >= 9223372036854775807:
       return -1
-    position = position + 1
+    position += 1
   if position < 0 or position >= text.len:
     discard jsonFail(error, text.len, JsonNumberError, "Incomplete JSON number")
     return -1
@@ -37,7 +37,7 @@ proc jsonScanNumber(text: string, start: int, error: var JsonError): int =
   if first == 48:
     if position >= 9223372036854775807:
       return -1
-    position = position + 1
+    position += 1
     if position >= 0 and position < text.len:
       if jsonNumberDigit(text[position]):
         discard jsonFail(error, position, JsonNumberError, "Leading zero in JSON number")
@@ -51,7 +51,7 @@ proc jsonScanNumber(text: string, start: int, error: var JsonError): int =
     if text[position] == 46:
       if position >= 9223372036854775807:
         return -1
-      position = position + 1
+      position += 1
       if position < 0 or position >= text.len:
         discard jsonFail(error, text.len, JsonNumberError, "Incomplete JSON number")
         return -1
@@ -63,12 +63,12 @@ proc jsonScanNumber(text: string, start: int, error: var JsonError): int =
     if text[position] == 101 or text[position] == 69:
       if position >= 9223372036854775807:
         return -1
-      position = position + 1
+      position += 1
       if position >= 0 and position < text.len:
         if text[position] == 43 or text[position] == 45:
           if position >= 9223372036854775807:
             return -1
-          position = position + 1
+          position += 1
       if position < 0 or position >= text.len:
         discard jsonFail(error, text.len, JsonNumberError, "Incomplete JSON number")
         return -1

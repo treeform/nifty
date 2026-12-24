@@ -17,6 +17,6 @@ thread main() =
   var total: 0 .. 100 = 0
   for x in deck:
     if total <= 100 - x:
-      total = total + x
+      total += x
     echo x
   echo "sum = ", total

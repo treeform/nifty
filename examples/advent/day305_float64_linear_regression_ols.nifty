@@ -11,10 +11,10 @@ thread main() =
   var sumXX = 0.0
   var sumXY = 0.0
   for i in 0 .. 5:
-    sumX = sumX + xs[i]
-    sumY = sumY + ys[i]
-    sumXX = sumXX + xs[i] * xs[i]
-    sumXY = sumXY + xs[i] * ys[i]
+    sumX += xs[i]
+    sumY += ys[i]
+    sumXX += xs[i] * xs[i]
+    sumXY += xs[i] * ys[i]
 
   let n = 6.0
   let slope = (n * sumXY - sumX * sumY) / (n * sumXX - sumX * sumX)

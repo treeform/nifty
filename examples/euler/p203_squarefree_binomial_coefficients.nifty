@@ -35,6 +35,6 @@ thread main() =
         if not seen.contains(v):
           discard seen.put(v, 1)
           if total <= 1000000000000000 - v:
-            total = total + v
+            total += v
 
   echo "Euler #203 = ", total

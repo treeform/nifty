@@ -14,7 +14,7 @@ thread main() =
       while m <= Limit max Limit:
         composite.incl(m)
         if m <= Limit - p:
-          m = m + p
+          m += p
         else:
           break
 
@@ -27,10 +27,10 @@ thread main() =
     var tmp: 0 .. Limit = n / 10
     while tmp > 0 max 6:
       if pow10 <= 10000:
-        pow10 = pow10 * 10
+        pow10 *= 10
       if digits < 6:
-        digits = digits + 1
-      tmp = tmp / 10
+        digits += 1
+      tmp /= 10
 
     var rot: 0 .. Limit = n
     var allPrime = true
@@ -47,6 +47,6 @@ thread main() =
         allPrime = false
         break
     if allPrime and count < 1000:
-      count = count + 1
+      count += 1
 
   echo "Euler #35 (below 100000) = ", count

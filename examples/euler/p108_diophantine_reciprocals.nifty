@@ -15,14 +15,14 @@ func countSolutions(n: 1 .. 250000): 1 .. 10000 =
       if nt >= 1:
         t = nt
       if exp < 20:
-        exp = exp + 1
+        exp += 1
     if exp > 0:
       let factor = 2 * exp + 1
       let nd = divs * factor
       if nd <= 20000:
         divs = nd
     if p < 510:
-      p = p + 1
+      p += 1
     else:
       break
   if t > 1:
@@ -43,7 +43,7 @@ thread main() =
       answer = n
       break
     if n <= 250000 - 210:
-      n = n + 210
+      n += 210
     else:
       break
   echo "Euler #108 = ", answer

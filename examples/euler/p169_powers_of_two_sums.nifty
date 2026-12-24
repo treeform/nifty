@@ -31,9 +31,9 @@ thread main() =
       rem = cur % 2
       if i == 0:
         break
-      i = i - 1
+      i -= 1
     bits[numBits] = rem
-    numBits = numBits + 1
+    numBits += 1
 
   # DP from MSB to LSB:
   # dp0 = ways to represent prefix exactly
@@ -63,6 +63,6 @@ thread main() =
       dp1 = n1
       if b == 0:
         break
-      b = b - 1
+      b -= 1
 
   echo "Euler #169 = ", dp0

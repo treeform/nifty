@@ -75,7 +75,7 @@ proc note(): bool =
 thread main() =
   var i: 0 .. 2 = 0
   while i < 2 and note():
-    i = i + 1
+    i += 1
   echo state
 """
 discard checkedModule(independentGlobalWrite, "arithmeticproofs.nifty")

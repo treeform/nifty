@@ -12,9 +12,9 @@ thread main() =
     for k in 1 .. m:
       let xk = 2.0 * float64(k) / denom
       for p in 1 .. k:
-        prod = prod * xk
+        prod *= xk
     let fl = prod.toInt
     if fl >= 0 and fl <= 1000000000 and total <= 1000000000 - fl:
-      total = total + fl
+      total += fl
 
   echo "Euler #190 = ", total

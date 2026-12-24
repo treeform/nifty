@@ -47,7 +47,7 @@ thread main() =
           if idx >= 0 and idx < shades.len:
             row.addByte(shades[idx])
           if litPixels < 1000:
-            litPixels = litPixels + 1
+            litPixels += 1
         else:
           row.addByte(32)
     echo row

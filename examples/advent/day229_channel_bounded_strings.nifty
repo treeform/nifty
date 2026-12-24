@@ -21,10 +21,10 @@ thread main() =
     let w = wordCh.recv()
     if w == "END":
       break
-    if count < 20: count = count + 1
+    if count < 20: count += 1
     if bytes <= 200 - w.len:
-      bytes = bytes + w.len
+      bytes += w.len
     if w == "alpha" and alphas < 20:
-      alphas = alphas + 1
+      alphas += 1
 
   echo "count=", count, " bytes=", bytes, " alphas=", alphas

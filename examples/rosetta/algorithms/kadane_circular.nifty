@@ -14,7 +14,7 @@ thread main() =
   for i in 0 ..< N:
     let x = a[i]
     if total >= -900 and total <= 900:
-      total = total + x
+      total += x
     if i > 0:
       let addMax = curMax + x
       if x > addMax:

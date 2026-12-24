@@ -50,7 +50,7 @@ thread main() =
       if (mi bitand masks[j]) == 0:
         if edgeCnt < 40000 and j <= MAX_ROWS:
           adj[edgeCnt] = j
-          edgeCnt = edgeCnt + 1
+          edgeCnt += 1
   if masks.len <= 3400:
     start[masks.len] = edgeCnt
 
@@ -71,8 +71,8 @@ thread main() =
         if e < 40000:
           let nb = adj[e]
           if nb < 3400 and sum <= MAX_DP - dp[nb]:
-            sum = sum + dp[nb]
-        if e < MAX_EDGES: e = e + 1
+            sum += dp[nb]
+        if e < MAX_EDGES: e += 1
         else: break
       ndp[i] = sum
     for i in 0 ..< masks.len:
@@ -82,6 +82,6 @@ thread main() =
   var total: 0 .. MAX_DP = 0
   for i in 0 ..< masks.len:
     if i < 3400 and total <= MAX_DP - dp[i]:
-      total = total + dp[i]
+      total += dp[i]
 
   echo "Euler #215 = ", total

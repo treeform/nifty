@@ -22,12 +22,12 @@ proc solveS(lim: 1 .. N): 0 .. MAX_V =
       if cnt <= MAX_V / 60:
         let add = cnt * k
         if sumLog <= MAX_V - add:
-          sumLog = sumLog + add
+          sumLog += add
     if p2 <= MAX_V / 2:
-      p2 = p2 * 2
+      p2 *= 2
     else:
       break
-    if k < 60: k = k + 1
+    if k < 60: k += 1
     else: break
 
   # 2. sum_{m=2..mMax} v_2(m) = sum_{j>=1} floor(mMax / 2^j)
@@ -36,9 +36,9 @@ proc solveS(lim: 1 .. N): 0 .. MAX_V =
   while d <= mMax max 60:
     let q = mMax / d
     if sumV2 <= MAX_V - q:
-      sumV2 = sumV2 + q
+      sumV2 += q
     if d <= MAX_V / 2:
-      d = d * 2
+      d *= 2
     else:
       break
 

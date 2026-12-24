@@ -15,7 +15,7 @@ func isPangram(s: string[64]): bool =
     if idx >= 0 and not seen.contains(idx):
       seen.incl(idx)
       if count < 26:
-        count = count + 1
+        count += 1
   return count == 26
 
 func isIsogram(s: string[32]): bool =

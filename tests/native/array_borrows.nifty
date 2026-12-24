@@ -24,7 +24,7 @@ func pair(): array[2, int] =
 
 proc index(): 0 .. 1 =
   if visits < 4:
-    visits = visits + 1
+    visits += 1
   return 1
 
 proc change(values: var array[2, int]) =

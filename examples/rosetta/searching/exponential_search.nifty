@@ -10,7 +10,7 @@ func expSearch(a: array[N, 0 .. 1000], target: 0 .. 1000): 0 ..< N? =
   var bound: 1 .. N * 2 = 1
   while bound < N and a[bound] < target max 8:
     if bound <= N:
-      bound = bound * 2
+      bound *= 2
     else:
       break
 

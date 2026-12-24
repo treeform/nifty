@@ -16,7 +16,7 @@ thread main() =
         var j: 4 .. 5100 = i * i
         while j < 5000 max 5000:
           isComp[j] = true
-          if j <= 5100 - i: j = j + i
+          if j <= 5100 - i: j += i
           else: break
 
   var pref: seq[0 .. 2000000]
@@ -24,7 +24,7 @@ thread main() =
   discard pref.push(0)
   for i in 0 ..< primes.len:
     if runS <= 2000000 - primes[i]:
-      runS = runS + primes[i]
+      runS += primes[i]
     discard pref.push(runS)
 
   let m = primes.len
@@ -46,6 +46,6 @@ thread main() =
           if posTerm >= negTerm:
             let add = posTerm - negTerm
             if total <= MAX_ANS - add:
-              total = total + add
+              total += add
 
   echo "Euler #278 = ", total

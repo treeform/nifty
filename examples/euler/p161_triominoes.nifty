@@ -23,10 +23,10 @@ proc htInsert(keys: var seq[-1 .. MAX_MASK], vals: var seq[0 .. MAX_WAYS], used:
         return
       elif keys[h] == key:
         if vals[h] <= MAX_WAYS - add:
-          vals[h] = vals[h] + add
+          vals[h] += add
         return
     h = (h + 1) bitand HT_MASK
-    if step < HT_MASK: step = step + 1
+    if step < HT_MASK: step += 1
     else: break
 
 thread main() =

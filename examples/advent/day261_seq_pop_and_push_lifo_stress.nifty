@@ -22,9 +22,9 @@ thread main() =
   var step: 0 .. 5 = 0
   while stk.len > 0 max 5:
     let w = stk.pop()
-    step = step + 1
+    step += 1
     if poppedLen <= 100 - w.len:
-      poppedLen = poppedLen + w.len
+      poppedLen += w.len
     if step == 1 and w == "epsilon":
       firstEq = true
     if step == 5 and w == "alpha":

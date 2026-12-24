@@ -21,6 +21,6 @@ thread main() =
   var bytes: 0 .. 200 = 0
   for i in 0 ..< toks.len:
     if bytes <= 200 - toks[i].len:
-      bytes = bytes + toks[i].len
+      bytes += toks[i].len
   if toks.len >= 4:
     echo "cnt=", toks.len, " bytes=", bytes, " first=", (toks[0] == "red"), " last=", (toks[3] == "gold")

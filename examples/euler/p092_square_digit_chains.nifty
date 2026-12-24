@@ -14,8 +14,8 @@ proc endsAt89(start: 1 .. MaxSum): bool =
       let d = t % 10
       let sq = d * d
       if nxt <= MaxSum - sq:
-        nxt = nxt + sq
-      t = t / 10
+        nxt += sq
+      t /= 10
     if nxt >= 1:
       n = nxt
   return n == 89
@@ -34,13 +34,13 @@ thread main() =
           let ns = s + d * d
           if ns <= MaxSum:
             if nxt[ns] <= 10000000 - cur:
-              nxt[ns] = nxt[ns] + cur
+              nxt[ns] += cur
     dp = nxt
 
   var total: 0 .. 10000000 = 0
   for s in 1 .. MaxSum:
     if endsAt89(s):
       if total <= 10000000 - dp[s]:
-        total = total + dp[s]
+        total += dp[s]
 
   echo "Euler #92 = ", total

@@ -37,15 +37,15 @@ thread main() =
         let dy = boids[j].y - boids[i].y
         let d2 = dx * dx + dy * dy
         if d2 < 9.0:
-          cx = cx + boids[j].x
-          cy = cy + boids[j].y
-          avx = avx + boids[j].vx
-          avy = avy + boids[j].vy
+          cx += boids[j].x
+          cy += boids[j].y
+          avx += boids[j].vx
+          avy += boids[j].vy
           if neighbors < N:
-            neighbors = neighbors + 1
+            neighbors += 1
           if d2 < 1.5 and d2 > 0.0001:
-            sepX = sepX - dx
-            sepY = sepY - dy
+            sepX -= dx
+            sepY -= dy
 
       var nvx = boids[i].vx + 0.05 * sepX
       var nvy = boids[i].vy + 0.05 * sepY
@@ -59,6 +59,6 @@ thread main() =
   var sumX: float64 = 0.0
   var sumY: float64 = 0.0
   for i in 0 ..< N:
-    sumX = sumX + boids[i].x
-    sumY = sumY + boids[i].y
+    sumX += boids[i].x
+    sumY += boids[i].y
   echo "centroid*100=(", (sumX / 6.0 * 100.0 + 0.5).toInt, ",", (sumY / 6.0 * 100.0 + 0.5).toInt, ")"

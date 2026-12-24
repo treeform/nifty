@@ -35,6 +35,6 @@ thread main() =
     let diff: uint32 = hashes[i] bitxor hashes[i - 1]
     let d = bits.popcount32(diff)
     if hamSum <= 1000 - d:
-      hamSum = hamSum + d
+      hamSum += d
 
   echo "h0=", hashes[0], " h15=", hashes[15], " hamSum=", hamSum

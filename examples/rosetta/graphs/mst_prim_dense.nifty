@@ -32,7 +32,7 @@ thread main() =
       break
     inMst.incl(u)
     if mstWeight <= 50000 - bestKey:
-      mstWeight = mstWeight + bestKey
+      mstWeight += bestKey
     for v in 0 ..< V:
       if not inMst.contains(v) and w[u][v] < key[v]:
         key[v] = w[u][v]

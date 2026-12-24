@@ -11,7 +11,7 @@ thread main() =
   # Start with term(d2 = 0) = prod_{i=0..K-1} (N - i) / N
   var term: float64 = 1.0
   for i in 0 ..< K:
-    term = term * (float64(N - i) / float64(N))
+    term *= (float64(N - i) / float64(N))
 
   var probLe2: float64 = term
   # Recurrence from d2 - 1 to d2:
@@ -20,8 +20,8 @@ thread main() =
     let a = float64(K - 2 * d2 + 2)
     let b = float64(K - 2 * d2 + 1)
     let denom = 2.0 * float64(d2) * float64(N - K + d2)
-    term = term * (a * b / denom)
-    probLe2 = probLe2 + term
+    term *= (a * b / denom)
+    probLe2 += term
 
   let ans = 1.0 - probLe2
   echo "Euler #307 * 10^10 = ", (ans * 10000000000.0 + 0.5).toInt

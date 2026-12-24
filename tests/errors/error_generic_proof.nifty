@@ -1,7 +1,7 @@
 func sum(data: array[$N, $T]): int =
   var total = 0
   for i in 0 ..< $N:
-    total = total + data[i]
+    total += data[i]
   return total
 
 thread main() =

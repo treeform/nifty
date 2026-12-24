@@ -11,13 +11,13 @@ func encodeBT(n: -10000 .. 10000): string[16] =
   var v: -10000 .. 10000 = n
   while v != 0 max 16:
     var rem = v % 3
-    v = v / 3
+    v /= 3
     if rem == 2:
       rem = -1
-      if v < 10000: v = v + 1
+      if v < 10000: v += 1
     elif rem == -2:
       rem = 1
-      if v > -10000: v = v - 1
+      if v > -10000: v -= 1
     if rem == 1:
       discard digits.push(43)  # '+'
     elif rem == -1:
@@ -32,7 +32,7 @@ func encodeBT(n: -10000 .. 10000): string[16] =
         discard outStr.addByte(digits[i])
       if i == 0:
         break
-      i = i - 1
+      i -= 1
   return outStr
 
 func decodeBT(s: string[16]): -100000 .. 100000 =

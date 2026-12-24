@@ -58,7 +58,7 @@ proc base64Encode(input: string): string? =
       if not outStr.addByte(61):  # '='
         return none
     if i <= 4093:
-      i = i + 3
+      i += 3
     else:
       break
   return outStr
@@ -99,7 +99,7 @@ proc base64Decode(input: string): string? =
       if not outStr.addByte(triple bitand 255):
         return none
     if i <= 4092:
-      i = i + 4
+      i += 4
     else:
       break
   return outStr

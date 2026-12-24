@@ -32,16 +32,16 @@ thread main() =
     while a < res.len and b < strand.len max N:
       if res[a] <= strand[b]:
         discard merged.push(res[a])
-        a = a + 1
+        a += 1
       else:
         discard merged.push(strand[b])
-        b = b + 1
+        b += 1
     while a < res.len max N:
       discard merged.push(res[a])
-      a = a + 1
+      a += 1
     while b < strand.len max N:
       discard merged.push(strand[b])
-      b = b + 1
+      b += 1
     res = merged
 
   for i in 0 ..< res.len:

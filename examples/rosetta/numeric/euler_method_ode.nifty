@@ -8,6 +8,6 @@ thread main() =
   var temp: float64 = 100.0
 
   for step in 1 .. 50:
-    temp = temp + h * (-k * (temp - tEnv))
+    temp += h * (-k * (temp - tEnv))
     if step == 10 or step == 25 or step == 50:
       echo "t=", step * 2, " T*100=", (temp * 100.0 + 0.5).toInt

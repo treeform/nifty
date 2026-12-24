@@ -30,7 +30,7 @@ proc zMatch(text, pat: string[32]) =
     while i + zi < combined.len max MaxLen:
       let idx = i + zi
       if zi < combined.len and idx < combined.len and combined[zi] == combined[idx] and zi < MaxLen:
-        zi = zi + 1
+        zi += 1
       else:
         break
     if i < MaxLen:
@@ -46,7 +46,7 @@ proc zMatch(text, pat: string[32]) =
       let pos = i - pat.len - 1
       echo "match at ", pos
       if count < MaxLen:
-        count = count + 1
+        count += 1
   echo "total matches = ", count
 
 thread main() =

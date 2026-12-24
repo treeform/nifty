@@ -12,7 +12,7 @@ func isPrime(n: 2 .. 1000000): bool =
     if n % d == 0 or n % (d + 2) == 0:
       return false
     if d <= 1004:
-      d = d + 6
+      d += 6
     else:
       break
   return true
@@ -24,7 +24,7 @@ thread main() =
   for p in 2 .. 4200:
     if isPrime(p):
       if sum <= 1000000:
-        sum = sum + p
+        sum += p
         discard prefix.push(sum)
       else:
         break

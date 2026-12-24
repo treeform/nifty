@@ -20,14 +20,14 @@ proc atanSmall(z: float64): float64 =
   var u = z
   var scale: float64 = 1.0
   for _ in 0 ..< 6:
-    u = u / (1.0 + sqrt64(1.0 + u * u))
-    scale = scale * 2.0
+    u /= (1.0 + sqrt64(1.0 + u * u))
+    scale *= 2.0
   let u2 = u * u
   var term = u
   var s = u
   for k in 1 .. 12:
     term = -term * u2
-    s = s + term / float64(2 * k + 1)
+    s += term / float64(2 * k + 1)
   return scale * s
 
 thread main() =

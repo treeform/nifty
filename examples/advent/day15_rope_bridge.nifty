@@ -20,10 +20,10 @@ func dist1(a, b: 0 .. 63): 0 .. 63 =
 proc moveRope(rope: var array[10, Knot], dir: 0 .. 3, steps: 1 .. 15,
     visited: var set[0 .. 4095]) =
   for s in 0 ..< steps:
-    if dir == 0 and rope[0].x < 63: rope[0].x = rope[0].x + 1      # R
-    elif dir == 1 and rope[0].x > 0: rope[0].x = rope[0].x - 1     # L
-    elif dir == 2 and rope[0].y < 63: rope[0].y = rope[0].y + 1    # U
-    elif dir == 3 and rope[0].y > 0: rope[0].y = rope[0].y - 1     # D
+    if dir == 0 and rope[0].x < 63: rope[0].x += 1      # R
+    elif dir == 1 and rope[0].x > 0: rope[0].x -= 1     # L
+    elif dir == 2 and rope[0].y < 63: rope[0].y += 1    # U
+    elif dir == 3 and rope[0].y > 0: rope[0].y -= 1     # D
 
     for k in 1 ..< 10:
       let hx = rope[k - 1].x

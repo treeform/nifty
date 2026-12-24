@@ -13,7 +13,7 @@ thread main() =
           if a * a + b * b == c * c:
             let p = ab + c
             if p <= 1000 and counts[p] < 100:
-              counts[p] = counts[p] + 1
+              counts[p] += 1
           elif a * a + b * b < c * c:
             break
 

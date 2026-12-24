@@ -15,7 +15,7 @@ func modPow(base: 0 .. Mod, exp: 0 .. 1000000000000000000): 0 .. Mod - 1 =
     if e % 2 == 1:
       res = (res * b) % Mod
     b = (b * b) % Mod
-    e = e / 2
+    e /= 2
   return res
 
 func bigS(k: 1 .. 4000000000000000000): 0 .. Mod - 1 =
@@ -27,7 +27,7 @@ func bigS(k: 1 .. 4000000000000000000): 0 .. Mod - 1 =
   let sub = (6 + 9 * (q % Mod) + r) % Mod
   var ans = (part1 - sub) % Mod
   if ans < 0:
-    ans = ans + Mod
+    ans += Mod
   return ans
 
 thread main() =

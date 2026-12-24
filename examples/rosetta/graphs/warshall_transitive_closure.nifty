@@ -22,7 +22,7 @@ thread main() =
   for i in 0 .. 7:
     for j in 0 .. 7:
       if (reach[i] bitand (1 shl j)) != 0:
-        if totalEdges < 64: totalEdges = totalEdges + 1
+        if totalEdges < 64: totalEdges += 1
 
   let r05 = (reach[0] bitand (1 shl 5)) != 0
   let r06 = (reach[0] bitand (1 shl 6)) != 0

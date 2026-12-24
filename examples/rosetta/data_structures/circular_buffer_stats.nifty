@@ -14,9 +14,9 @@ proc pushOverwrite(rb: var RingBuf, v: 0 .. 1000) =
   if rb.count < CAP:
     let idx = (rb.head + rb.count) % CAP
     rb.data[idx] = v
-    rb.count = rb.count + 1
+    rb.count += 1
     if rb.sum <= 10000 - v:
-      rb.sum = rb.sum + v
+      rb.sum += v
   else:
     let old = rb.data[rb.head]
     if rb.sum >= old:

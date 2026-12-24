@@ -16,7 +16,7 @@ thread main() =
       if qs[ampPos] == '=' and eqPos < 0:
         eqPos = ampPos
       if ampPos < 128:
-        ampPos = ampPos + 1
+        ampPos += 1
       else:
         break
 
@@ -28,7 +28,7 @@ thread main() =
         if i < qs.len and key.len < 16:
           discard key.addByte(qs[i])
         if i < 128:
-          i = i + 1
+          i += 1
         else:
           break
       if eqPos < 128:
@@ -37,7 +37,7 @@ thread main() =
           if j < qs.len and val.len < 16:
             discard val.addByte(qs[j])
           if j < 128:
-            j = j + 1
+            j += 1
           else:
             break
       discard params.put(key, val)

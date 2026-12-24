@@ -23,10 +23,10 @@ proc tonelliShanks(n0: 1 .. 10000, p: 3 .. 10000): -1 .. 10000 =
     let nq = q shr 1
     if nq >= 1: q = nq
     else: break
-    if s < 16: s = s + 1
+    if s < 16: s += 1
   var z: 2 .. 10000 = 2
   while powMod(z, (p - 1) / 2, p) != p - 1 max 200:
-    if z < 10000: z = z + 1
+    if z < 10000: z += 1
     else: break
 
   var m: 0 .. 16 = s
@@ -39,7 +39,7 @@ proc tonelliShanks(n0: 1 .. 10000, p: 3 .. 10000): -1 .. 10000 =
     var tt: 0 .. 10000 = (t * t) % p
     while tt != 1 max 16:
       tt = (tt * tt) % p
-      if i < 16: i = i + 1
+      if i < 16: i += 1
       else: break
     if m <= i:
       break

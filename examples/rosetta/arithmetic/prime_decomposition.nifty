@@ -16,7 +16,7 @@ proc factorize(n: 2 .. 1000000, factors: var seq[MaxFactors, 2 .. 1000000]) =
       if q >= 1:
         rem = q
     if d < 1001:
-      d = d + 1
+      d += 1
   if rem > 1:
     discard factors.push(rem)
 

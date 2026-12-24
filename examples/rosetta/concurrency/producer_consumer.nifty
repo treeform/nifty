@@ -20,7 +20,7 @@ thread producer() =
     with bufferLock:
       pushed = buffer.push(i)
     if pushed:
-      i = i + 1
+      i += 1
 
 thread consumer() =
   var received: 0 .. Count = 0
@@ -33,6 +33,6 @@ thread consumer() =
       if buffer.len > 0:
         item = buffer.pop()
     if item > 0 and total <= 1950:
-      total = total + item
-      received = received + 1
+      total += item
+      received += 1
   echo "consumed ", received, " items, sum = ", total

@@ -26,24 +26,24 @@ thread main() =
       if inNum:
         let val = sign * mag
         if curRow >= -9000 and curRow <= 9000:
-          curRow = curRow + val
+          curRow += val
         sign = 1
         mag = 0
         inNum = false
       if ch == '\n':
-        if rowCount < 10: rowCount = rowCount + 1
+        if rowCount < 10: rowCount += 1
         if grandSum >= -5000 and grandSum <= 5000 and curRow >= -5000 and curRow <= 5000:
-          grandSum = grandSum + curRow
+          grandSum += curRow
         if curRow > maxRow: maxRow = curRow
         curRow = 0
 
   if inNum:
     let val = sign * mag
     if curRow >= -9000 and curRow <= 9000:
-      curRow = curRow + val
-    if rowCount < 10: rowCount = rowCount + 1
+      curRow += val
+    if rowCount < 10: rowCount += 1
     if grandSum >= -5000 and grandSum <= 5000 and curRow >= -5000 and curRow <= 5000:
-      grandSum = grandSum + curRow
+      grandSum += curRow
     if curRow > maxRow: maxRow = curRow
 
   # Rows: 60, 50, 85 -> rows=3, grand=195, maxRow=85

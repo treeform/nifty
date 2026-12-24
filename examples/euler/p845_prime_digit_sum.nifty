@@ -16,7 +16,7 @@ thread main() =
       if i % d == 0:
         ok = false
         break
-      if d < 20: d = d + 1
+      if d < 20: d += 1
       else: break
     isPrime[i] = ok
 
@@ -31,7 +31,7 @@ thread main() =
       for d in 0 .. 9:
         let ns = s + d
         if ns < 170 and dp[L][ns] <= MAX_CNT - w:
-          dp[L][ns] = dp[L][ns] + w
+          dp[L][ns] += w
 
   var rem: 0 .. MAX_CNT = TARGET
   var curSum: 0 .. 170 = 0
@@ -47,14 +47,14 @@ thread main() =
         let totS = curSum + d + s
         if totS < 170 and isPrime[totS]:
           if cnt <= MAX_CNT - dp[pos][s]:
-            cnt = cnt + dp[pos][s]
+            cnt += dp[pos][s]
       if rem <= cnt:
         if ans <= MAX_CNT / 10 - 1:
           ans = ans * 10 + d
         if curSum <= 170 - d:
-          curSum = curSum + d
+          curSum += d
         break
       else:
-        rem = rem - cnt
+        rem -= cnt
 
   echo "Euler #845 = ", ans

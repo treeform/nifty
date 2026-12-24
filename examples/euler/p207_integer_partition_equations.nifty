@@ -12,12 +12,12 @@ thread main() =
 
   for t in 2 .. 500000:
     if total < 500000:
-      total = total + 1
+      total += 1
     if t == nextPow2:
       if perfect < 30:
-        perfect = perfect + 1
+        perfect += 1
       if nextPow2 <= 500000:
-        nextPow2 = nextPow2 * 2
+        nextPow2 *= 2
     if perfect * 12345 < total:
       let m = t * (t - 1)
       if m <= 100000000000:

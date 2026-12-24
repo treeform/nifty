@@ -29,9 +29,9 @@ func segMin(tree: array[16, 0 .. Inf], lInit, rInit: 0 .. N): 0 .. Inf =
     if (l bitand 1) == 1:
       if l < 16 and tree[l] < res:
         res = tree[l]
-      l = l + 1
+      l += 1
     if (r bitand 1) == 1:
-      r = r - 1
+      r -= 1
       if r < 16 and tree[r] < res:
         res = tree[r]
     l = l shr 1

@@ -33,13 +33,13 @@ thread main() =
       pick = 3
     if pick == 1 and i < s1.len:
       discard merged.push(s1[i])
-      if i < 16: i = i + 1
+      if i < 16: i += 1
     elif pick == 2 and j < s2.len:
       discard merged.push(s2[j])
-      if j < 16: j = j + 1
+      if j < 16: j += 1
     elif pick == 3 and k < s3.len:
       discard merged.push(s3[k])
-      if k < 16: k = k + 1
+      if k < 16: k += 1
     else:
       break
 
@@ -49,6 +49,6 @@ thread main() =
     if idx > 0 and merged[idx] < merged[idx - 1]:
       sorted = false
     if total <= 10000 - merged[idx]:
-      total = total + merged[idx]
+      total += merged[idx]
 
   echo "len=", merged.len, " sorted=", sorted, " sum=", total

@@ -27,12 +27,12 @@ thread main() =
           let cc = c + kc - 1
           let prod = img[rr][cc] * kern[kr][kc]
           if acc >= -1000 and acc <= 1000 and prod >= -1000 and prod <= 1000:
-            acc = acc + prod
+            acc += prod
       var mag: 0 .. 2000 = 0
       if acc >= 0: mag = acc
       else: mag = -acc
       if energy <= 100000 - mag:
-        energy = energy + mag
+        energy += mag
       if mag > maxResp and mag <= 1000:
         maxResp = mag
 

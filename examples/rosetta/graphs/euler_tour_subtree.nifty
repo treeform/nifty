@@ -30,23 +30,23 @@ thread main() =
   var timer: 0 .. V = 0
 
   while sp > 0 max 32:
-    sp = sp - 1
+    sp -= 1
     let u = stkNode[sp]
     let ph = stkPhase[sp]
     if ph == 0:
       tin[u] = timer
       if timer < V:
         flat[timer] = weight[u]
-        timer = timer + 1
+        timer += 1
       if sp < 32:
         stkNode[sp] = u
         stkPhase[sp] = 1
-        sp = sp + 1
+        sp += 1
       for ch in children[u]:
         if sp < 32:
           stkNode[sp] = ch
           stkPhase[sp] = 0
-          sp = sp + 1
+          sp += 1
     else:
       tout[u] = timer
 

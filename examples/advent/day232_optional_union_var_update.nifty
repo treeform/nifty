@@ -31,6 +31,6 @@ thread main() =
     if type(cur) == Active:
       lastAcc = cur.acc
     advance(cur)
-    if steps < 20: steps = steps + 1
+    if steps < 20: steps += 1
 
   echo "steps=", steps, " lastAcc=", lastAcc, " finalOk=", cur.ok

@@ -2,4 +2,4 @@ var counter: 0 .. 100
 
 thread 2 worker() =
   if counter < 100:
-    counter = counter + 1
+    counter += 1

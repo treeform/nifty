@@ -27,13 +27,13 @@ thread main() =
     for r in 0 ..< N:
       var acc: float64 = 0.0
       for c in 0 ..< N:
-        acc = acc + a[r * N + c] * v[c]
+        acc += a[r * N + c] * v[c]
       w[r] = acc
     var normSq: float64 = 0.0
     var rq: float64 = 0.0
     for i in 0 ..< N:
-      normSq = normSq + w[i] * w[i]
-      rq = rq + v[i] * w[i]
+      normSq += w[i] * w[i]
+      rq += v[i] * w[i]
     lambda = rq
     let norm = approxSqrt(normSq)
     if norm > 0.0:

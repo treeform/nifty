@@ -15,7 +15,7 @@ proc powInt(base: 1 .. 30, exp: 1 .. 21): 1 .. 9000000000000000000 =
   var res: 1 .. 9000000000000000000 = 1
   for _ in 0 ..< exp:
     if res <= 9000000000000000000 / 30:
-      res = res * base
+      res *= base
   return res
 
 thread main() =

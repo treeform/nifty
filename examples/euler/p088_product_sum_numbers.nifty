@@ -35,7 +35,7 @@ thread main() =
       if np <= MAX_N and ns <= MAX_N and f.cnt < 20:
         discard stack.push(Frame(np, ns, f.cnt + 1, fac))
       if fac < MAX_N:
-        fac = fac + 1
+        fac += 1
       else:
         break
 
@@ -46,6 +46,6 @@ thread main() =
     if not seen[v]:
       seen[v] = true
       if total <= 100000000 - v:
-        total = total + v
+        total += v
 
   echo "Euler #88 = ", total

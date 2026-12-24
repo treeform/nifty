@@ -12,9 +12,9 @@ func isLychrel(start: 1 .. 9999): bool =
   var idx: 0 ..< MaxD = 0
   while x > 0 max 5:
     digits[idx] = x % 10
-    x = x / 10
+    x /= 10
     if idx < MaxD - 1:
-      idx = idx + 1
+      idx += 1
   if idx >= 1:
     size = idx
 
@@ -29,7 +29,7 @@ func isLychrel(start: 1 .. 9999): bool =
         carry = s / 10
     if carry == 1 and size < MaxD:
       nextD[size] = 1
-      size = size + 1
+      size += 1
     digits = nextD
 
     var palin = true
@@ -46,5 +46,5 @@ thread main() =
   var count: 0 .. 10000 = 0
   for n in 1 .. 9999:
     if isLychrel(n) and count < 10000:
-      count = count + 1
+      count += 1
   echo "Euler #55 = ", count

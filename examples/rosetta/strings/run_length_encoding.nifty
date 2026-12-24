@@ -12,13 +12,13 @@ proc rleEncode(input: string): string? =
     var run: 1 .. 4096 = 1
     var j: 0 .. 4096 = i
     if j < 4096:
-      j = j + 1
+      j += 1
     while j < input.len and run < 4096 max 4096:
       if input[j] != ch:
         break
-      run = run + 1
+      run += 1
       if j < 4096:
-        j = j + 1
+        j += 1
     if not output.addNum(run):
       return none
     if not output.addByte(ch):
@@ -38,12 +38,12 @@ proc rleDecode(input: string): string? =
       if count <= 400:
         count = count * 10 + (b - 48)
       if i < 4096:
-        i = i + 1
+        i += 1
     if i >= input.len:
       return none
     let ch = input[i]
     if i < 4096:
-      i = i + 1
+      i += 1
     for k in 0 ..< count:
       if not output.addByte(ch):
         return none

@@ -11,7 +11,7 @@ proc wordSig(w: string[16]): Sig =
     if ch >= 'a' and ch <= 'z':
       let idx = ch - 'a'
       if idx >= 0 and idx < 26 and s[idx] < 16:
-        s[idx] = s[idx] + 1
+        s[idx] += 1
   return s
 
 proc sameSig(a: Sig, b: Sig): bool =
@@ -40,8 +40,8 @@ thread main() =
     for j in 0 .. 7:
       if j > i and not visited[j] and sameSig(sigs[i], sigs[j]):
         visited[j] = true
-        if sz < 8: sz = sz + 1
-    if groups < 8: groups = groups + 1
+        if sz < 8: sz += 1
+    if groups < 8: groups += 1
     if sz > maxGroup: maxGroup = sz
 
   # Groups: {eat,tea,ate}(3), {tan,nat}(2), {bat,tab}(2), {listen}(1) -> groups=4, max=3

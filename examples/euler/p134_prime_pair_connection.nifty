@@ -27,7 +27,7 @@ func modInv(a: 1 .. Limit, m: 2 .. Limit): 0 .. Limit =
       break
   var res = t % m
   if res < 0:
-    res = res + m
+    res += m
   if res >= 0 and res <= Limit:
     return res
   return 0
@@ -42,7 +42,7 @@ thread main() =
       while m <= Limit max Limit:
         isComp.incl(m)
         if m <= Limit - p:
-          m = m + p
+          m += p
         else:
           break
 
@@ -56,7 +56,7 @@ thread main() =
         break
       while pow10 <= prevP max 8:
         if pow10 <= 100000:
-          pow10 = pow10 * 10
+          pow10 *= 10
         else:
           break
       # Solve pow10 * k == (p - prevP) mod p
@@ -67,7 +67,7 @@ thread main() =
         let k = (rhs * inv) % p
         let s = k * pow10 + prevP
         if s >= 0 and total <= 100000000000000000 - s:
-          total = total + s
+          total += s
       prevP = p
 
   echo "Euler #134 = ", total

@@ -15,9 +15,9 @@ func simpsonCube(n: 2 .. 1000): float64 =
   for i in 1 ..< n:
     let x = float64(i) * h
     if i bitand 1 == 1:
-      s = s + 4.0 * fCube(x)
+      s += 4.0 * fCube(x)
     else:
-      s = s + 2.0 * fCube(x)
+      s += 2.0 * fCube(x)
   return s * h / 3.0
 
 func simpsonPi(n: 2 .. 1000): float64 =
@@ -26,9 +26,9 @@ func simpsonPi(n: 2 .. 1000): float64 =
   for i in 1 ..< n:
     let x = float64(i) * h
     if i bitand 1 == 1:
-      s = s + 4.0 * fPi(x)
+      s += 4.0 * fPi(x)
     else:
-      s = s + 2.0 * fPi(x)
+      s += 2.0 * fPi(x)
   return s * h / 3.0
 
 thread main() =

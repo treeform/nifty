@@ -14,7 +14,7 @@ proc popcountNaive(x: 0 .. MASK32): 0 .. 32 =
   for _ in 0 ..< 32:
     if (v bitand 1) == 1:
       if cnt < 32:
-        cnt = cnt + 1
+        cnt += 1
     v = v shr 1
   return cnt
 
@@ -22,7 +22,7 @@ proc popcountSwar(x: 0 .. MASK32): 0 .. 32 =
   var v: 0 .. MASK32 = x
   let half = (v shr 1) bitand M1
   if v >= half:
-    v = v - half
+    v -= half
   v = (v bitand M2) + ((v shr 2) bitand M2)
   v = (v + (v shr 4)) bitand M4
   let prod = (v * H01) bitand MASK32
@@ -37,20 +37,20 @@ proc ctz32(x: 0 .. MASK32): 0 .. 32 =
   var v: 0 .. MASK32 = x
   var n: 0 .. 32 = 0
   if (v bitand 0xFFFF) == 0:
-    n = n + 16
+    n += 16
     v = v shr 16
   if (v bitand 0xFF) == 0:
-    n = n + 8
+    n += 8
     v = v shr 8
   if (v bitand 0xF) == 0:
-    n = n + 4
+    n += 4
     v = v shr 4
   if (v bitand 0x3) == 0:
-    n = n + 2
+    n += 2
     v = v shr 2
   if (v bitand 1) == 0:
     if n < 32:
-      n = n + 1
+      n += 1
   return n
 
 thread main() =
@@ -64,8 +64,8 @@ thread main() =
     if p1 != p2:
       allMatch = false
     if sumPop <= 200 - p2:
-      sumPop = sumPop + p2
+      sumPop += p2
     let z = ctz32(v)
     if sumCtz <= 200 - z:
-      sumCtz = sumCtz + z
+      sumCtz += z
   echo "allMatch=", allMatch, " sumPop=", sumPop, " sumCtz=", sumCtz

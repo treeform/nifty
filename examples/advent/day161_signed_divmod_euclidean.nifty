@@ -17,7 +17,7 @@ thread main() =
         let r = a % b
         if q * b + r == a:
           if okCount < 100:
-            okCount = okCount + 1
+            okCount += 1
         let nq = qSum + q
         if nq >= -100000 and nq <= 100000:
           qSum = nq

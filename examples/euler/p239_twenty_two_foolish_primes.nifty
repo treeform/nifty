@@ -20,12 +20,12 @@ thread main() =
 
   for k in 1 .. 22:
     # Multiply ratio by 1 / (98 - k) to get (97 - k)! / 100!
-    ratio = ratio / float64(98 - k)
+    ratio /= float64(98 - k)
     let term = binomF(22, k) * ratio
     if (k bitand 1) == 1:
-      sumProb = sumProb - term
+      sumProb -= term
     else:
-      sumProb = sumProb + term
+      sumProb += term
 
   let prob = c25_3 * sumProb
   echo "Euler #239 * 10^12 = ", (prob * 1000000000000.0 + 0.5).toInt

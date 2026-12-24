@@ -27,9 +27,9 @@ thread main() =
   for i in 0 ..< inbox.len:
     if type(inbox[i]) == NumMsg:
       if numSum <= 5000 - inbox[i].n:
-        numSum = numSum + inbox[i].n
+        numSum += inbox[i].n
     else:
       if textBytes <= 500 - inbox[i].text.len:
-        textBytes = textBytes + inbox[i].text.len
+        textBytes += inbox[i].text.len
 
   echo "len=", inbox.len, " numSum=", numSum, " textBytes=", textBytes

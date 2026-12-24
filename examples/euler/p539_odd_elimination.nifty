@@ -52,7 +52,7 @@ proc evalS(n0: 1 .. MAX_N): 0 .. MOD - 1 =
       for step in 0 .. 3:
         if x > topN: break
         res = (res + evalP(x)) % MOD
-        if x < MAX_N: x = x + 1
+        if x < MAX_N: x += 1
         else: break
   return res
 

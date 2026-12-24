@@ -16,7 +16,7 @@ thread main() =
   s[1] = 9
   var total = 0
   for v in s:
-    total = total + v
+    total += v
   echo total
   echo s.pop()
   echo s.len

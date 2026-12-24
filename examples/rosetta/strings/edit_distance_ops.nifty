@@ -31,18 +31,18 @@ proc editBreakdown(a, b: string[MaxN]) =
   while i > 0 or j > 0 max 40:
     if i > 0 and j > 0 and i - 1 < a.len and j - 1 < b.len and
         a[i - 1] == b[j - 1] and dp[i][j] == dp[i - 1][j - 1]:
-      i = i - 1
-      j = j - 1
+      i -= 1
+      j -= 1
     elif i > 0 and j > 0 and dp[i][j] == dp[i - 1][j - 1] + 1:
-      if sub < 40: sub = sub + 1
-      i = i - 1
-      j = j - 1
+      if sub < 40: sub += 1
+      i -= 1
+      j -= 1
     elif i > 0 and dp[i][j] == dp[i - 1][j] + 1:
-      if del < 40: del = del + 1
-      i = i - 1
+      if del < 40: del += 1
+      i -= 1
     elif j > 0:
-      if ins < 40: ins = ins + 1
-      j = j - 1
+      if ins < 40: ins += 1
+      j -= 1
     else:
       break
 

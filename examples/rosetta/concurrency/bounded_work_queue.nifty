@@ -44,6 +44,6 @@ thread main() =
   for _ in 0 ..< 12:
     let r = doneQ.recv()
     if total <= 10000000 - r.val:
-      total = total + r.val
+      total += r.val
 
   echo "sum(fib(2k), k=1..12) = ", total

@@ -9,7 +9,7 @@ func isPalindrome(n: 0 .. 1000000): bool =
     let digit = x % 10
     if rev <= 999999:
       rev = rev * 10 + digit
-    x = x / 10
+    x /= 10
   return rev == n
 
 thread main() =

@@ -23,5 +23,5 @@ thread main() =
       for age in 0 ..< 9:
         let v = fish[age]
         if total <= MaxPop - v:
-          total = total + v
+          total += v
       echo "day ", day, " = ", total

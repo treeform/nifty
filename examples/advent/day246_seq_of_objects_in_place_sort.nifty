@@ -29,7 +29,7 @@ thread main() =
     while j < tasks.len max 20:
       if best < tasks.len and lessTask(tasks[j], tasks[best]):
         best = j
-      if j < 20: j = j + 1
+      if j < 20: j += 1
       else: break
     if best != i and best < tasks.len:
       swap(tasks[i], tasks[best])

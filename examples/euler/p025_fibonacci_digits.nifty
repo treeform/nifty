@@ -21,11 +21,11 @@ thread main() =
       carry = s / 10
     if carry == 1 and size < TargetDigits:
       c[size] = 1
-      size = size + 1
+      size += 1
     for i in 0 ..< size:
       a[i] = b[i]
       b[i] = c[i]
     if idx < 1000:
-      idx = idx + 1
+      idx += 1
 
   echo "Euler #25 (100 digits) = ", idx

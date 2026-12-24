@@ -15,15 +15,15 @@ thread main() =
     if i < N and a[i] < pivot:
       if lt < N:
         swap(a[lt], a[i])
-        lt = lt + 1
-      i = i + 1
+        lt += 1
+      i += 1
     elif i < N and a[i] > pivot:
       swap(a[i], a[gt])
       if gt == 0:
         break
-      gt = gt - 1
+      gt -= 1
     else:
-      i = i + 1
+      i += 1
 
   echo "lt=", lt, " gt=", gt
   for idx in 0 ..< N:

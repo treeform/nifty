@@ -35,7 +35,7 @@ thread main() =
       let sumFreq = nodes[m1].freq + nodes[m2].freq
       if sumFreq <= 10000:
         nodes[nodeCount] = HNode(sumFreq, -1, m1, m2, false)
-        nodeCount = nodeCount + 1
+        nodeCount += 1
 
   let root: 0 ..< MaxNodes = nodeCount - 1
 
@@ -51,7 +51,7 @@ thread main() =
     if nodes[u].sym >= 0:
       let w = nodes[u].freq * d
       if totalBits <= 100000 - w:
-        totalBits = totalBits + w
+        totalBits += w
     else:
       if d < 16:
         if nodes[u].left >= 0:

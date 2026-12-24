@@ -16,19 +16,19 @@ thread main() =
   for i in 0 .. 7:
     let k = inp[i].key
     if cnt[k] < 8:
-      cnt[k] = cnt[k] + 1
+      cnt[k] += 1
 
   for k in 1 .. 4:
     let prev = cnt[k - 1]
     if cnt[k] <= 8 - prev:
-      cnt[k] = cnt[k] + prev
+      cnt[k] += prev
 
   var outArr: array[8, Rec]
   for step in 0 .. 7:
     let i = 7 - step
     let k = inp[i].key
     if cnt[k] > 0:
-      cnt[k] = cnt[k] - 1
+      cnt[k] -= 1
       let pos = cnt[k]
       if pos < 8:
         outArr[pos] = inp[i]

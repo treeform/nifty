@@ -16,7 +16,7 @@ proc isPrime(n: 2 .. 1000001000): bool =
     if n % d == 0 or n % (d + 2) == 0:
       return false
     if d <= 31990:
-      d = d + 6
+      d += 6
     else:
       break
   return true
@@ -41,7 +41,7 @@ thread main() =
       if isPrime(nd.val + m):
         pfSet.incl(m)
         break
-      m = m + 2
+      m += 2
 
     # Extend with same prime
     let pCur = primes[nd.idx]
@@ -64,6 +64,6 @@ thread main() =
   var sum: 0 .. 100000 = 0
   for m in pfSet:
     if sum <= 100000 - m:
-      sum = sum + m
+      sum += m
 
   echo "Euler #293 = ", sum

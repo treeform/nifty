@@ -36,7 +36,7 @@ thread main() =
       if (r * r * r) % p == 1:
         if cnt < 3:
           roots[i][cnt] = r
-          cnt = cnt + 1
+          cnt += 1
 
   # Precompute CRT basis weights w[i] = (N / p_i) * inv((N / p_i) % p_i, p_i) mod N
   var w: array[6, 0 .. MODN]
@@ -47,7 +47,7 @@ thread main() =
     let inv = modInvPrime(m % p, p)
     w[i] = mulMod(m, inv, MODN)
     if prodP <= 1000000000 / 50:
-      prodP = prodP * p
+      prodP *= p
 
   # Remaining factor M_other = N / (7*13*19*31*37*43), where x == 1 (mod M_other)
   let mOther = MODN / prodP
@@ -74,6 +74,6 @@ thread main() =
               x = (x + mulMod(roots[4][r4], w[4], MODN)) % MODN
               x = (x + mulMod(roots[5][r5], w[5], MODN)) % MODN
               if x > 1 and total <= MAX_SUM - x:
-                total = total + x
+                total += x
 
   echo "Euler #271 = ", total

@@ -22,6 +22,6 @@ thread main() =
       let rem = nextVal - M
       lo = rem
       if total <= MAX_SUM - lo:
-        total = total + lo
+        total += lo
 
   echo "Euler #700 = ", total

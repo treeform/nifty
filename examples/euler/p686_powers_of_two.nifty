@@ -18,14 +18,14 @@ thread main() =
     let f196 = float64(j + 196) * log2_10
     let frac196 = f196 - float64(f196.toInt)
     if frac196 >= lo and frac196 < hi:
-      if j <= 299999800: j = j + 196
+      if j <= 299999800: j += 196
     else:
       let f289 = float64(j + 289) * log2_10
       let frac289 = f289 - float64(f289.toInt)
       if frac289 >= lo and frac289 < hi:
-        if j <= 299999700: j = j + 289
+        if j <= 299999700: j += 289
       else:
-        if j <= 299999500: j = j + 485
-    cnt = cnt + 1
+        if j <= 299999500: j += 485
+    cnt += 1
 
   echo "Euler #686 = ", j

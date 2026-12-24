@@ -24,6 +24,6 @@ thread main() =
     if lo < N:
       tails[lo] = x
       if lo == length and length < N:
-        length = length + 1
+        length += 1
 
   echo "LIS length = ", length

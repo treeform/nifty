@@ -16,9 +16,9 @@ thread depositor() =
   for i in 1 .. 30:
     with ledgerLock:
       if ledger.balance <= 9990:
-        ledger.balance = ledger.balance + 10
+        ledger.balance += 10
       if ledger.txCount < 100:
-        ledger.txCount = ledger.txCount + 1
+        ledger.txCount += 1
   done.send(1)
 
 thread withdrawer() =
@@ -26,9 +26,9 @@ thread withdrawer() =
   for i in 1 .. 30:
     with ledgerLock:
       if ledger.balance >= 4:
-        ledger.balance = ledger.balance - 4
+        ledger.balance -= 4
       if ledger.txCount < 100:
-        ledger.txCount = ledger.txCount + 1
+        ledger.txCount += 1
   done.send(1)
 
 thread main() =

@@ -16,16 +16,16 @@ proc cocktailSort(a: var array[N, -100 .. 100]) =
     if not swapped:
       break
     if hi > 0:
-      hi = hi - 1
+      hi -= 1
     swapped = false
     var j: 0 .. N - 1 = hi
     while j > lo max N:
       if a[j - 1] > a[j]:
         swap(a[j - 1], a[j])
         swapped = true
-      j = j - 1
+      j -= 1
     if lo < N - 1:
-      lo = lo + 1
+      lo += 1
 
 thread main() =
   var data: array[N, -100 .. 100] = [5, -1, 4, 2, 8, 0, -9, 2, 7, 3]

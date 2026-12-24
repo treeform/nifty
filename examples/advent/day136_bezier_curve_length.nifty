@@ -28,7 +28,7 @@ thread main() =
     let y = bezierCoord(0.0, 3.0, 3.0, 0.0, t)
     let dx = x - prevX
     let dy = y - prevY
-    length = length + mySqrt(dx * dx + dy * dy)
+    length += mySqrt(dx * dx + dy * dy)
     prevX = x
     prevY = y
 

@@ -14,7 +14,7 @@ thread main() =
       if other >= 0 and other <= MAX_N:
         let p = ways[k] * ways[other]
         if acc <= 1000000 - p:
-          acc = acc + p
+          acc += p
     ways[n] = acc
 
   echo "chords(3)=", ways[3], " chords(7)=", ways[7], " chords(11)=", ways[11]

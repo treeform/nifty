@@ -23,13 +23,13 @@ thread main() =
       for prev in 1 .. d:
         let v = incDp[prev]
         if nextInc[d] <= 100000000000000 - v:
-          nextInc[d] = nextInc[d] + v
+          nextInc[d] += v
 
     for d in 0 .. 9:
       for prev in d .. 9:
         let v = decDp[prev]
         if nextDec[d] <= 100000000000000 - v:
-          nextDec[d] = nextDec[d] + v
+          nextDec[d] += v
 
     incDp = nextInc
     decDp = nextDec
@@ -37,12 +37,12 @@ thread main() =
     for d in 0 .. 9:
       let vi = incDp[d]
       if total <= 100000000000000 - vi:
-        total = total + vi
+        total += vi
       let vd = decDp[d]
       if total <= 100000000000000 - vd:
-        total = total + vd
+        total += vd
     # Subtract the 9 constant-digit numbers (11..1, ..., 99..9) counted twice
     if total >= 9:
-      total = total - 9
+      total -= 9
 
   echo "Euler #113 = ", total

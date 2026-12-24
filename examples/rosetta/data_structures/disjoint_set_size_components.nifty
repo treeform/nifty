@@ -37,7 +37,7 @@ proc unite(d: var Dsu, a: 0 .. 9, b: 0 .. 9) =
     if ns > d.maxSz:
       d.maxSz = ns
   if d.comps > 1:
-    d.comps = d.comps - 1
+    d.comps -= 1
 
 thread main() =
   var d = initDsu()

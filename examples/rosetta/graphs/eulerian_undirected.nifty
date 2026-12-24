@@ -10,7 +10,7 @@ func eulerClass(adj: array[N * N, 0 .. 1]): 0 .. 2 =
   for u in 0 ..< N:
     for v in 0 ..< N:
       if adj[u * N + v] == 1 and deg[u] < N:
-        deg[u] = deg[u] + 1
+        deg[u] += 1
     if deg[u] > 0 and start == -1:
       start = u
   if start == -1:
@@ -33,7 +33,7 @@ func eulerClass(adj: array[N * N, 0 .. 1]): 0 .. 2 =
     if deg[u] > 0 and not vis.contains(u):
       return 0
     if deg[u] % 2 == 1 and oddDeg < N:
-      oddDeg = oddDeg + 1
+      oddDeg += 1
 
   if oddDeg == 0:
     return 2

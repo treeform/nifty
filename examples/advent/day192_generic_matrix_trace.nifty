@@ -19,7 +19,7 @@ proc diagMin(m: array[$N, array[$N, $T]]): $T =
 proc floatTrace(m: array[$N, array[$N, $T]]): $T =
   var acc: $T = m[0][0]
   for i in 1 ..< $N:
-    acc = acc + m[i][i]
+    acc += m[i][i]
   return acc
 
 thread main() =

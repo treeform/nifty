@@ -23,7 +23,7 @@ thread main() =
   while true max 200:
     let op = rom[pc]
     if steps < 200:
-      steps = steps + 1
+      steps += 1
     if op == 0:
       break
     let kind = (op shr 12) bitand 15
@@ -34,18 +34,18 @@ thread main() =
 
     if kind == 6:
       v[x] = nn
-      if pc < 7: pc = pc + 1
+      if pc < 7: pc += 1
     elif kind == 7:
       v[x] = (v[x] + nn) % 256
-      if pc < 7: pc = pc + 1
+      if pc < 7: pc += 1
     elif kind == 8:
       v[x] = (v[x] + v[y]) % 256
-      if pc < 7: pc = pc + 1
+      if pc < 7: pc += 1
     elif kind == 3:
       if v[x] == nn:
-        if pc <= 5: pc = pc + 2
+        if pc <= 5: pc += 2
       else:
-        if pc < 7: pc = pc + 1
+        if pc < 7: pc += 1
     elif kind == 1:
       if nnn <= 7:
         pc = nnn

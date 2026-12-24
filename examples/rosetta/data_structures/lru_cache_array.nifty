@@ -14,14 +14,14 @@ proc lruGet(cache: var array[CAP, Slot], clock: var 0 .. 1000, key: 0 .. 100): 0
   for i in 0 ..< CAP:
     if cache[i].used and cache[i].key == key:
       if clock < 1000:
-        clock = clock + 1
+        clock += 1
       cache[i].stamp = clock
       return cache[i].val
   return none
 
 proc lruPut(cache: var array[CAP, Slot], clock: var 0 .. 1000, key: 0 .. 100, val: 0 .. 1000): bool =
   if clock < 1000:
-    clock = clock + 1
+    clock += 1
   for i in 0 ..< CAP:
     if cache[i].used and cache[i].key == key:
       cache[i].val = val
@@ -50,7 +50,7 @@ thread main() =
   discard lruPut(cache, clock, 4, 40)
   let h1 = lruGet(cache, clock, 1) # refreshes key 1
   if lruPut(cache, clock, 5, 50):  # evicts key 2
-    evictions = evictions + 1
+    evictions += 1
   let m2 = lruGet(cache, clock, 2) # miss
   let h5 = lruGet(cache, clock, 5) # hit
 

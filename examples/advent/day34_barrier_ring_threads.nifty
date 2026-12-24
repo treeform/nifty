@@ -33,6 +33,6 @@ thread main() =
     if v < 0:
       break
     if total <= 100000 - v:
-      total = total + v
+      total += v
   # sum of (x + 3) * 2 for [1, 2, 5, 10, 20] = 8 + 10 + 16 + 26 + 46 = 106
   echo "ring pipeline total = ", total

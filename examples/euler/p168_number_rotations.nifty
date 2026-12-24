@@ -19,8 +19,8 @@ thread main() =
         if L <= 5 and pow10 <= 10000:
           let add = nxtD * pow10
           if last5 <= 99999 - add:
-            last5 = last5 + add
-          pow10 = pow10 * 10
+            last5 += add
+          pow10 *= 10
         if nxtD != 0 and k * nxtD + carry == d0:
           totalMod = (totalMod + last5) % 100000
         curD = nxtD

@@ -24,6 +24,6 @@ thread main() =
     if pTab != pFold:
       allMatch = false
     if pTab == 1 and oddCount < 1000:
-      oddCount = oddCount + 1
+      oddCount += 1
 
   echo "allMatch=", allMatch, " oddCount=", oddCount

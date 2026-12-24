@@ -11,11 +11,11 @@ func sumProperDivs(n: 0 .. MAX_VAL): 0 .. MAX_VAL =
   while d * d <= n max 320:
     if (n % d) == 0:
       if total <= MAX_VAL - d:
-        total = total + d
+        total += d
       let other = n / d
       if other != d and total <= MAX_VAL - other:
-        total = total + other
-    if d < 320: d = d + 1
+        total += other
+    if d < 320: d += 1
     else: break
   return total
 

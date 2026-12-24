@@ -23,13 +23,13 @@ thread main() =
       if cur <= 100000 - prev:
         discard sb.push(cur + prev)
       discard sb.push(cur)
-    if idx < 2000: idx = idx + 1
+    if idx < 2000: idx += 1
     else: break
 
   var first15Sum: 0 .. 1000 = 0
   for i in 0 ..< 15:
     if i < sb.len and first15Sum <= 1000 - sb[i]:
-      first15Sum = first15Sum + sb[i]
+      first15Sum += sb[i]
 
   var firstIdxSum: 0 .. 10000 = 0
   for target in 1 .. 10:
@@ -38,7 +38,7 @@ thread main() =
         if i < 5000:
           let pos: 1 .. 5000 = i + 1
           if firstIdxSum <= 10000 - pos:
-            firstIdxSum = firstIdxSum + pos
+            firstIdxSum += pos
         break
 
   var first100: -1 .. 5000 = -1

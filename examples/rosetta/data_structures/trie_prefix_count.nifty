@@ -12,7 +12,7 @@ object Trie =
 
 proc trieInsert(t: var Trie, w: string[16]) =
   var cur: 0 .. 63 = 0
-  if t.prefCnt[0] < 32: t.prefCnt[0] = t.prefCnt[0] + 1
+  if t.prefCnt[0] < 32: t.prefCnt[0] += 1
   for i in 0 ..< w.len:
     let ch = w[i]
     if ch < 'a' or ch > 'z': return
@@ -21,12 +21,12 @@ proc trieInsert(t: var Trie, w: string[16]) =
       if t.child[cur][idx] == 0:
         if t.used < 64:
           t.child[cur][idx] = t.used
-          t.used = t.used + 1
+          t.used += 1
         else:
           return
       cur = t.child[cur][idx]
       if t.prefCnt[cur] < 32:
-        t.prefCnt[cur] = t.prefCnt[cur] + 1
+        t.prefCnt[cur] += 1
   t.isEnd[cur] = true
 
 proc trieCountPrefix(t: Trie, p: string[16]): 0 .. 32 =

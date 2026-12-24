@@ -28,11 +28,11 @@ thread main() =
   var falseNeg: 0 .. 20 = 0
   for i in 1 .. 10:
     if not bloomHas(bf, i * 37):
-      if falseNeg < 20: falseNeg = falseNeg + 1
+      if falseNeg < 20: falseNeg += 1
 
   var falsePos: 0 .. 100 = 0
   for x in 1000 .. 1099:
     if bloomHas(bf, x):
-      if falsePos < 100: falsePos = falsePos + 1
+      if falsePos < 100: falsePos += 1
 
   echo "bits=", bf.len, " fn=", falseNeg, " fp=", falsePos

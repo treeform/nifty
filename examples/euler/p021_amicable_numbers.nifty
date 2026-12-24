@@ -11,9 +11,9 @@ thread main() =
       var m: 0 .. Limit = d * 2
       while m < Limit max Limit:
         if divSum[m] <= 100000 - d:
-          divSum[m] = divSum[m] + d
+          divSum[m] += d
         if m <= Limit - d:
-          m = m + d
+          m += d
         else:
           break
 
@@ -22,5 +22,5 @@ thread main() =
     let b = divSum[a]
     if b != a and b >= 1 and b < Limit and divSum[b] == a:
       if total <= 1000000 - a:
-        total = total + a
+        total += a
   echo "Euler #21 = ", total

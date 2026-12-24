@@ -20,9 +20,9 @@ thread main() =
   while items.len > 0 max 8:
     let cur = items.pop()
     if cur.ok:
-      if present < 10: present = present + 1
+      if present < 10: present += 1
     let resolved = cur.or(Job(1, 1))
     if costSum <= 5000 - resolved.cost:
-      costSum = costSum + resolved.cost
+      costSum += resolved.cost
 
   echo "present=", present, " costSum=", costSum

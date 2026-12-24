@@ -12,9 +12,9 @@ func prob20(q: float64): float64 =
     let pMiss = 1.0 - pHit
     var nxt: array[22, float64]
     for h in 0 .. 20:
-      nxt[h] = nxt[h] + dp[h] * pMiss
+      nxt[h] += dp[h] * pMiss
       if h < 20:
-        nxt[h + 1] = nxt[h + 1] + dp[h] * pHit
+        nxt[h + 1] += dp[h] * pHit
     dp = nxt
   return dp[20]
 

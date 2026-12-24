@@ -18,7 +18,7 @@ proc compress(src: string[64], toks: var seq[64, Token]) =
         let sIdx = start + mlen
         let pIdx = pos + mlen
         if sIdx < src.len and pIdx < src.len and src[sIdx] == src[pIdx] and mlen < 63:
-          mlen = mlen + 1
+          mlen += 1
         else:
           break
       if mlen > bestLen:

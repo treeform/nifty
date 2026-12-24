@@ -18,5 +18,5 @@ thread main() =
     let stop = rowPtr[r + 1]
     for idx in start ..< stop:
       if idx < 7:
-        acc = acc + vals[idx] * x[colIdx[idx]]
+        acc += vals[idx] * x[colIdx[idx]]
     echo "y[", r, "] = ", acc.toInt

@@ -25,7 +25,7 @@ thread main() =
       if not seen.contains(rep):
         discard seen.put(rep, 1)
         if total <= 1000000000000000000 - rep:
-          total = total + rep
+          total += rep
 
   # Add all 3-digit repunits 1 + b + b^2 < 10^12 (2 <= b <= 999999) not already in `seen`
   for b in 2 .. 999999:
@@ -34,6 +34,6 @@ thread main() =
       break
     if not seen.contains(val):
       if total <= 1000000000000000000 - val:
-        total = total + val
+        total += val
 
   echo "Euler #346 = ", total

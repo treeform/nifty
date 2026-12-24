@@ -27,15 +27,15 @@ thread main() =
             let rr = (r + dr + N) % N
             let cc = (c + dc + N) % N
             if nb < 8:
-              nb = nb + grid[rr][cc]
+              nb += grid[rr][cc]
         if grid[r][c] == 1:
           if nb == 2 or nb == 3:
             nxt[r][c] = 1
-            if live < 200: live = live + 1
+            if live < 200: live += 1
         else:
           if nb == 3:
             nxt[r][c] = 1
-            if live < 200: live = live + 1
+            if live < 200: live += 1
     if live != 5:
       always5 = false
     grid = nxt

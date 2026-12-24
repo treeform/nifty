@@ -15,7 +15,7 @@ proc runWorker() =
     let sq = x * x
     with accLock:
       if accTotal <= 100000 - sq:
-        accTotal = accTotal + sq
+        accTotal += sq
   done.send(1)
 
 thread worker1() =

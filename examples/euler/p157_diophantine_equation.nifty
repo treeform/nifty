@@ -16,15 +16,15 @@ proc countDivisors(n0: 1 .. MAX_V): 1 .. 10000 =
         let q = n / d
         if q >= 1: n = q
         else: break
-        if e < 60: e = e + 1
+        if e < 60: e += 1
       let factor = e + 1
       if res <= 10000 / factor:
         let nr = res * factor
         if nr <= 10000: res = nr
-    if d < 200000: d = d + 1
+    if d < 200000: d += 1
     else: break
   if n > 1 and res <= 5000:
-    res = res * 2
+    res *= 2
   return res
 
 thread main() =
@@ -32,7 +32,7 @@ thread main() =
   var p10: 1 .. 1000000000 = 1
   for n in 1 .. 9:
     if p10 <= 100000000:
-      p10 = p10 * 10
+      p10 *= 10
     var a2: 1 .. 1000000000 = 1
     for a in 0 .. 9:
       if a > n: break
@@ -49,7 +49,7 @@ thread main() =
               if v1 >= 1 and v1 <= MAX_V:
                 let c1 = countDivisors(v1)
                 if total <= 1000000 - c1:
-                  total = total + c1
+                  total += c1
             if a >= 1 and b >= 1:
               let s2 = a2 + b5
               if q1 <= MAX_V / s2:
@@ -57,10 +57,10 @@ thread main() =
                 if v2 >= 1 and v2 <= MAX_V:
                   let c2 = countDivisors(v2)
                   if total <= 1000000 - c2:
-                    total = total + c2
-        if b5 <= 200000000: b5 = b5 * 5
+                    total += c2
+        if b5 <= 200000000: b5 *= 5
         else: break
-      if a2 <= 500000000: a2 = a2 * 2
+      if a2 <= 500000000: a2 *= 2
       else: break
 
   echo "Euler #157 = ", total

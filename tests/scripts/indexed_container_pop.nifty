@@ -12,5 +12,5 @@ thread main() =
     while buckets[i].q.len > 0 max 8:
       let v = buckets[i].q.pop()
       if total <= 1000 - v:
-        total = total + v
+        total += v
   echo total

@@ -8,8 +8,8 @@ func evalS(r: float64): float64 =
   var acc: float64 = 0.0
   var pw: float64 = 1.0
   for k in 1 .. 5000:
-    acc = acc + float64(900 - 3 * k) * pw
-    pw = pw * r
+    acc += float64(900 - 3 * k) * pw
+    pw *= r
   return acc
 
 thread main() =

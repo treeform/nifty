@@ -12,7 +12,7 @@ func countInRange(xs: array[$N, $T], lo: $T, hi: $T): 0 .. $N =
   var cnt: 0 .. $N = 0
   for i in 0 ..< $N:
     if xs[i] >= lo and xs[i] <= hi:
-      if cnt < $N: cnt = cnt + 1
+      if cnt < $N: cnt += 1
   return cnt
 
 thread main() =

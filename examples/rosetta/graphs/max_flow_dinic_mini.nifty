@@ -35,14 +35,14 @@ thread main() =
 
     while qh < qt max V:
       let u = q[qh]
-      qh = qh + 1
+      qh += 1
       for v in 0 ..< V:
         if level[v] == -1 and cap[u][v] > 0:
           if level[u] >= 0 and level[u] < V:
             level[v] = level[u] + 1
           if qt < V:
             q[qt] = v
-            qt = qt + 1
+            qt += 1
 
     if level[5] == -1:
       break
@@ -58,7 +58,7 @@ thread main() =
       var found = false
 
       while sp > 0 max 20:
-        sp = sp - 1
+        sp -= 1
         let u = stk[sp]
         if u == 5:
           found = true
@@ -68,7 +68,7 @@ thread main() =
             parent[v] = u
             if sp < V:
               stk[sp] = v
-              sp = sp + 1
+              sp += 1
 
       if not found:
         break
@@ -90,14 +90,14 @@ thread main() =
         let p = parent[cur]
         if p >= 0:
           if cap[p][cur] >= bottleneck:
-            cap[p][cur] = cap[p][cur] - bottleneck
+            cap[p][cur] -= bottleneck
           if cap[cur][p] <= 1000 - bottleneck:
-            cap[cur][p] = cap[cur][p] + bottleneck
+            cap[cur][p] += bottleneck
           cur = p
         else:
           break
 
       if totalFlow <= INF - bottleneck:
-        totalFlow = totalFlow + bottleneck
+        totalFlow += bottleneck
 
   echo "dinic maxFlow = ", totalFlow

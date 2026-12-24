@@ -1,0 +1,4 @@
+thread main() =
+  var i: int = 9223372036854775807
+  i += 1
+  echo i

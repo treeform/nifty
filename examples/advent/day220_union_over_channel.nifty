@@ -31,10 +31,10 @@ thread main() =
   while true max 16:
     let m = msgCh.recv()
     if type(m) == Ping:
-      if pings < 20: pings = pings + 1
+      if pings < 20: pings += 1
     elif type(m) == Data:
       if dataSum <= 10000 - m.val:
-        dataSum = dataSum + m.val
+        dataSum += m.val
     else:
       exitCode = m.code
       break

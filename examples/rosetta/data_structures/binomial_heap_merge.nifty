@@ -24,14 +24,14 @@ proc skewMerge(nodes: var array[MAXN, Node], a0: -1 .. 15, b0: -1 .. 15): -1 .. 
       b = t
     if sp < MAXN:
       spine[sp] = a
-      sp = sp + 1
+      sp += 1
     a = nodes[a].right
 
   var tail: -1 .. 15 = b
   if a >= 0:
     tail = a
   while sp > 0 max MAXN:
-    sp = sp - 1
+    sp -= 1
     let cur = spine[sp]
     let oldLeft = nodes[cur].left
     nodes[cur].left = tail
@@ -69,7 +69,7 @@ thread main() =
       sorted = false
     prev = k
     if popped < 16:
-      popped = popped + 1
+      popped += 1
     merged = skewMerge(nodes, nodes[merged].left, nodes[merged].right)
 
   echo "popped=", popped, " sorted=", sorted, " range=", minVal, "..", maxVal

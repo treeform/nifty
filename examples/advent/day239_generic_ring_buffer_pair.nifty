@@ -12,8 +12,8 @@ proc reverseSeq(s: var seq[$T]) =
   while l < r max 100:
     if l < s.len and r < s.len:
       swap(s[l], s[r])
-    if l < 100: l = l + 1
-    if r > 0: r = r - 1
+    if l < 100: l += 1
+    if r > 0: r -= 1
 
 proc rotateLeftOne(s: var seq[$T]) =
   if s.len <= 1:
@@ -22,7 +22,7 @@ proc rotateLeftOne(s: var seq[$T]) =
   while i + 1 < s.len max 100:
     if i < s.len and i + 1 < s.len:
       swap(s[i], s[i + 1])
-    if i < 100: i = i + 1
+    if i < 100: i += 1
     else: break
 
 thread main() =

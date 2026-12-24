@@ -15,10 +15,10 @@ thread main() =
     for b in 0 ..< N:
       if ((mask shr b) bitand 1) == 1:
         if s <= 200 - nums[b]:
-          s = s + nums[b]
+          s += nums[b]
     if s == 10 and hits < Subsets:
-      hits = hits + 1
+      hits += 1
     if totalSumAll <= 10000 - s:
-      totalSumAll = totalSumAll + s
+      totalSumAll += s
 
   echo "subsets summing to 10 = ", hits, " totalSumAll = ", totalSumAll

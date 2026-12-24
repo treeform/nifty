@@ -32,6 +32,6 @@ thread main() =
       if ch.a[i] > ch.a[i + 1]:
         allSorted = false
     if medianSum <= 10000 - ch.a[2]:
-      medianSum = medianSum + ch.a[2]
+      medianSum += ch.a[2]
 
   echo "allSorted=", allSorted, " medianSum=", medianSum

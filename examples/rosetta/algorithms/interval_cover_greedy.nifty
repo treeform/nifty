@@ -32,6 +32,6 @@ thread main() =
       break
     covered = bestReach
     if picked < N:
-      picked = picked + 1
+      picked += 1
 
   echo "covered=", covered >= TARGET, " minIntervals=", picked

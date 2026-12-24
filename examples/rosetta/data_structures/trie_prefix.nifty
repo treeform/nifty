@@ -27,12 +27,12 @@ proc insert(t: var Trie, word: string[16]) =
         return
       let fresh = t.nodeCount
       t.child[cur][idx] = fresh
-      t.nodeCount = t.nodeCount + 1
+      t.nodeCount += 1
       cur = fresh
     else:
       cur = nxt
     if t.prefixCount[cur] < 100:
-      t.prefixCount[cur] = t.prefixCount[cur] + 1
+      t.prefixCount[cur] += 1
   t.isWord[cur] = true
 
 func hasWord(t: Trie, word: string[16]): bool =

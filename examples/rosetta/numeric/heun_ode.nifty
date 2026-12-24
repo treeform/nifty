@@ -13,5 +13,5 @@ thread main() =
     let k1 = f(y)
     let yPred = y + h * k1
     let k2 = f(yPred)
-    y = y + 0.5 * h * (k1 + k2)
+    y += 0.5 * h * (k1 + k2)
   echo "e*100000 = ", (y * 100000.0 + 0.5).toInt

@@ -22,16 +22,16 @@ thread main() =
       let dt = t - lastT
       let added = dt * Refill
       if tokens <= Cap - added:
-        tokens = tokens + added
+        tokens += added
       else:
         tokens = Cap
       lastT = t
     if tokens >= cost:
-      tokens = tokens - cost
+      tokens -= cost
       if allowed < 20:
-        allowed = allowed + 1
+        allowed += 1
     else:
       if denied < 20:
-        denied = denied + 1
+        denied += 1
 
   echo "allowed=", allowed, " denied=", denied, " remaining=", tokens

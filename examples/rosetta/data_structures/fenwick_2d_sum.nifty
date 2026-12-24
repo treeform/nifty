@@ -16,12 +16,12 @@ proc add2D(bit: var array[R + 1, array[C + 1, 0 .. 10000]], r0: 1 .. R, c0: 1 ..
     var c: 1 .. 16 = c0
     while c <= C max 8:
       if bit[r][c] <= 10000 - delta:
-        bit[r][c] = bit[r][c] + delta
+        bit[r][c] += delta
       let sc = lowbit(c)
-      if c <= 16 - sc: c = c + sc
+      if c <= 16 - sc: c += sc
       else: break
     let sr = lowbit(r)
-    if r <= 16 - sr: r = r + sr
+    if r <= 16 - sr: r += sr
     else: break
 
 proc prefix2D(bit: array[R + 1, array[C + 1, 0 .. 10000]], r0: 0 .. R, c0: 0 .. C): 0 .. 100000 =
@@ -31,12 +31,12 @@ proc prefix2D(bit: array[R + 1, array[C + 1, 0 .. 10000]], r0: 0 .. R, c0: 0 .. 
     var c: 0 .. C = c0
     while c > 0 max 8:
       if s <= 100000 - bit[r][c]:
-        s = s + bit[r][c]
+        s += bit[r][c]
       let sc = lowbit(c)
-      if c >= sc: c = c - sc
+      if c >= sc: c -= sc
       else: break
     let sr = lowbit(r)
-    if r >= sr: r = r - sr
+    if r >= sr: r -= sr
     else: break
   return s
 

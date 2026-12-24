@@ -15,9 +15,9 @@ func isPalindrome(s: string[MaxLen]): bool =
       if s[lo] != s[hi]:
         return false
     if lo < MaxLen:
-      lo = lo + 1
+      lo += 1
     if hi > 0:
-      hi = hi - 1
+      hi -= 1
   return true
 
 proc check(s: string[MaxLen]) =

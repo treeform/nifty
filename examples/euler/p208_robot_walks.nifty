@@ -23,10 +23,10 @@ proc htAdd(keys: var seq[-1 .. MAX_KEY], vals: var seq[0 .. MAX_HALF], used: var
         return
       elif keys[h] == key:
         if vals[h] <= MAX_HALF - add:
-          vals[h] = vals[h] + add
+          vals[h] += add
         return
     h = (h + 1) bitand HT_MASK
-    if step < HT_MASK: step = step + 1
+    if step < HT_MASK: step += 1
     else: break
 
 proc htGet(keys: seq[-1 .. MAX_KEY], vals: seq[0 .. MAX_HALF], key: 0 .. MAX_KEY): 0 .. MAX_HALF =
@@ -39,7 +39,7 @@ proc htGet(keys: seq[-1 .. MAX_KEY], vals: seq[0 .. MAX_HALF], key: 0 .. MAX_KEY
       elif keys[h] == key:
         return vals[h]
     h = (h + 1) bitand HT_MASK
-    if step < HT_MASK: step = step + 1
+    if step < HT_MASK: step += 1
     else: break
   return 0
 
@@ -67,9 +67,9 @@ thread main() =
       if key < 0: continue
       var k: 0 .. MAX_KEY = key
       let dir = k % 5
-      k = k / 5
+      k /= 5
       let c0 = k % 15
-      k = k / 5
+      k /= 5
       let c1 = (k / 3) % 15
       let k2 = k / 45
       let c2 = k2 % 15
@@ -86,11 +86,11 @@ thread main() =
         var n2: 0 .. 15 = c2
         var n3: 0 .. 15 = c3
         var n4: -60 .. 36 = c4
-        if nd == 0: n0 = n0 + 1
-        elif nd == 1: n1 = n1 + 1
-        elif nd == 2: n2 = n2 + 1
-        elif nd == 3: n3 = n3 + 1
-        else: n4 = n4 + 1
+        if nd == 0: n0 += 1
+        elif nd == 1: n1 += 1
+        elif nd == 2: n2 += 1
+        elif nd == 3: n3 += 1
+        else: n4 += 1
         if n0 <= 14 and n1 <= 14 and n2 <= 14 and n3 <= 14 and n4 >= 0 and n4 <= 14:
           let nk = nd + 5 * (n0 + 15 * (n1 + 15 * (n2 + 15 * n3)))
           if nk <= MAX_KEY:
@@ -121,14 +121,14 @@ thread main() =
     if key < 0: continue
     var k: 0 .. MAX_KEY = key
     let d = k % 5
-    k = k / 5
+    k /= 5
     var c: array[5, 0 .. 14]
     c[0] = k % 15
-    k = k / 15
+    k /= 15
     c[1] = k % 15
-    k = k / 15
+    k /= 15
     c[2] = k % 15
-    k = k / 15
+    k /= 15
     c[3] = k % 15
     let rem4 = 35 - (c[0] + c[1] + c[2] + c[3])
     if rem4 < 0 or rem4 > 14: continue
@@ -145,6 +145,6 @@ thread main() =
       if ways2 > 0:
         let prod = ways1 * ways2
         if prod <= MAX_ANS and total <= MAX_ANS - prod:
-          total = total + prod
+          total += prod
 
   echo "Euler #208 = ", total

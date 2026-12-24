@@ -14,7 +14,7 @@ thread worker1() =
     let b = i % 5
     with histLock:
       if hist.bins[b] < 100:
-        hist.bins[b] = hist.bins[b] + 1
+        hist.bins[b] += 1
   done.send(1)
 
 thread worker2() =
@@ -22,7 +22,7 @@ thread worker2() =
     let b = (i * 2) % 5
     with histLock:
       if hist.bins[b] < 100:
-        hist.bins[b] = hist.bins[b] + 1
+        hist.bins[b] += 1
   done.send(1)
 
 thread main() =
@@ -34,5 +34,5 @@ thread main() =
     b0 = hist.bins[0]
     for i in 0 .. 4:
       if total <= 500 - hist.bins[i]:
-        total = total + hist.bins[i]
+        total += hist.bins[i]
   echo "b0=", b0, " total=", total

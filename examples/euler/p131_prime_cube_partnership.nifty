@@ -14,7 +14,7 @@ func isPrime(n: 2 .. Limit): bool =
     if n % d == 0:
       return false
     if d <= 1003:
-      d = d + 2
+      d += 2
     else:
       break
   return true
@@ -26,5 +26,5 @@ thread main() =
     if p >= Limit:
       break
     if isPrime(p) and count < 1000:
-      count = count + 1
+      count += 1
   echo "Euler #131 = ", count

@@ -23,7 +23,7 @@ thread workerA() =
       break
     let cube = v * v * v
     if acc <= 100000 - cube:
-      acc = acc + cube
+      acc += cube
   outCh.send(acc)
 
 thread workerB() =
@@ -34,7 +34,7 @@ thread workerB() =
       break
     let cube = v * v * v
     if acc <= 100000 - cube:
-      acc = acc + cube
+      acc += cube
   outCh.send(acc)
 
 thread main() =

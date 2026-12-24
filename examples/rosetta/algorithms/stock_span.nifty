@@ -14,7 +14,7 @@ thread main() =
     while sp > 0 max N:
       let topIdx = stk[sp - 1]
       if prices[topIdx] <= prices[i]:
-        sp = sp - 1
+        sp -= 1
       else:
         break
     if sp == 0:
@@ -25,11 +25,11 @@ thread main() =
         spans[i] = i - prevIdx
     if sp < N:
       stk[sp] = i
-      sp = sp + 1
+      sp += 1
 
   var sumSpans: 0 .. 100 = 0
   for s in spans:
     if sumSpans <= 100 - s:
-      sumSpans = sumSpans + s
+      sumSpans += s
 
   echo "spans=", spans[0], ",", spans[3], ",", spans[5], ",", spans[6], ",", spans[7], " sum=", sumSpans

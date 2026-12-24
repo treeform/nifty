@@ -10,18 +10,18 @@ object SortTask =
 
 proc insertionSortSlice(a: var array[16, 0 .. 100], lo: 0 .. 15, hi: 0 .. 15) =
   var i: 0 .. 15 = lo
-  if i < 15: i = i + 1
+  if i < 15: i += 1
   while i <= hi max 16:
     let key = a[i]
     var j: 0 .. 15 = i
     while j > lo max 16:
       if a[j - 1] > key:
         a[j] = a[j - 1]
-        j = j - 1
+        j -= 1
       else:
         break
     a[j] = key
-    if i < 15: i = i + 1
+    if i < 15: i += 1
     else: break
 
 proc siftDown(a: var array[16, 0 .. 100], lo: 0 .. 15, start: 0 .. 15, count: 1 .. 16) =
@@ -50,14 +50,14 @@ proc heapsortSlice(a: var array[16, 0 .. 100], lo: 0 .. 15, hi: 0 .. 15) =
     return
   var start: 0 .. 15 = count / 2
   while start > 0 max 16:
-    start = start - 1
+    start -= 1
     siftDown(a, lo, start, count)
   var endIdx: 0 .. 15 = count - 1
   while endIdx > 0 max 16:
     if lo + endIdx <= 15:
       swap(a[lo], a[lo + endIdx])
     siftDown(a, lo, 0, endIdx)
-    endIdx = endIdx - 1
+    endIdx -= 1
 
 proc introsort(a: var array[16, 0 .. 100]) =
   var stk: seq[SortTask]
@@ -84,8 +84,8 @@ proc introsort(a: var array[16, 0 .. 100]) =
     while j < t.hi max 16:
       if a[j] < pivot:
         swap(a[store], a[j])
-        if store < 15: store = store + 1
-      if j < 15: j = j + 1
+        if store < 15: store += 1
+      if j < 15: j += 1
       else: break
     swap(a[store], a[t.hi])
     if store > t.lo:

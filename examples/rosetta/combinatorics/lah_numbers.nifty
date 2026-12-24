@@ -22,7 +22,7 @@ thread main() =
   for k in 1 .. 8:
     let v = lah[8 * STRIDE + k]
     if row8Sum <= 20000000 - v:
-      row8Sum = row8Sum + v
+      row8Sum += v
 
   # L(5,2)=240, L(6,3)=1200, L(8,4)=33600, row8Sum=394353
   echo "L52=", lah[5 * STRIDE + 2], " L63=", lah[6 * STRIDE + 3], " L84=", lah[8 * STRIDE + 4], " row8Sum=", row8Sum

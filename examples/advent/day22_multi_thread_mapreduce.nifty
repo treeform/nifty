@@ -11,10 +11,10 @@ proc runSlice(lo, hi: 1 .. 50) =
   for n in lo .. hi:
     let cube = n * n * n
     if acc <= 10000000 - cube:
-      acc = acc + cube
+      acc += cube
   with doneLock:
     if finishedWorkers < 4:
-      finishedWorkers = finishedWorkers + 1
+      finishedWorkers += 1
   partials.send(acc)
 
 thread w1() = runSlice(1, 10)
@@ -27,7 +27,7 @@ thread main() =
   for i in 0 ..< 4:
     let part = partials.recv()
     if total <= 10000000 - part:
-      total = total + part
+      total += part
   var doneCount: 0 .. 4 = 0
   with doneLock:
     doneCount = finishedWorkers

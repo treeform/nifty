@@ -15,10 +15,10 @@ proc encodeSB(p0: 1 .. 1000, q0: 1 .. 1000): string[32] =
       break
     if p < q:
       path.addByte('L')
-      q = q - p
+      q -= p
     elif p > q:
       path.addByte('R')
-      p = p - q
+      p -= q
   return path
 
 proc decodeSB(path: string[32]): Frac =

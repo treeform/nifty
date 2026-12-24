@@ -41,8 +41,8 @@ thread main() =
   for i in 0 ..< 6:
     let st = jobs[i]
     if type(st) == Done:
-      if doneCount < 6: doneCount = doneCount + 1
+      if doneCount < 6: doneCount += 1
       if totalElapsed <= 500 - st.elapsed:
-        totalElapsed = totalElapsed + st.elapsed
+        totalElapsed += st.elapsed
 
   echo "done=", doneCount, "/6 totalElapsed=", totalElapsed

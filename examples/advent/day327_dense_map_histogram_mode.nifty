@@ -20,7 +20,7 @@ thread main() =
   for k in 0 .. 15:
     let c = hist.get(k, 0)
     if c > 0:
-      if distinct < 16: distinct = distinct + 1
+      if distinct < 16: distinct += 1
       if c > modeCnt:
         modeCnt = c
         modeVal = k

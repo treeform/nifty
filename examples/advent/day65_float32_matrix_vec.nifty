@@ -10,7 +10,7 @@ func matMul(a: Mat4, b: Mat4): Mat4 =
     for col in 0 ..< 4:
       var acc: float32 = 0.0
       for k in 0 ..< 4:
-        acc = acc + a[row * 4 + k] * b[k * 4 + col]
+        acc += a[row * 4 + k] * b[k * 4 + col]
       r[row * 4 + col] = acc
   return r
 
@@ -19,7 +19,7 @@ func matVec(m: Mat4, v: Vec4): Vec4 =
   for row in 0 ..< 4:
     var acc: float32 = 0.0
     for k in 0 ..< 4:
-      acc = acc + m[row * 4 + k] * v[k]
+      acc += m[row * 4 + k] * v[k]
     r[row] = acc
   return r
 

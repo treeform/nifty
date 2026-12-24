@@ -31,7 +31,7 @@ thread main() =
   for i in 0 .. 7:
     let v = results.recv()
     if sum <= 100000 - v:
-      sum = sum + v
+      sum += v
 
   # Sum of squares 1^2 + 2^2 + ... + 8^2 = 204
   echo "sumSq=", sum

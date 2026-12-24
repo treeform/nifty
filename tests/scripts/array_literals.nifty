@@ -6,7 +6,7 @@ func sumArr(a: array[$N, $T]): int =
   var s: int = 0
   for x in a:
     if s >= -100000 and s <= 100000 and x >= -1000 and x <= 1000:
-      s = s + x
+      s += x
   return s
 
 func makePair(x, y: 0 .. 10): array[2, 0 .. 10] =

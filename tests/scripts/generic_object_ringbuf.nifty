@@ -15,7 +15,7 @@ proc ringPush(rb: var RingBuf[$N, $T], val: $T): bool =
     return false
   let idx = (rb.head + rb.count) % $N
   rb.buf[idx] = val
-  rb.count = rb.count + 1
+  rb.count += 1
   return true
 
 proc ringPop(rb: var RingBuf[$N, $T]): $T? =
@@ -23,7 +23,7 @@ proc ringPop(rb: var RingBuf[$N, $T]): $T? =
     return none
   let v = rb.buf[rb.head]
   rb.head = (rb.head + 1) % $N
-  rb.count = rb.count - 1
+  rb.count -= 1
   return v
 
 thread main() =
@@ -39,9 +39,9 @@ thread main() =
   discard ringPush(rb, 50)
   let ov = ringPush(rb, 60)
   var total: 0 .. 500 = 0
-  if x.ok and total <= 500 - x: total = total + x
+  if x.ok and total <= 500 - x: total += x
   while rb.count > 0 max 8:
     let v = ringPop(rb)
-    if v.ok and total <= 500 - v: total = total + v
+    if v.ok and total <= 500 - v: total += v
 
   echo (sp.first * 10.0 + 0.5).toInt(), " ", sp.second, " ", total, " ", ov

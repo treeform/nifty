@@ -30,7 +30,7 @@ thread main() =
       let dy = absI(poly[nextIdx].y - poly[i].y)
       let step = dx + dy
       if perim <= 10000 - step:
-        perim = perim + step
+        perim += step
 
   let nVerts = poly.len
   poly.clear()

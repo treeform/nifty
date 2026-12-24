@@ -40,5 +40,5 @@ thread main() =
       let z = pair(x, y)
       let p = unpair(z)
       if p.x == x and p.y == y and okCount < 500:
-        okCount = okCount + 1
+        okCount += 1
   echo "verified=", okCount, "/441 pair(7,13)=", pair(7, 13)

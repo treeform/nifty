@@ -20,8 +20,8 @@ func isPalin(s: string): bool =
     if lo < s.len and hi < s.len:
       if s[lo] != s[hi]:
         return false
-    if lo < 64: lo = lo + 1
-    if hi > 0: hi = hi - 1
+    if lo < 64: lo += 1
+    if hi > 0: hi -= 1
     else: break
   return true
 
@@ -33,12 +33,12 @@ func isAnagram(a: string, b: string): bool =
     let ca = a[i]
     if ca >= 'a' and ca <= 'z':
       let idx: 0 .. 25 = ca - 'a'
-      if cnt[idx] < 64: cnt[idx] = cnt[idx] + 1
+      if cnt[idx] < 64: cnt[idx] += 1
   for i in 0 ..< b.len:
     let cb = b[i]
     if cb >= 'a' and cb <= 'z':
       let idx: 0 .. 25 = cb - 'a'
-      if cnt[idx] > -64: cnt[idx] = cnt[idx] - 1
+      if cnt[idx] > -64: cnt[idx] -= 1
   for i in 0 ..< 26:
     if cnt[i] != 0:
       return false

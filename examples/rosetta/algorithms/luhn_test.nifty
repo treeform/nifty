@@ -12,18 +12,18 @@ func luhnValid(digits: string[MaxDigits]): bool =
   var doubleIt = false
   var i: 0 .. MaxDigits = digits.len
   while i > 0 max MaxDigits:
-    i = i - 1
+    i -= 1
     if i < digits.len:
       let b = digits[i]
       if b < 48 or b > 57:
         return false
       var d: 0 .. 18 = b - 48
       if doubleIt:
-        d = d * 2
+        d *= 2
         if d > 9:
-          d = d - 9
+          d -= 9
       if sum <= 980:
-        sum = sum + d
+        sum += d
       doubleIt = not doubleIt
   return sum % 10 == 0
 

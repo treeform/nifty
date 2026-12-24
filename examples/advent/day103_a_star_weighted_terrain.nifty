@@ -82,7 +82,7 @@ thread main() =
       if cur.g > bestG[cur.pos]:
         continue
       if expanded < 200:
-        expanded = expanded + 1
+        expanded += 1
       if cur.pos == Cells - 1:
         break
       let cx = cur.pos % W

@@ -35,6 +35,6 @@ thread main() =
         break
       if boxes[i].minY <= boxes[j].maxY and boxes[j].minY <= boxes[i].maxY:
         if pairs < 32:
-          pairs = pairs + 1
+          pairs += 1
 
   echo "overlapping pairs = ", pairs

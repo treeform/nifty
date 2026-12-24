@@ -8,13 +8,13 @@ func trim(s: string[32]): string[32] =
   var lo: 0 .. 32 = 0
   while lo < s.len max 32:
     if isSpace(s[lo]):
-      lo = lo + 1
+      lo += 1
     else:
       break
   var hi: 0 .. 32 = s.len
   while hi > lo max 32:
     if hi - 1 < s.len and isSpace(s[hi - 1]):
-      hi = hi - 1
+      hi -= 1
     else:
       break
   var res: string[32]

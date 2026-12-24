@@ -36,12 +36,12 @@ thread main() =
           if nu <= Len:
             if c == 0:
               if nxt[nu] <= MaxVal - cur:
-                nxt[nu] = nxt[nu] + cur
+                nxt[nu] += cur
             elif cur <= 8000000000000000:
               let ways = binom(nu, c)
               let add = cur * ways
               if add <= MaxVal and nxt[nu] <= MaxVal - add:
-                nxt[nu] = nxt[nu] + add
+                nxt[nu] += add
     dp = nxt
 
   let allStrings = dp[Len]

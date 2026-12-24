@@ -22,7 +22,7 @@ proc isSpecial(a: array[K, 1 .. 100]): bool =
     for i in 0 ..< K:
       if ((mask shr i) bitand 1) == 1:
         if s <= 700 - a[i]:
-          s = s + a[i]
+          s += a[i]
     if seen[s]:
       return false
     seen[s] = true

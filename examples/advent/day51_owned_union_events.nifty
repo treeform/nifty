@@ -34,9 +34,9 @@ thread main() =
     if type(stream[i]) == LogEvent:
       echo "LOG[", stream[i].level, "]: ", stream[i].msg
       if logCount < 16:
-        logCount = logCount + 1
+        logCount += 1
     else:
       let v = stream[i].val
       if metricSum >= -9000 and metricSum <= 9000:
-        metricSum = metricSum + v
+        metricSum += v
   echo "logs=", logCount, " metricSum=", metricSum

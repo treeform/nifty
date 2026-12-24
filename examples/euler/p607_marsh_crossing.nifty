@@ -37,7 +37,7 @@ thread main() =
       let s = mid * speeds[i]
       let cosT = sqrt64(1.0 - s * s)
       if cosT > 0.0000000001:
-        ySum = ySum + widths[i] * (s / cosT)
+        ySum += widths[i] * (s / cosT)
     if ySum < targetY:
       lo = mid
     else:
@@ -49,6 +49,6 @@ thread main() =
     let s = c * speeds[i]
     let cosT = sqrt64(1.0 - s * s)
     if cosT > 0.0000000001:
-      totalTime = totalTime + widths[i] / (speeds[i] * cosT)
+      totalTime += widths[i] / (speeds[i] * cosT)
 
   echo "Euler #607 * 10^10 = ", (totalTime * 10000000000.0 + 0.5).toInt

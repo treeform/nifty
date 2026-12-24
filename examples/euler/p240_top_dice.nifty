@@ -15,10 +15,10 @@ proc mulSafe(a0: 0 .. MAX_ANS, b0: 0 .. 200000): 0 .. MAX_ANS =
   while b > 0 max 20:
     if (b bitand 1) == 1:
       if res <= MAX_ANS - a:
-        res = res + a
+        res += a
     b = b shr 1
     if b > 0 and a <= MAX_ANS / 2:
-      a = a + a
+      a += a
   return res
 
 thread main() =
@@ -61,9 +61,9 @@ thread main() =
             let mult = binom[rem][take]
             let delta = mulSafe(cur, mult)
             if nxt[np][ns] <= MAX_ANS - delta:
-              nxt[np][ns] = nxt[np][ns] + delta
+              nxt[np][ns] += delta
     dp = nxt
     if face > 1:
-      face = face - 1
+      face -= 1
 
   echo "Euler #240 = ", dp[NUM_DICE][TARGET]

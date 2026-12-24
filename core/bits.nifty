@@ -8,7 +8,7 @@ func popcount32(x0: uint32): 0 .. 32 =
   while x > 0 max 32:
     x = x bitand (x - 1)
     if c < 32:
-      c = c + 1
+      c += 1
   return c
 
 func popcount62(x0: 0 .. U62Max): 0 .. 62 =
@@ -17,7 +17,7 @@ func popcount62(x0: 0 .. U62Max): 0 .. 62 =
   while x > 0 max 62:
     x = x bitand (x - 1)
     if c < 62:
-      c = c + 1
+      c += 1
   return c
 
 func clz32(x0: uint32): 0 .. 32 =
@@ -29,7 +29,7 @@ func clz32(x0: uint32): 0 .. 32 =
     if (x0 bitand mask) != 0:
       return n
     if n < 32:
-      n = n + 1
+      n += 1
     mask = mask shr 1
   return n
 
@@ -41,7 +41,7 @@ func ctz32(x0: uint32): 0 .. 32 =
   while (x bitand 1) == 0 max 32:
     x = x shr 1
     if n < 32:
-      n = n + 1
+      n += 1
   return n
 
 func rotl32(x: uint32, k: 0 .. 31): uint32 =

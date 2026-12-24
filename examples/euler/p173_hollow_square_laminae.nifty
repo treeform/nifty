@@ -15,5 +15,5 @@ thread main() =
     if maxSum > k:
       let countB = maxSum - k
       if total <= 10000000 - countB:
-        total = total + countB
+        total += countB
   echo "Euler #173 = ", total

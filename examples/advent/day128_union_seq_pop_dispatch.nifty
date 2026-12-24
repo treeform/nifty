@@ -28,13 +28,13 @@ thread main() =
     let op = ops.pop()
     if type(op) == AddOp:
       if acc <= 10000 - op.v:
-        acc = acc + op.v
+        acc += op.v
     elif type(op) == SubOp:
       let nxt = acc - op.v
       if nxt >= -10000:
         acc = nxt
     else:
       if acc >= -1000 and acc <= 1000:
-        acc = acc * op.k
+        acc *= op.k
 
   echo "acc = ", acc

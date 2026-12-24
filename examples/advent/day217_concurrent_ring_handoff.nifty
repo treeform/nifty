@@ -15,21 +15,21 @@ thread node1() =
   for _ in 0 ..< 10:
     let t = ch01.recv()
     var na: 0 .. 10000 = t.acc
-    if na <= 9999: na = na + 1
+    if na <= 9999: na += 1
     ch12.send(Token(t.lap, na))
 
 thread node2() =
   for _ in 0 ..< 10:
     let t = ch12.recv()
     var na: 0 .. 10000 = t.acc
-    if na <= 9998: na = na + 2
+    if na <= 9998: na += 2
     ch23.send(Token(t.lap, na))
 
 thread node3() =
   for _ in 0 ..< 10:
     let t = ch23.recv()
     var na: 0 .. 10000 = t.acc
-    if na <= 9997: na = na + 3
+    if na <= 9997: na += 3
     ch30.send(Token(t.lap, na))
 
 thread main() =

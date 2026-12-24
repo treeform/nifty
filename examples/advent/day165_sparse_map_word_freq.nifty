@@ -20,7 +20,7 @@ thread main() =
   var outStr: string
   for k, v in counts:
     if total <= 1000 - v:
-      total = total + v
+      total += v
     if outStr.len > 0:
       discard outStr.addByte(44)
     discard outStr.add(k)

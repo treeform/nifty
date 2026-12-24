@@ -26,6 +26,6 @@ thread main() =
         dp[c] = best + v
     if r == 0:
       break
-    r = r - 1
+    r -= 1
 
   echo "Euler #67 (20-row) = ", dp[0]

@@ -24,23 +24,23 @@ thread main() =
         # Append '0' (bit 1)
         let m0 = mask bitor 1
         if nxt[m0] <= MaxCnt - ways:
-          nxt[m0] = nxt[m0] + ways
+          nxt[m0] += ways
         # Append '1' (bit 2)
         let m1 = mask bitor 2
         if nxt[m1] <= MaxCnt - ways:
-          nxt[m1] = nxt[m1] + ways
+          nxt[m1] += ways
         # Append 'A' (bit 4)
         let mA = mask bitor 4
         if nxt[mA] <= MaxCnt - ways:
-          nxt[mA] = nxt[mA] + ways
+          nxt[mA] += ways
         # Append any of the other 13 hex digits
         if ways <= 380000000000000000:
           let other = ways * 13
           if other <= MaxCnt and nxt[mask] <= MaxCnt - other:
-            nxt[mask] = nxt[mask] + other
+            nxt[mask] += other
     dp = nxt
     let good = dp[7]
     if total <= MaxCnt - good:
-      total = total + good
+      total += good
 
   echo "Euler #162 = ", total

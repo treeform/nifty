@@ -17,10 +17,10 @@ thread main() =
     elif b == 82:  # 'R'
       dir = (dir + 1) bitand 3
     elif b == 70:  # 'F'
-      if dir == 0 and y > 0: y = y - 1
-      elif dir == 1 and x < 31: x = x + 1
-      elif dir == 2 and y < 31: y = y + 1
-      elif dir == 3 and x > 0: x = x - 1
+      if dir == 0 and y > 0: y -= 1
+      elif dir == 1 and x < 31: x += 1
+      elif dir == 2 and y < 31: y += 1
+      elif dir == 3 and x > 0: x -= 1
       visited.incl(y * 32 + x)
 
   echo "end=(", x, ",", y, ") unique=", visited.len

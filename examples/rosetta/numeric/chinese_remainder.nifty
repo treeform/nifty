@@ -53,5 +53,5 @@ thread main() =
       if a[i] <= 100 and inv <= 100 and p <= 100:
         let term = a[i] * inv * p
         if total <= 1000000 - term:
-          total = total + term
+          total += term
   echo "CRT solution = ", total % prod

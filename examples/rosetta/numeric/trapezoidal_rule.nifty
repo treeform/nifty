@@ -11,6 +11,6 @@ thread main() =
   var acc: float64 = 0.5 * (integrand(0.0) + integrand(1.0))
   for i in 1 ..< Panels:
     let x = float64(i) * h
-    acc = acc + integrand(x)
+    acc += integrand(x)
   let piEst = acc * h
   echo "pi*1000000 = ", (piEst * 1000000.0 + 0.5).toInt

@@ -14,8 +14,8 @@ thread workerAtoB() =
     with lockA:
       with lockB:
         if acctA >= 3 and acctB <= 9997:
-          acctA = acctA - 3
-          acctB = acctB + 3
+          acctA -= 3
+          acctB += 3
   done.send(1)
 
 thread workerBtoA() =
@@ -23,8 +23,8 @@ thread workerBtoA() =
     with lockA:
       with lockB:
         if acctB >= 1 and acctA <= 9999:
-          acctB = acctB - 1
-          acctA = acctA + 1
+          acctB -= 1
+          acctA += 1
   done.send(1)
 
 thread main() =

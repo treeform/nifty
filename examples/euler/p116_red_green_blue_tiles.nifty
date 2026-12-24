@@ -14,7 +14,7 @@ func countWays(tileLen: 2 .. 4): 0 .. 100000000000 =
     if n >= tileLen:
       let add = dp[n - tileLen]
       if w <= 100000000000 - add:
-        w = w + add
+        w += add
     dp[n] = w
   # Exclude the all-grey tiling
   if dp[RowLen] >= 1:

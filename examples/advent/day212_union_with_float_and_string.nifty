@@ -33,12 +33,12 @@ thread main() =
   while vals.len > 0 max 8:
     let v = vals.pop()
     if type(v) == NumVal:
-      fSum = fSum + v.x
+      fSum += v.x
     elif type(v) == FlagVal:
       if v.b and trues < 10:
-        trues = trues + 1
+        trues += 1
     else:
       if v.s.len <= 1000 - strBytes:
-        strBytes = strBytes + v.s.len
+        strBytes += v.s.len
 
   echo "fSum*100=", (fSum * 100.0 + 0.5).toInt, " strBytes=", strBytes, " trues=", trues

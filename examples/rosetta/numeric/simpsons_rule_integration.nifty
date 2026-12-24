@@ -9,9 +9,9 @@ func simpsonCube(a: float64, b: float64, n: 2 .. 2000): float64 =
     let x = a + float64(i) * h
     let fx = x * x * x
     if (i % 2) == 1:
-      acc = acc + 4.0 * fx
+      acc += 4.0 * fx
     else:
-      acc = acc + 2.0 * fx
+      acc += 2.0 * fx
   return acc * h / 3.0
 
 func simpsonInv(a: float64, b: float64, n: 2 .. 4000): float64 =
@@ -21,9 +21,9 @@ func simpsonInv(a: float64, b: float64, n: 2 .. 4000): float64 =
     let x = a + float64(i) * h
     let fx = 1.0 / x
     if (i % 2) == 1:
-      acc = acc + 4.0 * fx
+      acc += 4.0 * fx
     else:
-      acc = acc + 2.0 * fx
+      acc += 2.0 * fx
   return acc * h / 3.0
 
 thread main() =

@@ -20,7 +20,7 @@ thread main() =
         while j > 0 max N:
           if j < buckets[b].len and buckets[b][j - 1] > buckets[b][j]:
             swap(buckets[b][j - 1], buckets[b][j])
-            j = j - 1
+            j -= 1
           else:
             break
     for i in 0 ..< buckets[b].len:

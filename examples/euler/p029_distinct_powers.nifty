@@ -9,7 +9,7 @@ proc appendInt(s: var string[24], n: 0 .. 1000) =
     discard buf.push(0)
   while x > 0 max 8:
     discard buf.push(x % 10)
-    x = x / 10
+    x /= 10
   while buf.len > 0 max 8:
     let d = buf.pop()
     if s.len < 24:

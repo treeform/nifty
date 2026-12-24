@@ -16,13 +16,13 @@ func letters(n: 1 .. 1000): 0 .. 50 =
   if rem >= 100:
     let h = rem / 100
     total = total + ones[h] + 7  # "...hundred"
-    rem = rem % 100
+    rem %= 100
     if rem > 0:
-      total = total + 3          # "and"
+      total += 3          # "and"
   if rem >= 20:
     total = total + tens[rem / 10] + ones[rem % 10]
   else:
-    total = total + ones[rem]
+    total += ones[rem]
   return total
 
 thread main() =
@@ -30,5 +30,5 @@ thread main() =
   for n in 1 .. 1000:
     let c = letters(n)
     if total <= 100000 - c:
-      total = total + c
+      total += c
   echo "Euler #17 = ", total

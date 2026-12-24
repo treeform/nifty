@@ -28,7 +28,7 @@ thread main() =
     if perim > MaxPerim:
       break
     if sumPerim <= 2000000000 - perim:
-      sumPerim = sumPerim + perim
+      sumPerim += perim
     let xNext = 4 * xCurr - xPrev
     if xNext < 0 or xNext > 2000000000:
       break

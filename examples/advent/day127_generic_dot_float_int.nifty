@@ -11,7 +11,7 @@ func lastVal(a: array[$N, $T]): $T =
 func sumFloat(a: array[$N, $T]): $T =
   var acc: $T = a[0]
   for i in 1 ..< $N:
-    acc = acc + a[i]
+    acc += a[i]
   return acc
 
 thread main() =

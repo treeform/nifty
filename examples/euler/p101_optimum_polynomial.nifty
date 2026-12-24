@@ -14,7 +14,7 @@ func evalU(n: 1 .. 11): 0 .. 100000000000 =
   for k in 0 .. Deg:
     if k % 2 == 0:
       if acc <= 100000000000 - p:
-        acc = acc + p
+        acc += p
     else:
       let nxt = acc - p
       if nxt >= -100000000000:
@@ -50,6 +50,6 @@ thread main() =
         if nf >= -100000000000 and nf <= 100000000000:
           fit = nf
     if fit >= 0 and sumFits <= 100000000000 - fit:
-      sumFits = sumFits + fit
+      sumFits += fit
 
   echo "Euler #101 = ", sumFits

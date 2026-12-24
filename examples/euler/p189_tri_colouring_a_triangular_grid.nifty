@@ -40,7 +40,7 @@ thread main() =
           if c != oldCol:
             let nm = baseMask + c * pPos
             if nm >= 0 and nm < MAX_ST and nxt[nm] <= MAX_V - cur:
-              nxt[nm] = nxt[nm] + cur
+              nxt[nm] += cur
       dp = nxt
 
     # Step B: expand from r down-triangles to (r + 1) up-triangles of row (r + 1).
@@ -59,7 +59,7 @@ thread main() =
         if c != dLast:
           let nm = mask + c * pNewPos
           if nm < MAX_ST and nxtB[nm] <= MAX_V - cur:
-            nxtB[nm] = nxtB[nm] + cur
+            nxtB[nm] += cur
     dp = nxtB
     curLen = pow3[r + 1]
 
@@ -83,13 +83,13 @@ thread main() =
           if c != rightDown and c != leftDown:
             let nm = baseMask + c * pPos
             if nm >= 0 and nm < MAX_ST and nxtC[nm] <= MAX_V - cur:
-              nxtC[nm] = nxtC[nm] + cur
+              nxtC[nm] += cur
       dp = nxtC
-      if pos > 0: pos = pos - 1
+      if pos > 0: pos -= 1
 
   var total: 0 .. MAX_V = 0
   for mask in 0 ..< MAX_ST:
     if total <= MAX_V - dp[mask]:
-      total = total + dp[mask]
+      total += dp[mask]
 
   echo "Euler #189 = ", total

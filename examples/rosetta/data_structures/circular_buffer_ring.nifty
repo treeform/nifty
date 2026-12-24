@@ -11,7 +11,7 @@ proc ringPushOverwrite(r: var Ring4, val: 0 .. 100) =
   if r.count < 4:
     let pos = (r.head + r.count) bitand 3
     r.buf[pos] = val
-    r.count = r.count + 1
+    r.count += 1
   else:
     r.buf[r.head] = val
     r.head = (r.head + 1) bitand 3
@@ -21,7 +21,7 @@ proc ringPop(r: var Ring4): -1 .. 100 =
     return -1
   let v = r.buf[r.head]
   r.head = (r.head + 1) bitand 3
-  r.count = r.count - 1
+  r.count -= 1
   return v
 
 thread main() =

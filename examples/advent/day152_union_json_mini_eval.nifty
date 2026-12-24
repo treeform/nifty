@@ -52,7 +52,7 @@ proc evalProg(prog: seq[Instr]): Val =
         else:
           discard stack.push(VBool(false))
     if pc < 64:
-      pc = pc + 1
+      pc += 1
     else:
       break
   if stack.len > 0:

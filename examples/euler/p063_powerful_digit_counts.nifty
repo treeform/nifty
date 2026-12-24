@@ -18,7 +18,7 @@ thread main() =
         carry = prod / 10
       if carry > 0 and size < MaxD:
         digits[size] = carry
-        size = size + 1
+        size += 1
       if size == n and count < 200:
-        count = count + 1
+        count += 1
   echo "Euler #63 = ", count

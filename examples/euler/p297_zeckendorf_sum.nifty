@@ -38,24 +38,24 @@ thread main() =
   var idx: 0 .. 89 = countF
   while rem > 0 max 90:
     while idx > 1 and fib[idx] > rem max 90:
-      idx = idx - 1
+      idx -= 1
     let f = fib[idx]
     if f <= rem:
       # Numbers in [0 .. f - 1] contribute sumBelow[idx] + extraTerms * f
       let sb = sumBelow[idx]
       if total <= MaxSum - sb:
-        total = total + sb
+        total += sb
       if f <= 100000000000000000:
         let addExtra = extraTerms * f
         if total <= MaxSum - addExtra:
-          total = total + addExtra
-      rem = rem - f
+          total += addExtra
+      rem -= f
       if extraTerms < 90:
-        extraTerms = extraTerms + 1
+        extraTerms += 1
     else:
       break
   # Include the final number rem == 0 (which has extraTerms terms)
   if total <= MaxSum - extraTerms:
-    total = total + extraTerms
+    total += extraTerms
 
   echo "Euler #297 = ", total

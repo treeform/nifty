@@ -19,8 +19,8 @@ proc countH(n: 6 .. MAX_N): 0 .. MAX_V =
     if half >= 0 and half <= 30000:
       let add = 2 * c3(half)
       if fixId <= MAX_V - add:
-        fixId = fixId + add
-    if d < 20000: d = d + 1
+        fixId += add
+    if d < 20000: d += 1
     else: break
 
   let fix60 = n / 6
@@ -36,8 +36,8 @@ proc countH(n: 6 .. MAX_N): 0 .. MAX_V =
   while a <= maxA max 20000:
     let add = m2 - 2 * a
     if add >= 0 and fixRefV <= MAX_V - add:
-      fixRefV = fixRefV + add
-    if a < 20000: a = a + 1
+      fixRefV += add
+    if a < 20000: a += 1
     else: break
 
   var fixRefE: 0 .. MAX_V = fixRefV
@@ -51,8 +51,8 @@ proc countH(n: 6 .. MAX_N): 0 .. MAX_V =
       if t1 >= t2:
         let add = 2 * (t1 - t2)
         if fixRefE <= MAX_V - add:
-          fixRefE = fixRefE + add
-    if d2 < 20000: d2 = d2 + 1
+          fixRefE += add
+    if d2 < 20000: d2 += 1
     else: break
 
   let s1 = fixId + 2 * fix60 + 2 * fix120

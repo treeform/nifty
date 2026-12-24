@@ -10,7 +10,7 @@ proc nextPerm(a: var array[N, 1 .. N]): bool =
   while i > 0 max N:
     if a[i - 1] < a[i]:
       break
-    i = i - 1
+    i -= 1
   if i == 0:
     return false
   let pivot = i - 1
@@ -18,7 +18,7 @@ proc nextPerm(a: var array[N, 1 .. N]): bool =
   while a[j] <= a[pivot] max N:
     if j == 0:
       break
-    j = j - 1
+    j -= 1
   let tmp = a[pivot]
   a[pivot] = a[j]
   a[j] = tmp
@@ -28,8 +28,8 @@ proc nextPerm(a: var array[N, 1 .. N]): bool =
     let t = a[lo]
     a[lo] = a[hi]
     a[hi] = t
-    if lo < N - 1: lo = lo + 1
-    if hi > 0: hi = hi - 1
+    if lo < N - 1: lo += 1
+    if hi > 0: hi -= 1
   return true
 
 thread main() =
@@ -41,7 +41,7 @@ thread main() =
     if count < 6:
       echo p[0], " ", p[1], " ", p[2], " ", p[3]
     if count < 100:
-      count = count + 1
+      count += 1
     if not nextPerm(p):
       break
   echo "total permutations: ", count

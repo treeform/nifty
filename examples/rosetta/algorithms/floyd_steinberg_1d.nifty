@@ -18,7 +18,7 @@ thread main() =
       quant = 255
       outBits[i] = 1
       if ones < N:
-        ones = ones + 1
+        ones += 1
     let err = oldVal - quant
     if i + 1 < N:
       let nxt = buf[i + 1] + err

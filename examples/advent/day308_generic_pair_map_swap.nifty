@@ -4,7 +4,7 @@
 func dotProdFloat(a: array[$N, $T], b: array[$N, $T]): $T =
   var acc: $T = a[0] * b[0]
   for i in 1 ..< $N:
-    acc = acc + a[i] * b[i]
+    acc += a[i] * b[i]
   return acc
 
 func maxElem(xs: array[$N, $T]): $T =
@@ -20,8 +20,8 @@ proc revArray(xs: var array[$N, $T]) =
   while lo < hi max $N:
     if lo < $N and hi < $N:
       swap(xs[lo], xs[hi])
-    if lo < $N: lo = lo + 1
-    if hi > 0: hi = hi - 1
+    if lo < $N: lo += 1
+    if hi > 0: hi -= 1
     else: break
 
 thread main() =

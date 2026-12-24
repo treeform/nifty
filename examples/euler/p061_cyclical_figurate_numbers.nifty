@@ -67,14 +67,14 @@ thread main() =
                   var s: 0 .. 100000 = 0
                   for p in 0 ..< 6:
                     if s <= 100000 - pathVal[p]:
-                      s = s + pathVal[p]
+                      s += pathVal[p]
                   answer = s
                   break
               else:
                 pathVal[depth] = cand
                 pathKind[depth] = k
                 usedMask = usedMask bitor bit
-                depth = depth + 1
+                depth += 1
                 iterKind[depth] = 0
                 iterIdx[depth] = 0
                 advanced = true
@@ -82,12 +82,12 @@ thread main() =
           if answer != 0 or advanced:
             break
         if iterKind[depth] < 6:
-          iterKind[depth] = iterKind[depth] + 1
+          iterKind[depth] += 1
         iterIdx[depth] = 0
       if answer != 0:
         break
       if not advanced and depth >= 1:
-        depth = depth - 1
+        depth -= 1
         if depth >= 1:
           let pk = pathKind[depth]
           usedMask = usedMask bitxor (1 shl pk)

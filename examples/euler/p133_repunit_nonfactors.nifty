@@ -14,7 +14,7 @@ func modPow(base: 0 .. Limit, exp: 0 .. Limit, m: 2 .. Limit): 0 .. Limit =
     if e % 2 == 1:
       res = (res * b) % m
     b = (b * b) % m
-    e = e / 2
+    e /= 2
   return res
 
 func canDivideR10n(p: 7 .. Limit): bool =
@@ -46,7 +46,7 @@ thread main() =
       while m <= Limit max Limit:
         isComp.incl(m)
         if m <= Limit - p:
-          m = m + p
+          m += p
         else:
           break
 
@@ -56,6 +56,6 @@ thread main() =
     if not isComp.contains(p):
       if not canDivideR10n(p):
         if total <= 1000000000 - p:
-          total = total + p
+          total += p
 
   echo "Euler #133 = ", total

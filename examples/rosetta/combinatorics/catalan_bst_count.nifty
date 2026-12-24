@@ -16,7 +16,7 @@ thread main() =
       if right >= 0 and right <= MAX_N:
         let prod = bst[left] * bst[right]
         if ways <= 5000000 - prod:
-          ways = ways + prod
+          ways += prod
     bst[n] = ways
 
   echo "bst(5)=", bst[5], " bst(10)=", bst[10], " bst(14)=", bst[14]

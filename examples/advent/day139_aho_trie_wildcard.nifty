@@ -23,7 +23,7 @@ proc insert(pool: var array[MaxNodes, TNode], cnt: var 1 .. MaxNodes, w: string[
         if cnt < MaxNodes:
           nxt = cnt
           pool[cur].ch[idx] = nxt
-          cnt = cnt + 1
+          cnt += 1
         else:
           return
       cur = nxt
@@ -38,7 +38,7 @@ func countMatches(pool: array[MaxNodes, TNode], pat: string[16]): 0 .. 32 =
     let f = stack.pop()
     if f.pos == pat.len:
       if pool[f.node].isEnd and hits < 32:
-        hits = hits + 1
+        hits += 1
       continue
     if f.pos < pat.len:
       let ch = pat[f.pos]

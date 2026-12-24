@@ -12,7 +12,7 @@ proc isPrime(n: 2 .. MAX_P): bool =
   while d * d <= n max 6000:
     if n % d == 0 or n % (d + 2) == 0:
       return false
-    if d <= 29994: d = d + 6
+    if d <= 29994: d += 6
     else: break
   return true
 
@@ -52,7 +52,7 @@ thread main() =
             let q = tmp / d
             if q >= 1: tmp = q
             else: break
-        if d < 30000: d = d + 1
+        if d < 30000: d += 1
         else: break
       if isPrim and tmp > 1:
         let exp = pm1 / tmp
@@ -61,7 +61,7 @@ thread main() =
       if isPrim:
         foundP = p
         break
-    if p <= 730000000: p = p + 100000
+    if p <= 730000000: p += 100000
     else: break
 
   if foundP > 1:

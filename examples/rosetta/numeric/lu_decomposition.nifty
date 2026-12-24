@@ -19,12 +19,12 @@ thread main() =
     for j in i ..< N:
       var s: float64 = 0.0
       for k in 0 ..< i:
-        s = s + l[i][k] * u[k][j]
+        s += l[i][k] * u[k][j]
       u[i][j] = a[i][j] - s
     for j in i + 1 ..< N:
       var s: float64 = 0.0
       for k in 0 ..< i:
-        s = s + l[j][k] * u[k][i]
+        s += l[j][k] * u[k][i]
       if u[i][i] != 0.0:
         l[j][i] = (a[j][i] - s) / u[i][i]
 
@@ -34,7 +34,7 @@ thread main() =
     var r1: float64 = 0.0
     var r2: float64 = 0.0
     for k in 0 ..< N:
-      r0 = r0 + l[i][k] * u[k][0]
-      r1 = r1 + l[i][k] * u[k][1]
-      r2 = r2 + l[i][k] * u[k][2]
+      r0 += l[i][k] * u[k][0]
+      r1 += l[i][k] * u[k][1]
+      r2 += l[i][k] * u[k][2]
     echo (r0 + 0.0001).toInt, " ", (r1 + 0.0001).toInt, " ", (r2 + 0.0001).toInt

@@ -10,7 +10,7 @@ func isPandigital9(n: 100000000 .. 999999999): bool =
     if d == 0 or used.contains(d):
       return false
     used.incl(d)
-    x = x / 10
+    x /= 10
   return true
 
 thread main() =

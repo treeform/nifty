@@ -34,6 +34,6 @@ thread main() =
     nKeys = sharedMap.len
     for k, v in sharedMap:
       if total <= 100000 - v:
-        total = total + v
+        total += v
 
   echo "keys=", nKeys, " total=", total

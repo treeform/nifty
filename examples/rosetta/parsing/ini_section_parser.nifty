@@ -18,7 +18,7 @@ thread main() =
       if endPos < ini.len and ini[endPos] == '\n':
         break
       if endPos < 256:
-        endPos = endPos + 1
+        endPos += 1
       else:
         break
 
@@ -26,10 +26,10 @@ thread main() =
       let first = ini[pos]
       if first == '#' or first == ';':
         if comments < 32:
-          comments = comments + 1
+          comments += 1
       elif first == '[':
         if sections < 32:
-          sections = sections + 1
+          sections += 1
       else:
         # Look for '=' in [pos ..< endPos]
         var eqPos: -1 .. 256 = -1
@@ -39,12 +39,12 @@ thread main() =
             eqPos = k
             break
           if k < 256:
-            k = k + 1
+            k += 1
           else:
             break
         if eqPos >= 0:
           if pairs < 64:
-            pairs = pairs + 1
+            pairs += 1
           # Check if key is "port" (length 4, starts with 'p','o','r')
           if eqPos < 256 and eqPos - pos == 4 and pos + 2 < ini.len and ini[pos] == 'p' and ini[pos + 1] == 'o' and ini[pos + 2] == 'r':
             var acc: 0 .. 65535 = 0
@@ -57,7 +57,7 @@ thread main() =
                   if acc <= 6550:
                     acc = acc * 10 + d
               if dIdx < 256:
-                dIdx = dIdx + 1
+                dIdx += 1
               else:
                 break
             portVal = acc

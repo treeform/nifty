@@ -14,7 +14,7 @@ thread main() =
     discard scratch[3].add("delta")
     for i in 0 ..< 4:
       if scratch[i].len <= 1000 - sum1:
-        sum1 = sum1 + scratch[i].len
+        sum1 += scratch[i].len
 
   block:
     var scratch: array[4, string]
@@ -24,6 +24,6 @@ thread main() =
     discard scratch[3].add("four")
     for i in 0 ..< 4:
       if scratch[i].len <= 1000 - sum2:
-        sum2 = sum2 + scratch[i].len
+        sum2 += scratch[i].len
 
   echo "block1=", sum1, " block2=", sum2

@@ -16,7 +16,7 @@ proc segBuild(tree: var array[2 * N, -1000000 .. 1000000], vals: array[N, -10000
     else:
       tree[i] = b
     if i > 1:
-      i = i - 1
+      i -= 1
     else:
       break
 
@@ -43,14 +43,14 @@ proc segQueryMin(tree: array[2 * N, -1000000 .. 1000000], left: 0 .. N, right: 0
       if l < 2 * N and tree[l] < res:
         res = tree[l]
       if l < 2 * N:
-        l = l + 1
+        l += 1
     if (r bitand 1) == 1:
       if r >= 1:
-        r = r - 1
+        r -= 1
         if r < 2 * N and tree[r] < res:
           res = tree[r]
-    l = l / 2
-    r = r / 2
+    l /= 2
+    r /= 2
   return res
 
 thread main() =

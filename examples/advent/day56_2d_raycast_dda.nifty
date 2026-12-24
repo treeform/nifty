@@ -30,12 +30,12 @@ thread main() =
 
   for step in 0 ..< 20:
     if sideX < sideY:
-      sideX = sideX + deltaX
-      if mapX + 1 < N: mapX = mapX + 1
+      sideX += deltaX
+      if mapX + 1 < N: mapX += 1
       hitSide = 0
     else:
-      sideY = sideY + deltaY
-      if mapY + 1 < N: mapY = mapY + 1
+      sideY += deltaY
+      if mapY + 1 < N: mapY += 1
       hitSide = 1
     if world[mapY][mapX] == 1:
       break

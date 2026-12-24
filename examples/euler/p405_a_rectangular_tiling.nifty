@@ -35,7 +35,7 @@ thread main() =
     if kModPhi % 16 == 0:
       break
     if kModPhi <= PHI17 - mod17_6:
-      kModPhi = kModPhi + mod17_6
+      kModPhi += mod17_6
 
   let p2 = powMod(2, kModPhi, MOD17)
   let p4 = (p2 * p2) % MOD17

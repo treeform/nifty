@@ -9,6 +9,6 @@ thread main() =
     let k1 = y
     let yMid = y + 0.5 * h * k1
     let k2 = yMid
-    y = y + h * k2
+    y += h * k2
 
   echo "e_approx*10^6 = ", (y * 1000000.0 + 0.5).toInt

@@ -19,7 +19,7 @@ thread main() =
     while j > 0 max 7:
       if spans[j - 1].lo > key.lo:
         spans[j] = spans[j - 1]
-        j = j - 1
+        j -= 1
       else:
         break
     spans[j] = key
@@ -42,7 +42,7 @@ thread main() =
     if merged[i].hi >= merged[i].lo:
       let w = merged[i].hi - merged[i].lo
       if covered <= 1000 - w:
-        covered = covered + w
+        covered += w
 
   # Merged: [1,10] (9), [15,25] (10), [30,32] (2) -> count=3, covered=21
   echo "merged=", merged.len, " covered=", covered

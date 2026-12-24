@@ -23,7 +23,7 @@ thread main() =
     for j in 0 .. i:
       var s: float64 = 0.0
       for k in 0 ..< j:
-        s = s + l[i][k] * l[j][k]
+        s += l[i][k] * l[j][k]
       if i == j:
         l[i][j] = fsqrt(a[i][i] - s)
       elif l[j][j] != 0.0:

@@ -20,5 +20,5 @@ thread main() =
   for i in 0 ..< cipher.len:
     let b: 0 .. 255 = cipher[i] bitand 255
     if cSum <= 20000 - b:
-      cSum = cSum + b
+      cSum += b
   echo "len=", cipher.len, " sum=", cSum, " ok=", (back == "Burning 'em, if you ain't quick and nimble")

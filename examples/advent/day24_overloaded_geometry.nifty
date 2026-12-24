@@ -32,5 +32,5 @@ thread main() =
   var total: float64 = 0.0
   for i in 0 ..< shapes.len:
     let sh = shapes[i]
-    total = total + area(sh)
+    total += area(sh)
   echo "total area*100 = ", (total * 100.0 + 0.5).toInt

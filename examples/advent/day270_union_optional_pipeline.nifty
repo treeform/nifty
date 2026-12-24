@@ -26,11 +26,11 @@ thread main() =
   for i in 0 .. 5:
     let res = parseStep(inputs[i])
     if not res.ok:
-      if noneCnt < 20: noneCnt = noneCnt + 1
+      if noneCnt < 20: noneCnt += 1
     elif type(res) == OkVal:
       if okSum <= 5000 - res.value:
-        okSum = okSum + res.value
+        okSum += res.value
     else:
-      if errCnt < 20: errCnt = errCnt + 1
+      if errCnt < 20: errCnt += 1
 
   echo "okSum=", okSum, " errs=", errCnt, " nones=", noneCnt

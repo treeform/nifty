@@ -14,8 +14,8 @@ func isPandigital3(a, b, c: 1 .. 10000): bool =
         return false
       used.incl(d)
       if totalDigits < 20:
-        totalDigits = totalDigits + 1
-      x = x / 10
+        totalDigits += 1
+      x /= 10
   return totalDigits == 9
 
 thread main() =
@@ -29,7 +29,7 @@ thread main() =
       if p < 10000 and isPandigital3(a, b, p) and not seen.contains(p):
         seen.incl(p)
         if total <= 1000000 - p:
-          total = total + p
+          total += p
 
   # 2-digit * 3-digit = 4-digit
   for a in 12 .. 98:
@@ -38,6 +38,6 @@ thread main() =
       if p < 10000 and isPandigital3(a, b, p) and not seen.contains(p):
         seen.incl(p)
         if total <= 1000000 - p:
-          total = total + p
+          total += p
 
   echo "Euler #32 = ", total

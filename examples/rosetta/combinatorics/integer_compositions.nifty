@@ -16,17 +16,17 @@ thread main() =
     for cut in 0 ..< N - 1:
       if ((mask shr cut) bitand 1) == 1:
         if sumParts <= N - curPart:
-          sumParts = sumParts + curPart
-        if parts < N: parts = parts + 1
+          sumParts += curPart
+        if parts < N: parts += 1
         curPart = 1
       else:
-        if curPart < N: curPart = curPart + 1
+        if curPart < N: curPart += 1
     if sumParts <= N - curPart:
-      sumParts = sumParts + curPart
-    if parts < N: parts = parts + 1
+      sumParts += curPart
+    if parts < N: parts += 1
     if sumParts == N and verified < Masks:
-      verified = verified + 1
+      verified += 1
     if totalParts <= 500 - parts:
-      totalParts = totalParts + parts
+      totalParts += parts
 
   echo "compositions(", N, ")=", verified, " totalParts=", totalParts

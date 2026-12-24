@@ -28,9 +28,9 @@ proc writeBits(w: var BitWriter, value: 0 .. 63, width: 1 .. 16) =
     if w.bitPos == 31:
       w.bitPos = 0
       if w.wordIdx < 7:
-        w.wordIdx = w.wordIdx + 1
+        w.wordIdx += 1
     else:
-      w.bitPos = w.bitPos + 1
+      w.bitPos += 1
 
 proc readBits(r: var BitReader, width: 1 .. 16): 0 .. 65535 =
   var acc: 0 .. 65535 = 0
@@ -40,9 +40,9 @@ proc readBits(r: var BitReader, width: 1 .. 16): 0 .. 65535 =
     if r.bitPos == 31:
       r.bitPos = 0
       if r.wordIdx < 7:
-        r.wordIdx = r.wordIdx + 1
+        r.wordIdx += 1
     else:
-      r.bitPos = r.bitPos + 1
+      r.bitPos += 1
   return acc
 
 thread main() =
@@ -68,9 +68,9 @@ thread main() =
     let c = readBits(reader, 5)
     let v = readBits(reader, 6)
     if t == recs[i].tag and c == recs[i].cnt and v == recs[i].val and matched < 5:
-      matched = matched + 1
+      matched += 1
     let term = t * 100 + c * 10 + v
     if checksum <= 1000000 - term:
-      checksum = checksum + term
+      checksum += term
 
   echo "matched=", matched, "/5 words=", writer.wordIdx + 1, " checksum=", checksum

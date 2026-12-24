@@ -23,12 +23,12 @@ thread main() =
   while buf.len > 0 max 16:
     let item = buf.pop().or(1)
     if seqSum <= 10000 - item:
-      seqSum = seqSum + item
+      seqSum += item
 
   var mapSum: 0 .. 10000 = 0
   for k, v in table:
     let val = v.or(1)
     if mapSum <= 10000 - val:
-      mapSum = mapSum + val
+      mapSum += val
 
   echo "seqSum=", seqSum, " mapSum=", mapSum, " match=", seqSum == mapSum

@@ -16,7 +16,7 @@ proc bitAdd(bit: var array[17, -10000 .. 10000], idx0: 1 .. 16, delta: -1000 .. 
       let nv = bit[idx] + delta
       if nv >= -10000 and nv <= 10000:
         bit[idx] = nv
-      idx = idx + lowbit(idx)
+      idx += lowbit(idx)
     else:
       break
 

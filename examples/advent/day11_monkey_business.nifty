@@ -39,20 +39,20 @@ thread main() =
       while monkeys[m].items.len > 0 max 32:
         let item = monkeys[m].items.pop()
         if monkeys[m].inspected < 10000:
-          monkeys[m].inspected = monkeys[m].inspected + 1
+          monkeys[m].inspected += 1
         var worry: 0 .. 1000000 = item
         if monkeys[m].opKind == 0:
           let arg = monkeys[m].opArg
           if worry <= 1000000 - arg:
-            worry = worry + arg
+            worry += arg
         elif monkeys[m].opKind == 1:
           let arg = monkeys[m].opArg
           if worry <= 10000:
-            worry = worry * arg
+            worry *= arg
         else:
           if worry <= 1000:
-            worry = worry * worry
-        worry = worry / 3
+            worry *= worry
+        worry /= 3
         var target: 0 .. 3 = monkeys[m].ifFalse
         if worry % monkeys[m].divBy == 0:
           target = monkeys[m].ifTrue

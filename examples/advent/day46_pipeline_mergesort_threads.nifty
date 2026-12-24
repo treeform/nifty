@@ -40,10 +40,10 @@ thread main() =
   for step in 0 ..< 8:
     if ia < 4 and (ib == 4 or a[ia] <= b[ib]):
       discard merged.push(a[ia])
-      ia = ia + 1
+      ia += 1
     elif ib < 4:
       discard merged.push(b[ib])
-      ib = ib + 1
+      ib += 1
 
   for i in 0 ..< merged.len:
     echo merged[i]

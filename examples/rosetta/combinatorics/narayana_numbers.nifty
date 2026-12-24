@@ -28,7 +28,7 @@ thread main() =
       if a <= 1000 and b <= 1000:
         let nar = (a * b) / n
         if rowSum <= MAX_V - nar:
-          rowSum = rowSum + nar
+          rowSum += nar
         if n == 8 and k == 4:
           n84 = nar
     let catN = binom[2 * n][n] / (n + 1)

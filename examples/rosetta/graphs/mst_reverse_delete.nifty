@@ -24,11 +24,11 @@ func isConnected(edges: array[E, WEdge], alive: array[E, bool]): bool =
         if e.u == u and not vis.contains(e.v):
           vis.incl(e.v)
           discard q.push(e.v)
-          if cnt < N: cnt = cnt + 1
+          if cnt < N: cnt += 1
         elif e.v == u and not vis.contains(e.u):
           vis.incl(e.u)
           discard q.push(e.u)
-          if cnt < N: cnt = cnt + 1
+          if cnt < N: cnt += 1
   return cnt == N
 
 thread main() =
@@ -58,8 +58,8 @@ thread main() =
   for i in 0 ..< E:
     if alive[i]:
       if mstWeight <= 1000 - edges[i].w:
-        mstWeight = mstWeight + edges[i].w
+        mstWeight += edges[i].w
       if kept < E:
-        kept = kept + 1
+        kept += 1
 
   echo "Reverse-Delete MST weight=", mstWeight, " edges=", kept

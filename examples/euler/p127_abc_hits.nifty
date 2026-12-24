@@ -27,21 +27,21 @@ thread main() =
         let prod = rad[m] * p
         if prod <= LIM:
           rad[m] = prod
-        m = m + p
+        m += p
 
   # Counting sort indices 1..LIM-1 by rad[i]
   var bucket: array[LIM + 1, 0 .. LIM]
   for i in 1 ..< LIM:
     let r = rad[i]
     if bucket[r] < LIM:
-      bucket[r] = bucket[r] + 1
+      bucket[r] += 1
 
   var offset: array[LIM + 1, 0 .. LIM]
   var acc: 0 .. LIM = 0
   for r in 1 .. LIM:
     offset[r] = acc
     if acc <= LIM - bucket[r]:
-      acc = acc + bucket[r]
+      acc += bucket[r]
 
   var byRad: array[LIM, 1 .. LIM - 1]
   for i in 1 ..< LIM:
@@ -74,8 +74,8 @@ thread main() =
             if rac <= c / rb and rac * rb < c:
               if gcd(a, c) == 1:
                 if totalC <= 1000000000 - c:
-                  totalC = totalC + c
-      if idx < LIM: idx = idx + 1
+                  totalC += c
+      if idx < LIM: idx += 1
       else: break
 
   echo "Euler #127 = ", totalC

@@ -22,7 +22,7 @@ thread main() =
     if k <= lastK:
       ordered = false
     lastK = k
-    if sumK <= 1000 - k: sumK = sumK + k
-    if sumV <= 10000 - v: sumV = sumV + v
+    if sumK <= 1000 - k: sumK += k
+    if sumV <= 10000 - v: sumV += v
 
   echo "len=", m.len, " has8=", m.contains(8), " has12=", m.contains(12), " ord=", ordered, " sumK=", sumK, " sumV=", sumV

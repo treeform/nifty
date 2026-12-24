@@ -25,17 +25,17 @@ proc matchRegex(pat: string, txt: string): bool =
         let nxt = pat[pi + 1]
         if nxt == '*':
           q = 1
-          pi = pi + 1
+          pi += 1
         elif nxt == '+':
           q = 2
-          pi = pi + 1
+          pi += 1
         elif nxt == '?':
           q = 3
-          pi = pi + 1
+          pi += 1
       toks[nTok] = Token(c, q)
-      nTok = nTok + 1
+      nTok += 1
     if pi < 64:
-      pi = pi + 1
+      pi += 1
     else:
       break
 
@@ -65,7 +65,7 @@ proc matchRegex(pat: string, txt: string): bool =
           while k < m max MAX_TXT:
             if k < txt.len and matchChar(tok.ch, txt[k]):
               dp[t + 1][k + 1] = true
-              k = k + 1
+              k += 1
             else:
               break
         else:
@@ -73,15 +73,15 @@ proc matchRegex(pat: string, txt: string): bool =
           while k < m max MAX_TXT:
             if k < txt.len and matchChar(tok.ch, txt[k]):
               dp[t + 1][k + 1] = true
-              k = k + 1
+              k += 1
             else:
               break
       if j < MAX_TXT:
-        j = j + 1
+        j += 1
       else:
         break
     if t < MAX_TOK:
-      t = t + 1
+      t += 1
     else:
       break
 

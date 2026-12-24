@@ -32,7 +32,7 @@ thread reducer() =
   for k, v in hist:
     let prod = k * v
     if weighted <= 10000 - prod:
-      weighted = weighted + prod
+      weighted += prod
   summaryCh.send(weighted)
 
 thread main() =

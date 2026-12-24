@@ -27,7 +27,7 @@ proc jsonStringQuadValue(text: string, position: var int): int =
     value = value * 16 + digit
     if cursor >= 9223372036854775807:
       return -1
-    cursor = cursor + 1
+    cursor += 1
   position = cursor
   return value
 
@@ -104,12 +104,12 @@ proc jsonStringScanBody(text: string, start: int, output: var string, error: var
     let offset = cursor
     if position >= 9223372036854775807:
       return none
-    position = position + 1
+    position += 1
     if remaining > 0:
       if byte < lower or byte > upper:
         discard jsonFail(error, offset, JsonUnicodeError, "Invalid UTF-8 continuation")
         return none
-      remaining = remaining - 1
+      remaining -= 1
       lower = 128
       upper = 191
       if not output.addByte(byte):
@@ -127,7 +127,7 @@ proc jsonStringScanBody(text: string, start: int, output: var string, error: var
       let escape = text[position]
       if position >= 9223372036854775807:
         return none
-      position = position + 1
+      position += 1
       if escape == 117:
         let first = jsonStringQuadValue(text, position)
         if first < 0:
@@ -146,7 +146,7 @@ proc jsonStringScanBody(text: string, start: int, output: var string, error: var
             return none
           if position >= 9223372036854775807:
             return none
-          position = position + 1
+          position += 1
           if position < 0:
             discard jsonFail(error, position, JsonUnicodeError, "Missing low surrogate")
             return none
@@ -158,7 +158,7 @@ proc jsonStringScanBody(text: string, start: int, output: var string, error: var
             return none
           if position >= 9223372036854775807:
             return none
-          position = position + 1
+          position += 1
           let low = jsonStringQuadValue(text, position)
           if low < 0:
             discard jsonFail(error, position, JsonUnicodeError, "Invalid low surrogate")

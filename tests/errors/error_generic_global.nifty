@@ -1,7 +1,7 @@
 var counter: int
 
 proc tally(data: seq[$N, $T]) =
-  counter = counter + 1
+  counter += 1
 
 thread main() =
   var s: seq[4, 0 .. 9]

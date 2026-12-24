@@ -39,7 +39,7 @@ thread main() =
     while not vis.contains(cur) max 64:
       vis.incl(cur)
       if cycLen < 64:
-        cycLen = cycLen + 1
+        cycLen += 1
       cur = nextState(cur)
     if cycLen >= 1:
       let factor = lucas(cycLen)

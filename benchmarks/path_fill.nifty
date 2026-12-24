@@ -73,7 +73,7 @@ proc fill(pixels: var array[PixelCount, uint8], edges: array[EdgeCount, Edge], p
           clipped = first
         if count < EdgeCount:
           crossings[count] = clipped
-          count = count + 1
+          count += 1
     if count % 2 != 0:
       return false
     for i in 1 ..< EdgeCount:
@@ -82,7 +82,7 @@ proc fill(pixels: var array[PixelCount, uint8], edges: array[EdgeCount, Edge], p
         var j: -1 .. EdgeCount - 2 = i - 1
         while j >= 0 and crossings[j] > key:
           crossings[j + 1] = crossings[j]
-          j = j - 1
+          j -= 1
         crossings[j + 1] = key
     for pair in 0 ..< EdgeCount / 2:
       if pair * 2 + 1 < count:
@@ -95,9 +95,9 @@ proc fill(pixels: var array[PixelCount, uint8], edges: array[EdgeCount, Edge], p
           for column in first .. last:
             var amount = 4
             if column == first:
-              amount = amount - left % 4
+              amount -= left % 4
             if column == last:
-              amount = amount - (3 - (right - 1) % 4)
+              amount -= (3 - (right - 1) % 4)
             let pixel = (row / 4) * ImageSize + column
             if pixel >= 0 and pixel < PixelCount:
               if amount > 0 and amount <= 4:

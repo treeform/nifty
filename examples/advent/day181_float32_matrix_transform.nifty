@@ -15,7 +15,7 @@ proc mulMat(a: Mat3, b: Mat3): Mat3 =
     for c in 0 ..< 3:
       var s: float32 = 0.0
       for k in 0 ..< 3:
-        s = s + a.m[r][k] * b.m[k][c]
+        s += a.m[r][k] * b.m[k][c]
       res.m[r][c] = s
   return res
 

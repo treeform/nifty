@@ -25,10 +25,10 @@ thread main() =
   addStock(inv, "bolt-m4", 30)
 
   var shipped: 0 .. 10 = 0
-  if shipStock(inv, "bolt-m4", 45): shipped = shipped + 1
-  if shipStock(inv, "gear-a", 20): shipped = shipped + 1 # insufficient -> false
-  if shipStock(inv, "nut-m4", 70): shipped = shipped + 1
-  if shipStock(inv, "washer", 50): shipped = shipped + 1
+  if shipStock(inv, "bolt-m4", 45): shipped += 1
+  if shipStock(inv, "gear-a", 20): shipped += 1 # insufficient -> false
+  if shipStock(inv, "nut-m4", 70): shipped += 1
+  if shipStock(inv, "washer", 50): shipped += 1
 
   let b = inv.get("bolt-m4", 0)
   let n = inv.get("nut-m4", 0)

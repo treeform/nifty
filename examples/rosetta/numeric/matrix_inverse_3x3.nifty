@@ -47,11 +47,11 @@ thread main() =
     for c in 0 ..< 3:
       var s: float64 = 0.0
       for k in 0 ..< 3:
-        s = s + a[r * 3 + k] * b[k * 3 + c]
+        s += a[r * 3 + k] * b[k * 3 + c]
       if r == c:
-        diagSum = diagSum + s
+        diagSum += s
       else:
-        if s < 0.0: offErr = offErr - s
-        else: offErr = offErr + s
+        if s < 0.0: offErr -= s
+        else: offErr += s
 
   echo "trace*100=", (diagSum * 100.0 + 0.5).toInt, " offErr*1000=", (offErr * 1000.0 + 0.5).toInt

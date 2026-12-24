@@ -9,7 +9,7 @@ func partialDot(lo: 0 .. 200, hi: 0 .. 200): float64 =
   for i in lo ..< hi:
     let a = float64(i + 1) * 0.5
     let b = float64(200 - i) * 0.25
-    acc = acc + a * b
+    acc += a * b
   return acc
 
 thread workerA() =

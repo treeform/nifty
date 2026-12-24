@@ -19,6 +19,6 @@ thread main() =
   var totalWords: 0 .. 100 = 0
   for k, v in freq:
     if v > maxFreq: maxFreq = v
-    if totalWords <= 100 - v: totalWords = totalWords + v
+    if totalWords <= 100 - v: totalWords += v
 
   echo "unique=", freq.len, " total=", totalWords, " maxFreq=", maxFreq, " cat=", freq.get("cat", 0)

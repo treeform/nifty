@@ -14,8 +14,8 @@ thread main() =
   while t > 0 max 12:
     if numDigs < 12:
       digs[numDigs] = t % 7
-      numDigs = numDigs + 1
-    t = t / 7
+      numDigs += 1
+    t /= 7
 
   var pow28: array[12, 1 .. 10000000000000000]
   pow28[0] = 1
@@ -36,16 +36,16 @@ thread main() =
       if mult <= 1000 and pw <= 1000000000000000:
         let term = mult * pw
         if total <= 10000000000000000 - term:
-          total = total + term
+          total += term
       elif mult <= 10000000 and pw <= 100000000000:
         let term = mult * pw
         if total <= 10000000000000000 - term:
-          total = total + term
+          total += term
       let np = prefixProd * (d + 1)
       if np <= 100000000:
         prefixProd = np
       if i == 0:
         break
-      i = i - 1
+      i -= 1
 
   echo "Euler #148 = ", total

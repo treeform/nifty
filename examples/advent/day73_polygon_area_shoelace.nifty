@@ -26,9 +26,9 @@ thread main() =
   for i in 0 ..< V:
     let j = (i + 1) % V
     let cross = poly[i].x * poly[j].y - poly[j].x * poly[i].y
-    area2 = area2 + cross
-    cxAcc = cxAcc + (poly[i].x + poly[j].x) * cross
-    cyAcc = cyAcc + (poly[i].y + poly[j].y) * cross
+    area2 += cross
+    cxAcc += (poly[i].x + poly[j].x) * cross
+    cyAcc += (poly[i].y + poly[j].y) * cross
 
   let area = 0.5 * area2
   let cx = cxAcc / (3.0 * area2)

@@ -24,7 +24,7 @@ proc cmpBig(a: array[Digits, 0 .. 9], b: array[Digits, 0 .. 9]): -1 .. 1 =
       return -1
     if i == 0:
       break
-    i = i - 1
+    i -= 1
   return 0
 
 proc mulAddBig(dst: var array[Digits, 0 .. 9], src: array[Digits, 0 .. 9], k: 0 .. 100, addSrc: array[Digits, 0 .. 9]) =
@@ -41,9 +41,9 @@ proc setSmall(a: var array[Digits, 0 .. 9], v: 0 .. 1000) =
   var i: 0 .. Digits - 1 = 0
   while t > 0 max 5:
     a[i] = t % 10
-    t = t / 10
+    t /= 10
     if i < Digits - 1:
-      i = i + 1
+      i += 1
 
 thread main() =
   var bestX: array[Digits, 0 .. 9]
@@ -83,7 +83,7 @@ thread main() =
       if nextA < 0 or nextA > 100:
         break
       a = nextA
-      step = step + 1
+      step += 1
 
       if period == 0 and a == 2 * a0:
         period = step

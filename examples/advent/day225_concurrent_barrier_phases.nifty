@@ -13,7 +13,7 @@ var p2Done: channel[4, 0 .. 1]
 proc runWorker(contrib: 1 .. 500, mult: 1 .. 5) =
   with stLock:
     if phase1Total <= 10000 - contrib:
-      phase1Total = phase1Total + contrib
+      phase1Total += contrib
   p1Done.send(1)
   discard p2Go.recv()
   var snap: 0 .. 10000 = 0
@@ -22,7 +22,7 @@ proc runWorker(contrib: 1 .. 500, mult: 1 .. 5) =
   let prod = snap * mult
   with stLock:
     if phase2Total <= 100000 - prod:
-      phase2Total = phase2Total + prod
+      phase2Total += prod
   p2Done.send(1)
 
 thread wA() =

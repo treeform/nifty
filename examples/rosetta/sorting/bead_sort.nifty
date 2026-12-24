@@ -12,7 +12,7 @@ thread main() =
   for i in 0 ..< N:
     for c in 0 ..< input[i]:
       if c < MaxVal and colSum[c] < N:
-        colSum[c] = colSum[c] + 1
+        colSum[c] += 1
 
   # Read off sorted rows from top (smallest) to bottom (largest)
   var sorted: array[N, 0 .. MaxVal]
@@ -20,7 +20,7 @@ thread main() =
     var count: 0 .. MaxVal = 0
     for c in 0 ..< MaxVal:
       if colSum[c] >= N - i and count < MaxVal:
-        count = count + 1
+        count += 1
     sorted[i] = count
 
   for i in 0 ..< N:

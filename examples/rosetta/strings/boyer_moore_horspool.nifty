@@ -29,7 +29,7 @@ func bmhSearch(text: string[MaxTxt], pat: string[MaxPat]): 0 ..< MaxTxt? =
         break
       if j == 0:
         break
-      j = j - 1
+      j -= 1
     if matched:
       if pos < MaxTxt:
         return pos
@@ -39,7 +39,7 @@ func bmhSearch(text: string[MaxTxt], pat: string[MaxPat]): 0 ..< MaxTxt? =
       if ch >= 0 and ch < 128:
         let step = skip[ch]
         if pos <= MaxTxt - step:
-          pos = pos + step
+          pos += step
         else:
           break
       else:

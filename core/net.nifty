@@ -54,7 +54,7 @@ func parseIpV4(s: string): IpV4? =
       if not hasDigit or idx >= 3:
         return none
       octets[idx] = cur
-      idx = idx + 1
+      idx += 1
       cur = 0
       hasDigit = false
     elif b >= 48 and b <= 57:
@@ -143,7 +143,7 @@ proc sendAll(sock: Socket, data: string): bool =
     if n <= 0 or n > NetChunk or n > chunk.len:
       return false
     if sent <= 16777216 - n:
-      sent = sent + n
+      sent += n
     else:
       return false
   return true

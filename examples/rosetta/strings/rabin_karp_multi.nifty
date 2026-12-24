@@ -33,13 +33,13 @@ proc countMatches(txt: string[64], pat: string[16]): 0 .. 64 =
           eq = false
           break
       if eq and hits < 64:
-        hits = hits + 1
+        hits += 1
     let nextIdx = pos + m
     if nextIdx < txt.len and pos < txt.len:
       let outTerm = (txt[pos] * highPow) % MODH
       let sub = (winHash + MODH - outTerm) % MODH
       winHash = (sub * BASE + txt[nextIdx]) % MODH
-    if pos < 64: pos = pos + 1
+    if pos < 64: pos += 1
     else: break
   return hits
 

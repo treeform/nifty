@@ -38,5 +38,5 @@ thread main() =
   for i in 0 ..< Channels:
     let v = sample(i)
     if total <= 7000:
-      total = total + v
+      total += v
   echo total

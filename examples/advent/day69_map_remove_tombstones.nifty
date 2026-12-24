@@ -27,8 +27,8 @@ thread main() =
     if m.contains(key):
       let v = m[key]
       if present < 32:
-        present = present + 1
+        present += 1
       if total <= 100000 - v:
-        total = total + v
+        total += v
 
   echo "present=", present, " sum=", total, " len=", m.len

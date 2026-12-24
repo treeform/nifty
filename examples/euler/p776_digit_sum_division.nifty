@@ -32,7 +32,7 @@ thread main() =
             var nt: 0 .. 1 = 0
             if tight == 1 and d == hi:
               nt = 1
-            nxtCnt[nt][ns] = nxtCnt[nt][ns] + c
+            nxtCnt[nt][ns] += c
             nxtSum[nt][ns] = nxtSum[nt][ns] + sv * 10.0 + c * float64(d)
     cnt = nxtCnt
     valSum = nxtSum
@@ -40,11 +40,11 @@ thread main() =
   var ans: float64 = 0.0
   for s in 1 .. MAX_S:
     let totS = valSum[0][s] + valSum[1][s]
-    ans = ans + totS / float64(s)
+    ans += totS / float64(s)
 
   # Normalize to 12 significant digits (divide by 10^22 to get ~4.06567576978e11)
   var scaled = ans
   for _ in 0 ..< 22:
-    scaled = scaled * 0.1
+    scaled *= 0.1
 
   echo "Euler #776 (12 sig figs) = ", (scaled + 0.5).toInt

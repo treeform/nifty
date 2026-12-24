@@ -35,7 +35,7 @@ thread main() =
   for e in 0 ..< E:
     if not isConnectedWithout(uEdge, vEdge, e):
       if bridges < E:
-        bridges = bridges + 1
+        bridges += 1
       bridgeMask = (bridgeMask bitor (1 shl e)) bitand 255
 
   echo "bridges=", bridges, " mask=", bridgeMask

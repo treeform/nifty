@@ -14,7 +14,7 @@ thread main() =
       while m <= Limit max Limit:
         composite.incl(m)
         if m <= Limit - p:
-          m = m + p
+          m += p
         else:
           break
 
@@ -33,6 +33,6 @@ thread main() =
         echo "Euler #46 = ", n
         break
     if n <= Limit - 2:
-      n = n + 2
+      n += 2
     else:
       break

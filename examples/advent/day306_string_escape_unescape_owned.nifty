@@ -29,11 +29,11 @@ proc unescapeStr(s: string): string =
       elif nxt == 't': discard res.addByte('\t')
       elif nxt == '\\': discard res.addByte('\\')
       else: discard res.addByte(nxt)
-      if i <= 126: i = i + 2
+      if i <= 126: i += 2
       else: break
     else:
       discard res.addByte(s[i])
-      if i < 128: i = i + 1
+      if i < 128: i += 1
       else: break
   return res
 

@@ -18,7 +18,7 @@ thread main() =
       var s = b[i]
       for j in 0 ..< N:
         if j != i:
-          s = s - a[i][j] * x[j]
+          s -= a[i][j] * x[j]
       x[i] = s / a[i][i]
 
   for i in 0 ..< N:
