@@ -49,11 +49,7 @@ thread w3() =
 
 thread main() =
   with stateLock:
-    state.nextJob = 0
-    state.totalJobs = 36
-    state.highDone = 0
-    state.lowDone = 0
-    state.weightSum = 0
+    state = SchedulerState(totalJobs: 36)
 
   startCh.send(1)
   startCh.send(1)

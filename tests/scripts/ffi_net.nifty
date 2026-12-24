@@ -37,8 +37,7 @@ thread server() =
     ping.add("x")
     discard writeFd(pair[1], ping, 1)
     var pfds: array[1, PollFd]
-    pfds[0].fd = pair[0]
-    pfds[0].events = 1                 # POLLIN
+    pfds[0] = PollFd(fd: pair[0], events: 1) # POLLIN
     let ready = poll(pfds, 1, 1000)
     echo "poll ", ready, " ", pfds[0].revents % 2
     discard closeFd(pair[0])

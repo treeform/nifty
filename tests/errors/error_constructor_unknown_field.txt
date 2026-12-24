@@ -1,0 +1,1 @@
+error_constructor_unknown_field.nifty:4: unknown constructor field 'y' for Point

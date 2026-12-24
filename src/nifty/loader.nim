@@ -772,6 +772,8 @@ proc rewrite(ld: Loader, module: SourceModule): seq[Token] =
         token.text = forced[position]
         result.add token
       elif token.kind != IdentToken or position in labels or
+          (tokens.at(position + 1, ":") and position > index and
+            tokens[position - 1].text in ["(", ","]) or
           position in grammar or
           (position > 0 and tokens[position - 1].text == "$") or
           token.text in ["and", "or", "not", "is", "in", "notin", "downto",

@@ -19,8 +19,7 @@ proc sumMetrics(m: Metrics): 0 .. 20000 =
   return s
 
 thread main() =
-  var m: Metrics
-  m.name = "api-latency"
+  var m = Metrics(name: "api-latency")
   recordHit(m, 2, 15)
   recordHit(m, 5, 40)
   recordHit(m, 2, 25)

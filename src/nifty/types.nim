@@ -78,7 +78,7 @@ type
     IntExpr, FloatExpr, BoolExpr, StrExpr, IdentExpr, BinExpr, NotExpr, NegExpr, IndexExpr, CallExpr,
     FieldExpr, MethodExpr, # MethodExpr: builtin op on a container, kids[0] = base
     NoneExpr, # The absent optional value; typed by its destination.
-    ObjectExpr, # Constructor payloads in declaration field order.
+    ObjectExpr, # Constructor payloads in source evaluation order.
     ArrayExpr, # Array literal elements [e0, e1, ...].
     IfExpr, # Conditional expression: if cond: thenExpr else: elseExpr.
     UnionWrapExpr, # kids[0] is the concrete payload; typ is the union.
@@ -95,6 +95,8 @@ type
     sval*: string   # StrExpr text, IdentExpr name, BinExpr operator, CallExpr name,
                     # FieldExpr field name
     kids*: seq[Expr]
+    argNames*: seq[string] # Named constructor labels, parallel to kids.
+    fieldIndices*: seq[int] # Checked named constructor destinations, parallel to kids.
     dotHooks*: DotHooks # Candidates on an unchecked dotted name.
     propertyUse*: PropertyUse
     checkedReceiver*: bool # Reuse an already checked receiver or index once.
@@ -228,6 +230,10 @@ const mutMethods* = ["add", "push", "pop", "popByte", "delete", "insert",
 const builtinMethods* = @mutMethods & @["or", "get", "contains",
   "startsWith", "endsWith", "find", "findByte", "toInt",
   "len", "ok", "lo", "hi", "isNull", "toCString", "peek"]
+
+proc constructorField*(e: Expr, child: int): int =
+  ## Maps source-order constructor values to declaration-order storage.
+  if e.fieldIndices.len == 0: child else: e.fieldIndices[child]
 
 proc instances*(r: Routine): int =
   ## How many OS threads a thread declaration starts (thread 4 w()).

@@ -1,0 +1,76 @@
+import "_named_constructor_types.nifty" as shapes
+
+object Positive =
+  value: 3 .. 9
+
+object Empty =
+  marker: int
+
+type Choice = Positive or Empty
+
+object Defaults =
+  point: shapes.Point
+  positive: 2 .. 8
+  negative: -9 .. -3
+  choices: array[2, Choice]
+  optional: int?
+  label: string[8]
+
+object Owned =
+  text: string
+  values: seq[int]
+  length: int
+
+proc bump(value: var 0 .. 10): 0 .. 10 =
+  if value < 10:
+    value = value + 1
+  return value
+
+proc owned(): Owned =
+  var text: string
+  discard text.add("hello")
+  var values: seq[int]
+  discard values.add(7)
+  return Owned(length: text.len, values: values, text: text,)
+
+thread main() =
+  let p = shapes.Point(
+    y: 20,
+    x: 10,
+  )
+  echo p.x, " ", p.y
+  let q = shapes.point(30, 40,)
+  let pair = shapes.pair(9)
+  echo q.x, " ", q.y, " ", pair.first, " ", pair.second
+  let positional = shapes.Point(
+    5,
+    6,
+  )
+  echo positional.x, " ", positional.y
+
+  var value: 0 .. 10 = 0
+  let ordered = shapes.Point(y: bump(value), x: bump(value))
+  echo ordered.x, " ", ordered.y, " ", value
+  let snapshot = shapes.Point(y: value, x: bump(value))
+  echo snapshot.x, " ", snapshot.y, " ", value
+
+  let defaults = Defaults(label: "defaults", point: shapes.Point(x: 4))
+  echo defaults.point.x, " ", defaults.point.y, " ", defaults.positive, " ", defaults.negative
+  echo defaults.optional.ok, " ", defaults.label
+  for choice in defaults.choices:
+    if type(choice) == Positive:
+      echo choice.value
+
+  let moved = owned()
+  echo moved.text, " ", moved.length, " ", moved.values.len
+  for item in moved.values:
+    echo item
+  let emptyOwner = Owned(length: 9)
+  echo emptyOwner.text.len, " ", emptyOwner.values.len, " ", emptyOwner.length
+
+  var points: array[2, shapes.Point]
+  points[1] = shapes.Point(y: 8, x: 7)
+  echo points[1].x, " ", points[1].y
+  let maybe: shapes.Point? = shapes.Point(y: 12, x: 11)
+  if maybe.ok:
+    echo maybe.x, " ", maybe.y

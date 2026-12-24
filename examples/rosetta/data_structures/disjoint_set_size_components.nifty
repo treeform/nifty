@@ -9,12 +9,10 @@ object Dsu =
   maxSz: 1 .. 10
 
 proc initDsu(): Dsu =
-  var d: Dsu
+  var d = Dsu(comps: 10, maxSz: 1)
   for i in 0 .. 9:
     d.parent[i] = i
     d.sz[i] = 1
-  d.comps = 10
-  d.maxSz = 1
   return d
 
 proc findRoot(d: var Dsu, x0: 0 .. 9): 0 .. 9 =

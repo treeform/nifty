@@ -33,8 +33,7 @@ thread withdrawer() =
 
 thread main() =
   with ledgerLock:
-    ledger.balance = 500
-    ledger.txCount = 0
+    ledger = Ledger(balance: 500, txCount: 0)
   startCh.send(1)
   startCh.send(1)
   discard done.recv()

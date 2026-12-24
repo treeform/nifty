@@ -113,3 +113,5 @@ Friction points observed while porting Project Euler (`examples/euler/`) and Adv
     - Declaring `proc start(g: var DepthGuard)` and `proc start(a: var AuditGuard)` in the same file fails with `duplicate name: 'start'` because `start` and `end` are excluded from overload resolution, limiting a module to at most one user-defined `with` resource type.
 
 45. ~~**Object constructors reject local owning `string`/`seq` arguments in non-`return` positions (`cannot copy owning field`)**~~ *(FIXED: `ObjectExpr` moves local owning values in any position, marks them consumed in the checker, and zeroes the moved local in C/native/WASM64 codegen)*
+
+46. ~~**Object constructors require positional values, encouraging field-by-field initialization**~~ *(FIXED: `Point(x: 10, y: 20)` supports multiline named fields, trailing commas, and omitted defaults. Values evaluate in written order. Rosetta, Advent, and core examples now use named initialization where appropriate.)*

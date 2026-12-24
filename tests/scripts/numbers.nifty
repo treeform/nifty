@@ -51,11 +51,12 @@ thread main() =
   echo bytes[0], " ", copyB[0], " ", copyB[3]
   echo sum(bytes)
 
-  var m: Mixed
-  m.tiny = -100
-  m.small = 60000
-  m.wide = 5000000000
-  m.ratio = 0.25
+  let m = Mixed(
+    tiny: -100,
+    small: 60000,
+    wide: 5000000000,
+    ratio: 0.25,
+  )
   var m2 = m
   m2.tiny = 100
   echo m.tiny, " ", m2.tiny, " ", m2.small, " ", m2.wide, " ", m2.ratio

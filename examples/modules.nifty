@@ -5,6 +5,5 @@ type Value = math.Value
 threeTimes = math.triple
 
 thread main() =
-  var value: Value
-  value.number = 7
+  let value = Value(number: 7)
   echo threeTimes(value), " ", _module_math.triple(value)

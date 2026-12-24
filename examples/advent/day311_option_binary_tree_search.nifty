@@ -70,8 +70,7 @@ proc bstFloor(t: Bst, target: 0 .. 1000): (0 .. 1000)? =
   return best
 
 thread main() =
-  var tree: Bst
-  tree.root = -1
+  var tree = Bst(root: -1)
   let keys: array[9, 0 .. 1000] = [50, 30, 70, 20, 40, 60, 80, 35, 65]
   for k in keys:
     insertKey(tree, k)

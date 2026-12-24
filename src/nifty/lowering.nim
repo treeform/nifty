@@ -928,17 +928,17 @@ proc expression(g: var Lower, e: Expr): ValueId =
   of ObjectExpr:
     result = g.allocType(e.typ)
     g.clear(result, g.size(e.typ))
-    if e.kids.len == 0:
-      if needsDefaultInit(e.typ):
-        let host = NativeHost(kind: ContainerHost, operation: "initialize",
-          receiverType: g.layout(e.typ), resultType: -1)
-        g.hostCall(host, result, g.null, g.null)
-    else:
+    if e.kids.len < e.typ.fields.len and needsDefaultInit(e.typ):
+      let host = NativeHost(kind: ContainerHost, operation: "initialize",
+        receiverType: g.layout(e.typ), resultType: -1)
+      g.hostCall(host, result, g.null, g.null)
+    if e.kids.len > 0:
       let layout = g.plan.layouts[g.layout(e.typ)]
       for i, child in e.kids:
-        let field = layout.fields[i]
+        let index = e.constructorField(i)
+        let field = layout.fields[index]
         g.assignExpression(g.fieldAddress(result, field.name, field.offset),
-          child, e.typ.fields[i].typ)
+          child, e.typ.fields[index].typ)
         g.clearMovedLocals(child)
     if producesHeapOwner(e) and not e.consumedOwner:
       g.tempDrops.add((e.typ, result))

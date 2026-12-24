@@ -10,11 +10,9 @@ object Dsu =
   components: 1 .. N
 
 proc initDsu(d: var Dsu) =
-  d.components = N
+  d = Dsu(components: N)
   for i in 0 ..< N:
     d.parent[i] = i
-    d.rank[i] = 0
-    d.compSize[i] = 1
 
 proc findRoot(d: var Dsu, x: 0 ..< N): 0 ..< N =
   var cur: 0 ..< N = x

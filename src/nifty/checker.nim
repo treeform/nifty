@@ -2586,9 +2586,29 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
         err(e.line, "default constructor '" & target.name &
           "()' requires zero-initializable fields; pass all field values")
       return target
-    if e.kids.len != target.fields.len:
+    if e.argNames.len > 0:
+      var supplied = initHashSet[int]()
+      e.fieldIndices = @[]
+      for i, name in e.argNames:
+        var index = -1
+        for j, field in target.fields:
+          if field.name == name:
+            index = j
+            break
+        if index < 0:
+          err(e.kids[i].line, "unknown constructor field '" & name & "' for " & target.name)
+        if index in supplied:
+          err(e.kids[i].line, "duplicate constructor field '" & name & "'")
+        supplied.incl index
+        e.fieldIndices.add index
+      for i, field in target.fields:
+        if i notin supplied and not zeroOk(field.typ):
+          err(e.line, "missing constructor field '" & field.name &
+            "' has no default value; supply it explicitly")
+    elif e.kids.len != target.fields.len:
       err(e.line, "object constructor needs one value per field")
-    for i, field in target.fields:
+    for i in 0 ..< e.kids.len:
+      let field = target.fields[e.constructorField(i)]
       c.inReturnTransfer = hasOwned(field.typ)
       var actual: Typ
       if e.kids[i].kind == NoneExpr:
@@ -3918,6 +3938,8 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
       e.typ = c.namedTypes[name]
       c.inReturnTransfer = transferHere
       return c.checkExpr(e)
+    if e.argNames.len > 0:
+      err(e.line, "named values are only supported in object constructors")
     if name == "type":
       if e.kids.len != 1:
         err(e.line, "type expects one value")

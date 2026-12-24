@@ -25,9 +25,7 @@ proc put(ht: var HashTable, key: string[16], value: int): bool =
   for step in 0 ..< Buckets:
     let idx = (start + step) % Buckets
     if not ht.slots[idx].occupied or ht.slots[idx].key == key:
-      ht.slots[idx].occupied = true
-      ht.slots[idx].key = key
-      ht.slots[idx].value = value
+      ht.slots[idx] = Entry(occupied: true, key: key, value: value)
       return true
   return false
 

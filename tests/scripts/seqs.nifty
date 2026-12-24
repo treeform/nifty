@@ -28,8 +28,7 @@ thread main() =
 
   # Objects as elements.
   var ps: seq[3, Vec2]
-  var v: Vec2
-  v.x = 4
+  let v = Vec2(x: 4)
   ps.add(v)
   echo ps[0].x
 

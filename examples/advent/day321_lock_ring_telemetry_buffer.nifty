@@ -34,9 +34,7 @@ thread sensorB() =
 
 thread main() =
   with telLock:
-    tel.head = 0
-    tel.count = 0
-    tel.sumAll = 0
+    tel = Telemetry(ring: tel.ring, head: 0, count: 0, sumAll: 0)
   goCh.send(1)
   goCh.send(1)
   discard doneCh.recv()

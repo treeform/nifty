@@ -20,9 +20,8 @@ func banner(ch: 65 .. 90): string[300] =
   return s
 
 func blank(mark: 0 .. 9): Grid =
-  var g: Grid
+  var g = Grid(count: 1)
   g.cells[99][9] = mark
-  g.count = 1
   return g
 
 thread main() =

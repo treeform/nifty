@@ -1,0 +1,6 @@
+object Point =
+  x: 0 .. 10
+  y: 0 .. 10
+thread main() =
+  let point = Point(y: 11, x: 1)
+  echo point.x

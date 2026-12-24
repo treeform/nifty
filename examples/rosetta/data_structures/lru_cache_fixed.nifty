@@ -14,14 +14,11 @@ object LruCache =
   size: 0 .. 3
 
 proc initLru(): LruCache =
-  var c: LruCache
+  var c = LruCache(head: -1, tail: -1)
   for i in 0 .. 2:
     c.keys[i] = -1
     c.prev[i] = -1
     c.next[i] = -1
-  c.head = -1
-  c.tail = -1
-  c.size = 0
   return c
 
 proc moveToFront(c: var LruCache, idx: 0 .. 2) =

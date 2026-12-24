@@ -168,8 +168,7 @@ thread io() =
     if serverSocket < 0:
       break
     var pollSet: array[PollSlots, PollEntry]
-    pollSet[0].socket = serverSocket
-    pollSet[0].events = 1             # readable
+    pollSet[0] = PollEntry(socket: serverSocket, events: 1) # readable
     with connectionsLock:
       for i in 0 ..< MaxConnections:
         if connections[i].socket > 0 and not connections[i].busy:
@@ -186,8 +185,7 @@ thread io() =
           with connectionsLock:
             for i in 0 ..< MaxConnections:
               if not placed and connections[i].socket == 0:
-                connections[i].socket = client
-                connections[i].busy = false
+                connections[i] = Connection(socket: client, busy: false)
                 placed = true
           if not placed:
             discard client.close()          # full house
@@ -204,9 +202,7 @@ thread io() =
             let bytesRead = clientSocket.read(requestText, RequestMax)
             if bytesRead > 0 and bytesRead <= RequestMax:
               requestText.setLen(bytesRead)
-              var request: Request
-              request.slot = i
-              request.route = route(requestText)
+              let request = Request(slot: i, route: route(requestText))
               with connectionsLock:
                 connections[i].busy = true
               requests.send(request)

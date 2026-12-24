@@ -1,0 +1,14 @@
+object Point =
+  x: int
+  y: int
+
+object Pair[$T] =
+  first: $T
+  second: $T
+
+# Labels must survive module qualification even when they name locals.
+func point(x, y: int): Point =
+  return Point(y: y, x: x,)
+
+func pair(value: $T): Pair[$T] =
+  return Pair[$T](second: value, first: value,)

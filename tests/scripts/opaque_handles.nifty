@@ -43,9 +43,7 @@ thread main() =
     echo maybe == file
   let absent = present(empty)
   echo absent.ok, " ", absent.or(empty).isNull
-  var slot: FileSlot
-  slot.marker = 9
-  slot.handle = file
+  let slot = FileSlot(marker: 9, handle: file)
   let snapshot = slot
   echo snapshot.marker, " ", snapshot.handle == file
   var handles: seq[2, CFile]

@@ -14,9 +14,7 @@ thread main() =
     total = total + small[i]
   echo total
 
-  var p: Pixel
-  p.r = 255
-  p.g = 128
+  let p = Pixel(r: 255, g: 128)
   echo p.r + p.g
 
   # char is one byte, always: a UTF-8 code unit.

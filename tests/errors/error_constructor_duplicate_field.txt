@@ -1,0 +1,1 @@
+error_constructor_duplicate_field.nifty:4: duplicate constructor field 'x'

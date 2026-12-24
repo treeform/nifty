@@ -15,10 +15,7 @@ object MinHeap =
   size: 0 .. MaxHeap
 
 func makeTask(priority: 0 .. 100, id: 0 .. 1000): Task =
-  var t: Task
-  t.priority = priority
-  t.id = id
-  return t
+  return Task(priority: priority, id: id)
 
 proc heapPush(h: var MinHeap, t: Task): bool =
   let curSize = h.size

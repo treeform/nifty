@@ -668,6 +668,8 @@ proc parsePostfix(p: var Parser): Expr =
           m.kids.add p.parseExpr()
           while p.atOp(","):
             discard p.next
+            if p.atOp(")"):
+              break
             m.kids.add p.parseExpr()
         p.expectOp(")")
         result = m
@@ -679,13 +681,25 @@ proc parsePostfix(p: var Parser): Expr =
         err(result.line, "only a named func or proc can be called")
       discard p.next
       var args: seq[Expr]
+      var names: seq[string]
       if not p.atOp(")"):
-        args.add p.parseExpr()
-        while p.atOp(","):
-          discard p.next
+        while true:
+          let named = p.peek.kind == IdentToken and p.pos + 1 < p.toks.len and
+            p.toks[p.pos + 1].text == ":"
+          if args.len > 0 and named != (names.len > 0):
+            err(p.peek.line, "cannot mix named and positional constructor values")
+          if named:
+            names.add p.next.text
+            p.expectOp(":")
           args.add p.parseExpr()
+          if not p.atOp(","):
+            break
+          discard p.next
+          if p.atOp(")"):
+            break
       p.expectOp(")")
-      result = Expr(kind: CallExpr, line: result.line, sval: result.sval, kids: args)
+      result = Expr(kind: CallExpr, line: result.line, sval: result.sval,
+        kids: args, argNames: names)
     else:
       break
 

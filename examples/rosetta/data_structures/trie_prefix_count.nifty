@@ -54,8 +54,7 @@ proc trieHas(t: Trie, w: string[16]): bool =
   return t.isEnd[cur]
 
 thread main() =
-  var t: Trie
-  t.used = 1
+  var t = Trie(used: 1)
   trieInsert(t, "apple")
   trieInsert(t, "app")
   trieInsert(t, "apply")

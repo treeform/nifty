@@ -10,10 +10,8 @@ object Trie =
   nodeCount: 1 .. MaxNodes
 
 proc initTrie(t: var Trie) =
-  t.nodeCount = 1
+  t = Trie(nodeCount: 1)
   for n in 0 ..< MaxNodes:
-    t.isWord[n] = false
-    t.prefixCount[n] = 0
     for ch in 0 ..< 26:
       t.child[n][ch] = -1
 

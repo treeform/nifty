@@ -14,13 +14,13 @@ object Frame =
   phase: 0 .. 1
 
 func makeFrame(n: 0 .. Disks, src, dst, aux: 0 .. 3, phase: 0 .. 1): Frame =
-  var f: Frame
-  f.n = n
-  f.src = src
-  f.dst = dst
-  f.aux = aux
-  f.phase = phase
-  return f
+  return Frame(
+    n: n,
+    src: src,
+    dst: dst,
+    aux: aux,
+    phase: phase,
+  )
 
 thread main() =
   var stack: seq[MaxStack, Frame]

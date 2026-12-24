@@ -490,6 +490,21 @@ passed to them remain valid in generic routines.
   freely with indexing (`particles[i].pos.x`). `Vec2(x, y)` initializes
   fields in declaration order; `Vec2()` uses their defaults. Owned fields
   begin empty, and union fields select their first declared member.
+  Named constructors such as `Vec2(y: 20, x: 10)` accept fields in any order.
+  Values are checked and evaluated left to right in the written order,
+  including calls and ownership transfers. Omitted fields use the same
+  defaults as `Vec2()`; fields without a valid default must be supplied.
+  Unknown or duplicate names and mixing named with positional values are
+  errors. Names are supported only for object constructors, not routine
+  arguments. Parenthesized calls and constructors may span multiple lines
+  and allow a trailing comma:
+
+  ```nim
+  let point = Vec2(
+    x: 10,
+    y: 20,
+  )
+  ```
 - `Lock` — a mutex. Only allowed as a global; only usable via `with`.
 - String literals appear as `echo` arguments and anywhere a `string[N]`
   is expected (they must fit, checked at compile time). They can also be

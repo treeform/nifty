@@ -28,9 +28,11 @@ proc step(p: var Particle) =
 
 proc spawnAll() =
   for i in 0 ..< MaxParticles:
-    particles[i].alive = true
-    particles[i].vel.x = i + 1
-    particles[i].vel.y = i * 2
+    particles[i] = Particle(
+      pos: particles[i].pos,
+      alive: true,
+      vel: Vec2(x: i + 1, y: i * 2),
+    )
 
 thread main() =
   spawnAll()

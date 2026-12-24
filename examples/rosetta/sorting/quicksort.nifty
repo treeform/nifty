@@ -11,10 +11,7 @@ object Range =
   hi: 0 ..< N
 
 func makeRange(lo, hi: 0 ..< N): Range =
-  var r: Range
-  r.lo = lo
-  r.hi = hi
-  return r
+  return Range(lo: lo, hi: hi)
 
 proc partition(data: var array[N, -100 .. 100], lo: 0 ..< N, hi: 0 ..< N): 0 ..< N =
   let pivot = data[hi]

@@ -29,11 +29,8 @@ func doubled(s: string[20]): string[40] =
   return text
 
 thread main() =
-  var file: File
-  file.descriptor = 3
-  var socket: Socket
-  socket.descriptor = 4
-  socket.port = 8080
+  let file = File(descriptor: 3)
+  let socket = Socket(descriptor: 4, port: 8080)
   file.close()                  # uniform call picks close(File)
   socket.close()                # ... and close(Socket)
   close file                    # command syntax resolves the same way

@@ -587,7 +587,7 @@ proc genOrdered(g: var Gen, e: Expr): string =
     g.initialize("&" & temporary, e.typ)
     for i, child in e.kids:
       let
-        destination = temporary & ".m_" & e.typ.fields[i].name
+        destination = temporary & ".m_" & e.typ.fields[e.constructorField(i)].name
         value = g.genOrdered(child)
       if child.typ.kind == ArrayType:
         g.put "memcpy(" & destination & ", " & value & ", " &

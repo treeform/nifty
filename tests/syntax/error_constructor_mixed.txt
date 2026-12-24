@@ -1,0 +1,1 @@
+error_constructor_mixed.nifty:5: cannot mix named and positional constructor values
