@@ -1,0 +1,11 @@
+object Vec =
+  x: float64
+
+func mul(a: Vec, s: float64): Vec =
+  return Vec(a.x * s)
+
+func mul(a: Vec, s: float32): Vec =
+  return Vec(a.x * float64(s))
+
+thread main() =
+  echo mul(Vec(1), 2.0).x

@@ -1,0 +1,1 @@
+error_overload_second_same.nifty:7: ambiguous overload: 'mul' declared at line 4 also takes Vec first

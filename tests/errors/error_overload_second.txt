@@ -1,0 +1,1 @@
+error_overload_second.nifty:12: no overload of 'mul' takes Vec and bool as its first two arguments

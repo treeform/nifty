@@ -1,0 +1,59 @@
+# Builtin float maths. Every result is printed as its exact value,
+# mantissa * 2^exponent, so all backends must agree on the last bit.
+
+proc show(x: float64) =
+  if x != x:
+    echo "nan"
+    return
+  if x == 0.0:
+    if 1.0 / x < 0.0:
+      echo "-0"
+    else:
+      echo "0"
+    return
+  var m = if x < 0.0: -x else: x
+  if m == 1.0 / 0.0:
+    if x < 0.0:
+      echo "-inf"
+    else:
+      echo "inf"
+    return
+  var e = 0
+  while m >= 9007199254740992 max 1100:
+    m *= 0.5
+    if e < 2000:
+      e += 1
+  while m < 4503599627370496 max 1100:
+    m *= 2
+    if e > -2000:
+      e -= 1
+  echo (if x < 0.0: -m else: m).toInt, " ", e
+
+proc whole(x: float64) =
+  # floor ceil trunc round fract
+  show(floor(x))
+  show(ceil(x))
+  show(trunc(x))
+  show(round(x))
+  show(fract(x))
+
+proc pairs(x: float64, y: float64) =
+  # atan2 pow hypot
+  show(atan2(x, y))
+  show(pow(x, y))
+  show(hypot(x, y))
+
+thread main() =
+  let zero = 0.0
+  let inf = 1.0 / zero
+  let nan = inf - inf
+  let steps = [0.0, -zero, 0.5, -0.5, 1.5, 2.5, -2.5, 0.49999999999999994,
+    -0.2, 7.0, 4503599627370497.5, 1.0e300, inf, -inf, nan]
+  for x in steps:
+    whole(x)
+  let bases = [2.0, -2.0, -2.0, 0.0, -zero, -zero, 1.0, 1.0000001, 0.3, 10.0,
+    10.0, inf, -inf, -1.0, nan, 1.0e200, 1.0e-200, 3.0, -8.0, zero, -1.0]
+  let powers = [10.0, 3.0, 0.5, 0.0, -3.0, 2.0, nan, 1.0e9, 2.7, 308.5,
+    -320.0, -2.0, 3.0, inf, 0.0, 1.0e200, -1.0e-200, 4.0, -zero, -1.0, -inf]
+  for i in 0 ..< 21:
+    pairs(bases[i], powers[i])

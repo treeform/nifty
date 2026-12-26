@@ -1,0 +1,1 @@
+error_operator_self_update.nifty:9: self-update must use '+='

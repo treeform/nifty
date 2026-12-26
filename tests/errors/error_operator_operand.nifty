@@ -1,0 +1,9 @@
+object Vec =
+  x: float64
+
+func add(a: Vec, b: Vec): Vec =
+  return Vec(a.x + b.x)
+
+thread main() =
+  let a = Vec(1)
+  echo (a + 2.0).x

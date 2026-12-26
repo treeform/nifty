@@ -1,0 +1,12 @@
+object Vec =
+  x: float64
+
+func mul(a: Vec, s: float64): Vec =
+  return Vec(a.x * s)
+
+func mul(a: Vec, b: Vec): Vec =
+  return Vec(a.x * b.x)
+
+thread main() =
+  let a = Vec(1)
+  echo (a * true).x

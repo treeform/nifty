@@ -52,7 +52,7 @@ proc expandIndexedUpdate(c: var Ctx, s: Stmt): bool =
         capturedIndex: true)
       e.kids[1] = propertyIdent(name, index.line)
   c.capture(s.lhs)
-  body.add updateStmt(s.lhs, s.rhs.kids[1], s.updateOp, s.line)
+  body.add updateStmt(s.lhs, s.rhs.kids[1], s.updateOp, s.line, s.rhs.dotHooks)
   s[] = Stmt(kind: BlockStmt, line: s.line, body: body, syntheticBlock: true)[]
   true
 
@@ -140,7 +140,7 @@ proc expandPropertyWrite(c: var Ctx, s: Stmt): bool =
       init: Expr(kind: CallExpr, line: line, sval: hooks.getter, kids: @[readBase]))
     field[] = propertyIdent(temp, line)[]
     if s.updateOp != "":
-      body.add updateStmt(s.lhs, s.rhs.kids[1], s.updateOp, line)
+      body.add updateStmt(s.lhs, s.rhs.kids[1], s.updateOp, line, s.rhs.dotHooks)
     else:
       body.add Stmt(kind: AssignStmt, line: line, lhs: s.lhs, rhs: s.rhs)
     body.add setter(writeBase, propertyIdent(temp, line))

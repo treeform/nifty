@@ -1,0 +1,6 @@
+object Tile =
+  height: float64
+
+thread main() =
+  let t = Tile(1)
+  echo t.floor()

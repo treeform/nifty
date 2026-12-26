@@ -1,7 +1,7 @@
 ## Lowers checked Nifty syntax to explicit native SSA and storage.
 import std/tables
 import types, common, semantics, nativeplans, nativeirtypes, nativecontainers,
-  echolowering, bulkloops, packing, backend/irs
+  echolowering, bulkloops, packing, mathbuiltins, backend/irs
 
 type
   Binding = object
@@ -512,6 +512,28 @@ proc floatBits(g: var Lower, e: Expr): ValueId =
   result = g.emit(IrInstruction(op: ConvertOp, conversion: BitcastConversion),
     [source], target)
   if toInteger: result = g.convert(result, Int64Type)
+proc mathOperation(g: var Lower, name: string, value: ValueId): ValueId =
+  ## Emits an exact IEEE operation. NaN signs differ between processors, so
+  ## every NaN result becomes the positive quiet one.
+  let kind = g.kind(value)
+  case name
+  of "bits":
+    return g.emit(IrInstruction(op: ConvertOp, conversion: BitcastConversion),
+      [value], Int64Type)
+  of "fromBits":
+    return g.emit(IrInstruction(op: ConvertOp, conversion: BitcastConversion),
+      [value], Float64Type)
+  else: discard
+  let
+    op = case name
+      of "sqrt": SqrtOp
+      of "floor": FloorOp
+      else: RoundOp
+    root = g.emit(IrInstruction(op: op), [value], kind)
+    invalid = g.constant(
+      if kind == Float32Type: 0x7FC00000'i64 else: 0x7FF8000000000000'i64, kind)
+  g.emit(IrInstruction(op: SelectOp),
+    [g.compare(EqualComparison, root, root), root, invalid], kind)
 
 proc floatInt(g: var Lower, value: ValueId): ValueId =
   ## Implements saturating truncation including NaN and infinities.
@@ -1323,6 +1345,8 @@ proc expression(g: var Lower, e: Expr): ValueId =
         g.store(left, rv)
         g.store(right, lv)
       result = ValueId(-1)
+    elif e.sval.mathOperation != "":
+      result = g.mathOperation(e.sval.mathOperation, g.expression(e.kids[0]))
     else:
       result = g.routineCall(e)
   of FieldExpr:

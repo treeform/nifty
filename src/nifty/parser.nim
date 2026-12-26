@@ -760,9 +760,10 @@ proc parsePostfix(p: var Parser): Expr =
 
 proc parseUnary(p: var Parser): Expr =
   if p.atOp("-"):
-    let line = p.next.line
+    let token = p.next
     p.enter()
-    result = Expr(kind: NegExpr, line: line, kids: @[p.parseUnary()])
+    result = Expr(kind: NegExpr, line: token.line, dotHooks: token.dotHooks,
+      kids: @[p.parseUnary()])
     p.leave()
   elif p.atIdent("bitnot"):
     # Two's complement: flipping every bit of x gives -1 - x.
@@ -780,16 +781,16 @@ proc parseMul(p: var Parser): Expr =
   result = p.parseUnary()
   while (p.peek.kind == OpToken and p.peek.text in ["*", "/", "%"]) or
       (p.peek.kind == IdentToken and p.peek.text in ["shl", "shr"]):
-    let op = p.next.text
-    result = Expr(kind: BinExpr, line: result.line, sval: op,
-      kids: @[result, p.parseUnary()])
+    let op = p.next
+    result = Expr(kind: BinExpr, line: result.line, sval: op.text,
+      dotHooks: op.dotHooks, kids: @[result, p.parseUnary()])
 
 proc parseAdd(p: var Parser): Expr =
   result = p.parseMul()
   while p.peek.kind == OpToken and p.peek.text in ["+", "-"]:
-    let op = p.next.text
-    result = Expr(kind: BinExpr, line: result.line, sval: op,
-      kids: @[result, p.parseMul()])
+    let op = p.next
+    result = Expr(kind: BinExpr, line: result.line, sval: op.text,
+      dotHooks: op.dotHooks, kids: @[result, p.parseMul()])
 
 proc parseBitAnd(p: var Parser): Expr =
   result = p.parseAdd()
@@ -928,12 +929,13 @@ proc parseSimpleStmt(p: var Parser): Stmt =
       return Stmt(kind: CallStmt, line: t.line, value: call)
     let e = p.parseExpr()
     if p.peek.kind == OpToken and p.peek.text in ["=", "+=", "-=", "*=", "/=", "%="]:
-      let assignment = p.next.text
+      let update = p.next
+      let assignment = update.text
       if e.kind notin {IdentExpr, IndexExpr, FieldExpr}:
         err(e.line, "cannot assign to this expression")
       let rhs = p.parseExpr()
       if assignment != "=":
-        return updateStmt(e, rhs, assignment[0..0], t.line)
+        return updateStmt(e, rhs, assignment[0..0], t.line, update.dotHooks)
       # The ownership and loop passes need possible calls before type checking.
       var target = e
       while target.kind == FieldExpr:

@@ -25,3 +25,5 @@ proc cCompileCommand*(source, output: string,
   for library in libraries:
     if library notin ["libc", "nifty"]:
       result.add " " & quoteShell("-l" & library)
+  if "m" notin libraries:
+    result.add " -lm" # The generated prelude uses sqrt, floor and round.

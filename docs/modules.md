@@ -20,8 +20,8 @@ Every declaration, including `_implementation` names, participates equally.
 Underscores communicate intent without changing access or exports.
 
 Declarations in the current file win over imported names. Routine overloads
-merge by Nifty's existing first-argument dispatch kind; a local overload wins
-over imported overloads with that same kind. Imported candidates never win by
+merge by the kinds of their first two arguments; a local overload wins
+over imported overloads with those same kinds. Imported candidates never win by
 being imported later. If two imported routines match, qualify the call or add
 an alias. Conflicting constants, types, and values require the same treatment.
 Unused ambiguous names do not prevent importing a module.

@@ -1,0 +1,93 @@
+# Arithmetic on objects calls add, sub, mul, div and neg.
+
+object Vec2 =
+  x: float64
+  y: float64
+
+object Mat2 =
+  a: Vec2
+  b: Vec2
+
+object Grid =
+  # Larger than 256 bytes: results are built in their destination.
+  cells: array[40, float64]
+
+object Body =
+  position: Vec2
+  velocity: Vec2
+
+func add(a: Vec2, b: Vec2): Vec2 =
+  return Vec2(a.x + b.x, a.y + b.y)
+
+func sub(a: Vec2, b: Vec2): Vec2 =
+  return Vec2(a.x - b.x, a.y - b.y)
+
+func mul(a: Vec2, b: Vec2): Vec2 =
+  return Vec2(a.x * b.x, a.y * b.y)
+
+func mul(a: Vec2, scale: float64): Vec2 =
+  return Vec2(a.x * scale, a.y * scale)
+
+func mul(scale: float64, a: Vec2): Vec2 =
+  return a * scale
+
+func mul(m: Mat2, v: Vec2): Vec2 =
+  return m.a * v.x + m.b * v.y
+
+func mul(m: Mat2, n: Mat2): Mat2 =
+  return Mat2(m * n.a, m * n.b)
+
+func div(a: Vec2, scale: float64): Vec2 =
+  return a * (1 / scale)
+
+func neg(a: Vec2): Vec2 =
+  return Vec2(-a.x, -a.y)
+
+func add(a: Grid, b: Grid): Grid =
+  var sum: Grid
+  for i in 0 ..< 40:
+    sum.cells[i] = a.cells[i] + b.cells[i]
+  return sum
+
+func lerp(a: $T, b: $T, t: float64): $T =
+  return a + (b - a) * t
+
+func getCenter(b: Body): Vec2 =
+  return b.position
+
+proc setCenter(b: var Body, center: Vec2) =
+  b.position = center
+
+proc show(v: Vec2) =
+  echo v.x, " ", v.y
+
+thread main() =
+  let a = Vec2(1, 2)
+  let b = Vec2(10, 20)
+  show(a + b)
+  show(b - a * 3)
+  show(a * b + 2 * a - -b / 4)
+  show(-(a + b) * 0.5)
+  show(lerp(a, b, 0.25))
+  echo lerp(2.0, 4.0, 0.5)
+  let turn = Mat2(Vec2(0, 1), Vec2(-1, 0))
+  show(turn * turn * a)
+  var c = a
+  c += b
+  c -= Vec2(1, 1)
+  c *= 2
+  c *= a
+  c /= 4
+  show(c)
+  var bodies = [Body(a, b), Body(b, a)]
+  for i in 0 ..< 2:
+    bodies[i].position += bodies[i].velocity * 0.5
+    bodies[i].center += Vec2(100, 0)
+    show(bodies[i].center)
+  var grid: Grid
+  for i in 0 ..< 40:
+    grid.cells[i] = float64(i)
+  let twice = grid + grid
+  grid = twice + twice
+  grid += twice
+  echo grid.cells[39]

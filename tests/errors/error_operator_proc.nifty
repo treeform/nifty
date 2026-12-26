@@ -1,0 +1,10 @@
+object Vec =
+  x: float64
+
+proc add(a: Vec, b: Vec): Vec =
+  echo "adding"
+  return Vec(a.x + b.x)
+
+thread main() =
+  let a = Vec(1)
+  echo (a + a).x

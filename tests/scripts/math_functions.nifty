@@ -1,0 +1,56 @@
+# Builtin float maths. Every result is printed as its exact value,
+# mantissa * 2^exponent, so all backends must agree on the last bit.
+
+proc show(x: float64) =
+  if x != x:
+    echo "nan"
+    return
+  if x == 0.0:
+    if 1.0 / x < 0.0:
+      echo "-0"
+    else:
+      echo "0"
+    return
+  var m = if x < 0.0: -x else: x
+  if m == 1.0 / 0.0:
+    if x < 0.0:
+      echo "-inf"
+    else:
+      echo "inf"
+    return
+  var e = 0
+  while m >= 9007199254740992 max 1100:
+    m *= 0.5
+    if e < 2000:
+      e += 1
+  while m < 4503599627370496 max 1100:
+    m *= 2
+    if e > -2000:
+      e -= 1
+  echo (if x < 0.0: -m else: m).toInt, " ", e
+
+proc trigonometry(x: float64) =
+  # sin cos tan
+  show(sin(x))
+  show(cos(x))
+  show(tan(x))
+
+proc arcs(x: float64) =
+  # asin acos atan
+  show(asin(x))
+  show(acos(x))
+  show(atan(x))
+
+thread main() =
+  let zero = 0.0
+  let inf = 1.0 / zero
+  let nan = inf - inf
+  let angles = [0.0, -zero, 0.5, -0.75, 1.0, 1.5707963267948966, -3.0, 22.0,
+    355.0, 1000000.0, -1647099.5, 6381956970095103.0, 1.0e22, -1.0e300,
+    1.0e-9, inf, -inf, nan]
+  for x in angles:
+    trigonometry(x)
+  let ratios = [0.0, -zero, 0.25, -0.5, 0.75, -0.98, 1.0, -1.0, 1.5, 3.0,
+    -1.0e20, 1.0e-10, inf, -inf, nan]
+  for x in ratios:
+    arcs(x)

@@ -1,0 +1,1 @@
+error_operator_missing.nifty:10: '-' on objects needs a visible func sub(Vec, Vec)

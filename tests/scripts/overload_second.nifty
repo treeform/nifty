@@ -1,0 +1,25 @@
+# Overloads may share the kind of their first parameter when the second
+# parameter tells them apart. An integer literal also fits a float there.
+
+object Stack =
+  total: float64
+
+object Coin =
+  value: float64
+
+func plus(s: Stack, coin: Coin): Stack =
+  return Stack(s.total + coin.value)
+
+func plus(s: Stack, amount: float64): Stack =
+  return Stack(s.total + amount)
+
+func plus(s: Stack, name: string): Stack =
+  return Stack(s.total + float64(name.len))
+
+func plus(s: Stack, other: Stack): Stack =
+  return s.plus(other.total)
+
+thread main() =
+  let s = Stack(1)
+  echo s.plus(Coin(0.5)).total, " ", s.plus(2).total, " ", s.plus(2.25).total
+  echo plus(s, "four").total, " ", plus(s, s).total

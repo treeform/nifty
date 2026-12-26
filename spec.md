@@ -82,7 +82,7 @@ Import cycles are rejected.
 
 Each file resolves names in its own scope. Its declarations take precedence
 over imported declarations. Distinguishable routine overloads combine; a local
-overload replaces imported candidates with the same first-argument dispatch key.
+overload replaces imported candidates that no call could tell apart from it.
 Two imported candidates with the same dispatch key remain ambiguous. Import
 order never selects a winner. Qualify an ambiguous name or select it explicitly:
 
@@ -235,9 +235,12 @@ close clientSocket         # command: parens optional as a statement
   `file.close()` picks by what `file` is. Kinds are coarse on
   purpose — int, float, bool, string, array, seq, queue, set, map, or
   a specific object type; ranges, capacities, and widths never take
-  part, and two overloads on the same kind are an error at the
-  declaration. Resolution happens once at the call site from the
-  first argument's checked type, the call is rewritten to the one
+  part. Overloads that share the first kind must differ in the kind of
+  their second parameter, such as `mul(a: Vec3, b: Vec3)` and
+  `mul(a: Vec3, s: float64)`; anything closer is an error at the
+  declaration. An integer literal picks a float overload when no int
+  overload matches. Resolution happens once at the call site from the
+  checked argument types, the call is rewritten to the one
   routine picked, and every proof (purity, ownership, locks,
   recursion, declare-before-use) runs on that routine. The ownership
   pre-pass, which runs before types are known, soundly
@@ -247,6 +250,32 @@ close clientSocket         # command: parens optional as a statement
 The point is names: without this, every routine drags its type into
 its name (`closeSocket`, `closeFile`); with it, the type stays in the
 argument where it belongs and the good short word is enough.
+
+## Operators on objects
+
+Arithmetic with an object operand is a call of a visible func, just as
+an object property is a call of `getX` or `setX`.
+
+| Source | Checked call |
+| --- | --- |
+| `a + b`, `a - b`, `a * b`, `a / b` | `add(a, b)`, `sub(a, b)`, `mul(a, b)`, `div(a, b)` |
+| `-a` | `neg(a)` |
+| `a += b`, and `-=`, `*=`, `/=` | `a = add(a, b)`, with `a` located once |
+
+```nim
+func add(a: Vec3, b: Vec3): Vec3 = ...
+func mul(a: Vec3, b: Vec3): Vec3 = ...
+func mul(a: Vec3, scale: float32): Vec3 = ...
+
+position += velocity * 0.5 + push * drag
+```
+
+There are no other operators: without the routine the operator is an
+error that names it. It must be a `func`, so an operator never has a side
+effect. Operands keep their order: `2 * v` calls `mul(2, v)` and needs its
+own overload. The big-return rule above applies: a result over 256 bytes
+cannot be an operand of another operator. `a = a + b` is an error; write
+`a += b`.
 
 ## Object properties
 
@@ -456,14 +485,31 @@ passed to them remain valid in generic routines.
   `0.0 / 0.0` is NaN — values, not exits. Structural safety holds
   because indices, loop bounds, and termination counters are ints, so
   floats can never reach a proof. No implicit conversions: mixing
-  int and float (or float32 and float64) is a compile error; convert
+  int and float values (or float32 and float64) is a compile error; convert
   with `float64(x)` / `float32(x)`, and come back through `.toInt` —
   the one float-to-int door, saturating and NaN-safe (NaN becomes 0;
   a bare C cast of an out-of-range float is undefined behavior, so
   nifty never emits one). Its result is a full-range int: guard before
   use. Float literals (`1.5`, `2.5e3`) are widthless and slot into
-  either float type, like int literals slot into ranges. `%` is not
-  defined for floats; `==` is IEEE equality (NaN never equals).
+  either float type, like int literals slot into ranges. An integer
+  literal beside a float, or stored into one, is that float: `x * 2`.
+  This holds only for literals that the float type represents exactly.
+  `%` is not defined for floats; `==` is IEEE equality (NaN never equals).
+- Float maths needs no import and works in `func`, as `sqrt(x)` or
+  `x.sqrt()`: `sqrt`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`,
+  `atan2(y, x)`, `exp`, `log`, `log2`, `log10`, `pow`, `floor`, `ceil`,
+  `trunc`, `round` (halves away from zero), `fract` (`x - floor(x)`) and
+  `hypot`. The result has the width of the argument, and float32 is
+  computed as float64 and rounded. `pi` and `tau` are literals. **Results
+  are the same bits on every backend and machine**, embedded scripts
+  included: the functions are Nifty source (`src/nifty/maths.nifty`) that
+  uses only `+ - * /` and exact IEEE square roots, never libm. A script
+  pays for them as for its own code. Measured errors stay below 1 ulp for
+  float64, and below 1.5 ulp for `atan2`. Invalid arguments, such as
+  `sqrt(-1.0)`, `log(-1.0)`, `asin(2.0)` or `sin` of an infinity, give the
+  positive quiet NaN; `log(0.0)` is `-inf`, and overflow is `inf`. A visible
+  user routine, extern or variable with one of these names replaces the
+  builtin.
 - `array[N, T]` — fixed length `N` (an integer literal or `const`),
   element type `T`. Indexing `a[i]` is proven in bounds at compile time.
   Arrays without owned elements have value semantics: whole-array
@@ -877,8 +923,8 @@ values).
 
 Planned types: typed indices (`index arr` — a range plus provenance),
 absence *reasons* (`T ? codeRange` with a provable `.error`),
-fixed-point (`fixed[lo .. hi, step]` — a scaled ranged int),
-deterministic floats. Generics exist — see Generics above.
+fixed-point (`fixed[lo .. hi, step]` — a scaled ranged int).
+Generics exist — see Generics above.
 
 ## Statements
 
@@ -897,7 +943,8 @@ deterministic floats. Generics exist — see Generics above.
   when their block exits.
 - `name = expr`, `a[i] = expr`, `o.f = expr`, `m[k] = expr` — assignment.
 - `target += expr`, `-=`, `*=`, `/=`, `%=` — numeric update. Integers support
-  all five; floats support all except `%=`. The target must be mutable and
+  all five; floats support all except `%=`, and objects follow Operators on
+  objects. The target must be mutable and
   readable. Its location is evaluated once, then its current value, then the
   right-hand operand, followed by the write. Integer overflow, destination
   ranges, nonzero divisors, indexing, ownership, and locking use the same
@@ -1442,8 +1489,9 @@ with setLen, link flags);
 arenas, instance-aware sharing and scope rules, `x4` report lines);
 channels (`channel[N, T]` with blocking `send`/`recv` on embedded
 condvars; both-sides and no-block-under-lock proofs);
-uniform call syntax, command statements, and first-parameter-kind
-overloading;
+uniform call syntax, command statements, overloading by the kinds of the
+first two parameters, and arithmetic operators on objects; portable
+bit-exact float maths;
 C output with check-free proven indexing and arithmetic; growable `string`
 and `seq[T]` with checked allocation, caller-owned growth, exclusive mutable
 borrowing, and recursive scope cleanup; generated `main` with thread
@@ -1457,8 +1505,7 @@ generic `set`/`map` patterns, `index` types, absence reasons
 a `Result`-returning `map.get` (needs absence reasons; `get(k, fallback)`
 and proven `m[k]` cover today), tail-call recursion, automatic int width from
 ranges (named hardware types size storage today; bare ranges are still
-8 bytes), float transcendentals (no libm; base ops only, contraction
-off), `fixed[lo .. hi, step]`,
+8 bytes), `fixed[lo .. hi, step]`,
 volatile registers and interrupt handlers,
 optional niche packing, ownership moves/returns, shared ownership, and
 owned values inside optionals, queues, maps, or channels.
