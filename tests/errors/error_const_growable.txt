@@ -1,0 +1,1 @@
+error_const_growable.nifty:4: const 'Blank' cannot hold growable storage

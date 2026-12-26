@@ -1,0 +1,5 @@
+const Both = [First, 2.0]
+const First = 1.0
+
+thread main() =
+  echo Both[0]

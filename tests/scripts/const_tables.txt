@@ -1,0 +1,38 @@
+10 30 60
+5 5 15
+1
+2
+4
+8
+6.25 25 -2
+[north] 5
+[] 0
+[a"b] 3
+[12345678] 8
+Atlas true
+1
+2
+3
+-4
+5
+-128
+Aber 1.5 -2 3 200 true
+  mayor 7
+  circle 9
+  roads 1 2
+Brae 0 0 5 0 false
+  label sign
+  roads 0 0
+Crail 9 8 9 0 false
+  circle 1
+  roads -300 300
+Delos 0 0 1 0 false
+  circle 1
+  roads 0 0
+ring 5
+label end
+spot 1.5 -2
+no spot
+spot 6 7
+8 14 200
+1 10

@@ -1,0 +1,4 @@
+const T: array[3, int] = [1, 2, 3]
+thread main() =
+  var x = var T[1]
+  x = 5

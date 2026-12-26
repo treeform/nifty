@@ -1,0 +1,5 @@
+const T: array[3, int] = [1, 2, 3]
+proc go(x: var array[$N, $T]) =
+  x[0] = 4
+thread main() =
+  go(T)

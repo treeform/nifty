@@ -1,0 +1,48 @@
+# Float, string, and bool constants act exactly like the literals they name.
+const Pi = 3.14159
+const HalfPi = Pi / 2.0
+const Down = -Pi + 0.14159
+const Third: float32 = 1.0 / 3.0
+const Sum32 = Third + 0.1
+const Forever = 1.0 / 0.0
+const Depth = -Forever
+const Name = "Nifty\n\"quoted\""
+const Ready = true
+const Limit: 0 .. 100 = 60 + 4
+const Quiet: bool = false
+
+func area(r: float64): float64 =
+  return Pi * r * r
+
+func scaled(x: float32): float32 =
+  return x * Pi
+
+func scale(value: $T): float64 =
+  const Double = Pi * 2.0
+  return float64(value) * Double
+
+func greets(text: string): bool =
+  return text == Name
+
+proc label(count: int): string[24] =
+  const Prefix = "n="
+  const Big = Limit * 2
+  const Loud = true
+  var out: string[24] = Prefix
+  out.add(Prefix)
+  if Loud and count < Big:
+    out.addNum(count)
+  return out
+
+thread main() =
+  echo Pi, " ", HalfPi, " ", Down, " ", Third, " ", Sum32
+  echo Forever, " ", Depth
+  echo Name
+  echo greets(Name), " ", greets("other")
+  if Ready and not Quiet:
+    echo area(2.0), " ", scaled(2.0), " ", 1.0 - Down
+  let half: float32 = HalfPi
+  echo half, " ", scale(3), " ", scale(1.5)
+  let values: array[2, float32] = [Pi, Down]
+  echo values[0], " ", values[1]
+  echo label(Limit), " ", label(200)

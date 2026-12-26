@@ -1,0 +1,7 @@
+const Speeds = [10, 20]
+
+proc reset(values: var array[2, 10 .. 20]) =
+  values[0] = 10
+
+thread main() =
+  reset(Speeds)

@@ -20,6 +20,11 @@ proc mathName*(name: string): string =
   ## The source spelling of a builtin.
   if name.startsWith(MathPrefix): name[MathPrefix.len .. ^1] else: name
 
+proc mathConstant*(name: string): float64 =
+  ## The nearest float64 to pi or tau.
+  if name == "pi": cast[float64](0x400921FB54442D18'u64)
+  else: cast[float64](0x401921FB54442D18'u64)
+
 proc isMathName*(name: string): bool =
   ## Whether an otherwise unknown name means a builtin.
   name in MathOperations or name in MathFunctions or name in MathConstants

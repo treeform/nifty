@@ -1,6 +1,6 @@
 ## Incremental compilation and hot-code reload for embedded Nifty scripts.
 ## Supports filesystem directories, zip archives, and in-memory virtual filesystems.
-import std/[monotimes, times, os, sets, strutils, tables]
+import std/[monotimes, times, os, sequtils, sets, strutils, tables]
 import common, lexer, loader, parser, types, scripting, scriptlibraries
 import backend/[irs, ircache]
 
@@ -244,6 +244,18 @@ proc splitTopDefs(source: string): tuple[importsHash: uint64, defs: seq[DefUnit]
     result.defByName[unit.name] = result.defs.len
     result.defs.add unit
   result.importsHash = hashTokens(importToks)
+
+proc scalarConst(hot: HotProgram, path, name, internal: string,
+    unit: DefUnit): bool =
+  ## Whether a const was and still is a scalar. Tables live in global storage.
+  if not hot.module.consts.anyIt(it.name == internal): return false
+  let mainName = if hot.entryPath == "host.nifty": "script.nifty" else: hot.entryPath
+  let lookupPath = if path == hot.entryPath: mainName else: path
+  let tokens = hot.loaded.rewriteDefTokens(lookupPath, name, unit.tokens)
+  try:
+    parseWithBase(tokens, hot.module, excludeName = internal).consts.len == 1
+  except NiftyError:
+    false # Another edited const may explain it; a full compile decides.
 
 proc collectTypeDeps(t: Typ, known: HashSet[string], dst: var HashSet[string],
     visited: var HashSet[pointer]) =
@@ -534,6 +546,7 @@ proc incrementalRecompile(hot: HotProgram,
   ## Re-parses, re-checks, re-lowers, and re-emits only the affected defs.
   let mainName = if hot.entryPath == "host.nifty": "script.nifty" else: hot.entryPath
   let backupConsts = hot.module.consts
+  let backupGlobals = hot.module.globals
   let backupRoutines = hot.module.routines
   let backupLookups = hot.module.moduleLookups
   let backupFiles = hot.files
@@ -541,7 +554,10 @@ proc incrementalRecompile(hot: HotProgram,
     # 1. Update changed constants first so dependent routine signatures/ranges see new values.
     var constIdx: Table[string, int]
     for i, c in hot.module.consts: constIdx[c.name] = i
-    for cname in changedConsts:
+    for original in backupConsts:
+      # Declaration order, since a const may use the ones before it.
+      let cname = original.name
+      if cname notin changedConsts: continue
       let (fpath, sname) = hot.defFile[cname]
       let snap = if fpath in newSnaps: newSnaps[fpath] else: hot.files[fpath]
       let unit = snap.defs[snap.defByName[sname]]
@@ -599,6 +615,7 @@ proc incrementalRecompile(hot: HotProgram,
     result = changedConsts.len + dirtyRoutines.len
   except CatchableError:
     hot.module.consts = backupConsts
+    hot.module.globals = backupGlobals
     hot.module.routines = backupRoutines
     hot.module.moduleLookups = backupLookups
     hot.files = backupFiles
@@ -698,7 +715,11 @@ proc checkForChanges*(hot: HotProgram): ReloadStats =
           else:
             dirtySigRoutines.incl iname
         of DefConst:
-          dirtyConsts.incl iname
+          if hot.scalarConst(path, d.name, iname, d):
+            dirtyConsts.incl iname
+          else:
+            needsFull = true
+            dirtyStructural.incl iname
         of DefType, DefGlobal, DefExtern:
           needsFull = true
           dirtyStructural.incl iname
@@ -770,7 +791,7 @@ proc checkForChanges*(hot: HotProgram): ReloadStats =
                   break
               if inHeader:
                 queue.add dep
-            elif def.kind == DefConst:
+            elif def.kind == DefConst and hot.module.consts.anyIt(it.name == dep):
               dirtyConsts.incl dep
               queue.add dep
             else:

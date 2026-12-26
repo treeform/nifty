@@ -1,0 +1,1 @@
+error_const_table_length.nifty:1: array literal has 2 elements, expected 3

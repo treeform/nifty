@@ -1,0 +1,4 @@
+const Speeds: array[3, 0 .. 99] = [10, 200, 30]
+
+thread main() =
+  echo Speeds[0]

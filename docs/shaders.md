@@ -106,7 +106,7 @@ types and access rules. They can also appear explicitly in the signature.
 | Constructors | `vec3()` gives zero, `vec3(x)` splats, `vec3(xy)` extends with zero, `vec4(rgb, 1.0)` appends alpha, `mat4()` gives the identity |
 | Math | `v.normalize`, `v.length`, `a.dot(b)`, `dist`, `cross`, `reflect`, `mix`, `smoothstep`, trig, powers, matrix inverse and transpose |
 | Textures | `Sampler2D`, `SamplerCube`, `Sampler2DShadow`, `Sampler3D`, `Sampler2DArray`, `Sampler2DMS`, `texture`, `textureLod`, `textureSize`, 2D and multisample `texelFetch` |
-| Control | Integer constants, typed value-returning `func` helpers, `let`, `var`, assignment, `if/elif/else`, conditional expressions, constant range loops, `break`, `continue`, `return` |
+| Control | Int, float and bool constants, typed value-returning `func` helpers, `let`, `var`, assignment, `if/elif/else`, conditional expressions, constant range loops, `break`, `continue`, `return` |
 | Fragment only | `dFdx`, `dFdy`, `fwidth`, `discardFragment()` |
 
 Shader blocks use the Nifty parser with separate GPU type checks. Arithmetic

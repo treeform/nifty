@@ -193,6 +193,7 @@ type
     capturedIndex*: bool # Preserve existing bounds for a saved index value.
     borrow*: Borrow # Parsed borrow; later the block holding its place in value.
     drops*: seq[BindingId] # Ordered owners released by return or break.
+    constant*: bool # let: a local const whose value is not an int
     hooks*: seq[string] # Lexically resolved start/end for a custom with block.
 
   RoutineKind* = enum
@@ -210,6 +211,8 @@ type
     ## Module consts and types, shared by every generic in the module.
     ## A generic sees the consts declared before it, by order.
     consts*: Table[string, int64]
+    literals*: Table[string, Expr]
+    tables*: HashSet[string]
     order*: Table[string, int]
     types*: Table[string, Typ]
     genericObjects*: Table[string, GenericObjDef]
@@ -242,11 +245,18 @@ type
   ConstDef* = object
     name*: string
     value*: int64
+    literal*: Expr             # float, bool, or string value; nil for ints
+    typ*: Typ                  # declared type, if any
     line*: int
   GlobalDef* = object
     name*: string
     typ*: Typ
     line*: int
+    init*: Expr                # starting value; a literal tree once checked
+    checked*: bool             # init already passed the checker
+    constant*: bool            # read-only table declared with const
+    unused*: bool              # constant that no routine reads
+    owner*: string             # routine that declared a local constant
     binding*: BindingId
   TypeDef* = object
     name*: string

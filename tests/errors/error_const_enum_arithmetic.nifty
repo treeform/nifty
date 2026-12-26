@@ -1,0 +1,5 @@
+enum A =
+  X
+  Y
+const V = X + 1
+thread main() = echo V

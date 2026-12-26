@@ -1,0 +1,1 @@
+error_const_generic_var.nifty:5: argument for var parameter 'x' must be mutable

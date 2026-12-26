@@ -1,0 +1,1 @@
+error_global_start_range.nifty:1: cannot prove initializer (101) fits 'hp' (0 .. 100); guard or clamp first

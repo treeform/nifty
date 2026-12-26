@@ -1,0 +1,4 @@
+var m: Lock = 1
+
+thread main() =
+  echo 1

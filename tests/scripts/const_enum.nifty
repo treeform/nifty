@@ -1,0 +1,14 @@
+enum A =
+  X
+  Y
+const Slots: array[2, A] = [A.Y, X]
+const Lo = 3
+type Small = 0 .. 7
+const Top = Small.hi
+thread main() =
+  const Mine = Y
+  let a: A = Mine
+  if a == Slots[0]: echo Mine, Top, Lo
+  case a
+  of Mine: echo "mine"
+  of X: echo "x"

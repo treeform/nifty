@@ -118,9 +118,9 @@ A module is a sequence of declarations. There is no top-level executable
 code and no special `main`:
 
 ```nim
-const MaxItems = 10        # compile-time int constant
+const MaxItems = 10        # compile-time constant
 
-var total: 0 .. 1000       # globals: static, zero-initialized storage
+var total: 0 .. 1000       # globals: static storage, zero unless given a value
 var items: array[MaxItems, int]
 var itemsLock: Lock
 
@@ -136,6 +136,53 @@ thread main() =            # one OS thread, starts at program start
     addItem(i, double(i))
   echo "total: ", total
 ```
+
+### Constants and starting values
+
+```nim
+const Pi = 3.14159
+const Tau = Pi * 2.0                  # constant arithmetic, earlier consts
+const Half: float32 = 0.5             # a declared type is optional
+const Title = "Atlas"
+const Debug = false
+
+object Town =
+  name: string[12]
+  size: 1 .. 9
+
+const Speeds: array[3, 0 .. 99] = [10, 20, 30]
+const Towns = [
+  Town("Aber", 3),
+  Town(name: "Brae", size: 5),
+]
+
+var hp: 1 .. 100 = 100
+var table: array[3, int] = [1, 2, 3]
+```
+
+An int, float, bool, or string `const` acts exactly like the literal it
+names. Every other `const` is a read-only table: an array, an object, a
+union, or a string with a declared `string[N]` type. Tables live in static
+storage once per program, cost nothing at startup, need no lock, and can be
+read from every routine, including `func` and generics. Reading one uses the
+ordinary index proof, and a constant index is known to have that element's
+exact value. A table that no routine reads takes no storage.
+
+A `const` inside a routine is scoped like a local and is stored the same way.
+Constants cannot be optional or hold growable storage.
+
+A global `var` may have a starting value, which must fit the declared type.
+Without one it starts at zero, or at the lower bound of a range that excludes
+0. Growable strings, locks, and channels have none; a growable field left out
+of a constructor starts empty.
+
+Constant expressions contain literals, earlier constants, arithmetic on two
+ints or two floats, array literals, and object constructors. They cannot call
+routines, read variables, or select from a table.
+
+In an embedded script, `reset()` restores the starting values and `restart()`
+keeps the current ones. Hot reload applies an edited table at once and keeps
+live globals; an edited starting value applies from the next `reset()`.
 
 ## Routines: `func`, `proc`, `thread`
 
@@ -527,8 +574,8 @@ otherwise a type. Declare a type alias before using it as an argument, so that
   every store into the variable/field/element must prove the value fits.
   That makes reads known-bounded — even reads of globals shared between
   threads, because no write anywhere can violate the invariant. Ranges
-  feed the index and overflow proofs. Zero-initialized locations
-  (globals, fields, un-initialized locals) need 0 inside their range.
+  feed the index and overflow proofs. Globals, fields, and locals
+  without a value start at 0, or at the lower bound if 0 is outside.
   `type Slot = 0 .. 9` names a range. `Slot(n)` converts with the same
   proof, `clamp(n, Slot)` always fits, and both give a `Slot`; `Slot.lo`
   and `Slot.hi` are constants. Hardware integer names work the same way.
@@ -1499,8 +1546,9 @@ The C mapping is:
 
 | nifty                  | C                                          |
 | ---------------------- | ------------------------------------------ |
-| global `var`           | `static` global (zero-initialized)         |
-| `const`                | `static const int64_t`                     |
+| global `var`           | `static` global, with an initializer if it has a starting value |
+| int `const`            | `static const int64_t`                     |
+| other `const`          | a literal at each use, or a `static` table |
 | `func` / `proc`        | `static` function                          |
 | `thread foo`           | `static void *t_foo(void*)` + `pthread_create`/`join` in generated `main` |
 | `object Name =`        | `typedef struct`                           |
@@ -1539,7 +1587,7 @@ The ledger, clause by clause:
 | out-of-bounds access | the index proofs |
 | unsequenced side effects | strict left-to-right lowering |
 | integer promotion traps | operands cast-widened to int64 |
-| uninitialized reads | zero-initialization everywhere |
+| uninitialized reads | zero or a declared starting value everywhere |
 | null / dangling pointers | checked allocation, scoped ownership, and nonescaping borrows |
 | data races (C11) | the ownership and lock proofs; mutexes are the barriers |
 | float-to-int overflow / NaN casts | the saturating `ni_ftoi`, the only cast emitted |
@@ -1589,8 +1637,8 @@ module      = { constDecl | globalDecl | typeDecl | aliasDecl | objectDecl | enu
 typeDecl    = "type" ident "=" ("opaque" | symbolPath) NL
 aliasDecl   = ident "=" symbolPath NL
 symbolPath  = ident { "." ident }
-constDecl   = "const" ident "=" constExpr NL
-globalDecl  = "var" ident ":" type NL
+constDecl   = "const" ident [":" type] "=" constExpr NL
+globalDecl  = "var" ident ":" type ["=" constExpr] NL
 objectDecl  = "object" ident "=" NL INDENT { fieldDecl } DEDENT
 enumDecl    = "enum" ident "=" NL INDENT { ident NL } DEDENT
 fieldDecl   = ident { "," ident } ":" type NL
@@ -1636,7 +1684,7 @@ Comments run from `#` to end of line. Indentation is spaces only.
 
 ## v0 implementation status
 
-Implemented: `const`/`var` globals; range, object, and optional types
+Implemented: `const` values and tables; `var` globals with starting values; range, object, and optional types
 with declare-before-use; the containers (`array`, `seq`, `string`,
 `set`, `queue`, dense and sorted-sparse `map`) with their proof
 contracts; `func`/`proc`/`thread` with the full rights table;

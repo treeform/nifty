@@ -1,0 +1,1 @@
+error_const_enum_mix.nifty:5: array element 0 expects A, got B

@@ -2,7 +2,7 @@
 ## Named type shapes support forward references; routines retain source order.
 
 import std/[strutils, tables, sequtils, sets]
-import common, lexer, types, assignmentupdates, packing
+import common, lexer, types, assignmentupdates, packing, constants, mathbuiltins
 
 const
   MaxNesting* = 128
@@ -16,6 +16,9 @@ type
     toks: seq[Token]
     pos: int
     consts: Table[string, int64] # needed at parse time for array lengths
+    literals: Table[string, Expr] # float, bool, and string consts
+    tables: HashSet[string]      # consts stored as read-only tables
+    localConsts: seq[string]     # consts of the open blocks, in order
     types: Table[string, Typ]    # declared object types
     optionals: seq[tuple[source, target: Typ]]
     pendingSizes: seq[tuple[typ: Typ, line: int]]
@@ -955,6 +958,8 @@ proc parseExpr(p: var Parser): Expr =
   if p.exprs == 0 and exprHeight(result) > MaxNesting:
     err(line, "expression is too deep (limit " & $MaxNesting & ")")
 
+include parser_constants
+
 proc parseStmt(p: var Parser): Stmt
 
 proc parseSimpleStmt(p: var Parser): Stmt =
@@ -964,11 +969,20 @@ proc parseSimpleStmt(p: var Parser): Stmt =
   of "const":
     discard p.next
     let name = p.expectIdent()
-    p.expectOp("=")
-    let val = p.evalConst(p.parseExpr())
-    p.consts[name] = val
-    Stmt(kind: LetStmt, line: t.line, name: name, typ: intType(val, val),
-      init: Expr(kind: IntExpr, line: t.line, ival: val))
+    let (typ, value, table) = p.parseConst()
+    if p.isConst(name):
+      err(t.line, "'" & name & "' is already declared (shadowing is not allowed)")
+    p.localConsts.add name
+    if table: p.tables.incl name
+    elif value.isPlainInt: p.consts[name] = value.ival
+    else: p.literals[name] = value
+    if not table and value.isPlainInt:
+      Stmt(kind: LetStmt, line: t.line, name: name,
+        typ: (if typ.isNil: intType(value.ival, value.ival) else: typ),
+        init: Expr(kind: IntExpr, line: t.line, ival: value.ival))
+    else:
+      Stmt(kind: LetStmt, line: t.line, name: name, typ: typ, init: value,
+        constant: true)
   of "var", "let":
     discard p.next
     let name = p.expectIdent()
@@ -1061,8 +1075,8 @@ proc parseSimpleStmts(p: var Parser): seq[Stmt] =
 proc parseStmtInto(p: var Parser, dst: var seq[Stmt])
 
 proc parseBlock(p: var Parser): seq[Stmt] =
-  let savedConsts = p.consts
-  defer: p.consts = savedConsts
+  let outer = p.localConsts.len
+  defer: p.leaveConsts(outer)
   p.expectNewline()
   if p.peek.kind != IndentToken:
     err(p.peek.line, "indented block expected")
@@ -1077,8 +1091,8 @@ proc parseBody(p: var Parser): seq[Stmt] =
   if p.peek.kind == NewlineToken:
     p.parseBlock()
   else:
-    let savedConsts = p.consts
-    defer: p.consts = savedConsts
+    let outer = p.localConsts.len
+    defer: p.leaveConsts(outer)
     let stmts = p.parseSimpleStmts()
     p.expectNewline()
     stmts
@@ -1246,6 +1260,8 @@ proc evalConst(p: Parser, e: Expr): int64 =
   of IdentExpr:
     if e.sval in p.consts:
       p.consts[e.sval]
+    elif p.isConst(e.sval):
+      err(e.line, "'" & e.sval & "' is not an int const")
     else:
       err(e.line, "unknown const: '" & e.sval & "'")
   of FieldExpr:
@@ -1339,24 +1355,37 @@ proc parseModule(p: var Parser): Module =
     of "const":
       discard p.next
       let name = p.expectIdent()
-      p.expectOp("=")
-      let v = p.evalConst(p.parseExpr())
-      if name in p.consts:
+      let (typ, value, table) = p.parseConst()
+      if p.isConst(name):
         err(t.line, "duplicate const: '" & name & "'")
-      p.consts[name] = v
+      if table:
+        p.tables.incl name
+        result.globals.add GlobalDef(name: name, typ: typ, init: value,
+          constant: true, line: t.line)
+      elif value.isPlainInt:
+        p.consts[name] = value.ival
+        result.consts.add ConstDef(name: name, value: value.ival, typ: typ,
+          line: t.line)
+      else:
+        p.literals[name] = value
+        result.consts.add ConstDef(name: name, literal: value, typ: typ,
+          line: t.line)
       if p.scope != nil:
-        p.scope.consts[name] = v
+        if table: p.scope.tables.incl name
+        elif value.isPlainInt: p.scope.consts[name] = value.ival
+        else: p.scope.literals[name] = value
         p.scope.order[name] = p.scope.order.len
-      result.consts.add ConstDef(name: name, value: v, line: t.line)
       p.expectNewline()
     of "var":
       discard p.next
       let name = p.expectIdent()
       p.expectOp(":")
       let typ = p.parseType()
+      var init: Expr
       if p.atOp("="):
-        err(t.line, "globals are zero-initialized; initializers are not allowed")
-      result.globals.add GlobalDef(name: name, typ: typ, line: t.line)
+        discard p.next
+        init = p.foldConst(p.parseExpr())
+      result.globals.add GlobalDef(name: name, typ: typ, init: init, line: t.line)
       p.expectNewline()
     of "object":
       # Named shapes are reserved before parsing their field graphs.
@@ -1874,7 +1903,10 @@ proc parseWithBase*(toks: seq[Token], base: Module, excludeName = ""): Module =
   if base != nil:
     for c in base.consts:
       if c.name != excludeName:
-        p.consts[c.name] = c.value
+        if c.literal.isNil: p.consts[c.name] = c.value
+        else: p.literals[c.name] = c.literal
+    for g in base.globals:
+      if g.constant and g.owner.len == 0: p.tables.incl g.name
     for t in base.types:
       if t.name != excludeName:
         p.types[t.name] = t.typ
@@ -1908,10 +1940,13 @@ proc parseInstance*(toks: seq[Token], consts: Table[string, int64],
     otypes: Table[string, Typ],
     genObjs: Table[string, GenericObjDef] = initTable[string, GenericObjDef](),
     genInsts: var Table[string, Typ],
-    newTypes: var seq[TypeDef]): Routine =
+    newTypes: var seq[TypeDef],
+    literals = initTable[string, Expr](),
+    tables = initHashSet[string]()): Routine =
   ## Parse one substituted generic instantiation, with the consts and
   ## object types that were visible where the generic was declared.
-  var p = Parser(toks: toks, consts: consts, types: otypes,
+  var p = Parser(toks: toks, consts: consts, literals: literals,
+    tables: tables, types: otypes,
     genericObjects: genObjs, genericInsts: genInsts, instance: true)
   let m = p.parseModule()
   for k, v in p.genericInsts:

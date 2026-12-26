@@ -1,0 +1,5 @@
+const T: array[3, int] = [1, 2, 3]
+thread main() =
+  let d: string[8] = "a"
+  var at = 0
+  discard unpack(d, at, T[0])

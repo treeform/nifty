@@ -1,0 +1,5 @@
+const Pi = 3.14
+const Tau = 2 * Pi
+
+thread main() =
+  echo Tau

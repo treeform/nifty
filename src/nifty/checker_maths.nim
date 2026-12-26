@@ -91,8 +91,7 @@ proc checkMathConstant(c: Ctx, e: Expr): bool =
   if name notin MathConstants or (name == e.sval and c.isDeclared(name)):
     return false
   e.kind = FloatExpr
-  e.fval = if name == "pi": cast[float64](0x400921FB54442D18'u64)
-    else: cast[float64](0x401921FB54442D18'u64)
+  e.fval = mathConstant(name)
   e.typ = floatType(8, "float64")
   true
 

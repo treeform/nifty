@@ -48,13 +48,11 @@ proc constantValue(p: Parser, e: Expr, target: Typ = nil): Expr =
   of IntExpr, FloatExpr, BoolExpr, StrExpr, NoneExpr:
     return e
   of IdentExpr, BinExpr:
-    if e.kind == BinExpr or e.sval in p.consts:
-      return Expr(kind: IntExpr, line: e.line, ival: p.evalConst(e))
+    if e.kind == BinExpr or e.sval in p.consts or e.sval in p.literals or
+        e.sval.startsWith(MathPrefix):
+      return p.foldConst(e)
   of NegExpr:
-    result = Expr(kind: NegExpr, line: e.line, kids: @[p.constantValue(e.kids[0])])
-    if result.kids[0].kind == IntExpr:
-      result = Expr(kind: IntExpr, line: e.line, ival: p.evalConst(result))
-    return
+    return p.foldConst(e)
   of ArrayExpr, CallExpr:
     if e.kind == ArrayExpr or e.sval in p.types:
       for i, child in e.kids: e.kids[i] = p.constantValue(child)

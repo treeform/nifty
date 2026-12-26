@@ -1,0 +1,5 @@
+const Size = 4.0
+
+thread main() =
+  let xs: array[Size, int] = [1, 2, 3, 4]
+  echo xs[0]

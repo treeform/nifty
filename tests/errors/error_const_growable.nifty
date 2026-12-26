@@ -1,0 +1,7 @@
+object Note =
+  text: string
+
+const Blank = Note()
+
+thread main() =
+  echo Blank.text

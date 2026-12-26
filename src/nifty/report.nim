@@ -296,12 +296,13 @@ proc buildReport*(m: Module, src: string): string =
   var total = 0'i64
   var locks = 0
   for gd in m.globals:
+    if gd.unused: continue
     if gd.typ.kind == LockType:
       inc locks
       continue
     let size = typeSize(gd.typ)
     total = sizeAdd(total, size, gd.line)
-    lines.add "  " & gd.name & ": " & $size & " bytes (" & $gd.typ & ")"
+    lines.add "  " & (if gd.constant: "const " else: "") & gd.name & ": " & $size & " bytes (" & $gd.typ & ")"
   var totalLine = "  total: " & $total & " bytes"
   if locks > 0:
     totalLine.add " + " & $locks & " lock" & (if locks > 1: "s" else: "") &

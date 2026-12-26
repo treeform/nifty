@@ -166,6 +166,30 @@ shader basis:
     check "discard;" in pair[1].source
     check "gl_FrontFacing ?" in pair[1].source
 
+  test "float and bool constants act as literals":
+    const source = """
+shader constants:
+  const Pi = 3.5
+  const Low = -Pi / 2.0
+  const Steps = 3
+  const Bright = true
+  proc fragment(color: var Vec4) =
+    const Tau = Pi * 2.0
+    var sum = Tau - Low
+    for i in 0 ..< Steps:
+      sum += Pi
+    if Bright:
+      color = vec4(sum)
+    else:
+      color = vec4(0.0)
+"""
+    let emitted = compileShaders(source)[0].source
+    check "= 7.0;" in emitted
+    check "(-1.75)" in emitted
+    check "+= 3.5;" in emitted
+    check "if (true)" in emitted
+    rejects(source.replace("Steps = 3", "Steps = [3]"), "shaders support only")
+
   test "stage and user defines are scoped to the right compilation":
     let stages = compileShaders(Ripple, defines = @["FOAM"])
     check stages.len == 2

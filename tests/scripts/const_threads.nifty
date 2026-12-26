@@ -1,0 +1,26 @@
+# Several threads read one constant table without a lock.
+const Weights = [3, 5, 7, 11]
+
+var m: Lock
+var sum: 0 .. 1000 = 100
+
+thread 4 worker() =
+  var mine: 0 .. 100 = 0
+  for w in Weights:
+    if mine < 50:
+      mine += w
+  with m:
+    if sum < 900:
+      sum += mine
+
+func first(): int =
+  return Weights[0]
+
+thread reporter() =
+  loop:
+    var done = 0
+    with m:
+      done = sum
+    if done >= 204:
+      echo done, " ", first()
+      break

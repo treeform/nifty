@@ -739,7 +739,7 @@ proc rewrite(ld: Loader, module: SourceModule): seq[Token] =
     var after: HashSet[string]
     var routineHeader = false
     let word = tokens[index].text
-    if (bodyDepth >= 0 and word in ["var", "let", "if", "elif", "else",
+    if (bodyDepth >= 0 and word in ["const", "var", "let", "if", "elif", "else",
         "while", "for", "loop", "block", "with", "return", "break", "echo", "discard"]) or
         (depth == 0 and word in ["const", "var", "type", "object", "enum", "func",
           "proc", "thread", "extern"]):
@@ -778,7 +778,7 @@ proc rewrite(ld: Loader, module: SourceModule): seq[Token] =
           typePositions.incl p
           inc p
       if depth == 0 and tokens.at(p, "="): bodyDepth = depth + 1
-    elif bodyDepth >= 0 and word in ["var", "let"]:
+    elif bodyDepth >= 0 and word in ["const", "var", "let"]:
       if index + 1 < finish:
         let name = tokens[index + 1].text
         checkLocal(name, tokens[index + 1].line)

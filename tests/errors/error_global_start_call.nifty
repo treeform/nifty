@@ -1,0 +1,7 @@
+func five(): int =
+  return 5
+
+var hp: int = five()
+
+thread main() =
+  echo hp

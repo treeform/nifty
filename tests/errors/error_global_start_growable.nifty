@@ -1,0 +1,7 @@
+var title: string = "hello"
+
+proc show() =
+  echo title
+
+thread main() =
+  show()

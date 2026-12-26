@@ -1,0 +1,5 @@
+thread main() =
+  block:
+    const Half = 0.5
+    echo Half
+  echo Half

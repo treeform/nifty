@@ -1,0 +1,1 @@
+error_const_enum_arithmetic.nifty:4: '+' needs numbers, got A

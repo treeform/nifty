@@ -1,0 +1,6 @@
+enum A =
+  X
+enum B =
+  Y
+const V: array[1, A] = [Y]
+thread main() = echo V[0]

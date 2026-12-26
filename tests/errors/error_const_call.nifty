@@ -1,0 +1,7 @@
+func five(): int =
+  return 5
+
+const Five = five()
+
+thread main() =
+  echo Five

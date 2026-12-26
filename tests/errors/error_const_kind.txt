@@ -1,0 +1,1 @@
+error_const_kind.nifty:1: const 'Limit' is declared int, but its value is not

@@ -1,0 +1,1 @@
+error_const_local_scope.nifty:5: unknown identifier: 'Half'

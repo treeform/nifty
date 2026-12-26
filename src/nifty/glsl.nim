@@ -2,7 +2,7 @@
 ## Only data types and pure operations mapped here can reach GLSL.
 import std/[sets, tables, strutils, sequtils, math]
 import common, lexer, parser, types, glsltypes, assignmentupdates, callarguments,
-  caselowering
+  caselowering, constants
 export ShaderStage, ShaderSource
 
 type
@@ -17,6 +17,7 @@ type
     helpers: Table[string, Routine]
     visiting, emitted: HashSet[string]
     constants: Table[string, int64]
+    literals: Table[string, Expr]
     inputs, outputs, uniforms: Table[string, GType]
     declarations: seq[ShaderUniform]
     resources: Table[string, Binding]
@@ -85,7 +86,8 @@ proc validName(name: string, line: int) =
 
 proc addLocal(b: Body, name: string, t: GType, line: int, writable = false,
     public = false) =
-  if name in b.locals or name in b.stage.constants or name in b.stage.macros:
+  if name in b.locals or name in b.stage.constants or
+      name in b.stage.literals or name in b.stage.macros:
     err(line, "duplicate shader name '" & name & "'")
   if "__" in name or name.startsWith("gl_"):
     err(line, "reserved shader name '" & name & "'")
@@ -201,6 +203,8 @@ proc expr(b: Body, e: Expr, write = false): GValue =
   of IdentExpr:
     if not write and e.sval in b.stage.constants:
       return GValue(typ: gInt, code: intLiteral(b.stage.constants[e.sval], e.line))
+    if not write and e.sval in b.stage.literals:
+      return b.expr(literalCopy(b.stage.literals[e.sval], e.line))
     var binding = b.locals.getOrDefault(e.sval)
     if binding.value.typ == gVoid:
       binding = b.stage.resources.getOrDefault(e.sval)
@@ -533,12 +537,19 @@ proc parseStage(s: Stage, body: seq[Token], line: int) =
   toks.add Token(kind: EofToken, line: line)
   let m = parseWithBase(toks, base)
   s.sharedArrays = m.globals
+  for g in m.globals:
+    if g.init != nil:
+      err(g.line, if g.constant: "shaders support only int, float, and bool consts"
+        else: "shared shader arrays cannot have a starting value")
   for td in m.types:
     if td.typ.isEnum:
       err(td.line, "enums are not supported in shaders; use int consts")
     if td.typ.genericName notin ["Uniform", "Attribute", "ReadBuffer", "WriteBuffer", "StorageBuffer"]:
       err(td.line, "unsupported shader declaration " & td.name)
   for c in m.consts:
+    if c.literal != nil:
+      s.literals[c.name] = c.literal
+      continue
     discard intLiteral(c.value, c.line)
     s.constants[c.name] = c.value
   var names: HashSet[string]
