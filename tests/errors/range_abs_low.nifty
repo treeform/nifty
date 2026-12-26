@@ -1,0 +1,5 @@
+func size(n: int): int =
+  return abs(n)
+
+thread main() =
+  echo size(3)

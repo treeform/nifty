@@ -1,0 +1,7 @@
+func clamp(x: int, lo: int, hi: int): int =
+  return (x % 10) * 100 + (lo % 10) * 10 + hi % 10
+
+func max(a: int, b: int): int =
+  if a > b:
+    return 100
+  return b

@@ -1,0 +1,1 @@
+range_notin_facts.nifty:3: cannot prove return value (int) fits 0 .. 9; guard or clamp first

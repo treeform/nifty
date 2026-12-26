@@ -1,0 +1,1 @@
+range_max_unbounded.nifty:2: cannot prove return value (0 .. 9223372036854775807) fits 0 .. 9; guard or clamp first

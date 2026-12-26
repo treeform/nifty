@@ -42,13 +42,6 @@ func nextPow2(x: 0 .. 2305843009213693952): 1 .. 4611686018427387904 =
       break
   return p
 
-func clamp(x: $T, lo: $T, hi: $T): $T =
-  if x < lo:
-    return lo
-  if x > hi:
-    return hi
-  return x
-
 func sign(x: int): -1 .. 1 =
   if x < 0:
     return -1

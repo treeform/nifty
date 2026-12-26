@@ -1,0 +1,7 @@
+type Slot = 0 .. 9
+
+func pick(n: int): Slot =
+  return Slot(n)
+
+thread main() =
+  echo pick(3)

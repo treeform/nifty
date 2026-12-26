@@ -1,0 +1,7 @@
+func pick(n: int): 0 .. 9 =
+  if n notin 0 .. 9:
+    return n
+  return n
+
+thread main() =
+  echo pick(3)

@@ -529,6 +529,9 @@ otherwise a type. Declare a type alias before using it as an argument, so that
   threads, because no write anywhere can violate the invariant. Ranges
   feed the index and overflow proofs. Zero-initialized locations
   (globals, fields, un-initialized locals) need 0 inside their range.
+  `type Slot = 0 .. 9` names a range. `Slot(n)` converts with the same
+  proof, `clamp(n, Slot)` always fits, and both give a `Slot`; `Slot.lo`
+  and `Slot.hi` are constants. Hardware integer names work the same way.
 - `bool` — `true` / `false`.
 - **Hardware integers** `int8 uint8 int16 uint16 int32 uint32 int64
   uint64` — ordinary ranges (`uint8` *is* `0 .. 255`) that also fix the
@@ -1268,6 +1271,33 @@ containment (`m@k`), presence (`r@ok`), and dynamic index/length relations.
 - arithmetic: conservative bounds combine through `+ - * / %`; an
   unrepresentable intermediate bound cannot establish a narrower range.
 
+- range tests: `if n in 0 .. 9:` (also `..<`, `Slot`, and `notin`) proves
+  exactly what `n >= 0 and n <= 9` does, evaluating each part once;
+- range builtins, below.
+
+**Range builtins** need no import, work in a `func`, and evaluate every
+argument once, left to right. A visible declaration with the same name
+replaces the builtin completely, whatever its parameters are.
+
+| Call | Int result |
+| --- | --- |
+| `min(a, b)`, `max(a, b)` | the interval minimum or maximum |
+| `clamp(x, lo, hi)`, `clamp(x, lo .. hi)`, `clamp(x, Slot)` | `min(max(x, lo), hi)` |
+| `abs(x)` | needs a proof that `x` is not the smallest int64 |
+| `wrap(x, size)` | floor modulo, `0 .. size - 1`; needs a proof that `size > 0` |
+
+```nim
+let slot: 0 .. 9 = clamp(n, 0, 9)            # any int n
+timer = max(timer - dt, 0)                   # fits timer: 0 .. 6000
+let last = min(i, xs.len - 1)                # xs[last] needs only last >= 0
+```
+
+`clamp` is total: if a runtime `lo` is above `hi`, the result is `hi`, and
+its proven range allows for that. Bounds that are always reversed are an
+error. `min`, `max`, `clamp` and `abs` also take floats of one width: a NaN
+argument loses to the other one (so `clamp(nan, lo, hi)` is `lo`), equal
+values give the first argument, and `abs(-0.0)` is `0.0`.
+
 **What invalidates a fact:** assigning something wider, passing the
 variable as a `var` argument, using it as a `with` target, mutating it
 through a method, calling a routine that may write it (including a
@@ -1517,7 +1547,7 @@ simpleStmt  = varDecl | assign | callStmt | commandStmt
             | "echo" expr { "," expr } | "discard" expr
 commandStmt = ident expr { "," expr }   (next token starts an argument)
 expr        = orExpr; standard precedence:
-              or < and < not < (== != < <= > >=) < bitor < bitxor < bitand
+              or < and < not < (== != < <= > >= in notin) < bitor < bitxor < bitand
               < (+ -) < (* / % shl shr) < unary (- bitnot) < postfix
 postfix     = atom { "[" expr "]" | "." ident | "." ident "(" [args] ")" | "(" [args] ")" }
 atom        = int | string | "true" | "false" | "none" | ident | "(" expr ")"

@@ -1,0 +1,11 @@
+var xs: seq[4, int]
+
+proc shrink(): int =
+  if xs.len > 0:
+    discard xs.pop()
+  return 3
+
+thread main() =
+  discard xs.push(1)
+  if xs.len > 0:
+    echo xs[max(min(xs.len - 1, shrink()), 0)]

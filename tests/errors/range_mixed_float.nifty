@@ -1,0 +1,5 @@
+func half(x: float32): float32 =
+  return max(x, 0)
+
+thread main() =
+  echo half(3.0)

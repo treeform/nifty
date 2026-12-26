@@ -1,0 +1,5 @@
+func pick(n: int): 0 .. 9 =
+  return max(n, 0)
+
+thread main() =
+  echo pick(3)

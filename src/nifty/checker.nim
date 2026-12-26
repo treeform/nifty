@@ -802,6 +802,8 @@ proc indexFactKey(c: Ctx, base, index: Expr): string =
       return path & "@index@" & lin.name & "@-" & $(-lin.offset)
   ""
 
+proc callBounds(c: Ctx, e: Expr, name = ""): seq[Expr]
+
 proc hasIndexFact(c: Ctx, base, index: Expr): bool =
   ## True when `index < base.len` is proven by flow facts or structure.
   let path = c.stablePathName(base)
@@ -810,6 +812,11 @@ proc hasIndexFact(c: Ctx, base, index: Expr): bool =
   let key = c.indexFactKey(base, index)
   if key != "" and key in c.facts:
     return true
+  if index.kind == CallExpr:
+    # xs[min(i, xs.len - 1)] is below the length when either argument is.
+    for bound in c.callBounds(index):
+      if c.hasIndexFact(base, bound):
+        return true
   # `base.len - k` for constant k >= 1 is always strictly below `base.len`.
   if index.kind == BinExpr and index.sval == "-" and
       index.kids[0].kind == FieldExpr and index.kids[0].sval == "len" and
@@ -1081,6 +1088,17 @@ proc addCondFacts(c: var Ctx, e: Expr, negated = false) =
       let targetName = c.factOrLenName(e.kids[1])
       if targetName != "":
         c.setOptPairDiff(base & ".len", targetName, lo = 0, hi = 0)
+    return
+  if e.kind == CallExpr and e.sval in ["@in", "@in<"] and not negated:
+    # Exactly the facts of `x >= lo and x <= hi`.
+    var touched: HashSet[string]
+    c.collectAssignedExpr(e, touched)
+    if touched.len == 0:
+      c.addCondFacts(Expr(kind: BinExpr, line: e.line, sval: ">=",
+        kids: @[e.kids[0], e.kids[1]]))
+      c.addCondFacts(Expr(kind: BinExpr, line: e.line,
+        sval: (if e.sval == "@in": "<=" else: "<"),
+        kids: @[e.kids[0], e.kids[2]]))
     return
   if e.kind != BinExpr:
     return
@@ -1507,6 +1525,14 @@ proc queryOptDiff(c: Ctx, a, b: string): Fact =
 proc recordOptBindingFacts(c: var Ctx, name: string, init: Expr) =
   if name == "" or init.isNil:
     return
+  if init.kind == CallExpr:
+    # `let n = min(a, b)` also proves n <= a and n <= b.
+    for bound in c.callBounds(init, name):
+      c.addCondFacts(Expr(kind: BinExpr, line: init.line, sval: "<=",
+        kids: @[Expr(kind: IdentExpr, sval: name, symKind: LocalSym,
+          typ: intType(), rlo: init.rlo, rhi: init.rhi, rnz: init.rnz),
+          bound]))
+    return
   var touched: HashSet[string]
   c.collectAssignedExpr(init, touched)
   if touched.len > 0:
@@ -1913,6 +1939,9 @@ proc declTypeOf(c: Ctx, e: Expr): Typ =
   else:
     nil
 
+proc declRangeCall(c: Ctx, e: Expr, loopVar: string, loopFact: Fact):
+  tuple[ok: bool, f: Fact]
+
 proc declFact(c: Ctx, e: Expr, loopVar: string, loopFact: Fact):
     tuple[ok: bool, f: Fact] =
   ## Interval of an expression from declared ranges, consts, and the loop
@@ -1970,6 +1999,8 @@ proc declFact(c: Ctx, e: Expr, loopVar: string, loopFact: Fact):
       let rt = c.routineTab[e.sval].ret
       if rt != nil and rt.kind == IntType:
         result = (true, typeFact(rt))
+    else:
+      result = c.declRangeCall(e, loopVar, loopFact)
   else:
     discard
 
@@ -2412,6 +2443,7 @@ proc checkDynamicMethod(c: var Ctx, e: Expr, bt: Typ): Typ =
 
 include checker_dispatch
 include checker_maths
+include checker_ranges
 
 proc checkArrayLit(c: var Ctx, e: Expr, target: Typ): Typ =
   ## Checks an ArrayExpr against an expected ArrayType destination.
@@ -3115,6 +3147,11 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
         tf.notZero = true
     e.setFact tf
   of FieldExpr:
+    if e.sval in ["lo", "hi"] and c.namesRange(e.kids[0]):
+      let t = c.rangeNamed(e.kids[0])
+      e[] = Expr(kind: IntExpr, line: e.line,
+        ival: (if e.sval == "lo": t.rlo else: t.rhi))[]
+      return c.checkExpr(e)
     let bigOk = c.allowBigRet
     c.allowBigRet = false
     var base = c.expectVal(e.kids[0])
@@ -3222,7 +3259,16 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
     else:
       err(e.line, "'.' needs an object, seq, or string, got " & $base)
   of MethodExpr:
+    if e.sval == "contains" and e.kids.len == 2 and c.namesRange(e.kids[0]):
+      # `x in RangeType` is `x in lo .. hi`.
+      let t = c.rangeNamed(e.kids[0])
+      e[] = Expr(kind: CallExpr, line: e.line, sval: "@in",
+        kids: @[e.kids[1]] & rangeEnds(t, e.line))[]
+      return c.checkExpr(e)
     # b.a(c, d) already has the argument layout of a(b, c, d).
+    if e.sval.startsWith("@"):
+      e.kind = CallExpr
+      return c.checkExpr(e)
     if e.sval notin builtinMethods and
         (e.sval in c.routineTab or e.sval in c.generics or
          e.sval in c.overloads or e.sval in PackRoutines):
@@ -3944,9 +3990,16 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
       e.typ = c.namedTypes[name]
       c.inReturnTransfer = transferHere
       return c.checkExpr(e)
-    if e.argNames.len > 0 and name notin c.allRoutines and
-        name in ["type", "swap", "float32", "float64"]:
-      err(e.line, "'" & name & "' takes no named arguments")
+    if e.argNames.len > 0 and (name.startsWith("@") or
+        (name notin c.allRoutines and
+          (name in ["type", "swap", "float32", "float64"] or
+            c.namesRange(Expr(kind: IdentExpr, sval: name))))):
+      err(e.line, "'" & name.strip(chars = {'@'}) & "' takes no named arguments")
+    if name.startsWith("@"):
+      return c.checkRangeCall(e)
+    if name notin c.allRoutines and
+        c.namesRange(Expr(kind: IdentExpr, sval: name)):
+      return c.checkRangeConversion(e)
     if name == "type":
       if e.kids.len != 1:
         err(e.line, "type expects one value")
@@ -5137,9 +5190,10 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
   of DiscardStmt:
     discard c.checkExpr(s.value)
   of CallStmt:
+    let name = s.value.sval.strip(chars = {'@'})
     let t = c.checkExpr(s.value)
     if not t.isNil:
-      err(s.line, "return value of '" & s.value.sval &
+      err(s.line, "return value of '" & name &
         "' is discarded (use discard or assign it)")
 
 ## Smallest-Scope Enforcement (Power of 10, rule 6)

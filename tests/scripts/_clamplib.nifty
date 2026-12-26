@@ -1,0 +1,10 @@
+# A library that relies on the builtins even when its importer declares
+# routines with the same names, and that keeps its own `limit`.
+
+type Channel = 0 .. 255
+
+func shade(value: int): Channel =
+  return clamp(value, Channel)
+
+func limit(value: int, top: int): int =
+  return min(value, top)

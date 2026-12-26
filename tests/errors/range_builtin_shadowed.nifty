@@ -1,0 +1,5 @@
+func clamp(x: int): int =
+  return x
+
+thread main() =
+  echo clamp(5, 0, 9)

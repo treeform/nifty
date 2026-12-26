@@ -1,0 +1,1 @@
+range_conversion.nifty:4: cannot prove value (int) fits Slot (0 .. 9); guard it first or use clamp(n, Slot)
