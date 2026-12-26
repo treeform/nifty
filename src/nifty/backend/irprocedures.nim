@@ -51,7 +51,8 @@ proc pruneProcedures*(module: var IrModule): bool =
       continue
     let old = module.functions[index]
     var function = IrFunction(name: old.name, signature: old.signature,
-      directOnly: old.directOnly, failureMode: old.failureMode)
+      directOnly: old.directOnly,
+      exclusiveReferences: old.exclusiveReferences, failureMode: old.failureMode)
     for value in old.blocks[0].parameters.indices:
       function.values.add(old.values[value])
     function.blocks.add(IrBlock(

@@ -1,0 +1,10 @@
+object Squad =
+  units: seq[int]
+thread main() =
+  var squads: array[2, Squad]
+  for i in 0 ..< 6:
+    discard squads[0].units.push(i)
+  var s: 0 .. 1 = 0
+  for i in 0 ..< squads[s].units.len:
+    echo squads[s].units[i]
+    s = 1

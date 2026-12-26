@@ -1,0 +1,1 @@
+borrow_resize_param.nifty:13: cannot change the length of 'squads[1].units' while iterating it

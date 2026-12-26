@@ -360,3 +360,79 @@ func clampVal(x: 0 .. 500): 0 .. LIMIT =
     check rt.getGlobal("runs").asInt() == 2
     check rt.getGlobal("lastOut").asInt() == 68
 
+  test "an edit that changes global effects rechecks untouched callers":
+    const Caller = """
+import tools
+
+object Unit =
+  hp: 0 .. 100
+
+var units: array[2, Unit]
+var level: 0 .. 100
+
+proc use(unit: var Unit) =
+  if level > 0:
+    unit.hp = 1
+    tools.tick()
+    level = 100 / level
+
+thread main() =
+  level = 5
+  for var unit in units:
+    use(unit)
+"""
+    let store = newMemoryFileStore()
+    store.setFile("tools.nifty", "var ticks: 0 .. 100\n\nproc tick() =\n  ticks = 1\n")
+    store.setFile("main.nifty", Caller)
+    let hot = initHotProgram("main.nifty", store.provider(),
+      host = initHost(allowImports = true), backend = AutoScript)
+    discard initRuntime(hot.program).run()
+
+    # A new alias: use() now also reads the array its parameter points into.
+    store.setFile("main.nifty", Caller.replace("level = 5", "level = units[0].hp"))
+    check hot.checkForChanges().recompiledDefs > 0
+    store.setFile("main.nifty", Caller.replace("    tools.tick()\n",
+      "    if units[1].hp > 0:\n      unit.hp = 0\n      level = 1 / units[1].hp\n"))
+    expect ScriptError:
+      discard hot.checkForChanges()
+
+  test "a callee body edit cannot invalidate proofs in a clean caller":
+    let store = newMemoryFileStore()
+    store.setFile("main.nifty", """
+var level: 0 .. 100
+var ticks: 0 .. 100
+
+proc tick() =
+  ticks = level
+
+proc use() =
+  if level > 0:
+    tick()
+    ticks = 100 / level
+
+thread main() =
+  level = 5
+  use()
+""")
+    let hot = initHotProgram("main.nifty", store.provider(),
+      host = initHost(allowImports = true), backend = AutoScript)
+    discard initRuntime(hot.program).run()
+    store.setFile("main.nifty", """
+var level: 0 .. 100
+var ticks: 0 .. 100
+
+proc tick() =
+  ticks = level
+  level = 0
+
+proc use() =
+  if level > 0:
+    tick()
+    ticks = 100 / level
+
+thread main() =
+  level = 5
+  use()
+""")
+    expect ScriptError:
+      discard hot.checkForChanges()

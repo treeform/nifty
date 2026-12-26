@@ -1,0 +1,13 @@
+object Order =
+  cost: 0 .. 100
+object Unit =
+  hp: 0 .. 100
+  orders: seq[4, Order]
+object Squad =
+  units: seq[8, Unit]
+thread main() =
+  var hp: table[4, int, Unit]
+  if hp.put(1, Unit()):
+    if hp.contains(1):
+      var unit = var hp[1]
+      unit.hp = 1

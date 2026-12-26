@@ -41,6 +41,9 @@ proc provenances*(function: IrFunction, module: IrModule): seq[Provenance] =
   ## Borrowed references exist only in argument records. A pointer read from
   ## any other object is that object's own buffer, unless this procedure wrote
   ## a reference there itself, which taints the destination.
+  ##
+  ## Without exclusiveReferences a parameter may point into a global or its
+  ## heap buffer, so its referent has no identity of its own.
   let count = function.values.len
   var
     roots = newSeq[Provenance](count)
@@ -161,7 +164,7 @@ proc provenances*(function: IrFunction, module: IrModule): seq[Provenance] =
           for value in entry.indices:
             if int64(value - int(entry.first)) == source.id:
               record = records[value]
-          if not source.exact:
+          if not source.exact or not function.exclusiveReferences:
             derived.kind = UnknownRoot
           elif module.referenceField(record, source.offset +% item.offset):
             derived = Provenance(kind: ReferentRoot, exact: true,

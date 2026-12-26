@@ -31,6 +31,15 @@ proc capturedIndexFacts(c: var Ctx, s: Stmt) =
   if length.ok and length.offset < 0:
     added.add length.path & "@index@" & s.name
   for key in added: c.facts[key] = Fact(lo: 1, hi: 1)
+  if s.init.kind == IdentExpr and c.factEligibleIdent(s.init):
+    # Proofs about xs[i] also hold for xs[saved].
+    var renamed: Table[string, Fact]
+    for key, fact in c.facts:
+      let step = "[@" & s.init.sval & "]"
+      if step in key:
+        renamed[key.replace(step, "[@" & s.name & "]")] = fact
+    for key, fact in renamed:
+      c.facts[key] = fact
 
 proc expandIndexedUpdate(c: var Ctx, s: Stmt): bool =
   ## Freeze an effectful address in source order before reading its value.

@@ -11,8 +11,9 @@
 ## tests and uses. Shared globals require a lock, and mutable owning
 ## parameters require an exclusive borrow before facts can attach.
 
-import std/[algorithm, strutils, tables, sets]
-import common, lexer, types, parser, semantics, progress, assignmentupdates
+import std/[algorithm, hashes, strutils, tables, sets]
+import common, lexer, types, parser, semantics, progress, assignmentupdates,
+  borrows
 
 type
   Fact = object
@@ -25,6 +26,7 @@ type
     mutable: bool
     isVarParam: bool
     isBorrowLocal: bool
+    borrow: Borrow # Set for a second name of an element or field.
   Ctx = object
     module: Module
     namedTypes: Table[string, Typ]
@@ -59,6 +61,8 @@ type
     instStack: seq[string]              # generics being instantiated (recursion)
     lockOrder: Table[string, int]       # lock name -> declaration position
     routineLocks: Table[string, HashSet[string]] # routine -> locks it may take
+    routineEffects: Table[string, Table[Place, bool]] # checked routine -> global writes
+    borrows: seq[Borrow]                # every borrow declared in this routine
     overloads: Table[string, seq[string]] # shared name -> unique routine names
     moduleViews: Table[string, string] # Scoped overload views -> source spelling.
 
@@ -196,10 +200,11 @@ proc setFact(e: Expr, f: Fact) =
 proc rejectOpt(t: Typ, e: Expr) =
   ## Optionals must be proven before their value is used.
   if t != nil and t.opt:
-    if e.kind in {IdentExpr, FieldExpr}:
-      let name = if e.kind == IdentExpr: e.sval else: "this optional"
+    if e.kind in {IdentExpr, FieldExpr} or e.borrow != nil:
       err(e.line, "cannot use " &
-        (if e.kind == IdentExpr: "'" & name & "'" else: name) &
+        (if e.borrow != nil: "'" & e.borrow.name & "'"
+         elif e.kind == IdentExpr: "'" & e.sval & "'"
+         else: "this optional") &
         " before proving it has a value; test with '.ok' first " &
         "(or use .or(fallback))")
     else:
@@ -840,7 +845,7 @@ proc factOrLenName(c: Ctx, e: Expr): string =
 proc optTokenDepends(token, name: string): bool =
   token == name or token.startsWith(name & ".") or ("[@" & name & "]") in token
 
-proc optKeyDepends(key, name: string, elementsOnly = false): bool =
+proc optKeyDepends(key, name: string): bool =
   if not key.startsWith("@opt@"):
     return false
   let bar = key.find('|')
@@ -848,8 +853,6 @@ proc optKeyDepends(key, name: string, elementsOnly = false): bool =
     return false
   for token in key[bar + 1 .. ^1].split('|'):
     if optTokenDepends(token, name):
-      if elementsOnly and (token == name & ".len" or token == name & ".cap"):
-        continue
       return true
   false
 
@@ -878,9 +881,14 @@ proc setOptPairDiff(c: var Ctx, a, b: string, lo = IntLow, hi = IntHigh,
   let negHi = if lo == IntLow: IntHigh elif lo == IntHigh: IntLow else: -lo
   c.refineOptFact(optDiffKey(b, a), negLo, negHi, nz)
 
+proc dropFacts(c: var Ctx, writes: openArray[Place],
+    keep: openArray[string] = [], prefix = "")
+
 proc delFacts(c: var Ctx, name: string) =
   ## Forget everything about a variable: its own fact, its length fact,
   ## and any containment predicates it appears in (either side).
+  if c.cur != nil and c.cur.aliases.len > 0:
+    c.dropFacts([name.split('.')]) # Also the other names of this storage.
   c.facts.del name
   c.facts.del name & ".len"
   c.facts.del name & ".cap"
@@ -888,28 +896,6 @@ proc delFacts(c: var Ctx, name: string) =
   for k in c.facts.keys:
     if optKeyDepends(k, name) or
         k.startsWith(name & "@") or k.startsWith(name & ".") or
-        k.endsWith("@" & name) or ("@" & name & "]") in k or
-        ("@" & name & "@") in k or ("@" & name & ".") in k or
-        ("@diff@" & name) in k or ("@sum@" & name) in k or
-        ("@prod@" & name) in k:
-      stale.add k
-  for k in stale:
-    c.facts.del k
-
-proc delElementFacts(c: var Ctx, name: string) =
-  ## Forget element/field facts for a container whose elements (not length) changed.
-  ## Preserves `name.len`, `name.cap`, `name@index*`, and `@lenAlias@*@name`.
-  c.facts.del name
-  var stale: seq[string]
-  for k in c.facts.keys:
-    if k == name & ".len" or k == name & ".cap" or
-        k.startsWith(name & "@index") or k.startsWith("@lenAlias@"):
-      continue
-    if k.startsWith("@opt@"):
-      if optKeyDepends(k, name, elementsOnly = true):
-        stale.add k
-      continue
-    if k.startsWith(name & "@") or k.startsWith(name & ".") or
         k.endsWith("@" & name) or ("@" & name & "]") in k or
         ("@" & name & "@") in k or ("@" & name & ".") in k or
         ("@diff@" & name) in k or ("@sum@" & name) in k or
@@ -1370,8 +1356,8 @@ proc collectAssignedExpr(c: Ctx, e: Expr, s: var HashSet[string]) =
   for call in e.possibleCalls:
     let callees = c.overloads.getOrDefault(call, @[call])
     for name in callees:
-      if name in c.routineTab:
-        let r = c.routineTab[name]
+      if name in c.routineTab or name in c.generics:
+        let r = c.routineTab.getOrDefault(name, c.generics.getOrDefault(name))
         for i, arg in e.kids:
           if i < r.params.len and r.params[i].isVar:
             let root = arg.rootIdent
@@ -1694,77 +1680,6 @@ proc collectAssigned(c: Ctx, body: seq[Stmt], s: var HashSet[string]) =
       c.collectAssigned(br.body, s)
     c.collectAssigned(st.elseBody, s)
 
-proc hasIndexStep(e: Expr): bool =
-  var cur = e
-  while cur != nil and cur.kind in {IndexExpr, FieldExpr, UnionProjectExpr}:
-    if cur.kind == IndexExpr:
-      return true
-    if cur.kids.len == 0:
-      break
-    cur = cur.kids[0]
-  false
-
-proc collectLenAssignedExpr(c: Ctx, e: Expr, s: var HashSet[string]) =
-  if e == nil:
-    return
-  if e.kind == MethodExpr and e.sval in mutMethods:
-    if not hasIndexStep(e.kids[0]):
-      let root = e.kids[0].rootIdent
-      if root.kind == IdentExpr:
-        s.incl root.sval
-  if e.kind == CallExpr and e.sval == "swap":
-    for arg in e.kids:
-      if not hasIndexStep(arg):
-        let root = arg.rootIdent
-        if root.kind == IdentExpr:
-          s.incl root.sval
-  for call in e.possibleCalls:
-    let callees = c.overloads.getOrDefault(call, @[call])
-    for name in callees:
-      if name in c.routineTab:
-        let r = c.routineTab[name]
-        for i, arg in e.kids:
-          if i < r.params.len and r.params[i].isVar and not hasIndexStep(arg):
-            let root = arg.rootIdent
-            if root.kind == IdentExpr:
-              s.incl root.sval
-      if name in c.routineWrites:
-        for g in c.routineWrites[name]:
-          s.incl g
-  for k in e.kids:
-    c.collectLenAssignedExpr(k, s)
-
-proc collectLenAssigned(c: Ctx, body: seq[Stmt], s: var HashSet[string]) =
-  ## Names whose container length might change in body (excludes element-only
-  ## assignments/swaps like `xs[i] = v` or `swap(xs[i], xs[j])`).
-  for st in body:
-    for e in [st.init, st.lhs, st.rhs, st.cond, st.lo, st.hi, st.value]:
-      c.collectLenAssignedExpr(e, s)
-    for a in st.args:
-      c.collectLenAssignedExpr(a, s)
-    if st.kind == AssignStmt and not hasIndexStep(st.lhs):
-      let root = st.lhs.rootIdent
-      if root.kind == IdentExpr:
-        s.incl root.sval
-    if st.kind == WithStmt:
-      s.incl st.name
-      if st.name notin c.globals or c.globals[st.name].kind != LockType:
-        for protocol in st.resourceHooks:
-          for callee in c.overloads.getOrDefault(protocol, @[protocol]):
-            for global in c.routineWrites.getOrDefault(callee):
-              s.incl global
-    c.collectLenAssigned(st.body, s)
-    for br in st.elifs:
-      c.collectLenAssignedExpr(br.cond, s)
-      c.collectLenAssigned(br.body, s)
-    c.collectLenAssigned(st.elseBody, s)
-
-proc dropAssigned(c: var Ctx, body: seq[Stmt]) =
-  var assigned: HashSet[string]
-  c.collectAssigned(body, assigned)
-  for n in assigned:
-    c.delFacts n
-
 proc alwaysReturns(body: seq[Stmt]): bool =
   if body.len == 0:
     return false
@@ -1885,6 +1800,8 @@ proc declTypeOf(c: Ctx, e: Expr): Typ =
     c.declTypeOf(e.kids[0]).storedField(e.sval)
   else:
     nil
+
+include checker_borrows
 
 proc declFact(c: Ctx, e: Expr, loopVar: string, loopFact: Fact):
     tuple[ok: bool, f: Fact] =
@@ -2253,7 +2170,11 @@ proc rejectOwnerEffects(c: Ctx, owner, expr: Expr, borrowedView = false) =
     return
   var touched: HashSet[string]
   c.collectAssignedExpr(expr, touched)
-  if root.sval in touched:
+  var reached = root.sval in touched
+  if not reached and c.cur.aliases.len > 0:
+    for name in touched:
+      reached = reached or c.mayOverlap(@[name], c.placeOf(owner))
+  if reached:
     err(expr.line, "cannot modify '" & root.sval &
       "' while an argument or element of its allocation is borrowed")
 
@@ -2267,11 +2188,10 @@ proc checkDynamicMethod(c: var Ctx, e: Expr, bt: Typ): Typ =
   if e.sval in mutMethods:
     if c.cur.kind == FuncRoutine:
       err(e.line, "growable storage can only be mutated in a proc or thread")
-    let keepOptOk = e.kids[0].unwrapOpt and root.kind == IdentExpr and
-      (root.sval & "@ok") in c.facts
-    c.delFacts (if path != "": path else: root.sval)
+    let keepOptOk = e.kids[0].unwrapOpt and (path & "@ok") in c.facts
+    c.dropFacts([c.placeOf(e.kids[0])])
     if keepOptOk:
-      c.facts[root.sval & "@ok"] = Fact(lo: 1, hi: 1)
+      c.facts[path & "@ok"] = Fact(lo: 1, hi: 1)
   template arity(n: int) =
     if count != n:
       err(e.line, e.sval & " takes " & $n & " argument(s)")
@@ -3105,13 +3025,19 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
       let path = c.stablePathName(e.kids[0])
       if path != "":
         lf = c.facts.getOrDefault(path & ".len", lf)
-      if f.lo < 0 or (f.hi > lf.lo - 1 and
+      # A generated loop index stays below a length that its body cannot
+      # change, even for a global whose lock the caller holds.
+      let visited = path == "" and e.borrow != nil and e.borrow.loop
+      if f.lo < 0 or (f.hi > lf.lo - 1 and not visited and
           not c.hasIndexFact(e.kids[0], e.kids[1])):
         err(e.line, "cannot prove index is below the length (index is " &
           rangeStr(f) & ", length is at least " & $lf.lo &
           "); test .len first")
       e.typ = if base.kind == SeqType: base.elem else: intType(0, 255)
     let idxPath = c.stablePathName(e)
+    if e.typ.opt and idxPath != "" and (idxPath & "@ok") in c.facts:
+      e.typ = deOpt(e.typ)
+      e.unwrapOpt = true
     var tf = typeFact(e.typ)
     if e.typ.kind == IntType and idxPath != "" and idxPath in c.facts:
       let cf = c.facts[idxPath]
@@ -3120,6 +3046,7 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
       if cf.notZero or tf.lo > 0 or tf.hi < 0:
         tf.notZero = true
     e.setFact tf
+    c.rejectNamedPlace(e)
   of FieldExpr:
     let bigOk = c.allowBigRet
     c.allowBigRet = false
@@ -3155,6 +3082,13 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
       # Parse a decimal number, or none: absence is a value to consult.
       e.typ = optOf(intType())
       return e.typ
+    if e.loopLen:
+      if base.kind == ArrayType:
+        e[] = Expr(kind: IntExpr, line: e.line, ival: base.len)[]
+        return c.checkExpr(e)
+      if base.kind notin {SeqType, StringType}:
+        err(e.line, "for var needs an array, seq, or string: elements of " &
+          $base & " have no fixed place")
     if base.kind in {SeqType, StringType, SetType, QueueType, DenseMapType, SparseMapType}:
       if e.sval == "cap" and base.dynamic:
         e.typ = intType(0, IntHigh)
@@ -3218,6 +3152,7 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
           if cf.notZero or tf.lo > 0 or tf.hi < 0:
             tf.notZero = true
       e.setFact tf
+      c.rejectNamedPlace(e)
     elif base.kind == FloatType:
       if e.sval != "toInt":
         err(e.line, $base & " has no property '" & e.sval & "' (only .toInt)")
@@ -3325,7 +3260,9 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
       if not mutationRoot.mut:
         err(e.line, "cannot mutate immutable '" & mutationRoot.sval &
           "' (declared with let; make it var if it must change)")
-      c.markModified(mutationRoot.sval)
+      c.markPlace(e.kids[0])
+      let receiver = c.placeOf(e.kids[0])
+      c.guardBorrows(receiver, e.line)
       let recvPath = c.stablePathName(e.kids[0])
       let keepLen = if recvPath != "": recvPath & ".len" else: ""
       let keepCap = if recvPath != "": recvPath & ".cap" else: ""
@@ -3336,20 +3273,13 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
       # The mutated variable may be serving as a map KEY in a containment
       # fact ("m@base"): that predicate is about its old value. Keep the
       # receiver's own .len/.cap (and the delete/insert index predicates)
-      # until the method checks and updates them.
-      var staleKeys: seq[string]
-      for fk in c.facts.keys:
-        if fk == keepLen or fk == keepCap or
-            (keepIdxPrefix != "" and fk.startsWith(keepIdxPrefix)):
-          continue
-        if optKeyDepends(fk, mutationRoot.sval) or
-            fk.endsWith("@" & mutationRoot.sval) or
-            ("@" & mutationRoot.sval & ".") in fk or
-            fk.startsWith(mutationRoot.sval & "@index") or
-            fk.startsWith(mutationRoot.sval & ".["):
-          staleKeys.add fk
-      for fk in staleKeys:
-        c.facts.del fk
+      # until the method checks and updates them. Containers around the
+      # receiver, and other fields, are out of its reach.
+      if e.sval in ["add", "push", "put", "addByte", "addNum", "incl"]:
+        c.dropGrown(receiver, [keepLen, keepCap])
+      else:
+        c.dropFacts([receiver], [keepLen, keepCap, recvPath & "@ok"],
+          keepIdxPrefix)
     if bt.dynamic:
       e.typ = c.checkDynamicMethod(e, bt)
       if bigRet(e.typ) and not bigOk:
@@ -4002,7 +3932,9 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
           err(arg.line, "cannot swap immutable '" & root.sval & "'; declare it with var")
         if c.cur.kind == FuncRoutine and root.symKind != LocalSym:
           err(arg.line, "func cannot mutate '" & root.sval & "' via swap")
-        c.markModified(root.sval)
+        c.markPlace(arg)
+        if t0.hasSequence:
+          c.guardBorrows(c.placeOf(arg), arg.line)
       if t0.kind in {LockType, ChannelType}:
         err(e.line, "cannot swap a " & $t0)
       if not typeEq(t0, t1) or
@@ -4010,24 +3942,7 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
           not typeRangeFits(t0, t1) or not typeRangeFits(t1, t0):
         err(e.line, "swap requires matching types and ranges, got " & $t0 & " and " & $t1)
       for idx in 0 .. 1:
-        let arg = e.kids[idx]
-        let root = arg.rootIdent
-        if arg.kind == IdentExpr:
-          c.delFacts arg.sval
-        elif arg.kind == IndexExpr:
-          var stale: seq[string]
-          for key in c.facts.keys:
-            if key.startsWith(root.sval & ".") and
-                ("@union" in key or key.startsWith(root.sval & ".[")):
-              stale.add key
-          for key in stale:
-            c.facts.del key
-        else:
-          let path = c.stablePathName(arg)
-          if path != "":
-            c.delFacts path
-          else:
-            c.delFacts root.sval
+        c.dropFacts([c.placeOf(e.kids[idx])])
       e.typ = nil
       return nil
     if name notin c.allRoutines:
@@ -4164,7 +4079,9 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
             "use container methods")
         let root = arg.rootIdent
         if root.kind == IdentExpr:
-          c.markModified(root.sval)
+          c.markPlace(arg)
+          if pt.typ.hasSequence:
+            c.guardBorrows(c.placeOf(arg), arg.line)
         if root.kind != IdentExpr or not root.mut:
           err(arg.line, "argument for var parameter '" & pt.name &
             "' must be mutable")
@@ -4172,11 +4089,18 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
           err(arg.line, "argument for var parameter '" & pt.name &
             "' must have exactly the range " & $pt.typ & " (got " & $at & ")")
         if name in c.routineAccess:
-          if root.symKind == GlobalSym and root.sval in c.routineAccess[name]:
+          if root.symKind == GlobalSym and root.sval in c.routineAccess[name] and
+              not c.sharesGlobal(arg, r, i, root.sval):
             err(arg.line, "cannot pass global '" & root.sval &
               "' as a var argument to '" & name & "': it also accesses '" &
               root.sval & "' directly, and writes through the parameter " &
               "would make its facts lie (aliasing)")
+          for source in c.cur.aliases.getOrDefault(root.sval):
+            if source[0] in c.routineAccess[name] and
+                not c.sharesGlobal(arg, r, i, source[0]):
+              err(arg.line, "cannot forward var parameter '" & root.sval &
+                "' to '" & name & "': it accesses global '" & source[0] &
+                "', which '" & root.sval & "' may name an element of")
           if root.symKind == ParamSym and root.isVarParam:
             for gname in c.routineAccess[name]:
               if gname in c.globals and typeEq(c.globals[gname], root.typ):
@@ -4184,11 +4108,12 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
                   "' to '" & name & "': it accesses global '" & gname &
                   "' of the same type, which '" & root.sval &
                   "' might alias")
+        let path = c.stablePathName(arg)
         let keepOptOk = arg.unwrapOpt and not pt.typ.opt and
-          root.kind == IdentExpr and (root.sval & "@ok") in c.facts
-        c.delFacts root.sval
+          (path & "@ok") in c.facts and c.keepsIndexes(c.placeOf(arg), path)
+        c.dropFacts([c.placeOf(arg)])
         if keepOptOk:
-          c.facts[root.sval & "@ok"] = Fact(lo: 1, hi: 1)
+          c.facts[path & "@ok"] = Fact(lo: 1, hi: 1)
       else:
         if pt.typ.opt and at != nil and at.opt and
             not typeRangeFits(at, pt.typ):
@@ -4220,8 +4145,9 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
         let otherBorrowed = otherParam.isVar or hasOwned(otherParam.typ) or
           otherParam.typ.kind == ArrayType
         if other.kind == IdentExpr and otherBorrowed and
-            root.sval == other.sval and
-            (parameter.isVar or otherParam.isVar):
+            (parameter.isVar or otherParam.isVar) and
+            (root.sval == other.sval or (c.cur.aliases.len > 0 and
+              c.mayOverlap(c.placeOf(arg), c.placeOf(e.kids[j])))):
           err(e.line, "overlapping borrows of '" & root.sval &
             "': a mutable borrow must be exclusive")
       if borrowed:
@@ -4231,6 +4157,13 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
         for global in accesses:
           if global notin c.globals:
             continue
+          if parameter.isVar and c.sharesGlobal(arg, r, i, global):
+            continue
+          for source in c.cur.aliases.getOrDefault(root.sval):
+            if source[0] == global:
+              err(e.line, "borrowed parameter '" & root.sval &
+                "' might alias global '" & global & "' accessed by '" &
+                name & "'")
           if root.symKind == GlobalSym and root.sval == global:
             err(e.line, "borrowed global '" & global &
               "' is also accessed through another path by '" & name & "'")
@@ -4252,9 +4185,13 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
               xl & "' while '" & hl & "' is held; locks must be acquired " &
               "in declaration order")
     # The callee may write globals; facts about them are now stale.
-    if name in c.routineWrites:
-      for g in c.routineWrites[name]:
-        c.delFacts g
+    var effects: Writes
+    c.addCallee(effects, name)
+    for place, resizes in effects:
+      if resizes:
+        c.guardBorrows(place, e.line, name)
+    if effects.len > 0:
+      c.dropFacts(effects.places)
     if bigRet(r.ret) and not bigOk:
       err(e.line, "'" & name & "' returns " & $r.ret & " (" &
         $typeSize(r.ret) & " bytes); a value this big must be stored " &
@@ -4288,6 +4225,9 @@ proc checkBody(c: var Ctx, body: seq[Stmt]) =
 
 proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
   watchCompile()
+  if s.borrow != nil and s.kind == BlockStmt:
+    c.checkBorrow(s)
+    return
   case s.kind
   of VarStmt, LetStmt:
     validateOwnedType(s.typ, s.line)
@@ -4447,7 +4387,7 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
             ") fits " & $bt.val)
         checkCopyRange(s.rhs, bt.val)
         let mname = s.lhs.kids[0].sval
-        c.markModified(mapRoot.sval)
+        c.markPlace(s.lhs.kids[0])
         let pk = c.mapFactKey(s.lhs.kids[0], s.lhs.kids[1])
         var lkey = ""
         let mp = c.stablePathName(s.lhs.kids[0])
@@ -4462,6 +4402,7 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
             err(s.line, "cannot prove this write fits: prove '" & mname &
               ".contains(k)' (update) or '" & mname & ".len < " & $bt.len &
               "' (insert) first, or use put (returns false when full)")
+        c.dropGrown(c.placeOf(s.lhs.kids[0]), [])
         if lkey != "":
           c.facts[lkey] = Fact(lo: lf.lo, hi: min(lf.hi + 1, cap))
         if pk != "":
@@ -4534,6 +4475,20 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
                 "into var parameter '" & root.sval & "': '" & callee &
                 "' accesses global '" & gname & "' of the same type, " &
                 "which '" & root.sval & "' might alias; store to a local first")
+        let target = c.placeOf(s.lhs)
+        for place in c.views(target):
+          if place != target and place[0] in c.routineAccess[callee]:
+            err(s.line, "cannot assign '" & callee & "(...)' straight into '" &
+              root.sval & "': it may name part of '" & place[0] & "', which '" &
+              callee & "' uses; store to a local first")
+      if c.cur.aliases.len > 0:
+        for arg in s.rhs.kids:
+          let other = arg.rootIdent
+          if other.kind == IdentExpr and other.sval != root.sval and
+              c.mayOverlap(c.placeOf(s.lhs), c.placeOf(arg)):
+            err(s.line, "cannot assign '" & callee & "(...)' straight into '" &
+              root.sval & "': its argument '" & other.sval &
+              "' may name the same storage; store to a local first")
     if hasOwned(lt):
       if not freshOwnedValue(s.rhs):
         err(s.line, "owning strings and seqs cannot be assigned; use copyFrom")
@@ -4552,7 +4507,9 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
       if not rf.fits(lt):
         err(s.line, "cannot prove value (" & rangeStr(rf) & ") fits " & $lt &
           "; guard or clamp first")
-    c.markModified(root.sval)
+    c.markPlace(s.lhs)
+    if lt.hasSequence:
+      c.guardBorrows(c.placeOf(s.lhs), s.line)
     if s.lhs.kind == IdentExpr:
       c.delFacts s.lhs.sval
       if lt.kind == UnionType and s.rhs.kind == UnionWrapExpr:
@@ -4569,29 +4526,14 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
         c.facts[s.lhs.sval] = exprFact(s.rhs)
         c.recordOptBindingFacts(s.lhs.sval, s.rhs)
     else:
-      # Indexed writes can overlap any constant-index tag proof, while
-      # element replacement leaves the container's length unchanged.
+      # A write reaches every index that may be equal, but neither the
+      # containers around its place nor their lengths.
       let path = c.stablePathName(s.lhs)
-      if s.lhs.kind == IndexExpr:
-        var stale: seq[string]
-        for key in c.facts.keys:
-          if key.startsWith(root.sval & ".") and
-              ("@union" in key or key.startsWith(root.sval & ".[")):
-            stale.add key
-        for key in stale:
-          c.facts.del key
-      elif path != "":
-        c.delFacts path
-        if s.lhs.kind == FieldExpr and lt != nil and not lt.opt and
-            lt.kind == IntType:
-          c.facts[path] = exprFact(s.rhs)
-      else:
-        let keepOptOk = root.unwrapOpt and root.kind == IdentExpr and
-          (root.sval & "@ok") in c.facts
-        c.delFacts root.sval
-        if keepOptOk:
-          c.facts[root.sval & "@ok"] = Fact(lo: 1, hi: 1)
-      if lt != nil and lt.opt and s.lhs.kind == FieldExpr:
+      c.dropFacts([c.placeOf(s.lhs)])
+      let known = path != "" and c.keepsIndexes(c.placeOf(s.lhs), path)
+      if known and not lt.opt and lt.kind == IntType:
+        c.facts[path] = exprFact(s.rhs)
+      if lt != nil and lt.opt and known:
         if path != "" and (s.rhs.wrapOpt or s.rhs.unwrapOpt):
           c.facts[path & "@ok"] = Fact(lo: 1, hi: 1)
   of IfStmt:
@@ -4641,13 +4583,9 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
     let entry = c.facts
     var assigned: HashSet[string]
     c.collectAssigned(s.body, assigned)
-    var lenAssigned: HashSet[string]
-    c.collectLenAssigned(s.body, lenAssigned)
-    for n in assigned:
-      if n in lenAssigned:
-        c.delFacts n
-      else:
-        c.delElementFacts n
+    var writes: Writes
+    c.collectWrites(s.body, writes)
+    c.dropFacts(writes.places)
     inc c.mutBan # the condition re-runs every iteration
     if c.expectVal(s.cond).kind != BoolType:
       err(s.cond.line, "condition must be a bool")
@@ -4722,8 +4660,13 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
     let loopFact = Fact(lo: lof.lo, hi: iHi)
     var assigned: HashSet[string]
     c.collectAssigned(s.body, assigned)
-    var lenAssigned: HashSet[string]
-    c.collectLenAssigned(s.body, lenAssigned)
+    var writes: Writes
+    c.collectWrites(s.body, writes)
+    if s.body.len > 0 and s.body[0].borrow != nil and s.hi.kind == FieldExpr:
+      for written, resizes in writes:
+        if resizes and c.mayReach(written, c.placeOf(s.hi.kids[0])):
+          err(s.line, "cannot change the length of '" &
+            placeText(c.placeOf(s.hi.kids[0])) & "' while iterating it")
     # Simple accumulators keep a widened fact instead of losing everything.
     let widenedIn =
       if finiteTrips:
@@ -4736,11 +4679,7 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
         c.accumWiden(s, assigned, loopFact, c.facts, s.tripBound)
       else:
         initTable[string, Fact]()
-    for n in assigned:
-      if n in lenAssigned:
-        c.delFacts n
-      else:
-        c.delElementFacts n
+    c.dropFacts(writes.places)
     var dropped = c.facts
     for n, f in widenedOut:
       dropped[n] = f
@@ -4750,12 +4689,12 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
     c.scopes[^1][s.name] = Sym(kind: LocalSym, typ: intType(), mutable: false)
     c.facts[s.name] = loopFact
     let loBoundName = c.factOrLenName(s.lo)
-    if loBoundName != "" and loBoundName notin assigned:
+    if loBoundName != "" and not c.pathWritten(writes, loBoundName):
       c.facts[s.name & "@diff@" & loBoundName] = Fact(lo: 0, hi: IntHigh)
       c.facts[loBoundName & "@diff@" & s.name] = Fact(lo: IntLow, hi: 0)
       c.setOptPairDiff(s.name, loBoundName, lo = 0, hi = IntHigh)
     let hiBoundName = c.factOrLenName(s.hi)
-    if hiBoundName != "" and hiBoundName notin assigned:
+    if hiBoundName != "" and not c.pathWritten(writes, hiBoundName):
       if s.inclusive or s.descending:
         c.facts[hiBoundName & "@diff@" & s.name] = Fact(lo: 0, hi: IntHigh)
         c.facts[s.name & "@diff@" & hiBoundName] = Fact(lo: IntLow, hi: 0)
@@ -4767,10 +4706,7 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
     if not s.descending:
       let lt = c.resolveLenTarget(s.hi)
       if lt.ok and lt.offset <= 0:
-        let dotPos = lt.path.find('.')
-        let rootName = if dotPos >= 0: lt.path[0 ..< dotPos] else: lt.path
-        let lenMutated = rootName in lenAssigned
-        if not lenMutated:
+        if not c.pathWritten(writes, lt.path):
           let index = Expr(kind: IdentExpr, sval: s.name, typ: intType(),
             symKind: LocalSym)
           if s.inclusive:
@@ -4796,7 +4732,9 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
   of LoopStmt:
     if c.cur.kind != ThreadRoutine or not topLevel:
       err(s.line, "loop is only allowed at the top level of a thread body")
-    c.dropAssigned(s.body)
+    var writes: Writes
+    c.collectWrites(s.body, writes)
+    c.dropFacts(writes.places)
     let dropped = c.facts
     let savedMoved = c.movedOwners
     c.loopWiths.add c.withDepth
@@ -4807,12 +4745,20 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
   of BlockStmt:
     c.checkBody(s.body)
   of ForEachStmt:
+    let source = if s.name2 != "": copyUpdateExpr(s.value) else: nil
     let t = c.expectVal(s.value)
+    if source != nil and t.kind in {ArrayType, SeqType, StringType}:
+      s.value = source
+      if source.rootIdent.kind != IdentExpr:
+        err(s.line, "iterate a container through a variable path")
+      c.expandIndexedLoop(s)
+      c.checkStmt(s, topLevel)
+      return
     if t.kind notin {ArrayType, SeqType, StringType, SetType, QueueType, DenseMapType, SparseMapType}:
       err(s.line, "for-in needs an array, seq, string, set, queue, or map to " &
         "iterate, got " & $t)
     if s.name2.len > 0 and t.kind notin {DenseMapType, SparseMapType}:
-      err(s.line, "only maps iterate with two variables (for k, v in m:)")
+      err(s.line, "a " & $t & " has no index or key; iterate with one variable")
     let root = s.value.rootIdent
     if root.kind != IdentExpr:
       err(s.line, "iterate a container through a variable path")
@@ -4822,8 +4768,9 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
       err(s.line, "'" & s.name & "' is already declared (shadowing is not allowed)")
     var assigned: HashSet[string]
     c.collectAssigned(s.body, assigned)
-    if root.sval in assigned:
-      err(s.line, "cannot modify '" & root.sval & "' while iterating it")
+    var writes: Writes
+    c.collectWrites(s.body, writes)
+    c.checkIterated(s, t, writes)
     s.tripBound = if t.dynamic: -1
       elif t.kind == SetType: t.setSize else: t.len
     let elemT =
@@ -4840,8 +4787,7 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
       max(0'i64, wideningBound - 1))
     let widenedOut = c.accumWiden(s, assigned, typeFact(elemT), c.facts,
       wideningBound)
-    for n in assigned:
-      c.delFacts n
+    c.dropFacts(writes.places)
     var dropped = c.facts
     for n, f in widenedOut:
       dropped[n] = f
@@ -4869,9 +4815,8 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
     if addedIter:
       c.iteratingOwners.excl root.sval
     c.movedOwners = savedMoved
-    c.collectAssigned(s.body, assigned)
-    if root.sval in assigned:
-      err(s.line, "cannot modify '" & root.sval & "' while iterating it")
+    c.collectWrites(s.body, writes)
+    c.checkIterated(s, t, writes)
     discard c.loopWiths.pop
     discard c.scopes.pop
     c.facts = dropped
@@ -4923,9 +4868,9 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
           kids: @[s.lhs], line: s.line))
       s.hooks = @[hooks[0], hooks[1]]
       for pn in s.resourceHooks:
-        if pn in c.routineWrites:
-          for gw in c.routineWrites[pn]:
-            c.delFacts gw
+        var effects: Writes
+        c.addCallee(effects, pn)
+        c.dropFacts(effects.places)
         if c.heldLocks.len > 0 and pn in c.routineLocks:
           for xl in c.routineLocks[pn]:
             for hl in c.heldLocks:
@@ -4954,9 +4899,9 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
       # end(x) runs after the body and may write globals too.
       c.delFacts s.name
       for pn in s.resourceHooks:
-        if pn in c.routineWrites:
-          for gw in c.routineWrites[pn]:
-            c.delFacts gw
+        var effects: Writes
+        c.addCallee(effects, pn)
+        c.dropFacts(effects.places)
     if isLock:
       discard c.heldLocks.pop
       # Facts proven under the lock die with it: another thread may take
@@ -5271,6 +5216,7 @@ proc checkRoutine(c: var Ctx, r: Routine) =
   c.movedOwners = initHashSet[string]()
   c.iteratingOwners = initHashSet[string]()
   c.noInitOwnedVars = initHashSet[string]()
+  c.borrows = @[]
   case r.kind
   of ThreadRoutine:
     if r.params.len > 0:
@@ -5317,7 +5263,9 @@ proc checkRoutine(c: var Ctx, r: Routine) =
       else:
         err(vline, "'" & vname & "' is never modified; declare it with " &
           "let instead of var")
+  c.checkBorrowsWritten()
   checkSmallestScope(r.body)
+  c.recordEffects(r)
   c.checked.incl r.name
 
 ## Generic Instantiation
@@ -5682,6 +5630,10 @@ proc instantiate(c: var Ctx, e: Expr, ats: seq[Typ]): string =
       c.namedTypes[td.name] = td.typ
       c.module.types.add td
       discard c.module.ensureTypeId(td.typ)
+  var constants: HashSet[string]
+  for name in instanceConsts.keys:
+    constants.incl name
+  inst.expandBorrows(constants)
   c.allRoutines.incl mangled
   c.routineTab[mangled] = inst
   c.routineAccess[mangled] = initHashSet[string]()
@@ -5701,6 +5653,7 @@ proc instantiate(c: var Ctx, e: Expr, ats: seq[Typ]): string =
   let savedMoved = c.movedOwners
   let savedIterating = c.iteratingOwners
   let savedNoInit = c.noInitOwnedVars
+  let savedBorrows = c.borrows
   c.instStack.add gname
   try:
     c.scanNoGlobals(gname, inst.body)
@@ -5725,6 +5678,7 @@ proc instantiate(c: var Ctx, e: Expr, ats: seq[Typ]): string =
     c.movedOwners = savedMoved
     c.iteratingOwners = savedIterating
     c.noInitOwnedVars = savedNoInit
+    c.borrows = savedBorrows
   inst.instanceKey = key
   c.instCache[key] = mangled
   c.instances.mgetOrPut(gname, @[]).add inst
@@ -5917,6 +5871,12 @@ proc check*(m: Module, skipChecked: HashSet[string] = initHashSet[string]()) =
       return c.overloads[name]
     groups.getOrDefault(name, @[name])
   for name in definitions.keys: install(name)
+  var constants: HashSet[string]
+  for constant in m.consts:
+    constants.incl constant.name
+  for r in m.routines:
+    if not r.generic and r.name notin skipChecked:
+      r.expandBorrows(constants)
   c.synthesizeUnionDispatchers(m, used)
   c.usedNames = used
   if not anyThread:
@@ -6172,12 +6132,14 @@ proc check*(m: Module, skipChecked: HashSet[string] = initHashSet[string]()) =
   for name in skipChecked:
     if name in c.routineTab:
       c.checked.incl name
+  c.recordAliases(m)
   for r in m.routines:
     if r.generic:
       c.checked.incl r.name
       continue
     if r.name in skipChecked and not r.hostBinding and r.externLib == "":
       c.checked.incl r.name
+      c.recordEffects(r)
       continue
     if r.hostBinding:
       # Safe embedding callbacks exchange copied values, not the C ABI.
@@ -6250,7 +6212,11 @@ proc check*(m: Module, skipChecked: HashSet[string] = initHashSet[string]()) =
           "': result range is not guaranteed by the foreign ABI")
       c.checked.incl r.name
       continue
-    c.checkRoutine(r)
+    try:
+      c.checkRoutine(r)
+    except NiftyError as error:
+      r.explainAliases(error)
+      raise
   var flat: seq[Routine]
   for r in m.routines:
     if r.generic:
@@ -6259,6 +6225,13 @@ proc check*(m: Module, skipChecked: HashSet[string] = initHashSet[string]()) =
     else:
       flat.add r
   m.routines = orderRoutines(flat)
+  # Reused routines keep proofs about their callees' effects.
+  var footprints: Table[string, int64]
+  for r in m.routines:
+    footprints[r.name] = c.footprint(r.name)
+  if skipChecked.len > 0 and footprints != m.footprints:
+    raise newException(StaleCheckError, "global effects changed")
+  m.footprints = footprints
 
   # Smallest scope for globals (Power of 10, rule 6): a global is only
   # honest if its width is needed - by several routines, or by state

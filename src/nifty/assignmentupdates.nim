@@ -4,6 +4,7 @@ import types, common
 const updateOperators* = ["+", "-", "*", "/", "%"]
 
 proc updateExample(e: Expr): string =
+  if e.borrow != nil: return e.borrow.name
   case e.kind
   of IdentExpr: e.sval
   of IntExpr: $e.ival

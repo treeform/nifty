@@ -1,0 +1,15 @@
+object Order =
+  cost: 0 .. 100
+object Unit =
+  hp: 0 .. 100
+  orders: seq[4, Order]
+object Squad =
+  units: seq[8, Unit]
+thread main() =
+  var a: seq[4, Unit]
+  var b: seq[4, Unit]
+  a.add(Unit())
+  b.clear()
+  var unit = var a[0]
+  swap(a, b)
+  unit.hp = 1

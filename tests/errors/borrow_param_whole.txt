@@ -1,0 +1,1 @@
+borrow_param_whole.nifty:12: cannot pass global 'units' as a var argument to 'all': it also accesses 'units' directly, and writes through the parameter would make its facts lie (aliasing)

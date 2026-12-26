@@ -1,0 +1,20 @@
+object Order =
+  cost: 0 .. 100
+object Unit =
+  hp: 0 .. 100
+  orders: seq[4, Order]
+object Squad =
+  units: seq[8, Unit]
+var squads: array[2, Squad]
+proc cut(squad: var Squad, unit: var Unit) =
+  squad.units.clear()
+  unit.hp = 0
+proc go(squad: var Squad) =
+  for var unit in squads[1].units:
+    unit.hp = 1
+    squad.units.clear()
+thread main() =
+  go(squads[0])
+  go(squads[1])
+  var other: Unit
+  cut(squads[0], other)

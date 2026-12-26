@@ -1,0 +1,18 @@
+object Order =
+  cost: 0 .. 100
+object Unit =
+  hp: 0 .. 100
+  orders: seq[4, Order]
+object Squad =
+  units: seq[8, Unit]
+object Big =
+  hp: 0 .. 100
+  pad: array[64, int]
+var pool: array[2, Big]
+proc make(b: var Big): Big =
+  b.hp = 3
+  return Big(hp: 1, pad: b.pad)
+proc f(b: var Big) =
+  pool[0] = make(b)
+thread main() =
+  f(pool[0])

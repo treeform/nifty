@@ -1,0 +1,15 @@
+object Order =
+  cost: 0 .. 100
+object Unit =
+  hp: 0 .. 100
+  orders: seq[4, Order]
+object Squad =
+  units: seq[8, Unit]
+var units: array[4, Unit]
+proc both(a: var Unit, b: var Unit) =
+  a.hp = 1
+  b.hp = 2
+proc hurt(unit: var Unit) =
+  both(unit, units[1])
+thread main() =
+  hurt(units[1])

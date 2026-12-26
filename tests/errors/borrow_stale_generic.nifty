@@ -1,0 +1,9 @@
+proc clearIt(x: var $T) =
+  x = 0
+
+thread main() =
+  var d = 5
+  if d != 0:
+    for i in 0 ..< 2:
+      echo 10 / d + i
+      clearIt(d)

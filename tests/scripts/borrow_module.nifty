@@ -1,0 +1,10 @@
+import _borrow_mod
+thread main() =
+  var bots: seq[4, Bot]
+  for i in 0 ..< 3:
+    discard bots.push(Bot(hp: i))
+  bots.heal()
+  for i, var bot in bots:
+    if i < 50:
+      bot.armor = i + 3
+    echo bot.armor, " ", bot.hp

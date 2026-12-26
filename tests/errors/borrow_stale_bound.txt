@@ -1,0 +1,1 @@
+borrow_stale_bound.nifty:10: cannot prove index is inside 0 ..< 10 (index is -8 .. 9); test it first

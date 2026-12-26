@@ -1,0 +1,1 @@
+borrow_union_stale.nifty:20: '.' needs an object, seq, or string, got S

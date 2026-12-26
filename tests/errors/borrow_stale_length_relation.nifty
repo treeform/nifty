@@ -1,0 +1,15 @@
+func three(a: int): 0 .. 8 =
+  if a > 2: return 3
+  return 1
+thread main() =
+  var xs: seq[8, int]
+
+  xs.add(1)
+  let n = three(0)
+  if n <= xs.len and xs.len > 0:
+    discard xs.pop()
+    let k = xs.len - n
+    var ys: array[9, int]
+    ys[k] = 1
+    echo ys[k]
+    echo k

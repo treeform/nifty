@@ -1,0 +1,11 @@
+object Order =
+  cost: 0 .. 100
+object Unit =
+  hp: 0 .. 100
+  orders: seq[4, Order]
+object Squad =
+  units: seq[8, Unit]
+thread main() =
+  var units: array[4, Unit]
+  let b = var units[0]
+  b.hp = 2

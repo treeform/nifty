@@ -1,0 +1,14 @@
+object A =
+  x: 1 .. 9
+object B =
+  y: 20 .. 90
+type S = A or B
+object U =
+  s: S
+var pool: array[3, U]
+proc f(u: var U) =
+  if type(u.s) == A:
+    pool[1].s = B(30)
+    u.s.x = 3
+thread main() =
+  f(pool[1])

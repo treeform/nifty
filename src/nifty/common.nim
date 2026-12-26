@@ -14,6 +14,8 @@ import std/[tables, strutils]
 type
   NiftyError* = object of CatchableError
   CompileStopped* = object of NiftyError ## The host ended the compilation.
+  StaleCheckError* = object of NiftyError
+    ## An edit changed facts that routines kept from an earlier check used.
 
 const fileLineBase* = 1_000_000
 

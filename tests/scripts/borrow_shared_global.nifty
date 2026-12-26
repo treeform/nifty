@@ -1,0 +1,95 @@
+# A routine may use a global and also receive one of its elements as var.
+# Writes through either name must be visible through the other.
+object Unit =
+  hp: 0 .. 1000
+  hits: 0 .. 1000
+  load: array[3, 0 .. 5000]
+object Side =
+  units: seq[Unit]
+  alive: 0 .. 100
+  name: string[8]
+
+var pool: array[4, Unit]
+var herd: seq[Unit]
+var sides: array[2, Side]
+
+func low(a: 0 .. 100000, b: 0 .. 900): 0 .. 900 =
+  # A smaller range than the fields need, so every store proves.
+  if a < b:
+    return a
+  return b
+
+proc hurt(unit: var Unit) =
+  var living = 0
+  for other in pool:
+    if other.hp > 0:
+      living += 1
+  if unit.hp > living:
+    unit.hp -= living
+  # Both names in one loop: neither read may be moved out of it.
+  for i in 0 ..< 3:
+    unit.load[i] = low(pool[1].load[0] + i * 10, 900)
+    if pool[1].load[i] < 1000:
+      pool[1].load[0] = pool[1].load[i] + 1
+  if pool[1].hits < 1000:
+    pool[1].hits += 1
+  if unit.hits > 0:
+    unit.hits = low(unit.hits * 2, 900)
+
+proc relay(unit: var Unit) =
+  hurt(unit)
+  if unit.hp > 0:
+    unit.hp -= 1
+
+proc crowd(unit: var Unit, times: 0 .. 10) =
+  # The buffer is on the heap; unit points into it.
+  for i in 0 ..< times:
+    if herd.len > 1 and herd[1].hp < 900:
+      herd[1].hp += 1
+      unit.hp = low(unit.hp * 2, 900)
+      unit.hits = low(herd[1].hp + i, 900)
+
+proc drain(unit: var Unit, times: 0 .. 10, a: 0 .. 9, b: 0 .. 9, c: 0 .. 9,
+    d: 0 .. 9, e: 0 .. 9): 0 .. 20000 =
+  # Only the global is written in the loop, yet unit.hp changes with it.
+  var seen: 0 .. 20000 = 0
+  for i in 0 ..< times:
+    if pool[1].hp > i + a + b + c + d + e:
+      pool[1].hp -= 1
+    if seen < 10000:
+      seen += unit.hp
+  unit.hits = low(seen, 900)
+  return seen
+
+proc report(unit: var Unit, side: 0 .. 1) =
+  if sides[side].alive < 100:
+    sides[side].alive += 1
+  if sides[side].units.len < 900:
+    unit.hits = sides[side].units.len
+
+thread main() =
+  for i, var unit in pool:
+    unit.hp = 10 + i
+  hurt(pool[1])
+  relay(pool[2])
+  for var unit in pool:
+    relay(unit)
+  for unit in pool:
+    echo unit.hp, " ", unit.hits, " ", unit.load[0], " ", unit.load[2]
+  pool[1].hp = 100
+  echo drain(pool[1], 5, 1, 0, 1, 0, 1)
+  echo drain(pool[0], 5, 0, 1, 0, 1, 0)
+  for i in 0 ..< 3:
+    discard herd.push(Unit(hp: i + 1))
+  for var unit in herd:
+    crowd(unit, 3)
+  for unit in herd:
+    echo unit.hp, " ", unit.hits
+  for i, var side in sides:
+    discard side.units.push(Unit(hp: 5))
+    if side.units.len > 0:
+      report(side.units[0], i)
+      echo side.alive, " ", side.units.len
+  var loose: Unit
+  hurt(loose)
+  echo loose.load[2]

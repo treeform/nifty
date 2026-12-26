@@ -1,0 +1,18 @@
+object Order =
+  cost: 0 .. 100
+object Unit =
+  hp: 0 .. 100
+  orders: seq[4, Order]
+object Squad =
+  units: seq[8, Unit]
+var units: seq[Unit]
+proc spawn() =
+  discard units.push(Unit(hp: 3))
+proc wave() =
+  spawn()
+thread main() =
+  wave()
+  if units.len > 0:
+    var unit = var units[0]
+    wave()
+    unit.hp = 1

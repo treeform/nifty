@@ -1,0 +1,15 @@
+object Order =
+  cost: 0 .. 100
+object Unit =
+  hp: 0 .. 100
+  orders: seq[4, Order]
+object Squad =
+  units: seq[8, Unit]
+var units: seq[Unit]
+proc spawn(unit: var Unit) =
+  discard units.push(Unit(hp: 3))
+  unit.hp = 1
+thread main() =
+  discard units.push(Unit(hp: 3))
+  if units.len > 0:
+    spawn(units[0])

@@ -1,0 +1,15 @@
+object Order =
+  cost: 0 .. 100
+object Unit =
+  hp: 0 .. 100
+  orders: seq[4, Order]
+object Squad =
+  units: seq[8, Unit]
+thread main() =
+  var units: array[4, Unit]
+  for i, var unit in units:
+    unit.hp = i
+    for j in 0 ..< 4:
+      if unit.hp > 0:
+        units[j].hp = 0
+        echo 10 / unit.hp

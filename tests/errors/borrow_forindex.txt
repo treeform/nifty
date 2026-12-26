@@ -1,0 +1,1 @@
+borrow_forindex.nifty:10: an index cannot change; write 'for i, var x in ...'

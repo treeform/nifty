@@ -1,0 +1,14 @@
+var xs: array[4, 0 .. 9]
+proc f(k: var 0 .. 3, v: 0 .. 1) =
+  xs[2] = k
+  xs[0] = v
+  k = 2
+proc g(k: var 0 .. 9) =
+  if k < 4:
+    xs[k] = 3
+    if k < 4:
+      echo 10 / xs[k]
+thread main() =
+  g(xs[0])
+  var q: 0 .. 3 = 0
+  f(q, 1)

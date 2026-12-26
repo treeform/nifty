@@ -1,0 +1,11 @@
+object Squad =
+  units: seq[int]
+thread main() =
+  var squads: array[2, Squad]
+  for i in 0 ..< 6:
+    discard squads[1].units.push(i)
+  for i in 0 ..< squads[1].units.len:
+    if squads[1].units.len > 0:
+      echo i
+      echo squads[1].units[i]
+      discard squads[1].units.pop()

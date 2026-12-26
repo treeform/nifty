@@ -79,6 +79,7 @@ proc removeUnusedArguments*(module: var IrModule): bool
     var
       rebuilt = IrFunction(name: old.name, signature: old.signature,
         failureMode: old.failureMode, directOnly: old.directOnly,
+        exclusiveReferences: old.exclusiveReferences,
         slots: old.slots)
       mapping = newSeq[ValueId](old.values.len)
     rebuilt.signature.parameters.setLen(0)

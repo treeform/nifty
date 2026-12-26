@@ -1,0 +1,93 @@
+# for var names each element in place; for i, x adds its index.
+object Order =
+  cost: 0 .. 100
+object Unit =
+  hp: 0 .. 1000
+  name: string[8]
+  orders: seq[4, Order]
+
+func firstAlive(units: array[4, Unit]): int =
+  for i, unit in units:
+    if unit.hp == 0:
+      continue
+    if unit.hp > 5:
+      return i
+  return -1
+
+proc retire(units: var seq[Unit], limit: 0 .. 1000): int =
+  for i, var unit in units:
+    if unit.hp > limit:
+      unit.hp = limit
+      return i
+  return -1
+
+proc twice(items: var seq[$N, $T]) =
+  for var item in items:
+    if item < 1000:
+      item += item
+
+object Grid =
+  rows: array[3, array[4, 0 .. 99]]
+
+thread main() =
+  var units: array[4, Unit]
+  var bonus: array[4, 0 .. 9]
+  for var b in bonus:
+    b = 2
+  for i, var unit in units:
+    # The index proves every array of the same length.
+    unit.hp = i * 3 + bonus[i]
+    unit.name = "u"
+    if unit.orders.len < 4:
+      unit.orders.add(Order(i))
+  echo firstAlive(units)
+
+  # Nested loops over the same container, and writes to its other elements.
+  for i, var a in units:
+    for j, b in units:
+      if i != j and b.hp > a.hp and a.hp < 900:
+        a.hp += 1
+    for order in a.orders:
+      a.hp = order.cost
+    units[3 - i].hp = 50
+  for unit in units:
+    echo unit.hp
+
+  # Fixed and growable sequences visit only their live elements.
+  var few: seq[8, 0 .. 5000]
+  few.add(3)
+  few.add(400)
+  twice(few)
+  for i, n in few:
+    echo i, " ", n
+  var many: seq[Unit]
+  for i in 0 ..< 5:
+    discard many.push(Unit(hp: i * 10))
+  echo many.retire(25)
+  for i, var unit in many:
+    if i == 1:
+      continue
+    if i == 4:
+      break
+    unit.hp = 7
+  for unit in many:
+    echo unit.hp
+
+  # Rows, single numbers, and bytes are elements too.
+  var grid: Grid
+  for y, var row in grid.rows:
+    for x, var cell in row:
+      cell = y * 10 + x
+  echo grid.rows[2][3], " ", grid.rows[0][1]
+  var word: string[8] = "abc"
+  for i, var letter in word:
+    if letter > 97 + i - 1 and letter < 200:
+      letter -= 32
+  echo word
+  for i, letter in word:
+    echo i, " ", letter
+
+  var ages: table[4, int, int]
+  discard ages.put(7, 70)
+  for key, value in ages:
+    echo key, " ", value
