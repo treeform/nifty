@@ -1,1 +1,1 @@
-error_enum_max.nifty:9: 'max' cannot take Side; enums only belong to their own type, so convert with int(x)
+error_enum_max.nifty:9:8: 'max' cannot take Side; enums only belong to their own type, so convert with int(x)

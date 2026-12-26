@@ -1,1 +1,1 @@
-case_unreachable.nifty:4: unreachable case label: the value is never 4 .. 9
+case_unreachable.nifty:4:6: unreachable case label: the value is never 4 .. 9

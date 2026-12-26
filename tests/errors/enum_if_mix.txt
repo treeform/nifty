@@ -1,1 +1,1 @@
-enum_if_mix.nifty:12: if expression branches must have the same type, got Side and int
+enum_if_mix.nifty:12:11: if expression branches must have the same type, got Side and int

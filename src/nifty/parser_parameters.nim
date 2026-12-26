@@ -60,7 +60,8 @@ proc constantValue(p: Parser, e: Expr, target: Typ = nil): Expr =
   else: discard
   err(e.line, "a default value must be a constant")
 
-proc addParameters(p: var Parser, r: Routine, names: seq[string], isVar: bool) =
+proc addParameters(p: var Parser, r: Routine, names: seq[string], isVar: bool,
+    places: seq[int]) =
   ## Finishes one `name: type = default` group after its colon and `var`.
   let line = p.peek.line
   var signature: Routine
@@ -81,8 +82,8 @@ proc addParameters(p: var Parser, r: Routine, names: seq[string], isVar: bool) =
   elif r.params.len > 0 and r.params[^1].default != nil:
     err(line, "parameter '" & names[0] & "' needs a default value, because '" &
       r.params[^1].name & "' before it has one")
-  for name in names:
-    r.params.add Param(name: name, typ: typ, isVar: isVar,
+  for i, name in names:
+    r.params.add Param(name: name, typ: typ, isVar: isVar, line: places[i],
       signature: signature, default: value)
 
 proc labelParameters(m: Module) =

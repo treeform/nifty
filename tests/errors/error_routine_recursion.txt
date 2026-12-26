@@ -1,1 +1,1 @@
-error_routine_recursion.nifty:5: recursion is not allowed: 'tick' passes itself to 'twice'
+error_routine_recursion.nifty:5:9: recursion is not allowed: 'tick' passes itself to 'twice'

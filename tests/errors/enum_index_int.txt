@@ -1,1 +1,1 @@
-enum_index_int.nifty:12: index must be Side, got int
+enum_index_int.nifty:12:10: index must be Side, got int

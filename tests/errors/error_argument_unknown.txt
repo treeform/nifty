@@ -1,1 +1,1 @@
-error_argument_unknown.nifty:4: 'f' has no parameter named 'c'
+error_argument_unknown.nifty:4:16: 'f' has no parameter named 'c'

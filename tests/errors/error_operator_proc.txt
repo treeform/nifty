@@ -1,1 +1,1 @@
-error_operator_proc.nifty:10: '+' needs 'add' to be a func that returns a value
+error_operator_proc.nifty:10:11: '+' needs 'add' to be a func that returns a value

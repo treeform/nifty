@@ -1,1 +1,1 @@
-error_func_calls_proc.nifty:5: func 'f' can only call other funcs; 'p' is a proc
+error_func_calls_proc.nifty:5:3: func 'f' can only call other funcs; 'p' is a proc

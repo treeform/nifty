@@ -1,1 +1,1 @@
-pack_immutable.nifty:4: argument for var parameter 'buffer' must be mutable
+pack_immutable.nifty:4:16: argument for var parameter 'buffer' must be mutable

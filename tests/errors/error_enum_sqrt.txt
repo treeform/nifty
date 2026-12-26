@@ -1,1 +1,1 @@
-error_enum_sqrt.nifty:9: 'sqrt' needs a float, got Side; convert explicitly with float64(x)
+error_enum_sqrt.nifty:9:13: 'sqrt' needs a float, got Side; convert explicitly with float64(x)

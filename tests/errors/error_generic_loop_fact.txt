@@ -1,1 +1,1 @@
-error_generic_loop_fact.nifty:8: cannot prove index is below the length (index is 0, length is at least 0); test .len first
+error_generic_loop_fact.nifty:8:19: cannot prove index is below the length (index is 0, length is at least 0); test .len first

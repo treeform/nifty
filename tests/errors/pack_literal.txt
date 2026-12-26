@@ -1,1 +1,1 @@
-pack_literal.nifty:4: pack needs a value of a declared type; store it in a typed variable first
+pack_literal.nifty:4:30: pack needs a value of a declared type; store it in a typed variable first

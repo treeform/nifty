@@ -1,1 +1,1 @@
-huge_literal.nifty:2: integer literal is too large for int64
+huge_literal.nifty:2:8: integer literal is too large for int64

@@ -33,20 +33,33 @@ proc tokenize*(src: string, baseLine = 0): seq[Token] =
   ## Turn source text into tokens, including indent/dedent tokens.
   ## baseLine is the file-id encoding offset (see common.fileLineBase).
   var indents = @[0]
-  var lineNo = baseLine
+  var rowNo = baseLine
+  # Every token and error built below starts at `start` on the current row.
+  var start, counted, column = 0
   var parenDepth = 0
   var continuing = false
   for rawLine in src.splitLines:
-    inc lineNo
+    inc rowNo
+    start = 0
+    counted = 0
+    column = 0
     let
       line = rawLine
       content = line.strip
+    template lineNo(): int =
+      # Columns count characters: UTF-8 continuation bytes take no column.
+      while counted <= start:
+        if counted >= line.len or (ord(line[counted]) and 0xC0) != 0x80:
+          inc column
+        inc counted
+      rowNo.withColumn(column)
     if content.len == 0 or content[0] == '#':
       continue
     # Indentation (skipped on continuation lines).
     var ind = 0
     while ind < line.len and line[ind] == ' ':
       inc ind
+    start = ind
     if line[ind] == '\t':
       err(lineNo, "tabs are not allowed; indent with spaces")
     if not continuing:
@@ -64,6 +77,7 @@ proc tokenize*(src: string, baseLine = 0): seq[Token] =
     var p = ind
     while p < line.len:
       let c = line[p]
+      start = p
       if c == ' ':
         inc p
       elif c == '#':
@@ -82,7 +96,9 @@ proc tokenize*(src: string, baseLine = 0): seq[Token] =
             if ch in '0'..'9': d = uint64(ord(ch) - ord('0'))
             elif ch in 'a'..'f': d = uint64(ord(ch) - ord('a') + 10)
             elif ch in 'A'..'F': d = uint64(ord(ch) - ord('A') + 10)
-            else: err(lineNo, "invalid hex digit: '" & $ch & "'")
+            else:
+              start = p - 1
+              err(lineNo, "invalid hex digit: '" & $ch & "'")
             if val > (uint64(high(int64)) - d) div 16'u64:
               err(lineNo, "hex literal overflows int64")
             val = val * 16'u64 + d
@@ -99,6 +115,7 @@ proc tokenize*(src: string, baseLine = 0): seq[Token] =
             inc p
             if ch == '_': continue
             if ch notin {'0', '1'}:
+              start = p - 1
               err(lineNo, "invalid binary digit: '" & $ch & "'")
             let d = uint64(ord(ch) - ord('0'))
             if val > (uint64(high(int64)) - d) div 2'u64:
@@ -174,7 +191,9 @@ proc tokenize*(src: string, baseLine = 0): seq[Token] =
           of '0': v = 0
           of '\'': v = 39
           of '\\': v = 92
-          else: err(lineNo, "unknown escape: \\" & line[p])
+          else:
+            start = p - 1
+            err(lineNo, "unknown escape: \\" & line[p])
         else:
           v = ord(line[p])
         inc p
@@ -197,7 +216,9 @@ proc tokenize*(src: string, baseLine = 0): seq[Token] =
             of '0': s.add '\0'
             of '"': s.add '"'
             of '\\': s.add '\\'
-            else: err(lineNo, "unknown escape: \\" & line[p])
+            else:
+              start = p - 1
+              err(lineNo, "unknown escape: \\" & line[p])
           else:
             s.add line[p]
           inc p
@@ -226,10 +247,11 @@ proc tokenize*(src: string, baseLine = 0): seq[Token] =
     let endsWithCont =
       (lastTok.kind == OpToken and lastTok.text in contOps) or
       (lastTok.kind == IdentToken and lastTok.text in contIdents)
+    start = p
     continuing = parenDepth > 0 or endsWithCont
     if not continuing:
       result.add Token(kind: NewlineToken, line: lineNo)
   while indents.len > 1:
     discard indents.pop
-    result.add Token(kind: DedentToken, line: lineNo)
-  result.add Token(kind: EofToken, line: lineNo)
+    result.add Token(kind: DedentToken, line: rowNo)
+  result.add Token(kind: EofToken, line: rowNo)

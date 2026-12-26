@@ -1,1 +1,1 @@
-case_string.nifty:3: case needs an enum, int, char, bool or union, got string[4]
+case_string.nifty:3:8: case needs an enum, int, char, bool or union, got string[4]

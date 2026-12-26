@@ -1,1 +1,1 @@
-error_generic_with_end_global.nifty:23: cannot prove index is inside 0 ..< 1 (index is 0 .. 1); test it first
+error_generic_with_end_global.nifty:23:15: cannot prove index is inside 0 ..< 1 (index is 0 .. 1); test it first

@@ -1,1 +1,1 @@
-borrow_resize_outer.nifty:13: cannot change the length of 'squads[1].units' while 'unit' names one of its elements
+borrow_resize_outer.nifty:13:17: cannot change the length of 'squads[1].units' while 'unit' names one of its elements

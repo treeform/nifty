@@ -1,1 +1,1 @@
-enum_unknown_member.nifty:11: enum Side has no member 'Prussian'
+enum_unknown_member.nifty:11:13: enum Side has no member 'Prussian'

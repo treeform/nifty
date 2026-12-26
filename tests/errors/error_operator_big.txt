@@ -1,1 +1,1 @@
-error_operator_big.nifty:12: 'add' returns Grid (320 bytes); a value this big must be stored straight into a variable: var x = add(...)
+error_operator_big.nifty:12:13: 'add' returns Grid (320 bytes); a value this big must be stored straight into a variable: var x = add(...)

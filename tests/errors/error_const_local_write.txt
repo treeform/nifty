@@ -1,1 +1,1 @@
-error_const_local_write.nifty:3: cannot assign to const 'Speeds'
+error_const_local_write.nifty:3:3: cannot assign to const 'Speeds'

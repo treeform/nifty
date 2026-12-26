@@ -1,1 +1,1 @@
-error_with_no_protocol.nifty:4: with on a int needs a 'start' proc: proc name(x: var int)
+error_with_no_protocol.nifty:4:3: with on a int needs a 'start' proc: proc name(x: var int)

@@ -1,1 +1,2 @@
-error_extern_refined_return.nifty:2: extern 'magnitude': result range is not guaranteed by the foreign ABI
+error_extern_refined_return.nifty:2:8: extern 'magnitude': result range is not guaranteed by the foreign ABI
+error_extern_refined_return.nifty:5:7: 'items' is never modified; declare it with let instead of var

@@ -1,1 +1,1 @@
-borrow_stale_length_relation.nifty:13: cannot prove index is inside 0 ..< 9 (index is -1 .. 0); test it first
+borrow_stale_length_relation.nifty:13:8: cannot prove index is inside 0 ..< 9 (index is -1 .. 0); test it first

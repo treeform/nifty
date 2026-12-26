@@ -1,1 +1,1 @@
-error_const_call.nifty:4: constant expression expected
+error_const_call.nifty:4:14: constant expression expected

@@ -1,1 +1,1 @@
-error_generic_with_lock.nifty:16: deadlock: 'work__int' acquires lock 'gate', which is already held here
+error_generic_with_lock.nifty:16:5: deadlock: 'work' acquires lock 'gate', which is already held here

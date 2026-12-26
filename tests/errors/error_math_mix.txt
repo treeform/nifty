@@ -1,1 +1,1 @@
-error_math_mix.nifty:4: 'atan2' cannot mix float64 and float32; convert explicitly (float64(x) or float32(x))
+error_math_mix.nifty:4:17: 'atan2' cannot mix float64 and float32; convert explicitly (float64(x) or float32(x))

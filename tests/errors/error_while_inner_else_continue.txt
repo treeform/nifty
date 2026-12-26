@@ -1,1 +1,1 @@
-error_while_inner_else_continue.nifty:3: cannot prove this while loop terminates: 'i' does not advance when the 'continue' at line 8 runs; add 'max N' to bound it (the loop then also stops after N iterations)
+error_while_inner_else_continue.nifty:3:3: cannot prove this while loop terminates: 'i' does not advance when the 'continue' at line 8 runs; add 'max N' to bound it (the loop then also stops after N iterations)

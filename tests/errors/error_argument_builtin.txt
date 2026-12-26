@@ -1,1 +1,1 @@
-error_argument_builtin.nifty:3: 'add' takes no named arguments
+error_argument_builtin.nifty:3:9: 'add' takes no named arguments

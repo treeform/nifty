@@ -164,7 +164,18 @@ For repeated updates, resolve `program.inputId("name")` once and pass that ID
 to `setData`. IDs follow host registration order and work in any runtime
 created from the compiled program, including with a schema-compatible host.
 
-Compilation errors raise `ScriptError`. Resource exhaustion raises
+Compilation errors raise `ScriptError`. Its `msg` holds every error found, up
+to 20, on lines of their own and the first one first:
+`script.nifty:12:9: message`. A message can continue on an indented line. Hosts
+that need the parts, such as an editor, read `error.diagnostics`: a sequence of
+`Diagnostic` objects with `file`, `line`, `column`, and `message`. Lines and
+columns start at 1, columns count characters, and column 0 means that only the
+line is known. The sequence is empty when the failure has no place in the
+source, for example an exceeded limit. `describe(error)` returns the errors
+with their source lines and carets; call it before the next compilation.
+A failed hot reload raises the same errors and keeps the last good program.
+
+Resource exhaustion raises
 `ExecutionLimitError`; other runtime errors and Nim callback exceptions return
 to the caller. After a failed invocation, call `reset` before executing again.
 Reset frees allocations abandoned by interrupted local scopes. Completed host
@@ -196,7 +207,7 @@ checker runs, so an oversized script is rejected before it can use much
 compiler time or memory. They cover the script and its imported modules.
 Functions and data added by the host do not count against them. The routine
 count is checked again after generic instances are made. The compiler itself
-stops at 1,024 instances, 64 nested ones, or 4,000,000 tokens copied into
+stops at 1,024 instances, 32 nested ones, or 4,000,000 tokens copied into
 them. Each of these may be
 raised up to 100,000 (tokens up to 4,000,000). Work counts IR instructions and terminators, byte operations, bridge
 string copies, allocations, the bytes that each container operation touches, and each

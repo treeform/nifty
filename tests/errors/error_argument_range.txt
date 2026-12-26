@@ -1,1 +1,1 @@
-error_argument_range.nifty:4: cannot prove argument 2 of 'f' (10) fits parameter 'b' (0 .. 9); guard or clamp first
+error_argument_range.nifty:4:16: cannot prove argument 2 of 'f' (10) fits parameter 'b' (0 .. 9); guard or clamp first

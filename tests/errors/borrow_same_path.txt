@@ -1,1 +1,1 @@
-borrow_same_path.nifty:12: 'units[i]' is named 'unit' here; use 'unit'
+borrow_same_path.nifty:12:5: 'units[i]' is named 'unit' here; use 'unit'

@@ -1,1 +1,1 @@
-error_while_overload_step.nifty:14: cannot prove this while loop terminates: 'i' does not advance: its step may be zero at line 15; add 'max N' to bound it (the loop then also stops after N iterations)
+error_while_overload_step.nifty:14:3: cannot prove this while loop terminates: 'i' does not advance: its step may be zero at line 15; add 'max N' to bound it (the loop then also stops after N iterations)

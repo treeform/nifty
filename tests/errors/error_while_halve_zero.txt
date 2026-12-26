@@ -1,1 +1,1 @@
-error_while_halve_zero.nifty:3: cannot prove this while loop terminates: 'x' stays 0 once it is 0, and the condition does not exclude 0; add 'max N' to bound it (the loop then also stops after N iterations)
+error_while_halve_zero.nifty:3:3: cannot prove this while loop terminates: 'x' stays 0 once it is 0, and the condition does not exclude 0; add 'max N' to bound it (the loop then also stops after N iterations)

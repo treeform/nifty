@@ -1,1 +1,1 @@
-error_while_zero_step.nifty:6: cannot prove this while loop terminates: 'i' does not advance: its step may be zero at line 7; add 'max N' to bound it (the loop then also stops after N iterations)
+error_while_zero_step.nifty:6:3: cannot prove this while loop terminates: 'i' does not advance: its step may be zero at line 7; add 'max N' to bound it (the loop then also stops after N iterations)

@@ -562,7 +562,7 @@ proc explainAliases(r: Routine, error: ref NiftyError) =
   ## A failed proof may only make sense once the reader knows the alias.
   if "cannot prove" in error.msg:
     for parameter, sources in r.aliases:
-      error.msg.add "\n  '" & parameter & "' may name '" &
+      error.addNote "  '" & parameter & "' may name '" &
         placeText(sources[0]) & "' (a caller passes it), so a write through " &
         "either name drops proofs about the other"
 

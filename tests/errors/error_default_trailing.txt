@@ -1,1 +1,1 @@
-error_default_trailing.nifty:1: parameter 'wide' needs a default value, because 'label' before it has one
+error_default_trailing.nifty:1:35: parameter 'wide' needs a default value, because 'label' before it has one

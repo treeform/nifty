@@ -1,1 +1,1 @@
-error_routine_generic.nifty:6: argument 'act' of 'run' must be proc(x: $T); 'show' is generic; pass a concrete routine
+error_routine_generic.nifty:6:10: argument 'act' of 'run' must be proc(x: $T); 'show' is generic; pass a concrete routine

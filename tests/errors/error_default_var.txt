@@ -1,1 +1,1 @@
-error_default_var.nifty:1: a var parameter cannot have a default value
+error_default_var.nifty:1:22: a var parameter cannot have a default value

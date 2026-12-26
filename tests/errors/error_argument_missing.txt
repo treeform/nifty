@@ -1,1 +1,1 @@
-error_argument_missing.nifty:4: 'f' needs a value for 'b'
+error_argument_missing.nifty:4:8: 'f' needs a value for 'b'

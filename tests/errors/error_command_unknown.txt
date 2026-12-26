@@ -1,1 +1,1 @@
-error_command_unknown.nifty:2: unknown func or proc: 'frob'
+error_command_unknown.nifty:2:3: unknown func or proc: 'frob'

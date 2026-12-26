@@ -153,6 +153,6 @@ proc checkDefaults(c: var Ctx, r: Routine) =
       c.checkStmt(Stmt(kind: LetStmt, line: r.line, name: "default value",
         typ: parameter.typ, init: copyUpdateExpr(parameter.default)), true)
     except NiftyError as ex:
-      ex.msg.add "\n  in the default value of '" & parameter.label & "'"
+      ex.addNote "  in the default value of '" & parameter.label & "'"
       raise ex
   c.facts = initTable[string, Fact]()

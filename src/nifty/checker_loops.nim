@@ -275,7 +275,11 @@ proc join(path: var LoopPath, other: LoopPath) =
   if path.left:
     path = other
     return
-  let common = path.remainders * other.remainders
+  # Not `a * b`: that allocates twice the smaller capacity, so joining the
+  # branches of many ifs one after another would double it every time.
+  var common: HashSet[string]
+  for name in path.remainders:
+    if name in other.remainders: common.incl name
   if other.moved < path.moved:
     path = other
   path.remainders = common

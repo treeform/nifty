@@ -1,1 +1,1 @@
-error_while_max_fact.nifty:5: division by zero
+error_while_max_fact.nifty:5:13: division by zero

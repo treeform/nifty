@@ -1,2 +1,2 @@
-error_default_range.nifty:1: cannot prove initializer (901) fits 'default value' (1 .. 900); guard or clamp first
+error_default_range.nifty:1:42: cannot prove initializer (901) fits 'default value' (1 .. 900); guard or clamp first
   in the default value of 'wide'

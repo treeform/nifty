@@ -1,1 +1,1 @@
-enum_empty.nifty:1: enum 'A' needs an indented list of members
+enum_empty.nifty:1:1: enum 'A' needs an indented list of members

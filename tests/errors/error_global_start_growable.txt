@@ -1,1 +1,1 @@
-error_global_start_growable.nifty:1: owning strings and seqs cannot be copied or initialized from a value; declare empty storage and use copyFrom
+error_global_start_growable.nifty:1:21: owning strings and seqs cannot be copied or initialized from a value; declare empty storage and use copyFrom

@@ -1,1 +1,1 @@
-error_argument_order.nifty:4: a positional argument cannot follow a named one
+error_argument_order.nifty:4:16: a positional argument cannot follow a named one

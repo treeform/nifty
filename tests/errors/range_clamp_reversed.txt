@@ -1,1 +1,1 @@
-range_clamp_reversed.nifty:2: clamp bounds are reversed: 9 is above 0
+range_clamp_reversed.nifty:2:8: clamp bounds are reversed: 9 is above 0

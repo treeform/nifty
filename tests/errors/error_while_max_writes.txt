@@ -1,1 +1,1 @@
-error_while_max_writes.nifty:7: a max bound cannot change variables; it runs before the condition, so compute it in a 'let' first
+error_while_max_writes.nifty:7:20: a max bound cannot change variables; it runs before the condition, so compute it in a 'let' first

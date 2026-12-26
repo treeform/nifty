@@ -1,1 +1,1 @@
-error_generic_race_argument.nifty:2: shared global 'total' is accessed by threads worker, main but not consistently protected; every access (reads too) must be inside a with block holding one common lock
+error_generic_race_argument.nifty:2:5: shared global 'total' is accessed by threads worker, main but not consistently protected; every access (reads too) must be inside a with block holding one common lock

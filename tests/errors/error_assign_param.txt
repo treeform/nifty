@@ -1,1 +1,1 @@
-error_assign_param.nifty:2: cannot assign to parameter 'x' (make it a var parameter if it must change)
+error_assign_param.nifty:2:3: cannot assign to parameter 'x' (make it a var parameter if it must change)

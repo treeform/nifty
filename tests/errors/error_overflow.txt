@@ -1,1 +1,1 @@
-error_overflow.nifty:2: cannot prove '+' does not overflow: int + int; narrow the ranges or guard first
+error_overflow.nifty:2:12: cannot prove '+' does not overflow: int + int; narrow the ranges or guard first

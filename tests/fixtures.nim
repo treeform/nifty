@@ -11,6 +11,15 @@ proc runFixture*(path: string): tuple[output: string, exitCode: int] =
     discard process.waitForExit()
   result.output = process.outputStream.readAll()
 
+proc withoutExcerpts*(output: string): string =
+  ## Compile errors without the source line and caret that the command line adds.
+  for line in output.strip().splitLines():
+    if line.startsWith("  ") and not line.startsWith("  while instantiating "):
+      continue
+    if line.startsWith("stopped after "): continue
+    result.add line & "\n"
+  result = result.strip()
+
 proc supportsFixture*(path: string): bool =
   ## Checks an optional platform marker without changing language semantics.
   for line in readFile(path).splitLines():

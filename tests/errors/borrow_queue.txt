@@ -1,1 +1,1 @@
-borrow_queue.nifty:10: for var needs an array, seq, or string: elements of queue[4, int] have no fixed place
+borrow_queue.nifty:10:3: for var needs an array, seq, or string: elements of queue[4, int] have no fixed place

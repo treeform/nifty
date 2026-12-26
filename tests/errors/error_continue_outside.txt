@@ -1,1 +1,1 @@
-error_continue_outside.nifty:2: continue outside a loop
+error_continue_outside.nifty:2:3: continue outside a loop

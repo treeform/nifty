@@ -1,1 +1,1 @@
-error_static_array_size.nifty:2: static storage size exceeds int64
+error_static_array_size.nifty:2:13: static storage size exceeds int64

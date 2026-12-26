@@ -1,1 +1,1 @@
-borrow_shadow.nifty:12: 'unit' is already declared (shadowing is not allowed)
+borrow_shadow.nifty:12:3: 'unit' is already declared (shadowing is not allowed)

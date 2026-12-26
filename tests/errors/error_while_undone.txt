@@ -1,1 +1,1 @@
-error_while_undone.nifty:3: cannot prove this while loop terminates: 'i' does not advance: it may move back at line 6; add 'max N' to bound it (the loop then also stops after N iterations)
+error_while_undone.nifty:3:3: cannot prove this while loop terminates: 'i' does not advance: it may move back at line 6; add 'max N' to bound it (the loop then also stops after N iterations)

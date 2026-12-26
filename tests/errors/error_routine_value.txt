@@ -1,1 +1,1 @@
-error_routine_value.nifty:5: argument 'act' of 'twice' must name a proc()
+error_routine_value.nifty:5:9: argument 'act' of 'twice' must name a proc()

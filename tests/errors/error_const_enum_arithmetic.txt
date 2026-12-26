@@ -1,1 +1,1 @@
-error_const_enum_arithmetic.nifty:4: '+' needs numbers, got A
+error_const_enum_arithmetic.nifty:4:13: '+' needs numbers, got A

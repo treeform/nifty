@@ -1,1 +1,1 @@
-range_builtin_shadowed.nifty:5: 'clamp' expects 1 argument(s), got 3
+range_builtin_shadowed.nifty:5:8: 'clamp' expects 1 argument(s), got 3

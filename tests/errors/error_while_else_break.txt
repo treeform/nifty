@@ -1,1 +1,1 @@
-error_while_else_break.nifty:6: break outside a loop
+error_while_else_break.nifty:6:5: break outside a loop

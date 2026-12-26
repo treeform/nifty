@@ -1,1 +1,1 @@
-error_while_case_subject.nifty:13: cannot prove this while loop terminates: 'i' may get a new value at line 15; add 'max N' to bound it (the loop then also stops after N iterations)
+error_while_case_subject.nifty:13:3: cannot prove this while loop terminates: 'i' may get a new value at line 15; add 'max N' to bound it (the loop then also stops after N iterations)

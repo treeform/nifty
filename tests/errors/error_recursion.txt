@@ -1,1 +1,1 @@
-error_recursion.nifty:2: recursion is not allowed: 'f' calls itself
+error_recursion.nifty:2:10: recursion is not allowed: 'f' calls itself

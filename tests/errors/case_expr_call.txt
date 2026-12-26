@@ -1,1 +1,1 @@
-case_expr_call.nifty:5: a case expression reads its subject more than once; bind the value with let first
+case_expr_call.nifty:5:9: a case expression reads its subject more than once; bind the value with let first

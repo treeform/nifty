@@ -1,1 +1,1 @@
-borrow_param_resize.nifty:15: cannot pass 'units[0]' to 'spawn', which may change the length of 'units'
+borrow_param_resize.nifty:15:11: cannot pass 'units[0]' to 'spawn', which may change the length of 'units'

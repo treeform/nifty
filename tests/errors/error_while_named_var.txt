@@ -1,1 +1,1 @@
-error_while_named_var.nifty:8: cannot prove this while loop terminates: 'i' may get a new value at line 10; add 'max N' to bound it (the loop then also stops after N iterations)
+error_while_named_var.nifty:8:3: cannot prove this while loop terminates: 'i' may get a new value at line 10; add 'max N' to bound it (the loop then also stops after N iterations)

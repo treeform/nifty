@@ -1,1 +1,1 @@
-error_generic_callee_lock.nifty:9: deadlock: 'work__int' acquires lock 'gate', which is already held here
+error_generic_callee_lock.nifty:9:5: deadlock: 'work' acquires lock 'gate', which is already held here

@@ -1,1 +1,1 @@
-borrow_unproven.nifty:11: cannot prove index is below the length (index is 1, length is at least 1); test .len first
+borrow_unproven.nifty:11:24: cannot prove index is below the length (index is 1, length is at least 1); test .len first

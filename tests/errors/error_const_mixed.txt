@@ -1,1 +1,1 @@
-error_const_mixed.nifty:2: '*' cannot mix int and float constants; write the int as a float, e.g. 2.0
+error_const_mixed.nifty:2:15: '*' cannot mix int and float constants; write the int as a float, e.g. 2.0

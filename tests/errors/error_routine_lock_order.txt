@@ -1,2 +1,2 @@
-error_routine_lock_order.nifty:8: deadlock risk: 'bump' acquires lock 'first' while 'second' is held; locks must be acquired in declaration order
-  while instantiating 'locked' with act = bump at error_routine_lock_order.nifty:13
+error_routine_lock_order.nifty:8:5: deadlock risk: 'bump' acquires lock 'first' while 'second' is held; locks must be acquired in declaration order
+  while instantiating 'locked' with act = bump at error_routine_lock_order.nifty:13:3

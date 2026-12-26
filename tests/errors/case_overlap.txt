@@ -1,1 +1,1 @@
-case_overlap.nifty:4: duplicate case label: 4 .. 5 is already handled
+case_overlap.nifty:4:6: duplicate case label: 4 .. 5 is already handled

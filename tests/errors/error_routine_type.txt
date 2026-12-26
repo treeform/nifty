@@ -1,1 +1,1 @@
-error_routine_type.nifty:2: unknown type: 'proc'
+error_routine_type.nifty:2:8: unknown type: 'proc'

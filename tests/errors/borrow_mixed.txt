@@ -1,1 +1,1 @@
-borrow_mixed.nifty:10: write 'var b = var ...': both sides of a borrow use the same word
+borrow_mixed.nifty:10:7: write 'var b = var ...': both sides of a borrow use the same word

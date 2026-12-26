@@ -1,1 +1,1 @@
-error_const_type.nifty:1: const 'Limit' (10) does not fit 0 .. 9
+error_const_type.nifty:1:7: const 'Limit' (10) does not fit 0 .. 9

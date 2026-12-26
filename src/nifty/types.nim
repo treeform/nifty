@@ -206,6 +206,7 @@ type
     default*: Expr     # Unchecked constant that each call copies when omitted.
     signature*: Routine # A compile-time routine argument: its required shape.
     boundedBy*: string # Foreign buffer's named element or byte count.
+    line*: int # Zero for parameters that the compiler makes.
     binding*: BindingId
   SymbolScope* = ref object
     ## Module consts and types, shared by every generic in the module.
@@ -520,6 +521,17 @@ proc typeLayout(t: Typ, line = 0): tuple[bytes, alignment: int64] =
 proc typeAlign*(t: Typ): int64 =
   ## Returns the common alignment used by all compiler backends.
   typeLayout(t).alignment
+
+proc sourceStart*(e: Expr): int =
+  ## Where an expression begins. An operator, field or method keeps the place
+  ## of its own name in `line`, which is behind its left operand.
+  if e.isNil: return
+  result = e.line
+  for kid in e.kids:
+    let start = kid.sourceStart
+    if start.columnNumber > 0 and start.sourceBefore(result) and
+        start.fileIndex == result.fileIndex:
+      result = start
 
 proc typeSize*(t: Typ, line = 0): int64 =
   ## Computes representable storage size, including checked padding.

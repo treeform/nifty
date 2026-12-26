@@ -1,1 +1,1 @@
-error_mut_in_or.nifty:5: a mutating method cannot appear here: this position may not run exactly once (loop conditions re-run; elif and and/or right sides may be skipped); do it in its own statement
+error_mut_in_or.nifty:5:13: a mutating method cannot appear here: this position may not run exactly once (loop conditions re-run; elif and and/or right sides may be skipped); do it in its own statement

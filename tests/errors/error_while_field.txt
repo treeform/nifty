@@ -1,1 +1,1 @@
-error_while_field.nifty:10: cannot prove this while loop terminates: 'r.pos' may get a new value at line 13; add 'max N' to bound it (the loop then also stops after N iterations)
+error_while_field.nifty:10:3: cannot prove this while loop terminates: 'r.pos' may get a new value at line 13; add 'max N' to bound it (the loop then also stops after N iterations)

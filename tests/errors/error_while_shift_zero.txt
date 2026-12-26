@@ -1,1 +1,1 @@
-error_while_shift_zero.nifty:4: cannot prove this while loop terminates: 'x' does not advance: it may stay the same at line 5; add 'max N' to bound it (the loop then also stops after N iterations)
+error_while_shift_zero.nifty:4:3: cannot prove this while loop terminates: 'x' does not advance: it may stay the same at line 5; add 'max N' to bound it (the loop then also stops after N iterations)

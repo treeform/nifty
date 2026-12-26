@@ -1,1 +1,1 @@
-enum_value.nifty:2: enum members are bare names, one per line
+enum_value.nifty:2:3: enum members are bare names, one per line

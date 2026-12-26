@@ -1,0 +1,20 @@
+const Size = 4
+var ghost: int
+var items: array[4, 0 .. 9]
+
+func add(a: int, b: int): int =
+  return a + b
+
+proc show(var_ok: var int) =
+  echo "héé", nope
+
+func pick(i: int): int =
+  return items[i]
+
+thread main() =
+  var x = 3
+  let t = 5
+  if x > 2:
+    echo t
+  for i in 0 .. 9:
+    items[i] = 3

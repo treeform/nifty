@@ -1,1 +1,1 @@
-error_const_later.nifty:1: unknown const: 'First'
+error_const_later.nifty:1:15: unknown const: 'First'

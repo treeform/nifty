@@ -1,0 +1,17 @@
+# The misspelled uses must not make their targets look unused or one-sided,
+# and callers of a broken routine are checked against its declaration.
+var total: 0 .. 100
+var jobs: channel[2, int]
+
+func half(x: int): int =
+  return missing(x) / 2
+
+proc finish() =
+  totl = half(8)
+
+thread sender() =
+  job.send(half(4))
+
+thread main() =
+  echo jobs.recv(), total
+  finish()

@@ -1,1 +1,1 @@
-error_constructor_named_range.nifty:5: cannot prove constructor value fits field 'y'
+error_constructor_named_range.nifty:5:24: cannot prove constructor value fits field 'y'

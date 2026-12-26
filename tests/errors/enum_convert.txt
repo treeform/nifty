@@ -1,1 +1,1 @@
-enum_convert.nifty:11: cannot prove int is a member of Side (0 .. 2); guard or clamp first
+enum_convert.nifty:11:10: cannot prove int is a member of Side (0 .. 2); guard or clamp first

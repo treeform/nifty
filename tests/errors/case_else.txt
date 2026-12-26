@@ -1,1 +1,1 @@
-case_else.nifty:14: unreachable else: the case already handles every value
+case_else.nifty:14:9: unreachable else: the case already handles every value

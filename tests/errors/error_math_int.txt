@@ -1,1 +1,1 @@
-error_math_int.nifty:3: 'sqrt' needs a float, got int; convert explicitly with float64(x)
+error_math_int.nifty:3:13: 'sqrt' needs a float, got int; convert explicitly with float64(x)

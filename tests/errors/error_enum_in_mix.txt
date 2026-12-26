@@ -1,1 +1,1 @@
-error_enum_in_mix.nifty:10: 'in' cannot take Side with Arm; enums only belong to their own type, so convert with int(x)
+error_enum_in_mix.nifty:10:8: 'in' cannot take Side with Arm; enums only belong to their own type, so convert with int(x)

@@ -1,1 +1,1 @@
-packed_size_growable.nifty:4: a growable string has no largest packed size
+packed_size_growable.nifty:4:14: a growable string has no largest packed size

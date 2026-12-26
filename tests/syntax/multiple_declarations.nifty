@@ -1,0 +1,12 @@
+const A = 
+const B = A + 1
+var x: arry[3, int]
+object P =
+  x: int
+  x: int
+func f(a: int): int =
+  return a +
+thread main()
+  echo 1
+proc g(x: int) =
+  echo "é", 1 2

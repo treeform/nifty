@@ -1,1 +1,1 @@
-enum_shadow.nifty:11: 'French' is already declared (shadowing is not allowed)
+enum_shadow.nifty:11:7: 'French' is already declared (shadowing is not allowed)

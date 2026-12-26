@@ -1,1 +1,1 @@
-borrow_unused_var.nifty:11: 'unit' is never modified; borrow it with let instead of var
+borrow_unused_var.nifty:11:7: 'unit' is never modified; borrow it with let instead of var

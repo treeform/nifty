@@ -1,1 +1,1 @@
-error_routine_undeclared.nifty:5: 'tick' is passed before its declaration (declare-before-use keeps the call graph recursion-free)
+error_routine_undeclared.nifty:5:9: 'tick' is passed before its declaration (declare-before-use keeps the call graph recursion-free)

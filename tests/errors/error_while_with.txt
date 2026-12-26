@@ -1,1 +1,1 @@
-error_while_with.nifty:12: cannot prove this while loop terminates: 'r.n' may be changed by the with block at line 14; add 'max N' to bound it (the loop then also stops after N iterations)
+error_while_with.nifty:12:3: cannot prove this while loop terminates: 'r.n' may be changed by the with block at line 14; add 'max N' to bound it (the loop then also stops after N iterations)

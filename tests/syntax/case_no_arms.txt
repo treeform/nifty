@@ -1,1 +1,1 @@
-case_no_arms.nifty:3: case needs at least one 'of' arm
+case_no_arms.nifty:3:3: case needs at least one 'of' arm

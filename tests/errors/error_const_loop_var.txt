@@ -1,1 +1,1 @@
-error_const_loop_var.nifty:3: cannot borrow 'x': 'T' is immutable
+error_const_loop_var.nifty:3:3: cannot borrow 'x': 'T' is immutable

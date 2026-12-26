@@ -1,1 +1,1 @@
-borrow_unused_loop.nifty:11: 'unit' is never modified; remove var from the loop
+borrow_unused_loop.nifty:11:3: 'unit' is never modified; remove var from the loop

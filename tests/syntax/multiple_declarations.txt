@@ -1,0 +1,5 @@
+multiple_declarations.nifty:1:11: expression expected
+multiple_declarations.nifty:3:8: unknown type: 'arry'
+multiple_declarations.nifty:6:3: duplicate field: 'x'
+multiple_declarations.nifty:9:8: end of line expected
+multiple_declarations.nifty:12:15: end of line expected

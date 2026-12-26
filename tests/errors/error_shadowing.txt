@@ -1,1 +1,1 @@
-error_shadowing.nifty:4: 'g' is already declared (shadowing is not allowed)
+error_shadowing.nifty:4:7: 'g' is already declared (shadowing is not allowed)

@@ -67,7 +67,7 @@ rejects("""
 thread main() =
   var value: cstring
   discard value
-""", "zero-initialized")
+""", "has no default value")
 rejects("""
 thread main() =
   let value: cstring = "literal"

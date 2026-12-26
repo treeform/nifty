@@ -1,1 +1,1 @@
-error_opt_field_unproven.nifty:7: cannot use 'f' before proving it has a value; test with '.ok' first (or use .or(fallback))
+error_opt_field_unproven.nifty:7:8: cannot use 'f' before proving it has a value; test with '.ok' first (or use .or(fallback))

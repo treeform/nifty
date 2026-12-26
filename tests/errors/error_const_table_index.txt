@@ -1,1 +1,1 @@
-error_const_table_index.nifty:4: cannot prove index is inside 0 ..< 2 (index is int); test it first
+error_const_table_index.nifty:4:17: cannot prove index is inside 0 ..< 2 (index is int); test it first

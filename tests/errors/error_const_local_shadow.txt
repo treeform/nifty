@@ -1,1 +1,1 @@
-error_const_local_shadow.nifty:4: 'Pi' is already declared (shadowing is not allowed)
+error_const_local_shadow.nifty:4:9: 'Pi' is already declared (shadowing is not allowed)

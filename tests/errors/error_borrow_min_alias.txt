@@ -1,2 +1,2 @@
-error_borrow_min_alias.nifty:18: cannot prove index is below the length (index is 0 .. 7, length is at least 0); test .len first
+error_borrow_min_alias.nifty:18:23: cannot prove index is below the length (index is 0 .. 7, length is at least 0); test .len first
   'b' may name 'boxes[0]' (a caller passes it), so a write through either name drops proofs about the other

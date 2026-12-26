@@ -1,1 +1,1 @@
-borrow_param_twice.nifty:13: overlapping borrows of 'unit': a mutable borrow must be exclusive
+borrow_param_twice.nifty:13:3: overlapping borrows of 'unit': a mutable borrow must be exclusive

@@ -1,1 +1,1 @@
-error_borrow_passed_length.nifty:12: 'twice__int_wipe' may change the length of 'items' while 'x' names one of its elements
+error_borrow_passed_length.nifty:12:5: 'twice' may change the length of 'items' while 'x' names one of its elements

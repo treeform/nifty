@@ -2,7 +2,7 @@
 ## Named type shapes support forward references; routines retain source order.
 
 import std/[strutils, tables, sequtils, sets]
-import common, lexer, types, assignmentupdates, packing, constants, mathbuiltins
+import common, diagnostics, lexer, types, assignmentupdates, packing, constants, mathbuiltins
 
 const
   MaxNesting* = 128
@@ -297,6 +297,7 @@ proc instantiateGenericObject(p: var Parser, def: GenericObjDef,
     if sub.peek.kind == NewlineToken:
       discard sub.next
       continue
+    let fieldLine = sub.peek.line
     var names = @[sub.expectIdent()]
     while sub.atOp(","):
       discard sub.next
@@ -304,11 +305,11 @@ proc instantiateGenericObject(p: var Parser, def: GenericObjDef,
     sub.expectOp(":")
     let ft = sub.parseType()
     if ft.kind in {LockType, ChannelType}:
-      err(sub.peek.line, $ft & " cannot be a field; it must be a global")
+      err(fieldLine, $ft & " cannot be a field; it must be a global")
     for n in names:
       for f in typ.fields:
         if f.name == n:
-          err(sub.peek.line, "duplicate field: '" & n & "'")
+          err(fieldLine, "duplicate field: '" & n & "'")
       typ.fields.add Field(name: n, typ: ft)
     sub.expectNewline()
   for k, v in sub.genericInsts:
@@ -517,32 +518,32 @@ proc parseTypeCore(p: var Parser): Typ =
         var hi = p.evalConst(p.parseExpr())
         if not inclusive:
           if hi == low(int64):
-            err(t.line, "empty key range for map")
+            err(t.line, "empty key range for table")
           dec hi
         if hi < n:
-          err(t.line, "empty key range for map")
+          err(t.line, "empty key range for table")
         if n < -1_000_000_000 or hi > 1_000_000_000 or
             hi - n + 1 > 16_777_216:
-          err(t.line, "map key range is too large (max 16777216 keys)")
+          err(t.line, "table key range is too large (max 16777216 keys)")
         p.expectOp(",")
         let v = p.parseType()
         if not p.predeclared and v.kind in {LockType, ChannelType, ArrayType}:
-          err(t.line, "a map value cannot be a " & $v &
+          err(t.line, "a table value cannot be a " & $v &
             "; wrap arrays in an object")
         p.expectOp("]")
         Typ(kind: DenseMapType, elem: intType(n, hi), val: v)
       else:
         if n <= 0:
-          err(t.line, "map capacity must be positive")
+          err(t.line, "table capacity must be positive")
         p.expectOp(",")
         let k = p.parseType()
         if not p.predeclared and
             (k.kind notin {IntType, StringType} or k.opt or k.dynamic):
-          err(t.line, "map keys must be ints (or ranges) or string[N], got " & $k)
+          err(t.line, "table keys must be ints (or ranges) or string[N], got " & $k)
         p.expectOp(",")
         let v = p.parseType()
         if not p.predeclared and v.kind in {LockType, ChannelType, ArrayType}:
-          err(t.line, "a map value cannot be a " & $v &
+          err(t.line, "a table value cannot be a " & $v &
             "; wrap arrays in an object")
         p.expectOp("]")
         Typ(kind: SparseMapType, len: n, elem: k, val: v)
@@ -632,7 +633,7 @@ proc parseType(p: var Parser): Typ =
     discard p.next
     if result.kind notin {IntType, FloatType, BoolType, ObjectType, UnionType,
         StringType, SeqType, SetType, ArrayType, OpaqueType}:
-      err(p.peek.line, $result & " cannot be optional")
+      err(line, $result & " cannot be optional")
     let source = result
     result = optOf(result)
     if p.predeclared:
@@ -828,16 +829,17 @@ proc parsePostfix(p: var Parser): Expr =
     elif p.atOp("."):
       discard p.next
       let hooks = p.peek.dotHooks
+      let line = p.peek.line
       let fname = p.expectIdent()
       if p.atOp("("):
         # The checker resolves builtin methods and uniform calls.
         discard p.next
-        var m = Expr(kind: MethodExpr, line: result.line, sval: fname, dotHooks: hooks,
+        var m = Expr(kind: MethodExpr, line: line, sval: fname, dotHooks: hooks,
           kids: @[result])
         p.parseArguments(m)
         result = m
       else:
-        result = Expr(kind: FieldExpr, line: result.line, sval: fname, dotHooks: hooks,
+        result = Expr(kind: FieldExpr, line: line, sval: fname, dotHooks: hooks,
           kids: @[result])
     elif p.atOp("("):
       if result.kind != IdentExpr:
@@ -873,35 +875,35 @@ proc parseMul(p: var Parser): Expr =
   while (p.peek.kind == OpToken and p.peek.text in ["*", "/", "%"]) or
       (p.peek.kind == IdentToken and p.peek.text in ["shl", "shr"]):
     let op = p.next
-    result = Expr(kind: BinExpr, line: result.line, sval: op.text,
+    result = Expr(kind: BinExpr, line: op.line, sval: op.text,
       dotHooks: op.dotHooks, kids: @[result, p.parseUnary()])
 
 proc parseAdd(p: var Parser): Expr =
   result = p.parseMul()
   while p.peek.kind == OpToken and p.peek.text in ["+", "-"]:
     let op = p.next
-    result = Expr(kind: BinExpr, line: result.line, sval: op.text,
+    result = Expr(kind: BinExpr, line: op.line, sval: op.text,
       dotHooks: op.dotHooks, kids: @[result, p.parseMul()])
 
 proc parseBitAnd(p: var Parser): Expr =
   result = p.parseAdd()
   while p.atIdent("bitand"):
-    discard p.next
-    result = Expr(kind: BinExpr, line: result.line, sval: "bitand",
+    let line = p.next.line
+    result = Expr(kind: BinExpr, line: line, sval: "bitand",
       kids: @[result, p.parseAdd()])
 
 proc parseBitXor(p: var Parser): Expr =
   result = p.parseBitAnd()
   while p.atIdent("bitxor"):
-    discard p.next
-    result = Expr(kind: BinExpr, line: result.line, sval: "bitxor",
+    let line = p.next.line
+    result = Expr(kind: BinExpr, line: line, sval: "bitxor",
       kids: @[result, p.parseBitAnd()])
 
 proc parseBitOr(p: var Parser): Expr =
   result = p.parseBitXor()
   while p.atIdent("bitor"):
-    discard p.next
-    result = Expr(kind: BinExpr, line: result.line, sval: "bitor",
+    let line = p.next.line
+    result = Expr(kind: BinExpr, line: line, sval: "bitor",
       kids: @[result, p.parseBitXor()])
 
 proc parseMembership(p: var Parser, item: Expr): Expr =
@@ -918,8 +920,8 @@ proc parseMembership(p: var Parser, item: Expr): Expr =
 proc parseCmp(p: var Parser): Expr =
   result = p.parseBitOr()
   if p.peek.kind == OpToken and p.peek.text in ["==", "!=", "<", "<=", ">", ">="]:
-    let op = p.next.text
-    result = Expr(kind: BinExpr, line: result.line, sval: op,
+    let op = p.next
+    result = Expr(kind: BinExpr, line: op.line, sval: op.text,
       kids: @[result, p.parseBitOr()])
   elif p.atIdent("in"):
     result = p.parseMembership(result)
@@ -939,8 +941,8 @@ proc parseNot(p: var Parser): Expr =
 proc parseAnd(p: var Parser): Expr =
   result = p.parseNot()
   while p.atIdent("and"):
-    discard p.next
-    result = Expr(kind: BinExpr, line: result.line, sval: "and",
+    let line = p.next.line
+    result = Expr(kind: BinExpr, line: line, sval: "and",
       kids: @[result, p.parseNot()])
 
 proc parseExpr(p: var Parser): Expr =
@@ -949,8 +951,8 @@ proc parseExpr(p: var Parser): Expr =
   inc p.exprs
   result = p.parseAnd()
   while p.atIdent("or"):
-    discard p.next
-    result = Expr(kind: BinExpr, line: result.line, sval: "or",
+    let line = p.next.line
+    result = Expr(kind: BinExpr, line: line, sval: "or",
       kids: @[result, p.parseAnd()])
   dec p.exprs
   p.leave()
@@ -964,10 +966,11 @@ proc parseStmt(p: var Parser): Stmt
 
 proc parseSimpleStmt(p: var Parser): Stmt =
   ## One statement that fits on a line. Does not consume the newline.
-  let t = p.peek
+  var t = p.peek
   case t.text
   of "const":
     discard p.next
+    t.line = p.peek.line # The name, not the keyword.
     let name = p.expectIdent()
     let (typ, value, table) = p.parseConst()
     if p.isConst(name):
@@ -985,6 +988,7 @@ proc parseSimpleStmt(p: var Parser): Stmt =
         constant: true)
   of "var", "let":
     discard p.next
+    t.line = p.peek.line # The name, not the keyword.
     let name = p.expectIdent()
     var typ: Typ = nil
     var init: Expr = nil
@@ -1051,18 +1055,18 @@ proc parseSimpleStmt(p: var Parser): Stmt =
         err(e.line, "cannot assign to this expression")
       let rhs = p.parseExpr()
       if assignment != "=":
-        return updateStmt(e, rhs, assignment[0..0], t.line, update.dotHooks)
+        return updateStmt(e, rhs, assignment[0..0], update.line, update.dotHooks)
       # The ownership and loop passes need possible calls before type checking.
       var target = e
       while target.kind == FieldExpr:
         target.propertyUse = if target == e: WriteProperty else: UpdateProperty
         target = target.kids[0]
       rhs.expandedUpdate = isExpandedUpdate(e, rhs)
-      Stmt(kind: AssignStmt, line: t.line, lhs: e, rhs: rhs)
+      Stmt(kind: AssignStmt, line: update.line, lhs: e, rhs: rhs)
     else:
       if e.kind notin {CallExpr, MethodExpr}:
         err(e.line, "expression has no effect")
-      Stmt(kind: CallStmt, line: t.line, value: e)
+      Stmt(kind: CallStmt, line: e.line, value: e)
 
 proc parseSimpleStmts(p: var Parser): seq[Stmt] =
   result.add p.parseSimpleStmt()
@@ -1342,15 +1346,14 @@ proc evalConst(p: Parser, e: Expr): int64 =
 
 include parser_parameters
 
-proc parseModule(p: var Parser): Module =
-  result = Module()
-  while p.peek.kind != EofToken:
-    if p.peek.kind == NewlineToken:
-      discard p.next
-      continue
-    let t = p.peek
+proc parseDeclaration(p: var Parser, result: Module) =
+    ## Adds one top-level declaration to the module.
+    var t = p.peek
     if t.kind != IdentToken:
       err(t.line, "declaration expected")
+    if p.pos + 1 < p.toks.len and p.toks[p.pos + 1].kind == IdentToken and
+        t.text in ["const", "var", "type", "object", "func", "proc", "thread"]:
+      t.line = p.toks[p.pos + 1].line # The name, not the keyword.
     case t.text
     of "const":
       discard p.next
@@ -1426,7 +1429,7 @@ proc parseModule(p: var Parser): Module =
         p.genericObjects[name] = def
         if p.scope != nil:
           p.scope.genericObjects[name] = def
-        continue
+        return
       if (name in p.types and not p.predeclared) or name in p.consts or
           name in ["int", "bool", "Lock", "array"]:
         err(t.line, "duplicate or reserved type name: '" & name & "'")
@@ -1442,6 +1445,7 @@ proc parseModule(p: var Parser): Module =
         discard p.next
         p.expectNewline()
       while hasFields and p.peek.kind notin {DedentToken, EofToken}:
+        let line = p.peek.line
         var names = @[p.expectIdent()]
         while p.atOp(","):
           discard p.next
@@ -1449,11 +1453,11 @@ proc parseModule(p: var Parser): Module =
         p.expectOp(":")
         let ft = p.parseType()
         if ft.kind in {LockType, ChannelType}:
-          err(p.peek.line, $ft & " cannot be a field; it must be a global")
+          err(line, $ft & " cannot be a field; it must be a global")
         for n in names:
           for f in typ.fields:
             if f.name == n:
-              err(p.peek.line, "duplicate field: '" & n & "'")
+              err(line, "duplicate field: '" & n & "'")
           typ.fields.add Field(name: n, typ: ft)
         p.expectNewline()
       if hasFields and p.peek.kind == DedentToken:
@@ -1476,7 +1480,7 @@ proc parseModule(p: var Parser): Module =
         p.unfinished.excl name
         result.types.add TypeDef(name: name, typ: typ, line: t.line)
         p.expectNewline()
-        continue
+        return
       let first = p.parseType()
       if p.atIdent("or"):
         typ.kind = UnionType
@@ -1508,8 +1512,8 @@ proc parseModule(p: var Parser): Module =
           discard p.next
           continue
         p.expectKeyword("proc")
-        var r = Routine(kind: ProcRoutine, name: p.expectIdent(),
-          line: p.peek.line, externLib: lib)
+        var r = Routine(kind: ProcRoutine, line: p.peek.line,
+          name: p.expectIdent(), externLib: lib)
         if p.peek.kind == StrToken:
           r.cname = p.next.text # proc bindSock "bind" (...)
         p.expectOp("(")
@@ -1517,11 +1521,13 @@ proc parseModule(p: var Parser): Module =
           discard p.next
         if not p.atOp(")"):
           while true:
+            var places = @[p.peek.line]
             var names = @[p.expectIdent()]
             while p.atOp(","):
               discard p.next
               while p.peek.kind in {NewlineToken, IndentToken, DedentToken}:
                 discard p.next
+              places.add p.peek.line
               names.add p.expectIdent()
             p.expectOp(":")
             var isVar = false
@@ -1536,9 +1542,9 @@ proc parseModule(p: var Parser): Module =
                 boundedBy = $parseIntLit(p.next)
               else:
                 boundedBy = p.expectIdent()
-            for n in names:
+            for i, n in names:
               r.params.add Param(name: n, typ: ty, isVar: isVar,
-                boundedBy: boundedBy)
+                boundedBy: boundedBy, line: places[i])
             while p.peek.kind in {NewlineToken, IndentToken, DedentToken}:
               discard p.next
             if p.atOp(","):
@@ -1579,26 +1585,28 @@ proc parseModule(p: var Parser): Module =
           count = int(p.consts[ct.text])
         if count < 1:
           err(ct.line, "a thread count must be at least 1")
-      var r = Routine(kind: kind, count: count, name: p.expectIdent(),
-        line: t.line)
+      var r = Routine(kind: kind, count: count, line: p.peek.line,
+        name: p.expectIdent())
       p.expectOp("(")
       p.allowTypeVar = true
       while p.peek.kind in {NewlineToken, IndentToken, DedentToken}:
         discard p.next
       if not p.atOp(")"):
         while true:
+          var places = @[p.peek.line]
           var names = @[p.expectIdent()]
           while p.atOp(","):
             discard p.next
             while p.peek.kind in {NewlineToken, IndentToken, DedentToken}:
               discard p.next
+            places.add p.peek.line
             names.add p.expectIdent()
           p.expectOp(":")
           var isVar = false
           if p.atIdent("var"):
             discard p.next
             isVar = true
-          p.addParameters(r, names, isVar)
+          p.addParameters(r, names, isVar, places)
           while p.peek.kind in {NewlineToken, IndentToken, DedentToken}:
             discard p.next
           if p.atOp(","):
@@ -1656,6 +1664,52 @@ proc parseModule(p: var Parser): Module =
         "' (expected const, var, type, enum, object, func, proc, thread, or extern; " &
         "import must be at the top of the file)")
 
+proc nextDeclaration(p: Parser, start: int): int =
+  ## Finds the declaration behind the one that begins at `start`.
+  var depth = 0
+  for i in start ..< p.toks.high:
+    case p.toks[i].kind
+    of IndentToken: inc depth
+    of DedentToken: dec depth
+    of IdentToken:
+      if depth == 0 and i > start and
+          p.toks[i - 1].kind in {NewlineToken, DedentToken} and
+          p.toks[i].text in ["const", "var", "type", "object", "func", "proc",
+            "thread", "extern"]:
+        return i
+    else: discard
+  p.toks.high
+
+proc parseModule(p: var Parser): Module =
+  ## Continues behind a declaration that does not parse, to report one syntax
+  ## error for each declaration.
+  result = Module()
+  let errors = newErrorList()
+  var
+    failed: HashSet[string] # Names that later declarations miss.
+  while p.peek.kind != EofToken:
+    if p.peek.kind == NewlineToken:
+      discard p.next
+      continue
+    let start = p.pos
+    try:
+      p.parseDeclaration(result)
+    except CompileStopped: raise
+    except NiftyError as error:
+      p.depth = 0
+      p.exprs = 0
+      p.allowTypeVar = false
+      p.symbolicExpr = false
+      p.pos = p.nextDeclaration(start)
+      var follows = false
+      for i in start ..< p.pos:
+        if p.toks[i].kind == IdentToken and p.toks[i].text in failed:
+          follows = true
+      if not follows: errors.add error
+      if p.toks[start].text in ["const", "type", "object"]:
+        failed.incl p.toks[start + 1].text
+  errors.finish()
+
 proc predeclare(p: var Parser) =
   ## Reserve named shapes without making later routines visible.
   var depth = 0
@@ -1706,7 +1760,7 @@ proc refreshOptional(optional: tuple[source, target: Typ]) =
     optional.target[] = optional.source[]
     optional.target.opt = true
 
-proc resolveAliases(p: var Parser) =
+proc resolveAliases(p: var Parser, m: Module) =
   ## Resolves structural aliases without recursion or table copies.
   ## Rejects recursive alias graphs.
   var
@@ -1736,7 +1790,10 @@ proc resolveAliases(p: var Parser) =
           states[name] = 1
           stack.add (name, deps, 0)
         of 1:
-          err(0, "recursive type alias: '" & name & "'")
+          var line = 0
+          for definition in m.types:
+            if definition.name == name: line = definition.line
+          err(line, "recursive type alias: '" & name & "'")
         else:
           discard
       else:
@@ -1803,7 +1860,7 @@ proc checkTypeShape(root: Typ, line: int,
 
 proc finishTypes(p: var Parser, m: Module) =
   ## Resolve aliases before checking nominal members and finite layouts.
-  p.resolveAliases()
+  p.resolveAliases(m)
   for optional in p.optionals:
     if optional.source.kind notin {IntType, FloatType, BoolType, ObjectType,
         UnionType, StringType, SeqType, SetType, ArrayType, OpaqueType}:
@@ -1816,7 +1873,9 @@ proc finishTypes(p: var Parser, m: Module) =
     checkTypeShape(definition.typ, definition.line, shapes)
   for pending in p.pendingSizes:
     checkTypeShape(pending.typ, pending.line, shapes)
-  for definition in m.types:
+  # Every type is finite now, so the remaining rules are independent.
+  let errors = newErrorList()
+  proc checkDefinition(definition: TypeDef) =
     let typ = definition.typ
     if typ.kind == UnionType:
       var names: seq[string]
@@ -1831,7 +1890,7 @@ proc finishTypes(p: var Parser, m: Module) =
         if field.typ.kind in {LockType, ChannelType}:
           err(definition.line, $field.typ &
             " cannot be a field; it must be a global")
-  for pending in p.pendingSizes:
+  proc checkPending(pending: tuple[typ: Typ, line: int]) =
     let typ = pending.typ
     case typ.kind
     of ArrayType, SeqType, QueueType, ChannelType:
@@ -1850,12 +1909,12 @@ proc finishTypes(p: var Parser, m: Module) =
           container & " element")
     of DenseMapType, SparseMapType:
       if typ.val.kind in {LockType, ChannelType, ArrayType}:
-        err(pending.line, "a map value cannot be a " & $typ.val &
+        err(pending.line, "a table value cannot be a " & $typ.val &
           "; wrap arrays in an object")
       if typ.kind == SparseMapType and
           (typ.elem.kind notin {IntType, StringType} or
           typ.elem.opt or typ.elem.dynamic):
-        err(pending.line, "map keys must be ints (or ranges) or string[N], got " &
+        err(pending.line, "table keys must be ints (or ranges) or string[N], got " &
           $typ.elem)
     of SetType:
       let elem = typ.elem
@@ -1867,11 +1926,17 @@ proc finishTypes(p: var Parser, m: Module) =
     else:
       discard
   for definition in m.types:
-    discard typeSize(definition.typ, definition.line)
-  for global in m.globals:
-    discard typeSize(global.typ, global.line)
+    errors.attempt: checkDefinition(definition)
   for pending in p.pendingSizes:
-    discard typeSize(pending.typ, pending.line)
+    errors.attempt: checkPending(pending)
+  errors.finish()
+  for definition in m.types:
+    discard typeSize(definition.typ, definition.line)
+  for pending in p.pendingSizes:
+    errors.attempt: discard typeSize(pending.typ, pending.line)
+  for global in m.globals:
+    errors.attempt: discard typeSize(global.typ, global.line)
+  errors.finish()
 
 proc parse*(toks: seq[Token]): Module =
   ## Parse a token stream into a Module AST.

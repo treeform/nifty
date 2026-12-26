@@ -1,1 +1,1 @@
-error_math_arity.nifty:2: 'pow' expects 2 argument(s), got 1
+error_math_arity.nifty:2:8: 'pow' expects 2 argument(s), got 1

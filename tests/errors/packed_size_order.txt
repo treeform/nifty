@@ -1,1 +1,1 @@
-packed_size_order.nifty:1: 'Chat' must be declared above this constant
+packed_size_order.nifty:1:14: 'Chat' must be declared above this constant

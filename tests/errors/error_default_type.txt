@@ -1,2 +1,2 @@
-error_default_type.nifty:1: type mismatch: declared bool, initializer is int
+error_default_type.nifty:1:40: type mismatch: declared bool, initializer is int
   in the default value of 'active'

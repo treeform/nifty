@@ -1,0 +1,18 @@
+enum Side =
+  Red
+  Blue
+const Long = "a much longer text than that"
+proc show(t: string) = echo t.len, " ", t
+proc go(n: 0 .. 3, side: Side) =
+  echo (if n > 1: "hello" else: "y"), "|"
+  echo (if n == 0: "p" elif n == 1: Long else: ""), "|"
+  let s = if n > 0: "abc" else: "defgh"
+  echo s, s.len
+  let fixed: string[6] = "fixed"
+  echo (if n > 0: fixed else: "none")
+  echo (case side of Red: "crimson" of Blue: "azure"), "|"
+  show(s)
+thread main() =
+  go(0, Red)
+  go(1, Blue)
+  go(3, Red)

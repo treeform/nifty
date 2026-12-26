@@ -1,2 +1,2 @@
-error_generic_global.nifty:4: cannot prove '+' does not overflow: int + 1; narrow the ranges or guard first
-  while instantiating 'tally' with $N = 4, $T = 0 .. 9 at error_generic_global.nifty:9
+error_generic_global.nifty:4:11: cannot prove '+' does not overflow: int + 1; narrow the ranges or guard first
+  while instantiating 'tally' with $N = 4, $T = 0 .. 9 at error_generic_global.nifty:9:3

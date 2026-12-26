@@ -1,1 +1,1 @@
-error_const_table_range.nifty:1: cannot prove array element (200) fits 0 .. 99; guard or clamp first
+error_const_table_range.nifty:1:40: cannot prove array element (200) fits 0 .. 99; guard or clamp first

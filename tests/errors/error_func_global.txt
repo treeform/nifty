@@ -1,1 +1,1 @@
-error_func_global.nifty:4: func 'f' cannot access global 'g'
+error_func_global.nifty:4:10: func 'f' cannot access global 'g'

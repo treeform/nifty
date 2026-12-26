@@ -1,1 +1,1 @@
-error_routine_loop_fact.nifty:14: cannot prove index is inside 0 ..< 2 (index is 0 .. 9); test it first
+error_routine_loop_fact.nifty:14:14: cannot prove index is inside 0 ..< 2 (index is 0 .. 9); test it first

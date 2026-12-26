@@ -1,1 +1,1 @@
-error_enum_in_int.nifty:10: 'in' cannot take Side with int; enums only belong to their own type, so convert with int(x)
+error_enum_in_int.nifty:10:8: 'in' cannot take Side with int; enums only belong to their own type, so convert with int(x)

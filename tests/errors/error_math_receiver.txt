@@ -1,1 +1,1 @@
-error_math_receiver.nifty:6: '.floor()' needs a seq, string, set, queue, or map, got Tile
+error_math_receiver.nifty:6:10: '.floor()' needs a seq, string, set, queue, or table, got Tile

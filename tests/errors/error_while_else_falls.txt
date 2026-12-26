@@ -1,1 +1,1 @@
-error_while_else_falls.nifty:7: division by zero
+error_while_else_falls.nifty:7:13: division by zero
