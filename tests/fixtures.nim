@@ -13,12 +13,13 @@ proc runFixture*(path: string): tuple[output: string, exitCode: int] =
 
 proc withoutExcerpts*(output: string): string =
   ## Compile errors without the source line and caret that the command line adds.
+  ## Notes such as "while instantiating" stay.
+  var kept: seq[string]
   for line in output.strip().splitLines():
-    if line.startsWith("  ") and not line.startsWith("  while instantiating "):
-      continue
-    if line.startsWith("stopped after "): continue
-    result.add line & "\n"
-  result = result.strip()
+    if line.strip() == "^":
+      if kept.len > 0: kept.setLen(kept.len - 1) # The source line above it.
+    elif not line.startsWith("stopped after "): kept.add line
+  kept.join("\n").strip()
 
 proc supportsFixture*(path: string): bool =
   ## Checks an optional platform marker without changing language semantics.

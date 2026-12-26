@@ -26,8 +26,9 @@ short and release between processes so other worktrees can take turns.
 The Pure Nim benchmark runners (`benchmarks/run_all.nim`, `benchmarks/run_snappy.nim`,
 `benchmarks/run_kernels.nim`, `benchmarks/run_path_fill.nim`, `benchmarks/run_json.nim`,
 `benchmarks/run.nim`) acquire this lock automatically around each build, warmup,
-and measured process. Do not wrap a lock-aware runner in a second lock. For ad hoc
-benchmark commands or competing builds/tests, use
+and measured process. Do not wrap a lock-aware runner in a second lock. Ordinary builds
+and tests do not take the lock, even while a benchmark runs. For ad hoc
+benchmark commands, use
 `nim r benchmarks/benchmark_lock.nim -- COMMAND ...`, one command at a time.
 Prefer Pure Nim scripts over Python, Bash, or PowerShell.
 Never clear an existing lock merely because it is old; inspect `owner.json`

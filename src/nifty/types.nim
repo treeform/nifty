@@ -275,7 +275,7 @@ type
     sourceNames*: Table[string, string]
     files*: seq[string]
     typeIds*: Table[string, int64] # Build-local, collision-free identities.
-    footprints*: Table[string, int64] # Global effects that callers relied on.
+    footprints*: Table[string, HashSet[string]] # Global effects that callers relied on.
 
 const mutMethods* = ["add", "push", "pop", "popByte", "delete", "insert",
   "clear", "incl", "excl", "put", "remove", "setLen", "addByte", "addNum",

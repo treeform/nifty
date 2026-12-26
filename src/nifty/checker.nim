@@ -6640,15 +6640,16 @@ proc checkModule(m: Module, skipChecked: HashSet[string], errors: ErrorList) =
   flat.add c.packRoutines
   flat.add c.mathRoutines
   m.routines = orderRoutines(flat)
-  # Reused routines keep proofs about their callees' effects.
-  var footprints: Table[string, int64]
+  # Reused routines keep proofs about their callees' effects. Those proofs hold
+  # while no effect is added. Effects may shrink: `node.position = p` counts as
+  # a write to `node` until the first check resolves it to a setter call.
+  var footprints: Table[string, HashSet[string]]
   for r in m.routines:
-    # A routine without global effects, such as an expanded pack call, cannot
-    # invalidate a proof by appearing or going away.
     let footprint = c.footprint(r.name)
-    if footprint != int64(hash(r.name)): footprints[r.name] = footprint
-  if skipChecked.len > 0 and footprints != m.footprints:
-    raise newException(StaleCheckError, "global effects changed")
+    if skipChecked.len > 0 and r.name in m.footprints and
+        not (footprint <= m.footprints[r.name]):
+      raise newException(StaleCheckError, "global effects changed")
+    footprints[r.name] = footprint
   m.footprints = footprints
 
   # Smallest scope for globals (Power of 10, rule 6): a global is only

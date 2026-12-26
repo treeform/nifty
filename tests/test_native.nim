@@ -19,11 +19,17 @@ proc run(executable: string, args: seq[string], isolated = false): Result =
     environment["PATH"] = "/nifty-test-no-compilers"
   let process = startProcess(executable, args = args, env = environment,
     options = {poUsePath, poStdErrToStdOut})
+  # Read first: a long message would fill the pipe and block the program.
+  # One read may return part of the output, so continue to the end of file.
+  var output = ""
+  while true:
+    let part = process.outputStream.readStr(4096)
+    if part.len == 0: break
+    output.add part
   let code = process.waitForExit(30_000)
   if code == -1:
     process.kill()
     discard process.waitForExit()
-  let output = process.outputStream.readAll()
   process.close()
   (output, code)
 

@@ -85,8 +85,10 @@ template attempt*(errors: ErrorList, body: untyped) =
   except NiftyError as error: errors.add error
 
 proc excerpt(problem: Diagnostic): string =
-  ## The source line of a problem with a caret under its column.
-  if problem.file notin srcTexts or problem.line < 1: return
+  ## The source line of a problem with a caret under its column. A problem
+  ## without a column concerns the whole file, so no line would explain it.
+  if problem.file notin srcTexts or problem.line < 1 or problem.column < 1:
+    return
   var row = 0
   for line in srcTexts[problem.file].splitLines:
     inc row

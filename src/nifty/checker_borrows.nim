@@ -566,15 +566,11 @@ proc explainAliases(r: Routine, error: ref NiftyError) =
         placeText(sources[0]) & "' (a caller passes it), so a write through " &
         "either name drops proofs about the other"
 
-proc footprint(c: Ctx, name: string): int64 =
-  ## Summarizes the global effects that callers of a routine depend on.
-  var total = hash(name)
-  for global in c.routineAccess.getOrDefault(name):
-    total = total xor hash(("access", global))
-  for global in c.routineWrites.getOrDefault(name):
-    total = total xor hash(("write", global))
-  for name in c.routineLocks.getOrDefault(name):
-    total = total xor hash(("lock", name))
+proc footprint(c: Ctx, name: string): HashSet[string] =
+  ## Lists the global effects that callers of a routine depend on.
+  for global in c.routineAccess.getOrDefault(name): result.incl "access " & global
+  for global in c.routineWrites.getOrDefault(name): result.incl "write " & global
+  for lock in c.routineLocks.getOrDefault(name): result.incl "lock " & lock
   for place, resizes in c.routineEffects.getOrDefault(name):
-    total = total xor hash((place, resizes))
-  int64(total)
+    result.incl "change " & place.join(".")
+    if resizes: result.incl "resize " & place.join(".")

@@ -567,6 +567,34 @@ thread main() =
     expect ScriptError:
       discard hot.checkForChanges()
 
+  test "a resolved property does not look like a changed global effect":
+    const Source = """
+object Node =
+  id: int
+var hero: Node
+var moved: int
+proc setPosition(node: Node, value: int) =
+  moved = node.id % 9 + value % 9
+func getPosition(node: Node): int = return node.id
+proc walk() =
+  hero.position = 3
+proc wake() =
+  hero.id = 1
+thread main() =
+  wake()
+  walk()
+  walk()
+  echo moved, hero.position, 5
+"""
+    let store = newMemoryFileStore()
+    store.setFile("main.nifty", Source)
+    let hot = initHotProgram("main.nifty", store.provider(), backend = AutoScript)
+    for text in ["6", "7"]:
+      store.setFile("main.nifty", Source.replace("position, 5", "position, " & text))
+      let stats = hot.checkForChanges()
+      check not stats.fullRecompile
+      check stats.recompiledDefs == 1
+
   test "a callee body edit cannot invalidate proofs in a clean caller":
     let store = newMemoryFileStore()
     store.setFile("main.nifty", """
