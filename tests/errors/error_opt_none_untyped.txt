@@ -1,1 +1,2 @@
 error_opt_none_untyped.nifty:2:11: none needs an optional destination (e.g. var x: int? = none)
+error_opt_none_untyped.nifty:2:7: 'x' is never used; remove it

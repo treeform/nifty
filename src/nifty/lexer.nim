@@ -1,7 +1,7 @@
 ## Tokenizer: source text -> tokens, including indent/dedent tokens.
 
 import std/strutils
-import common
+import common, diagnostics
 
 type
   ModuleLookup* = object
@@ -22,6 +22,10 @@ type
     moduleLookups*: seq[ModuleLookup] # Carried on the final EOF token.
     resourceHooks*: seq[string]
     dotHooks*: DotHooks
+    problems*: ErrorList # Reported before parsing; on the final EOF token.
+
+const UnknownName* = "niftyUnknownName"
+  ## Stands for a name that the loader could not resolve and reported.
 
 const multiOps = ["..<", "..", "==", "!=", "<=", ">=", "+=", "-=", "*=", "/=", "%="]
 const singleOps = {'+', '-', '*', '/', '%', '(', ')', '[', ']', ':', ',', '=', '<', '>', '.', '?', '$', ';'}
@@ -29,14 +33,16 @@ const contOps = [",", "+", "-", "*", "/", "%", "==", "!=", "<=", ">=", "<", ">",
   "+=", "-=", "*=", "/=", "%="]
 const contIdents = ["and", "or", "shl", "shr", "bitand", "bitor", "bitxor"]
 
-proc tokenize*(src: string, baseLine = 0): seq[Token] =
-  ## Turn source text into tokens, including indent/dedent tokens.
-  ## baseLine is the file-id encoding offset (see common.fileLineBase).
+proc scan(src: string, baseLine: int, unclosed: seq[int],
+    opened: var int): seq[Token] =
+  ## Reads all tokens. Stops early with the row of a bracket that is never
+  ## closed in `opened`, unless that row is in `unclosed` already.
   var indents = @[0]
   var rowNo = baseLine
   # Every token and error built below starts at `start` on the current row.
   var start, counted, column = 0
   var parenDepth = 0
+  var openRow, openIndent, rowIndent, lastEnd = 0
   var continuing = false
   for rawLine in src.splitLines:
     inc rowNo
@@ -62,7 +68,25 @@ proc tokenize*(src: string, baseLine = 0): seq[Token] =
     start = ind
     if line[ind] == '\t':
       err(lineNo, "tabs are not allowed; indent with spaces")
+    if continuing and ind == 0:
+      # A declaration cannot stand inside brackets or behind an operator.
+      for word in ["func ", "proc ", "thread ", "object ", "enum ", "extern "]:
+        if not line.startsWith(word): continue
+        if parenDepth > 0 and openRow notin unclosed:
+          opened = openRow
+          return
+        if parenDepth == 0:
+          continuing = false
+          result.add Token(kind: NewlineToken, line: lastEnd)
+          break
+    if parenDepth > 0:
+      # Behind a bracket that is never closed, indentation ends the statement.
+      if openRow in unclosed and ind <= openIndent and line[ind] notin {')', ']'}:
+        parenDepth = 0
+        continuing = false
+        result.add Token(kind: NewlineToken, line: lastEnd)
     if not continuing:
+      rowIndent = ind
       if ind > indents[^1]:
         indents.add ind
         result.add Token(kind: IndentToken, line: lineNo)
@@ -238,6 +262,9 @@ proc tokenize*(src: string, baseLine = 0): seq[Token] =
           else:
             err(lineNo, "unexpected character: '" & $c & "'")
         if op in ["(", "["]:
+          if parenDepth == 0:
+            openRow = rowNo
+            openIndent = rowIndent
           inc parenDepth
         elif op in [")", "]"] and parenDepth > 0:
           dec parenDepth
@@ -249,9 +276,26 @@ proc tokenize*(src: string, baseLine = 0): seq[Token] =
       (lastTok.kind == IdentToken and lastTok.text in contIdents)
     start = p
     continuing = parenDepth > 0 or endsWithCont
+    if continuing: lastEnd = lineNo # The next row decides what this ends.
     if not continuing:
       result.add Token(kind: NewlineToken, line: lineNo)
+  if parenDepth > 0 and openRow notin unclosed:
+    opened = openRow
+    return
+  if parenDepth > 0: result.add Token(kind: NewlineToken, line: lastEnd)
   while indents.len > 1:
     discard indents.pop
     result.add Token(kind: DedentToken, line: rowNo)
   result.add Token(kind: EofToken, line: rowNo)
+
+proc tokenize*(src: string, baseLine = 0): seq[Token] =
+  ## Turn source text into tokens, including indent/dedent tokens.
+  ## baseLine is the file-id encoding offset (see common.fileLineBase).
+  const MaxUnclosed = 20 # Each one reads the source again.
+  var unclosed: seq[int]
+  while true:
+    var opened = 0
+    result = scan(src, baseLine, unclosed, opened)
+    if opened == 0: return
+    if unclosed.len == MaxUnclosed: err(opened, "this bracket is never closed")
+    unclosed.add opened

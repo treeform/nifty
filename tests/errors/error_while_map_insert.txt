@@ -1,1 +1,2 @@
 error_while_map_insert.nifty:5:3: cannot prove this while loop terminates: 'm.len' does not shrink: it may grow at line 7; add 'max N' to bound it (the loop then also stops after N iterations)
+error_while_map_insert.nifty:4:7: 'i' is never modified; declare it with let instead of var

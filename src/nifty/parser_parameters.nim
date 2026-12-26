@@ -125,11 +125,12 @@ proc sizeParameters(p: Parser, params: seq[string], fields: seq[Token]): seq[boo
           result[param] = true
     else: discard
 
-proc parseTemplateBody*(r: Routine): seq[Stmt] =
+proc parseTemplateBody*(r: Routine, errors: ErrorList = nil): seq[Stmt] =
   ## Parses a generic body before its $names are bound. Types and constants
   ## are placeholders: this tree only shows calls, globals and lock scopes.
   var toks = r.toks[r.bodyStart .. ^1]
   toks.add Token(kind: EofToken, line: r.toks[^1].line)
-  var p = Parser(toks: toks, symbolicExpr: true, placeholders: true)
+  var p = Parser(toks: toks, symbolicExpr: true, placeholders: true,
+    errors: errors)
   if r.scope != nil: p.genericObjects = r.scope.genericObjects
   p.parseBody()

@@ -466,6 +466,7 @@ proc prepareScriptModule*(m: Module, host: Host, limits: Limits,
   for r in m.routines:
     if r.kind == ThreadRoutine:
       roots += r.instances
+  if roots == 0 and m.errors != nil: m.errors.finish() # Perhaps it did not parse.
   if roots != 1: fail("scripts require exactly one thread entry (run on the host thread)")
   check(m, skipChecked)
   routines = 0
@@ -518,7 +519,7 @@ proc compileSource(source: string, host: Host,
   let mainName = if filename == "host.nifty": "script.nifty" else: filename
   let (tokens, loaded) = loadProject("import host\n" & source, mainName, "",
     resolver = resolver, mainLineOffset = -1, defines = host.defines)
-  let m = parse(tokens)
+  let m = parse(tokens, keepGoing = true)
   let dataNames = prepareScriptModule(m, host, limits)
   result = finishScriptProgram(m, dataNames, host, limits, mainName, backend)
   result.shaders = loaded.shaders
@@ -712,6 +713,7 @@ proc scriptError*(error: ref NiftyError): ref ScriptError =
   ## Keeps the message and the structured errors of a failed compilation.
   result = newException(ScriptError, error.msg)
   result.diagnostics = error.diagnostics
+  result.hidden = error.hidden
 
 proc compile*(source: string, host: Host = initHost(),
     limits = defaultLimits(), filename = "script.nifty",

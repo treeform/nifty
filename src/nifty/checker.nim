@@ -28,6 +28,7 @@ type
     isVarParam: bool
     isBorrowLocal: bool
     borrow: Borrow # Set for a second name of an element or field.
+    unknown: bool  # Its declaration was reported.
     literal: Expr  # local const: the value its name stands for
     table: string  # local const: the stored table its name stands for
   Ctx = object
@@ -77,6 +78,15 @@ type
     moduleViews: Table[string, string] # Scoped overload views -> source spelling.
     packRoutines: seq[Routine]     # Expansions of builtin pack and unpack calls.
     expandingPack: bool            # True while checking one of those routines.
+    unknown: HashSet[string]       # Module names whose declaration was reported.
+    unknownNames: HashSet[string]  # Reported names that nothing declares.
+    doubted: HashSet[string]       # Names here whose facts were lost to an error.
+    here: Stmt                     # The statement being checked.
+    blind: int                     # >0 while facts or hints are known to be missing.
+    failures: int                  # Errors here, shown or not.
+    mistakes: int                  # Failures other than proofs that lost their facts.
+    assumptions: int               # Failed proofs that checking went on from.
+    failedInstances: HashSet[string] # Binding keys whose instance was reported.
     mathModule: Module                 # The builtin maths source, once used
     mathRoutines: seq[Routine]         # its routines this program needs
 
@@ -174,7 +184,7 @@ proc mulF(a, b: Fact): tuple[f: Fact, ov: bool] =
 proc divF(a, b: Fact): Fact =
   ## Divisor is already proven nonzero and the int64.min / -1 case is
   ## already excluded by the caller.
-  if b.lo > 0 or b.hi < 0:
+  if b.lo <= b.hi and (b.lo > 0 or b.hi < 0): # Unreachable code has no range.
     var lo = IntHigh
     var hi = IntLow
     for x in [a.lo, a.hi]:
@@ -349,6 +359,7 @@ proc coerceFloatLit(e: Expr, want: Typ): bool =
   false
 
 proc stablePathName(c: Ctx, e: Expr): string
+proc unknownName(c: var Ctx, line: int, kind, name: string) {.noreturn.}
 
 include checker_enums
 
@@ -379,11 +390,15 @@ proc resolveIdent(c: var Ctx, e: Expr) =
   for i in countdown(c.scopes.len - 1, 0):
     if name in c.scopes[i]:
       let s = c.scopes[i][name]
+      # What an optional or a union holds is only known from lost facts.
+      if s.unknown or name in c.doubted and s.typ != nil and
+          (s.typ.opt or s.typ.kind == UnionType): knownProblem()
       e.symKind = s.kind
       e.mut = s.mutable
       e.isVarParam = s.isVarParam
       e.typ = s.typ
       return
+  if name in c.unknown or name == UnknownName: knownProblem()
   if name in c.consts:
     e.symKind = ConstSym
     e.mut = false
@@ -402,7 +417,7 @@ proc resolveIdent(c: var Ctx, e: Expr) =
     return
   if name in c.allRoutines:
     err(e.line, "'" & name & "' is a routine, not a value (call it with parentheses)")
-  err(e.line, "unknown identifier: '" & name & "'")
+  c.unknownName(e.line, "identifier", name)
 
 proc pathHasMapIndex(e: Expr): bool =
   ## Map elements are values, not places: m[k] cannot appear inside an
@@ -2520,6 +2535,8 @@ proc resolveOverload(c: Ctx, name: string, first: Typ, line: int,
 
 include checker_routineargs
 
+include checker_recovery
+
 proc guardStack(c: Ctx, line: int) {.inline.} =
   ## Untrusted source can nest expressions inside nested generics. Report that
   ## before it exhausts the stack of the program that embeds the compiler.
@@ -2532,6 +2549,7 @@ include checker_constants
 
 proc checkExpr(c: var Ctx, e: Expr): Typ =
   c.guardStack(e.line)
+  if e.borrow != nil and e.borrow.failed: knownProblem()
   let transferHere = c.inReturnTransfer
   c.inReturnTransfer = false
   case e.kind
@@ -2565,8 +2583,11 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
             "' has no default value; supply it explicitly")
     elif e.kids.len != target.fields.len:
       err(e.line, "object constructor needs one value per field")
-    for i in 0 ..< e.kids.len:
+    proc checkValue(c: var Ctx, i: int) =
       let field = target.fields[e.constructorField(i)]
+      if field.typ.hasBroken:
+        c.checkBlind(e.kids[i])
+        return
       c.inReturnTransfer = hasOwned(field.typ)
       var actual: Typ
       if e.kids[i].kind == NoneExpr:
@@ -2588,19 +2609,28 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
         err(e.kids[i].sourceStart, "field '" & field.name & "' expects " & $field.typ)
       if field.typ.kind == IntType and
           not exprFact(e.kids[i]).fits(field.typ):
-        err(e.kids[i].sourceStart, "cannot prove constructor value fits field '" & field.name & "'")
+        c.unproven(e.kids[i].sourceStart,
+          "cannot prove constructor value fits field '" & field.name & "'", e.kids[i])
+        e.kids[i].assumeFits(field.typ)
       checkCopyRange(e.kids[i], field.typ)
       if hasOwned(field.typ):
         if not freshOwnedValue(e.kids[i]):
           err(e.kids[i].sourceStart, "cannot copy owning field '" & field.name & "'")
         markConsumedOwner(e.kids[i])
+    var failed = false
+    for i in 0 ..< e.kids.len:
+      if not c.survives(c.checkValue(i)): failed = true
+    if failed: knownProblem()
   of ArrayExpr:
     if e.kids.len == 0:
       err(e.line, "array literal cannot be empty")
     for child in e.kids:
       if child.kind == NoneExpr:
         err(child.sourceStart, "none needs an explicit array element type")
-      discard c.expectVal(child)
+    var failed = false
+    for child in e.kids:
+      if not c.values(child): failed = true
+    if failed: knownProblem()
     for child in e.kids:
       if child.typ.kind == FloatType:
         # One float makes the integer literals beside it floats.
@@ -2817,8 +2847,8 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
     let l = satNeg(a.hi)
     let h = satNeg(a.lo)
     if l.ov or h.ov:
-      err(e.line, "cannot prove unary '-' does not overflow (operand is " &
-        rangeStr(a) & ")")
+      c.unproven(e.line, "cannot prove unary '-' does not overflow (operand is " &
+        rangeStr(a) & ")", e)
     e.typ = intType()
     e.setFact Fact(lo: l.v, hi: h.v, notZero: a.notZero)
   of NotExpr:
@@ -2828,8 +2858,12 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
   of BinExpr:
     case e.sval
     of "and", "or":
-      if c.expectVal(e.kids[0]).kind != BoolType:
-        err(e.line, "'" & e.sval & "' needs bool operands")
+      let known = c.survives:
+        if c.expectVal(e.kids[0]).kind != BoolType:
+          err(e.line, "'" & e.sval & "' needs bool operands")
+      if not known:
+        c.checkBlind(e.kids[1])
+        knownProblem()
       # Short-circuit: the right side is only evaluated when the left side
       # already held (and) or failed (or) — check it under those facts.
       let saved = c.facts
@@ -2848,7 +2882,10 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
     else:
       let bigOk = c.allowBigRet
       c.allowBigRet = false
-      let a = c.expectVal(e.kids[0])
+      var a: Typ
+      if not c.values(e.kids[0], a):
+        c.checkBlind(e.kids[1])
+        knownProblem()
       if e.enumCast:
         e.setFact exprFact(e.kids[0])
         return e.typ
@@ -2900,7 +2937,7 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
           err(e.line, "'" & e.sval & "' needs int operands, got " & $a & " and " & $b)
         c.errors.attempt: e.checkNumericUpdate(true)
         let af = exprFact(e.kids[0])
-        let bf = exprFact(e.kids[1])
+        var bf = exprFact(e.kids[1])
         case e.sval
         of "+":
           var r = addF(af, bf)
@@ -2918,8 +2955,8 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
               if r.ov and af.lo >= 0 and bf.lo >= 0 and sf.hi <= IntHigh:
                 r.ov = false
           if r.ov:
-            err(e.line, "cannot prove '+' does not overflow: " & rangeStr(af) &
-              " + " & rangeStr(bf) & "; narrow the ranges or guard first")
+            c.unproven(e.line, "cannot prove '+' does not overflow: " & rangeStr(af) &
+              " + " & rangeStr(bf) & "; narrow the ranges or guard first", e)
           e.setFact r.f
         of "-":
           var r = subF(af, bf)
@@ -2935,8 +2972,8 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
             if r.ov and df.lo > IntLow and df.hi < IntHigh:
               r.ov = false
           if r.ov:
-            err(e.line, "cannot prove '-' does not overflow: " & rangeStr(af) &
-              " - " & rangeStr(bf) & "; narrow the ranges or guard first")
+            c.unproven(e.line, "cannot prove '-' does not overflow: " & rangeStr(af) &
+              " - " & rangeStr(bf) & "; narrow the ranges or guard first", e)
           e.setFact r.f
         of "*":
           var r = mulF(af, bf)
@@ -2960,8 +2997,8 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
               if r.ov and af.lo >= 0 and bf.lo >= 0 and pf.hi <= IntHigh:
                 r.ov = false
           if r.ov:
-            err(e.line, "cannot prove '*' does not overflow: " & rangeStr(af) &
-              " * " & rangeStr(bf) & "; narrow the ranges or guard first")
+            c.unproven(e.line, "cannot prove '*' does not overflow: " & rangeStr(af) &
+              " * " & rangeStr(bf) & "; narrow the ranges or guard first", e)
           e.setFact r.f
         else: # "/" and "%": prove the divisor nonzero, then no overflow.
           let d = e.kids[1]
@@ -2970,12 +3007,16 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
             if bf.lo == 0 and bf.hi == 0:
               err(e.kids[1].sourceStart, word & " by zero")
             elif d.kind == IdentExpr and c.factName(d) != "":
-              err(e.kids[1].sourceStart, "cannot prove '" & d.sval &
+              c.unproven(e.kids[1].sourceStart, "cannot prove '" & d.sval &
                 "' is not zero here; guard the division with 'if " & d.sval &
-                " != 0:'")
+                " != 0:'", d)
+              c.applyCmpFact(c.factName(d), "!=", 0)
             else:
-              err(e.kids[1].sourceStart, "cannot prove the divisor is not zero; put it in a " &
-                "local first and guard with 'if x != 0:'")
+              c.unproven(e.kids[1].sourceStart, "cannot prove the divisor is not zero; put it in a " &
+                "local first and guard with 'if x != 0:'", d)
+            bf.notZero = true
+            if bf.lo == 0: bf.lo = 1
+            if bf.hi == 0: bf.hi = -1
           if af.lo == IntLow and bf.lo <= -1 and bf.hi >= -1:
             err(e.line, "cannot prove '" & e.sval & "' does not overflow: " &
               "the dividend may be the smallest int64 and the divisor may be -1")
@@ -3071,7 +3112,10 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
       else:
         err(e.line, "internal: unknown operator " & e.sval)
   of IndexExpr:
-    let base = c.expectVal(e.kids[0])
+    var base: Typ
+    if not c.values(e.kids[0], base):
+      c.checkBlind(e.kids[1])
+      knownProblem()
     if base.kind in {DenseMapType, SparseMapType}:
       # Reading m[k] must be proven present: a contains test, a strict
       # write, or iteration provides the fact.
@@ -3086,9 +3130,10 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
         err(e.kids[1].line, "table key must be " & $base.elem & ", got " & $kt)
       let key = c.mapFactKey(e.kids[0], e.kids[1])
       if key == "" or key notin c.facts:
-        err(e.kids[1].sourceStart, "cannot prove the key is present; test with 'if " &
+        c.unproven(e.kids[1].sourceStart, "cannot prove the key is present; test with 'if " &
           (if e.kids[0].kind == IdentExpr: e.kids[0].sval else: "m") &
-          ".contains(k):' first, or use .get(k, fallback)")
+          ".contains(k):' first, or use .get(k, fallback)", e)
+        if key != "": c.facts[key] = Fact(lo: 1, hi: 1)
       e.typ = base.val
       e.setFact typeFact(base.val)
       return e.typ
@@ -3106,8 +3151,12 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
     if base.kind == ArrayType:
       # The index proof: the index interval must fit inside 0 ..< len.
       if f.lo < 0 or f.hi > base.len - 1:
-        err(e.kids[1].sourceStart, "cannot prove index is inside 0 ..< " & $base.len &
-          " (index is " & rangeStr(f) & "); test it first")
+        c.unproven(e.kids[1].sourceStart, "cannot prove index is inside 0 ..< " &
+          $base.len & " (index is " & rangeStr(f) & "); test it first", e)
+        let name = c.factName(e.kids[1])
+        if name != "":
+          c.applyCmpFact(name, ">=", 0)
+          c.applyCmpFact(name, "<=", base.len - 1)
       e.typ = base.elem
     else:
       # Only the live part 0 ..< len of a seq/string is readable/writable.
@@ -3120,9 +3169,13 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
       let visited = path == "" and e.borrow != nil and e.borrow.loop
       if f.lo < 0 or (f.hi > lf.lo - 1 and not visited and
           not c.hasIndexFact(e.kids[0], e.kids[1])):
-        err(e.kids[1].sourceStart, "cannot prove index is below the length (index is " &
+        c.unproven(e.kids[1].sourceStart, "cannot prove index is below the length (index is " &
           rangeStr(f) & ", length is at least " & $lf.lo &
-          "); test .len first")
+          "); test .len first", e)
+        let name = c.factName(e.kids[1])
+        if name != "": c.applyCmpFact(name, ">=", 0)
+        let key = c.indexFactKey(e.kids[0], e.kids[1])
+        if key != "": c.facts[key] = Fact(lo: 1, hi: 1)
       e.typ = if base.kind == SeqType: base.elem else: intType(0, 255)
     let idxPath = c.stablePathName(e)
     if e.typ.opt and idxPath != "" and (idxPath & "@ok") in c.facts:
@@ -3217,7 +3270,9 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
           tf.notZero = true
       e.setFact tf
     elif base.kind == ObjectType or (base.kind == UnionType and e.dotHooks != nil):
+      if base.broken: knownProblem()
       e.typ = base.storedField(e.sval)
+      if e.typ.hasBroken: knownProblem()
       if e.typ == nil and e.dotHooks != nil:
         if e.dotHooks.getter == "":
           err(e.line, "property '" & e.sval & "' is write-only")
@@ -3232,7 +3287,10 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
         return
       e.dotHooks = nil
       if e.typ.isNil:
-        err(e.line, "type " & base.name & " has no field '" & e.sval & "'")
+        var names: seq[string]
+        for field in base.fields: names.add field.name
+        err(e.line, "type " & base.name & " has no field '" & e.sval & "'" &
+          suggestion(e.sval, names))
       if e.typ.opt:
         # A proven optional field acts as its base type, like idents.
         let pn = c.stablePathName(e)
@@ -3971,6 +4029,9 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
     let bigOk = c.allowBigRet
     c.allowBigRet = false # arguments are not store targets
     var name = e.sval
+    if name in c.unknown or name == UnknownName:
+      for arg in e.kids: c.checkBlind(arg)
+      knownProblem()
     if name in c.moduleViews and c.overloads[name].len == 1:
       name = c.overloads[name][0]
       e.sval = name
@@ -4079,7 +4140,9 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
       name = e.sval
     if c.checkMathCall(e): return e.typ
     if name notin c.allRoutines:
-      err(e.line, "unknown func or proc: '" & name & "'")
+      discard c.survives(c.unknownName(e.line, "func or proc", name))
+      for arg in e.kids: c.checkBlind(arg)
+      knownProblem()
     if name == c.cur.name:
       err(e.line, "recursion is not allowed: '" & name & "' calls itself")
     if name notin c.checked and name notin c.moduleViews:
@@ -4090,13 +4153,17 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
     var ats = newSeq[Typ](e.kids.len)
     let takesRoutines = c.takesRoutines(name)
     let known = if name in c.overloads: nil else: c.routineTab.getOrDefault(name)
+    var failed = false
     for i, arg in e.kids:
       let at = if known == nil: -1 else: known.parameterIndex(e, i)
-      if at >= 0:
-        c.hintEnum(arg, known.params[at].typ)
-      if arg.kind != NoneExpr and
-          not (takesRoutines and c.routineCandidates(arg).len > 0):
-        ats[i] = c.expectVal(arg)
+      let fine = c.survives:
+        if at >= 0:
+          c.hintEnum(arg, known.params[at].typ)
+        if arg.kind != NoneExpr and
+            not (takesRoutines and c.routineCandidates(arg).len > 0):
+          ats[i] = c.expectVal(arg)
+      if not fine: failed = true
+    if failed: knownProblem()
     if name in c.overloads and not e.directCall:
       # Overload resolution: the kinds of the first two arguments pick
       # the routine, and from here on the call is the plain one.
@@ -4268,9 +4335,9 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
             $at & " does not fit " & $pt.typ)
         if pt.typ.kind == IntType and not pt.typ.opt:
           if not exprFact(arg).fits(pt.typ):
-            err(arg.sourceStart, "cannot prove argument " & $(i + 1) & " of '" &
+            c.unproven(arg.sourceStart, "cannot prove argument " & $(i + 1) & " of '" &
               name & "' (" & rangeStr(exprFact(arg)) & ") fits parameter '" &
-              pt.name & "' (" & $pt.typ & "); guard or clamp first")
+              pt.name & "' (" & $pt.typ & "); guard or clamp first", arg)
         elif not borrowedView and not typeRangeFits(at, pt.typ):
           err(arg.sourceStart, "argument " & $(i + 1) & " of '" & name &
             "': element ranges of " & $at & " do not fit " & $pt.typ)
@@ -4369,8 +4436,7 @@ include checker_cases
 
 proc checkBody(c: var Ctx, body: seq[Stmt]) =
   c.scopes.add initTable[string, Sym]()
-  for s in body:
-    c.checkStmt(s, false)
+  c.checkStmts(body)
   for name in c.scopes[^1].keys:
     c.delFacts name
     c.movedOwners.excl name
@@ -4385,6 +4451,9 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
     return
   case s.kind
   of VarStmt, LetStmt:
+    if s.typ.hasBroken:
+      c.checkBlind(s.init)
+      knownProblem()
     validateOwnedType(s.typ, s.line)
     if s.constant:
       c.checkLocalConst(s)
@@ -4428,8 +4497,10 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
           " do not fit " & $t)
       initFact = exprFact(s.init)
       if t.kind == IntType and not initFact.fits(t):
-        err(s.init.sourceStart, "cannot prove initializer (" & rangeStr(initFact) &
-          ") fits '" & s.name & "' (" & $t & "); guard or clamp first")
+        c.unproven(s.init.sourceStart, "cannot prove initializer (" & rangeStr(initFact) &
+          ") fits '" & s.name & "' (" & $t & "); guard or clamp first", s.init)
+        s.init.assumeFits(t)
+        initFact = exprFact(s.init)
       checkCopyRange(s.init, t)
     else:
       if s.kind == LetStmt:
@@ -4571,7 +4642,9 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
         s.lhs.typ = bt.val
         return
     # An assignment target denotes the whole place, including its tag.
-    discard c.expectVal(s.lhs)
+    if not c.values(s.lhs):
+      c.checkBlind(s.rhs)
+      knownProblem()
     if s.lhs.kind == UnionProjectExpr:
       s.lhs = s.lhs.kids[0]
     if s.lhs.unwrapOpt:
@@ -4669,8 +4742,9 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
     if lt.kind == IntType:
       let rf = exprFact(s.rhs)
       if not rf.fits(lt):
-        err(s.rhs.sourceStart, "cannot prove value (" & rangeStr(rf) & ") fits " & $lt &
-          "; guard or clamp first")
+        c.unproven(s.rhs.sourceStart, "cannot prove value (" & rangeStr(rf) & ") fits " &
+          $lt & "; guard or clamp first", s.rhs)
+        s.rhs.assumeFits(lt)
     c.markPlace(s.lhs)
     if lt.hasSequence:
       c.guardBorrows(c.placeOf(s.lhs), s.line)
@@ -4713,21 +4787,25 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
       c.movedOwners = baseMoved
       if i > 0:
         inc c.mutBan # elif conditions may be skipped at runtime
-      if c.expectVal(br.cond).kind != BoolType:
-        err(br.cond.line, "condition must be a bool")
+      let known = c.survives:
+        if c.expectVal(br.cond).kind != BoolType:
+          err(br.cond.line, "condition must be a bool")
+      if not known: c.doubt(br.cond) # What it tested stays unknown.
       if i > 0:
         dec c.mutBan
       # Condition side effects persist for everything after: the first
       # condition always runs; later ones only invalidate facts (their
       # mutations are banned), and forgetting early is always sound.
       negAcc = c.facts
-      c.addCondFacts(br.cond)
+      if known: c.addCondFacts(br.cond)
+      else: inc c.blind # The test may have guarded anything in this branch.
       c.checkBody(br.body)
+      if not known: dec c.blind
       if not alwaysExits(br.body):
         branchFacts.add c.facts
       c.facts = negAcc
       c.movedOwners = baseMoved
-      c.addCondFacts(br.cond, negated = true)
+      if known: c.addCondFacts(br.cond, negated = true)
       negAcc = c.facts
     if s.elseBody.len > 0:
       c.facts = negAcc
@@ -4789,7 +4867,7 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
     let capped = s.maxTrips > 0 or s.hi != nil
     let head = c.facts
     var proof = c.proveWhile(s, entry, assigned, DeclaredSteps)
-    var pending = false
+    var pending, endless = false
     if capped:
       let cap = if s.hi == nil: s.maxTrips else: s.hi.rhi
       if not proof.proven or proof.trips < 0 or proof.trips > cap:
@@ -4799,7 +4877,9 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
       if pending:
         proof.trips = -1
       else:
-        err(s.line, unprovenWhile(proof.reason))
+        # Reported below, unless the block turns out to be the reason.
+        endless = true
+        proof.trips = -1
     s.tripBound = if proof.trips < 0: IntHigh else: proof.trips
     let widenedIn = c.accumWiden(s, widenCandidates, fullFact(), entry,
       (if proof.trips < 0: -1'i64 else: max(0'i64, proof.trips - 1)))
@@ -4812,11 +4892,20 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
       dropped[n] = f
     c.addCondFacts(s.cond)
     let savedMoved = c.movedOwners
+    let
+      mistakes = c.mistakes
+      doubted = c.doubted
     c.loopWiths.add c.withDepth
+    if endless: inc c.blind
     c.checkBody(s.body)
+    if endless:
+      dec c.blind
+      if c.mistakes > mistakes: knownProblem()
+      c.doubted = doubted # Proofs in the block failed because of this loop.
+      err(s.line, unprovenWhile(proof.reason))
     discard c.loopWiths.pop
     c.movedOwners = savedMoved
-    if pending:
+    if pending and c.mistakes == mistakes:
       c.facts = head
       proof = c.proveWhile(s, entry, assigned, CheckedSteps)
       if not proof.proven:
@@ -4901,6 +4990,7 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
     c.scopes.add initTable[string, Sym]()
     c.scopes[^1][s.name] = Sym(kind: LocalSym, typ: intType(), mutable: false)
     c.facts[s.name] = loopFact
+    if c.rests(s.lo) or c.rests(s.hi): c.doubt(s.name)
     let loBoundName = c.factOrLenName(s.lo)
     if loBoundName != "" and not c.pathWritten(writes, loBoundName):
       c.facts[s.name & "@diff@" & loBoundName] = Fact(lo: 0, hi: IntHigh)
@@ -4935,8 +5025,7 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
               c.recordIndexFact(lt.path, index, sh)
     let savedMoved = c.movedOwners
     c.loopWiths.add c.withDepth
-    for st in s.body:
-      c.checkStmt(st, false)
+    c.checkStmts(s.body)
     discard c.loopWiths.pop
     discard c.scopes.pop
     c.movedOwners = savedMoved
@@ -5026,8 +5115,7 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
     let addedIter = root.sval notin c.iteratingOwners
     c.iteratingOwners.incl root.sval
     c.loopWiths.add c.withDepth
-    for st in s.body:
-      c.checkStmt(st, false)
+    c.checkStmts(s.body)
     if addedIter:
       c.iteratingOwners.excl root.sval
     c.movedOwners = savedMoved
@@ -5146,6 +5234,9 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
       err(s.line, "cannot return inside a with block (its end would never run)")
     if c.cur.kind == ThreadRoutine:
       err(s.line, "threads do not return; let the body end instead")
+    if c.cur.ret.hasBroken or (c.cur.ret.isNil and c.cur.kind == FuncRoutine):
+      c.checkBlind(s.value)
+      knownProblem()
     if c.cur.ret.isNil:
       if s.value != nil:
         err(s.value.sourceStart, "'" & c.cur.name & "' has no return type")
@@ -5180,8 +5271,8 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
       if c.cur.ret.kind == IntType:
         let rf = exprFact(s.value)
         if not rf.fits(c.cur.ret):
-          err(s.value.sourceStart, "cannot prove return value (" & rangeStr(rf) &
-            ") fits " & $c.cur.ret & "; guard or clamp first")
+          c.unproven(s.value.sourceStart, "cannot prove return value (" & rangeStr(rf) &
+            ") fits " & $c.cur.ret & "; guard or clamp first", s.value)
       checkCopyRange(s.value, c.cur.ret)
       if hasOwned(c.cur.ret):
         if not freshOwnedValue(s.value):
@@ -5225,12 +5316,16 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
   of EchoStmt:
     if c.cur.kind == FuncRoutine:
       err(s.line, "echo is a side effect; not allowed in func")
+    var failed = false
     for a in s.args:
-      let at = c.expectVal(a)
-      rejectOpt(at, a)
-      if at.kind notin {IntType, BoolType, StringLitType, StringType,
-          FloatType}:
-        err(a.line, "cannot echo a " & $a.typ)
+      let fine = c.survives:
+        let at = c.expectVal(a)
+        rejectOpt(at, a)
+        if at.kind notin {IntType, BoolType, StringLitType, StringType,
+            FloatType}:
+          err(a.line, "cannot echo a " & $a.typ)
+      if not fine: failed = true
+    if failed: knownProblem()
     for i, a in s.args:
       if hasOwned(a.typ):
         for j in i + 1 ..< s.args.len:
@@ -5423,8 +5518,8 @@ proc checkSmallestScope(c: Ctx, body: seq[Stmt]) =
           users.add j
       if users.len == 1:
         let msg = narrowTarget(body[users[0]], s.name)
-        if msg != "":
-          c.errors.note(s.line, msg)
+        if msg != "" and not c.excused(s.name):
+          c.errors.noteStyle(s.line, msg)
     c.checkSmallestScope(s.body)
     for br in s.elifs:
       c.checkSmallestScope(br.body)
@@ -5448,6 +5543,10 @@ proc checkRoutine(c: var Ctx, r: Routine) =
   c.iteratingOwners = initHashSet[string]()
   c.noInitOwnedVars = initHashSet[string]()
   c.borrows = @[]
+  c.doubted = initHashSet[string]()
+  c.here = nil
+  c.blind = 0
+  c.failures = 0
   case r.kind
   of ThreadRoutine:
     if r.params.len > 0:
@@ -5456,12 +5555,13 @@ proc checkRoutine(c: var Ctx, r: Routine) =
       err(r.line, "threads do not return a value")
   of FuncRoutine:
     if r.ret.isNil:
-      err(r.line, "func must have a return type (use proc for side effects)")
+      c.errors.note(r.line, "func must have a return type (use proc for side effects)")
+      c.unknown.incl r.name
   of ProcRoutine:
     discard
   c.checkDefaults(r)
   var paramScope = initTable[string, Sym]()
-  for pm in r.params:
+  proc declare(c: var Ctx, pm: Param) =
     let place = if pm.line > 0: pm.line else: r.line
     validateOwnedType(pm.typ, place)
     if pm.typ.kind in {LockType, ChannelType}:
@@ -5475,15 +5575,21 @@ proc checkRoutine(c: var Ctx, r: Routine) =
       c.varDecls[pm.name] = place
     paramScope[pm.name] = Sym(kind: ParamSym, typ: pm.typ,
       mutable: pm.isVar, isVarParam: pm.isVar)
+  for pm in r.params.mitems:
+    if pm.typ.hasBroken or not c.survives(c.declare(pm)):
+      # Already reported; callers of a func need not pass variables.
+      if r.kind == FuncRoutine: pm.isVar = false
+      paramScope[pm.name] = Sym(kind: ParamSym, typ: intType(), unknown: true,
+        mutable: pm.isVar, isVarParam: pm.isVar)
   c.scopes = @[paramScope, initTable[string, Sym]()]
-  for s in r.body:
-    c.checkStmt(s, true)
-  if not r.ret.isNil and not alwaysReturns(r.body):
+  c.checkStmts(r.body, topLevel = true)
+  if not r.ret.isNil and c.failures == 0 and not alwaysReturns(r.body):
     err(r.line, "'" & r.name & "': not all code paths return a value")
   # Mutability is strategic: var means it changes. A var that never
   # changes must be a let (or a plain parameter).
   for vname, vline in c.varDecls:
-    if vname notin c.modified and (vname, vline) notin c.unusedNames:
+    if vname notin c.modified and (vname, vline) notin c.unusedNames and
+        not c.excused(vname):
       var isParam = false
       for pm in r.params:
         if pm.name == vname:
@@ -5491,10 +5597,10 @@ proc checkRoutine(c: var Ctx, r: Routine) =
       if isParam:
         if r.name in ["start", "end"] or r.sourceName in ["start", "end"]:
           continue # the with protocol imposes the var signature
-        c.errors.note(vline, "var parameter '" & vname & "' is never modified in '" &
+        c.errors.noteStyle(vline, "var parameter '" & vname & "' is never modified in '" &
           r.name & "'; remove var")
       else:
-        c.errors.note(vline, "'" & vname & "' is never modified; declare it with " &
+        c.errors.noteStyle(vline, "'" & vname & "' is never modified; declare it with " &
           "let instead of var")
   c.checkBorrowsWritten()
   c.checkSmallestScope(r.body)
@@ -5734,6 +5840,7 @@ proc instantiate(c: var Ctx, e: Expr, ats: seq[Typ]): string =
   if key in c.instCache:
     e.sval = c.instCache[key]
     return e.sval
+  if key in c.failedInstances: knownProblem()
   var mangled = gname & "__" & parts.join("_")
   while mangled in c.usedNames or mangled in c.allRoutines:
     mangled.add "_"
@@ -5889,6 +5996,10 @@ proc instantiate(c: var Ctx, e: Expr, ats: seq[Typ]): string =
   let savedIterating = c.iteratingOwners
   let savedNoInit = c.noInitOwnedVars
   let savedBorrows = c.borrows
+  let savedDoubted = c.doubted
+  let savedHere = c.here
+  let savedBlind = c.blind
+  let savedFailures = c.failures
   c.instStack.add gname
   let
     earlier = c.errors.len
@@ -5900,6 +6011,7 @@ proc instantiate(c: var Ctx, e: Expr, ats: seq[Typ]): string =
   except NiftyError as ex:
     c.errors.addNote(earlier, origin)
     ex.addNote(origin)
+    c.failedInstances.incl key
     raise ex
   finally:
     discard c.instStack.pop
@@ -5918,6 +6030,10 @@ proc instantiate(c: var Ctx, e: Expr, ats: seq[Typ]): string =
     c.iteratingOwners = savedIterating
     c.noInitOwnedVars = savedNoInit
     c.borrows = savedBorrows
+    c.doubted = savedDoubted
+    c.here = savedHere
+    c.blind = savedBlind
+    c.failures = savedFailures
   inst.instanceKey = key
   c.instCache[key] = mangled
   c.instances.mgetOrPut(gname, @[]).add inst
@@ -5983,7 +6099,7 @@ proc checkModule(m: Module, skipChecked: HashSet[string], errors: ErrorList) =
   ## Reports what it can into `errors` and raises when it cannot go on.
   m.semantics = nil
   var lockReport: seq[LockProof]
-  var c = Ctx(module: m, errors: errors)
+  var c = Ctx(module: m, errors: errors, unknown: m.broken)
   let remaining = remainingStack()
   if remaining > 0:
     # Leave room for helpers that walk an expression without this check.
@@ -6000,22 +6116,28 @@ proc checkModule(m: Module, skipChecked: HashSet[string], errors: ErrorList) =
     c.namedTypes[definition.name] = definition.typ
   var used: HashSet[string]
   for td in m.types:
-    errors.attempt: validateOwnedType(td.typ, td.line)
+    if not td.typ.hasBroken:
+      errors.attempt: validateOwnedType(td.typ, td.line)
     if td.name in used:
-      err(td.line, "duplicate name: '" & td.name & "'")
+      errors.note(td.line, "duplicate name: '" & td.name & "'")
     used.incl td.name
   for td in m.types:
     if td.typ.isEnum and td.typ.name == td.name:
       for member in td.typ.enums.keys:
         if member in used and member notin c.enumMembers:
-          err(td.line, "duplicate name: '" & member & "'")
+          errors.note(td.line, "duplicate name: '" & member & "'")
+          c.unknown.incl member
         used.incl member
         c.enumMembers.mgetOrPut(member, @[]).add td.typ
   for cd in m.consts:
     if cd.name in used:
-      err(cd.line, "duplicate name: '" & cd.name & "'")
+      errors.note(cd.line, "duplicate name: '" & cd.name & "'")
+      c.unknown.incl cd.name
     used.incl cd.name
-    errors.attempt: checkConstType(cd)
+    let before = errors.blocked
+    if not cd.typ.hasBroken:
+      errors.attempt: checkConstType(cd)
+    if errors.blocked > before or cd.typ.hasBroken: c.unknown.incl cd.name
     if cd.literal.isNil: c.consts[cd.name] = cd.value
     else: c.literals[cd.name] = cd.literal
   for i in countdown(m.globals.high, 0):
@@ -6023,20 +6145,36 @@ proc checkModule(m: Module, skipChecked: HashSet[string], errors: ErrorList) =
     if m.globals[i].owner.len > 0 and m.globals[i].owner notin skipChecked:
       m.globals.delete(i)
   for gd in m.globals.mitems:
-    errors.attempt: validateOwnedType(gd.typ, gd.line)
+    if gd.typ.hasBroken: c.unknown.incl gd.name
+    else:
+      errors.attempt: validateOwnedType(gd.typ, gd.line)
     if gd.name in used:
-      err(gd.line, "duplicate name: '" & gd.name & "'")
+      errors.note(gd.line, "duplicate name: '" & gd.name & "'")
+      c.unknown.incl gd.name
     used.incl gd.name
-    if gd.init != nil:
-      c.checkModuleValue(gd)
+    if gd.name in c.unknown: discard
+    elif gd.init != nil:
+      if not c.survives(c.checkModuleValue(gd)):
+        c.scopes.setLen(0)
+        c.unknown.incl gd.name
     elif not zeroOk(gd.typ):
       errors.note(gd.line, "global '" & gd.name & "' is zero-initialized, but 0 is " &
         "not in " & $gd.typ)
+    if gd.typ == nil: gd.typ = intType() # Its value was reported.
     if gd.typ.kind == LockType:
       c.lockOrder[gd.name] = c.lockOrder.len
     c.globals[gd.name] = gd.typ
   var anyThread = false
-  for r in m.routines:
+  var rejected: HashSet[string]
+  proc declare(c: var Ctx, r: Routine) =
+    if r.kind == ThreadRoutine:
+      anyThread = true
+    # A call cannot be judged against a parameter list that is not known.
+    var known = not r.ret.hasBroken
+    for parameter in r.params: known = known and not parameter.typ.hasBroken
+    if not known:
+      c.unknown.incl r.name
+      if r.name in used: r.name.add "__broken"
     if r.name in used:
       # Overloading: routines may share a name when each one can be
       # told apart by the kind of its first parameter - close(file)
@@ -6081,8 +6219,15 @@ proc checkModule(m: Module, skipChecked: HashSet[string], errors: ErrorList) =
       c.routineTab[r.name] = r
       if r.instanceKey.len > 0 and r.name in skipChecked:
         c.instCache[r.instanceKey] = r.name
-    if r.kind == ThreadRoutine:
-      anyThread = true
+  for i, r in m.routines:
+    if not c.survives(c.declare(r)):
+      # Which of the two a call means is a guess, so its uses stay quiet.
+      c.unknown.incl r.name
+      r.name.add "__duplicate" & $i
+      rejected.incl r.name
+  if rejected.len > 0:
+    for i in countdown(m.routines.high, 0):
+      if m.routines[i].name in rejected: m.routines.delete(i)
   # Namespace views merge overloads without introducing wrapper procedures.
   # Locals override only matching dispatch keys; imports never override imports.
   var groups: Table[string, seq[string]]
@@ -6106,12 +6251,16 @@ proc checkModule(m: Module, skipChecked: HashSet[string], errors: ErrorList) =
     installing.incl name
     let definition = definitions[name]
     var local, imported: seq[string]
+    proc declared(member: string): bool =
+      ## A reported declaration leaves the choice between the others open.
+      result = member in c.routineTab or member in c.generics
+      if not result: c.unknown.incl name
     for target in definition.local:
       for member in members(target):
-        if member notin local: local.add member
+        if member notin local and member.declared: local.add member
     for target in definition.imports:
       for member in members(target):
-        if member notin imported: imported.add member
+        if member notin imported and member.declared: imported.add member
     proc replaces(local, imported: string): bool =
       proc routine(name: string): Routine =
         if name in c.routineTab: c.routineTab[name] else: c.generics[name]
@@ -6135,7 +6284,7 @@ proc checkModule(m: Module, skipChecked: HashSet[string], errors: ErrorList) =
       return c.overloads[name]
     groups.getOrDefault(name, @[name])
   for name in definitions.keys: install(name)
-  let unusedNames = m.findUnused(skipChecked, c.overloads)
+  let unusedNames = m.findUnused(skipChecked, c.overloads, errors)
   for item in unusedNames: c.unusedNames.incl (item.name, item.line)
   var constants: HashSet[string]
   for constant in m.consts:
@@ -6148,7 +6297,7 @@ proc checkModule(m: Module, skipChecked: HashSet[string], errors: ErrorList) =
   # Errors that rest on every use of a name are only sound when each routine
   # was understood; a misspelled name must not make its target look unused.
   var sound = anyThread
-  if not anyThread:
+  if not anyThread and errors.blocked == 0:
     errors.note(1, "a nifty program needs at least one thread (thread name() = ...)")
 
   ## Thread Ownership and Lock Protection
@@ -6405,7 +6554,7 @@ proc checkModule(m: Module, skipChecked: HashSet[string], errors: ErrorList) =
           err(line, "generic routines depend on each other in too many ways")
         watchCompile()
         if generic.name notin templateBodies:
-          templateBodies[generic.name] = parseTemplateBody(generic)
+          templateBodies[generic.name] = parseTemplateBody(generic, errors)
         acc = initTable[string, HashSet[string]]()
         wr = default(HashSet[string])
         curEcho = false
@@ -6620,9 +6769,9 @@ proc checkModule(m: Module, skipChecked: HashSet[string], errors: ErrorList) =
     except NiftyError as error:
       r.explainAliases(error)
       errors.add error
-      sound = false
       # Its callers are still checked against its declaration.
       c.checked.incl r.name
+      if r.externLib != "": c.unknown.incl r.name # Here that is all it has.
       if r.kind == FuncRoutine:
         # Already reported; its callers need not pass variables.
         for pm in r.params.mitems: pm.isVar = false
@@ -6631,10 +6780,19 @@ proc checkModule(m: Module, skipChecked: HashSet[string], errors: ErrorList) =
       c.expandingPack = false
       c.instStack.setLen(0)
       c.borrows.setLen(0)
+  if errors.blocked > 0: sound = false
   if sound: c.checkMathRoutines()
+  var idle: HashSet[string]
+  for item in unusedNames:
+    if sound and item.kind == UnusedRoutine: idle.incl item.name
+  for item in unusedNames:
+    if item.owner in idle: continue # Removing the routine removes these too.
+    # A routine may be used by one that was not understood. What a routine
+    # leaves unused inside is certain, unless it misspelled the name.
+    if sound or item.kind != UnusedRoutine and not c.misspelled(item.name):
+      errors.noteStyle(item.line, item.message)
   if not sound: errors.finish()
   for error in oneSided: errors.add error
-  for item in unusedNames: errors.note(item.line, item.message)
   var flat: seq[Routine]
   for r in m.routines:
     if r.generic:
@@ -6673,7 +6831,7 @@ proc checkModule(m: Module, skipChecked: HashSet[string], errors: ErrorList) =
     if gd.constant:
       gd.unused = users.len == 0
     elif users.len == 0:
-      err(gd.line, "global '" & gd.name & "' is never used; remove it")
+      errors.noteStyle(gd.line, "global '" & gd.name & "' is never used; remove it")
     elif users.len == 1:
       var rn = ""
       for u in users:
@@ -6683,19 +6841,22 @@ proc checkModule(m: Module, skipChecked: HashSet[string], errors: ErrorList) =
       # lock used only by it is still shared between its instances.
       if rr.kind == ThreadRoutine and rr.instances == 1:
         if gd.typ.kind == LockType:
-          err(gd.line, "lock '" & gd.name & "' is only used by thread '" &
+          errors.noteStyle(gd.line, "lock '" & gd.name & "' is only used by thread '" &
             rn & "'; a lock held by a single thread protects nothing - " &
             "remove it")
-        err(gd.line, "global '" & gd.name & "' is only used by thread '" &
-          rn & "'; declare it inside the thread")
+        else:
+          errors.noteStyle(gd.line, "global '" & gd.name & "' is only used by thread '" &
+            rn & "'; declare it inside the thread")
+        return
       # The embedding observer only reads, so it never overwrites first.
       if rr.kind == ProcRoutine and not rr.observer and
           gd.typ.kind != LockType:
         var w = false
         if not mayReadFirst(rr.body, gd.name, w):
-          err(gd.line, "global '" & gd.name & "' is only used by '" & rn &
+          errors.noteStyle(gd.line, "global '" & gd.name & "' is only used by '" & rn &
             "', which always overwrites it before reading; declare it " &
             "as a local there")
+          return
     var effUsers = 0
     for u in users:
       let ur = c.routineTab[u]
@@ -6709,9 +6870,10 @@ proc checkModule(m: Module, skipChecked: HashSet[string], errors: ErrorList) =
           guards.add g
       guards.sort()
       if guards.len == 0 and gd.name notin lockEcho:
-        err(gd.line, "lock '" & gd.name & "' does not protect anything " &
+        errors.noteStyle(gd.line, "lock '" & gd.name & "' does not protect anything " &
           "shared: nothing accessed while it is held is used by more " &
           "than one thread; remove it")
+        return
       var us: seq[string]
       for u in users:
         us.add u
@@ -6733,8 +6895,11 @@ proc checkModule(m: Module, skipChecked: HashSet[string], errors: ErrorList) =
 proc check*(m: Module, skipChecked: HashSet[string] = initHashSet[string]()) =
   ## Check the module and publish its shared semantic plan on success.
   ## Otherwise raise one NiftyError that lists every error found.
-  let errors = newErrorList()
-  try: checkModule(m, skipChecked, errors)
+  let errors = if m.errors == nil: newErrorList() else: m.errors
+  m.errors = nil # A live edit checks this module again.
+  try:
+    checkModule(m, skipChecked, errors)
+    errors.finish()
   except CompileStopped: raise
   except NiftyError as error:
     errors.add error

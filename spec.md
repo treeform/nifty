@@ -1295,12 +1295,29 @@ game.nifty:12:9: unknown identifier: 'scroe'
          ^
 ```
 
-One compilation reports up to 20 errors: at most one that stops the check of
-each routine or other declaration, plus every style error in the routines that
-could be checked. If the source does not parse, only syntax errors are shown.
-Errors that depend on the whole program, such as an unused name, wait until
-each routine can be checked, so that a misspelling does not cause a second
-error elsewhere.
+One compilation reports separate mistakes together. Checking goes on behind a
+statement or declaration that failed, and behind one that does not parse. Two
+rules keep one mistake from causing many errors:
+
+- What follows from a reported error is not shown. A name whose declaration
+  failed stays quiet wherever it is used, and so does a proof that needed the
+  failed statement. When in doubt, the compiler stays silent: the error appears
+  in the next compilation if it is real.
+- The same error at several places is shown once, with the other places below.
+  Up to 20 places are listed.
+
+```text
+game.nifty:47:20: 'average' expects 3 argument(s), got 2
+    echo average(score, count)
+         ^
+  also at 58:8, menu.nifty:12:15
+```
+
+Up to 20 different errors are shown, style errors last. The final line tells
+how many were left out. Unused globals and routines wait until every routine
+was understood, since one of the others may use them. Only a missing file, an
+import cycle, an unreadable token, a type without a finite size, or an exceeded
+limit ends the compilation at once.
 
 The style rules are errors, not warnings: a `var` that never changes, a
 declaration wider than its use, an unused name, `x = x + 1`.

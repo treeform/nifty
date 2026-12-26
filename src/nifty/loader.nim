@@ -55,6 +55,7 @@ type
     cache: ImportCache
     lookups: Table[string, ModuleLookup]
     prefix: string
+    problems: ErrorList # Where rewriting reports; nil raises instead.
 
 const keywords = ["const", "var", "let", "type", "opaque", "object",
   "enum", "case", "of", "extern", "export", "func", "proc", "thread", "return", "break", "continue", "echo",
@@ -688,6 +689,11 @@ proc isCaseLabel(tokens: seq[Token], position: int): bool =
       if depth == 0: return true
     else: discard
 
+proc note(ld: Loader, line: int, message: string) =
+  ## Reports a name that cannot be resolved; the others still can.
+  if ld.problems == nil: err(line, message)
+  ld.problems.note(line, message)
+
 proc rewrite(ld: Loader, module: SourceModule): seq[Token] =
   let tokens = module.tokens
   var scopes: seq[HashSet[string]]
@@ -889,13 +895,17 @@ proc rewrite(ld: Loader, module: SourceModule): seq[Token] =
           var symbol = ld.lookup(module, name)
           var next = position + 1
           if tokens.at(next, "."): symbol = qualifiedSymbol(symbol)
-          var qualified = false
+          var qualified, unresolved = false
           while symbol != nil and symbol.kind == NamespaceSymbol and
               tokens.at(next, ".") and next + 1 < finish and tokens[next + 1].kind == IdentToken:
             qualified = true
             let member = tokens[next + 1]
             symbol = ld.lookupExported(symbol.namespace, member.text)
-            if symbol == nil: err(member.line, "unknown module member: '" & member.text & "'")
+            if symbol == nil:
+              ld.note(member.line, "unknown module member: '" & member.text & "'")
+              unresolved = true
+              next += 2
+              break
             next += 2
             if tokens.at(next, "."): symbol = qualifiedSymbol(symbol)
           if depth == 0 and word == "type" and
@@ -904,9 +914,15 @@ proc rewrite(ld: Loader, module: SourceModule): seq[Token] =
             err(token.line, "type alias '" & tokens[index + 1].text &
               "' must name a type")
           if symbol != nil and symbol.kind == AmbiguousSymbol:
-            err(token.line, "ambiguous imported name '" & name &
+            ld.note(token.line, "ambiguous imported name '" & name &
               "'; qualify it with a module name or add an alias")
-          if symbol != nil and symbol.kind == ShaderSymbol and not methodCall:
+            unresolved = true
+          if unresolved:
+            token.text = UnknownName
+            token.sourceName = name
+            result.add token
+            position = next - 1
+          elif symbol != nil and symbol.kind == ShaderSymbol and not methodCall:
             # Shader properties are compile-time literals. They need no
             # runtime lookup, generated getter or special native ABI.
             if not tokens.at(next, ".") or next + 1 >= finish or
@@ -964,15 +980,24 @@ proc finish(ld: Loader): seq[Token] =
       discard ld.pathLookup(module, entry.target, entry.line)
     for name in module.exportNames(): discard ld.lookup(module, name)
   let errors = newErrorList()
+  ld.problems = errors
+  var complete = true
   for module in ld.order:
     var rewritten: seq[Token]
-    errors.attempt: rewritten = ld.rewrite(module)
+    var readable = false
+    errors.attempt:
+      rewritten = ld.rewrite(module)
+      readable = true
+    complete = complete and readable
     if rewritten.len > 0 and rewritten[^1].kind == EofToken: rewritten.setLen(rewritten.len - 1)
     result.add rewritten
-  errors.finish()
+  if not complete: errors.finish()
   var definitions: seq[ModuleLookup]
   for definition in ld.lookups.values: definitions.add definition
-  result.add Token(kind: EofToken, line: 1, moduleLookups: definitions)
+  let problems = ld.problems
+  ld.problems = nil # A later edit reports its own.
+  result.add Token(kind: EofToken, line: 1, moduleLookups: definitions,
+    problems: if problems.len > 0: problems else: nil)
   if ld.resolver == nil: ld.cache.saveImportLock()
 
 type
@@ -1003,7 +1028,9 @@ proc loadProject*(mainSrc, mainName, dir: string, portableIo = false,
 proc compileShaders*(src: string, moduleName = "input", dir = "",
     defines: seq[string] = @[], resolver: ImportResolver = nil): seq[ShaderSource] =
   ## Extract GLSL for tooling without compiling the CPU side of the program.
-  loadProject(src, moduleName, dir, resolver = resolver, defines = defines).project.shaders
+  let loaded = loadProject(src, moduleName, dir, resolver = resolver, defines = defines)
+  if loaded.tokens[^1].problems != nil: loaded.tokens[^1].problems.finish()
+  loaded.project.shaders
 
 proc internalName*(lp: LoadedProject, filePath, defName: string): string =
   ## Returns the loader's mangled internal name for a top-level symbol in `filePath`.

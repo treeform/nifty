@@ -3,7 +3,7 @@
 ## This reads the parsed tree before checking rewrites it, so a name counts as
 ## used exactly when the source mentions it after its declaration.
 import std/[sets, strutils, tables]
-import types, parser, common, mathbuiltins
+import types, parser, common, diagnostics, mathbuiltins
 
 type
   UnusedKind* = enum UnusedLocal, UnusedParameter, UnusedRoutine
@@ -25,6 +25,7 @@ proc mention(body: openArray[Stmt], names: var HashSet[string]) =
       mention(e, names)
     for e in s.args: mention(e, names)
     if s.kind == WithStmt: names.incl s.name
+    for name in s.skipped: names.incl name
     for hook in s.hooks: names.incl hook
     for hook in s.resourceHooks: names.incl hook
     mention(s.body, names)
@@ -50,7 +51,8 @@ proc unusedLocals(body: seq[Stmt], owner: string, found: var seq[UnusedName]) =
     unusedLocals(s.elseBody, owner, found)
 
 proc findUnused*(m: Module, skipped: HashSet[string],
-    overloads: Table[string, seq[string]]): seq[UnusedName] =
+    overloads: Table[string, seq[string]],
+    errors: ErrorList = nil): seq[UnusedName] =
   ## Lists the names to report. Skipped routines were reported before.
   var
     bodies: Table[string, seq[Stmt]]
@@ -68,7 +70,7 @@ proc findUnused*(m: Module, skipped: HashSet[string],
   for r in m.routines:
     if r.externLib != "" or r.hostBinding: continue
     watchCompile()
-    let body = if r.generic: parseTemplateBody(r) else: r.body
+    let body = if r.generic: parseTemplateBody(r, errors) else: r.body
     bodies[r.name] = body
     var names: HashSet[string]
     mention(body, names)
@@ -113,7 +115,6 @@ proc findUnused*(m: Module, skipped: HashSet[string],
       # use what this one leaves out of a module.
       if r.line.fileIndex == 0 and not m.library:
         result.add (UnusedRoutine, r.name, "", r.line)
-        continue
     if r.name in skipped: continue
     if groups[r.group] == 1 and r.name notin overloaded and r.name notin given and r.group notin given and
         r.name notin ["start", "end"] and r.sourceName notin ["start", "end"]:

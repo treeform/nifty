@@ -1,7 +1,7 @@
 ## The AST and type representation shared by the parser, checker, and codegen.
 
 import std/[sets, tables]
-import lexer, common
+import lexer, common, diagnostics
 
 type
   TypKind* = enum
@@ -59,6 +59,7 @@ type
     dname*: string       # display name for named hardware types
     enums*: EnumDef      # IntType: a nominal enum, called `name`
     index*: Typ          # ArrayType: the enum that indexes it, or nil
+    broken*: bool        # Its declaration was reported; only a stand-in.
 
   SymKind* = enum
     ConstSym, GlobalSym, LocalSym, ParamSym
@@ -103,6 +104,7 @@ type
     name*: string
     line*: int
     mutable*, loop*, written*: bool
+    failed*: bool # Its declaration was reported, so its uses stay quiet.
     captures*: seq[tuple[name, source: string]] # Saved index -> its variable.
     containers*: seq[Place] # Sequences whose length must hold while it lives.
   PropertyUse* = enum
@@ -151,6 +153,7 @@ type
                       # and a final else value when bval is set.
     caseFacts*: CaseFacts # Generated case condition.
     isOptOk*: bool    # codegen: this FieldExpr reads the optional's ok flag
+    assumed*: bool    # A failed proof about this value was reported.
 
   StmtKind* = enum
     VarStmt, LetStmt, AssignStmt, IfStmt, WhileStmt, ForStmt, LoopStmt, WithStmt,
@@ -196,6 +199,8 @@ type
     constant*: bool # let: a local const whose value is not an int
     localConst*: bool # let: written as const, so its uses may be folded away
     hooks*: seq[string] # Lexically resolved start/end for a custom with block.
+    skipped*: seq[string] # Names in a statement that did not parse.
+    entered*: bool # The checker reached the body that starts here.
 
   RoutineKind* = enum
     FuncRoutine = "func", ProcRoutine = "proc", ThreadRoutine = "thread"
@@ -267,6 +272,8 @@ type
     line*: int
   Module* = ref object
     library*: bool             # Only support routines; programs add the callers.
+    errors*: ErrorList         # Reported before checking; check adds its own.
+    broken*: HashSet[string]   # Names whose declaration was reported.
     externLibs*: seq[string]   # every extern library, for link flags
     consts*: seq[ConstDef]
     globals*: seq[GlobalDef]

@@ -149,10 +149,14 @@ proc checkDefaults(c: var Ctx, r: Routine) =
         (parameter.typ.kind == CStringType or
           (parameter.typ.kind == StringType and parameter.typ.dynamic)): continue
     c.scopes = @[initTable[string, Sym]()]
+    let
+      earlier = c.errors.len
+      origin = "  in the default value of '" & parameter.label & "'"
     try:
       c.checkStmt(Stmt(kind: LetStmt, line: r.line, name: "default value",
         typ: parameter.typ, init: copyUpdateExpr(parameter.default)), true)
+      c.errors.addNote(earlier, origin)
     except NiftyError as ex:
-      ex.addNote "  in the default value of '" & parameter.label & "'"
+      ex.addNote origin
       raise ex
   c.facts = initTable[string, Fact]()

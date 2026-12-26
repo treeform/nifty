@@ -1,1 +1,2 @@
 error_static_optional_size.nifty:4:14: static storage size exceeds int64
+error_static_optional_size.nifty:4:7: 'value' is never modified; declare it with let instead of var

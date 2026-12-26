@@ -355,6 +355,7 @@ proc checkBorrow(c: var Ctx, s: Stmt) =
   let
     borrow = s.borrow
     subject = "cannot borrow '" & borrow.name & "': "
+  if borrow.failed: knownProblem()
   if c.isDeclared(borrow.name) or borrow.name in c.namedTypes:
     err(s.line, "'" & borrow.name & "' is already declared (shadowing is not allowed)")
   if borrow.loop:
@@ -378,12 +379,16 @@ proc checkBorrow(c: var Ctx, s: Stmt) =
       path = path.replace("[@" & item.name & "]", "[@" & item.source & "]")
     c.facts[path & "@borrow@" & borrow.name] = Fact(lo: 1, hi: 1)
 
+proc explainAliases(r: Routine, error: ref NiftyError)
+proc excused(c: Ctx, name: string): bool
+
 proc checkBorrowsWritten(c: Ctx) =
   ## var means it changes, for borrowed names as for variables.
   for borrow in c.borrows:
     if borrow.mutable and not borrow.written and
-        (borrow.name, borrow.line) notin c.unusedNames:
-      err(borrow.line, "'" & borrow.name & "' is never modified; " &
+        (borrow.name, borrow.line) notin c.unusedNames and
+        not c.excused(borrow.name):
+      c.errors.noteStyle(borrow.line, "'" & borrow.name & "' is never modified; " &
         (if borrow.loop: "remove var from the loop"
          else: "borrow it with let instead of var"))
 

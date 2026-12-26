@@ -163,11 +163,14 @@ For repeated updates, resolve `program.inputId("name")` once and pass that ID
 to `setData`. IDs follow host registration order and work in any runtime
 created from the compiled program, including with a schema-compatible host.
 
-Compilation errors raise `ScriptError`. Its `msg` holds every error found, up
-to 20, on lines of their own and the first one first:
+Compilation errors raise `ScriptError`. Its `msg` holds up to 20 different
+errors on lines of their own, style errors last:
 `script.nifty:12:9: message`. A message can continue on an indented line. Hosts
 that need the parts, such as an editor, read `error.diagnostics`: a sequence of
-`Diagnostic` objects with `file`, `line`, `column`, and `message`. Lines and
+`Diagnostic` objects with `file`, `line`, `column`, and `message`. `also` lists
+other places with the same error and `more` counts those beyond its limit;
+`style` marks a broken style rule in otherwise clear code. `error.hidden` counts
+the errors beyond the first 20. Lines and
 columns start at 1, columns count characters, and column 0 means that only the
 line is known. The sequence is empty when the failure has no place in the
 source, for example an exceeded limit. `describe(error)` returns the errors

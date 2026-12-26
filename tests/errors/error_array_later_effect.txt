@@ -1,1 +1,2 @@
 error_array_later_effect.nifty:11:19: cannot modify 'values' while an argument or element of its allocation is borrowed
+error_array_later_effect.nifty:7:36: parameter 'unused' of 'inspect' is never used; remove it, or write 'discard unused' if callers must pass it

@@ -15,7 +15,8 @@ var lastExternLibs*: seq[string] ## non-libc libs of the last compile
 proc checkedModule*(src, moduleName: string, dir = "",
     portableIo = false, defines: seq[string] = @[]): Module =
   ## Checks imports and prepares shared semantics before backend selection.
-  result = parse(loadTokens(src, moduleName, dir, portableIo, defines = defines))
+  result = parse(loadTokens(src, moduleName, dir, portableIo, defines = defines),
+    keepGoing = true)
   check(result)
 
 proc compileToC*(src: string, moduleName: string, dir = "",

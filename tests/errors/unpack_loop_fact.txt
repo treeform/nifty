@@ -1,1 +1,3 @@
 unpack_loop_fact.nifty:9:20: cannot prove index is inside 0 ..< 4 (index is 0 .. 255); test it first
+unpack_loop_fact.nifty:4:7: 'data' is only used inside one branch of the if at line 7; declare it in that branch
+unpack_loop_fact.nifty:5:7: 'position' is only used inside one branch of the if at line 7; declare it in that branch

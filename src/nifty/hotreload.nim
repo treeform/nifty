@@ -489,7 +489,7 @@ proc fullCompile(hot: HotProgram, existingSources: Table[string, string]): int =
   let mainName = if entryNorm == "host.nifty": "script.nifty" else: entryNorm
   let (tokens, loaded) = loadProject("import host\n" & entrySource, mainName, "",
     resolver = resolver, mainLineOffset = -1, defines = hot.host.hostDefines)
-  let m = parse(tokens)
+  let m = parse(tokens, keepGoing = true)
   # Checking replaces generic declarations with their concrete instances.
   # Keep the templates so an edited caller can resolve them again.
   var templates: seq[Routine]

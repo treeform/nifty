@@ -1,1 +1,2 @@
 error_or_call_effect.nifty:12:13: cannot prove 'g' is not zero here; guard the division with 'if g != 0:'
+error_or_call_effect.nifty:9:7: 'b' is never modified; declare it with let instead of var

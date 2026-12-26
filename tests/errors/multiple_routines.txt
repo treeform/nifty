@@ -2,3 +2,6 @@ multiple_routines.nifty:6:12: cannot prove '+' does not overflow: int + int; nar
 multiple_routines.nifty:9:15: unknown identifier: 'nope'
 multiple_routines.nifty:12:10: func 'pick' cannot access global 'items'
 multiple_routines.nifty:20:11: cannot prove index is inside 0 ..< 4 (index is 0 .. 9); test it first
+multiple_routines.nifty:8:11: parameter 'var_ok' of 'show' is never used; remove it, or write 'discard var_ok' if callers must pass it
+multiple_routines.nifty:15:7: 'x' is never modified; declare it with let instead of var
+multiple_routines.nifty:16:7: 't' is only used inside one branch of the if at line 17; declare it in that branch

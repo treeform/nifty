@@ -54,8 +54,8 @@ assignment. Proven direct accesses need no compiler-inserted bounds trap;
 the guard written in the program still decides whether to perform the write.
 
 The intended workflow is to generate code, compile it, use diagnostics to
-repair missing proofs, and test its behavior. One compilation reports the
-errors of every routine, each with its line and column:
+repair missing proofs, and test its behavior. One compilation reports separate
+mistakes together, each once and without its consequences:
 
 ```text
 scores.nifty:2:10: cannot prove index is inside 0 ..< 10 (index is int); test it first

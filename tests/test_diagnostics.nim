@@ -56,10 +56,11 @@ thread main() =
 
   test "the number of errors is limited":
     var source = ""
-    for i in 1 .. 200: source.add "proc p" & $i & "() =\n  missing()\n"
+    for i in 1 .. 200: source.add "proc p" & $i & "() =\n  missing" & $i & "()\n"
     let error = failure(source & "thread main() =\n  p1()\n")
     check error.diagnostics.len == MaxErrors
-    check error.describe.endsWith("stopped after 20 errors")
+    check error.hidden == 200 - MaxErrors
+    check error.describe.endsWith("20 of 200 errors shown; fix these first")
 
   test "one broken generic is one error, and repeats stop early":
     var source = "func bad(x: $T): int =\n  return x + missing\n"

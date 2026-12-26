@@ -1,2 +1,1 @@
 error_zero_init.nifty:1:5: global 'x' is zero-initialized, but 0 is not in cstring
-error_zero_init.nifty:1:5: global 'x' is only used by thread 'main'; declare it inside the thread

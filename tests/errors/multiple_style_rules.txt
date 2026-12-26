@@ -1,3 +1,3 @@
+multiple_style_rules.nifty:5:9: numeric self-update must use '+='; write 'n += 1'
 multiple_style_rules.nifty:2:7: 'x' is never modified; declare it with let instead of var
 multiple_style_rules.nifty:3:7: 't' is never modified; declare it with let instead of var
-multiple_style_rules.nifty:5:9: numeric self-update must use '+='; write 'n += 1'

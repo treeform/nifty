@@ -18,7 +18,12 @@ proc withoutExcerpts*(output: string): string =
   for line in output.strip().splitLines():
     if line.strip() == "^":
       if kept.len > 0: kept.setLen(kept.len - 1) # The source line above it.
-    elif not line.startsWith("stopped after "): kept.add line
+    else: kept.add line
+  # The final line counts the errors and their places.
+  if kept.len > 0 and (kept[^1].endsWith(" places") and
+      " in " in kept[^1] and not kept[^1].startsWith(" ") or
+      kept[^1].endsWith("errors shown; fix these first")):
+    kept.setLen(kept.len - 1)
   kept.join("\n").strip()
 
 proc supportsFixture*(path: string): bool =

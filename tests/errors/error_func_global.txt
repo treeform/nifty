@@ -1,1 +1,2 @@
 error_func_global.nifty:4:10: func 'f' cannot access global 'g'
+error_func_global.nifty:3:8: parameter 'x' of 'f' is never used; remove it, or write 'discard x' if callers must pass it

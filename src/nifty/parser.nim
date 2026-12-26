@@ -36,6 +36,9 @@ type
     genericInsts: Table[string, Typ]
     instTypeDefs: seq[TypeDef]
     unfinished: HashSet[string]  # Reserved type names not parsed yet.
+    errors: ErrorList            # Nil when the first error ends the parse.
+    failed: HashSet[string]      # Names whose declaration was reported.
+    doubts: int                  # Constants and types replaced by a stand-in.
 
 const rangeBuiltins* = ["min", "max", "clamp", "abs", "wrap"]
   ## The loader spells a call "@name" when no declaration of it is visible,
@@ -43,6 +46,12 @@ const rangeBuiltins* = ["min", "max", "clamp", "abs", "wrap"]
 
 const hardwareInts* = ["int8", "uint8", "char", "int16", "uint16", "int32",
   "uint32", "int64", "uint64"]
+
+proc note(p: var Parser, line: int, message: string) =
+  ## Reports a problem that has a stand-in, so that parsing can go on.
+  if p.errors == nil: err(line, message)
+  p.errors.note(line, message)
+  inc p.doubts
 
 proc peek(p: Parser): Token =
   p.toks[p.pos]
@@ -104,6 +113,11 @@ proc parseIntLit(t: Token): int64 =
     parseBiggestInt(t.text)
   except ValueError:
     err(t.line, "integer literal is too large for int64")
+
+proc hasBroken*(t: Typ): bool =
+  ## A reported type somewhere in this shape. Objects answer for themselves.
+  t != nil and (t.broken or t.elem.hasBroken or t.val.hasBroken or
+    t.index.hasBroken)
 
 proc hasTypeVar*(t: Typ): bool =
   if t.isNil:
@@ -286,7 +300,7 @@ proc instantiateGenericObject(p: var Parser, def: GenericObjDef,
     predeclared: p.predeclared
   )
   let typ = Typ(kind: ObjectType, name: mangled, genericName: def.name,
-    genericArgs: args)
+    genericArgs: args, broken: true) # Until its fields are complete.
   p.genericInsts[mangled] = typ
   p.types[mangled] = typ
   sub.types[mangled] = typ
@@ -321,6 +335,7 @@ proc instantiateGenericObject(p: var Parser, def: GenericObjDef,
   for td in sub.instTypeDefs:
     p.instTypeDefs.add td
   p.instTypeDefs.add TypeDef(name: mangled, typ: typ, line: line)
+  typ.broken = false
   typ
 
 proc seqHasCapacity(p: Parser): bool =
@@ -350,6 +365,16 @@ proc parseExpr(p: var Parser): Expr
 proc parseBody(p: var Parser): seq[Stmt]
 proc evalConst(p: Parser, e: Expr): int64
 
+proc evalSize(p: var Parser, e: Expr): int64 =
+  ## A constant inside a type. The type is a stand-in when it has no value.
+  try: p.evalConst(e)
+  except CompileStopped: raise
+  except NiftyError as error:
+    if p.errors == nil: raise
+    p.errors.add error
+    inc p.doubts
+    1
+
 include parser_cases
 
 proc parenWrapsRangeType(p: Parser): bool =
@@ -372,6 +397,36 @@ proc parenWrapsRangeType(p: Parser): bool =
       return false
     inc idx
   false
+
+proc standInType(): Typ =
+  Typ(kind: IntType, rlo: low(int64), rhi: high(int64), broken: true)
+
+proc unknownType(p: var Parser, name: Token): Typ =
+  ## Reports the name once and reads past what belongs to it.
+  var hint = ""
+  if name.text notin p.failed:
+    var names: seq[string]
+    for known in p.types.keys: names.add known
+    for known in p.genericObjects.keys: names.add known
+    hint = suggestion(name.text, names)
+  if name.text in p.failed: inc p.doubts
+  else: p.note(name.line, "unknown type: '" & name.text & "'" & hint)
+  if p.errors == nil: knownProblem()
+  inc p.pos
+  if p.atOp("["):
+    var depth = 0
+    while p.peek.kind != EofToken:
+      if p.atOp("["): inc depth
+      elif p.atOp("]"): dec depth
+      inc p.pos
+      if depth == 0: break
+  elif p.atOp("..") or p.atOp("..<"):
+    inc p.pos
+    discard p.parseExpr()
+  if p.peek.kind == IdentToken and p.peek.text notin ["or", "max", "boundedBy"] or
+      p.peek.kind == OpToken and p.peek.text notin [")", "]", ",", "=", ":", "?", ";"]:
+    knownProblem() # This was never meant as a type.
+  standInType()
 
 proc parseTypeCore(p: var Parser): Typ =
   if p.atOp("(") and p.parenWrapsRangeType():
@@ -406,7 +461,7 @@ proc parseTypeCore(p: var Parser): Typ =
           args.add GenericArg(isSize: true, sizeVar: sv)
           hasPat = true
         else:
-          let v = p.evalConst(p.parseExpr())
+          let v = p.evalSize(p.parseExpr())
           args.add GenericArg(isSize: true, sizeVal: v)
       else:
         let at = p.parseType()
@@ -476,7 +531,7 @@ proc parseTypeCore(p: var Parser): Typ =
         n = index.rhi + 1
       else:
         let line = p.peek.line
-        n = p.evalConst(p.parseExpr())
+        n = p.evalSize(p.parseExpr())
         if n <= 0:
           err(line, t.text & " capacity must be positive")
       if not dynamic:
@@ -511,11 +566,11 @@ proc parseTypeCore(p: var Parser): Typ =
             "; wrap arrays in an object")
         p.expectOp("]")
         return Typ(kind: DenseMapType, elem: key, val: v)
-      let n = p.evalConst(p.parseExpr())
+      let n = p.evalSize(p.parseExpr())
       if p.atOp("..") or p.atOp("..<"):
         let inclusive = p.peek.text == ".."
         discard p.next
-        var hi = p.evalConst(p.parseExpr())
+        var hi = p.evalSize(p.parseExpr())
         if not inclusive:
           if hi == low(int64):
             err(t.line, "empty key range for table")
@@ -575,7 +630,7 @@ proc parseTypeCore(p: var Parser): Typ =
         lv = p.expectIdent()
       else:
         let line = p.peek.line
-        n = p.evalConst(p.parseExpr())
+        n = p.evalSize(p.parseExpr())
         if n <= 0:
           err(line, "string capacity must be positive")
       p.expectOp("]")
@@ -585,7 +640,7 @@ proc parseTypeCore(p: var Parser): Typ =
   else:
     # Range type: constExpr .. constExpr  (or ..< for an exclusive bound).
     if t.kind == IdentToken and t.text notin p.consts:
-      err(t.line, "unknown type: '" & t.text & "'")
+      return p.unknownType(t)
     let savedSym = p.symbolicExpr
     if p.allowTypeVar:
       p.symbolicExpr = true
@@ -602,8 +657,10 @@ proc parseTypeCore(p: var Parser): Typ =
     if hasSymbolicVar(loExpr) or hasSymbolicVar(hiExpr):
       return Typ(kind: IntType, rlo: low(int64), rhi: high(int64),
         genericRange: true)
-    let lo = p.evalConst(loExpr)
-    var hi = p.evalConst(hiExpr)
+    let doubts = p.doubts
+    let lo = p.evalSize(loExpr)
+    var hi = p.evalSize(hiExpr)
+    if p.doubts > doubts: return intType()
     if not inclusive:
       if hi == low(int64):
         err(t.line, "empty range type")
@@ -625,10 +682,13 @@ proc skipType(p: var Parser): Typ =
 
 proc parseType(p: var Parser): Typ =
   if p.placeholders: return p.skipType()
-  let line = p.peek.line
+  let
+    line = p.peek.line
+    doubts = p.doubts
   p.enter()
   result = p.parseTypeCore()
   p.leave()
+  if p.doubts > doubts: result.broken = true
   if p.atOp("?"):
     discard p.next
     if result.kind notin {IntType, FloatType, BoolType, ObjectType, UnionType,
@@ -661,6 +721,7 @@ proc finishedType(p: Parser, root: Typ, line: int): Typ =
   proc visit(t: Typ): Typ =
     if t == nil: return nil
     let named = t.name.len > 0
+    if t.hasBroken: knownProblem()
     if named and t.name in p.unfinished:
       err(line, "'" & t.name & "' must be declared above this constant")
     if named and t.name in known:
@@ -1101,7 +1162,52 @@ proc parseBody(p: var Parser): seq[Stmt] =
     p.expectNewline()
     stmts
 
+proc skipStmt(p: var Parser, start: int): Stmt =
+  ## Resumes behind a statement that does not parse, with the block below it.
+  result = Stmt(kind: BlockStmt, line: p.toks[start].line)
+  if p.toks[start].kind == IdentToken and p.toks[start + 1].kind == IdentToken and
+      p.toks[start].text in ["let", "var", "const"]:
+    result.name = p.toks[start + 1].text
+    if p.toks[start].text == "const": p.failed.incl result.name
+  var depth = 0
+  p.pos = start
+  while p.peek.kind != EofToken:
+    if depth == 0 and p.pos > start:
+      if p.peek.kind == DedentToken: break
+      if p.toks[p.pos - 1].kind in {NewlineToken, DedentToken} and
+          p.peek.kind != IndentToken and
+          not (p.atIdent("elif") or p.atIdent("else")): break
+    let token = p.next
+    case token.kind
+    of IndentToken: inc depth
+    of DedentToken: dec depth
+    of IdentToken: result.skipped.add token.text
+    else: discard
+  if result.skipped.len == 0: result.skipped.add "" # Marks the statement.
+
+proc parseKnownStmt(p: var Parser, dst: var seq[Stmt])
+
 proc parseStmtInto(p: var Parser, dst: var seq[Stmt]) =
+  ## Reports one syntax error for each statement and goes on behind it.
+  if p.errors == nil:
+    p.parseKnownStmt(dst)
+    return
+  let
+    start = p.pos
+    depth = p.depth
+    exprs = p.exprs
+    count = dst.len
+  try: p.parseKnownStmt(dst)
+  except CompileStopped: raise
+  except NiftyError as error:
+    if depth >= MaxNesting - 1: raise
+    p.errors.add error
+    p.depth = depth
+    p.exprs = exprs
+    dst.setLen(count)
+    dst.add p.skipStmt(start)
+
+proc parseKnownStmt(p: var Parser, dst: var seq[Stmt]) =
   let t = p.peek
   if t.kind != IdentToken:
     err(t.line, "statement expected")
@@ -1266,8 +1372,11 @@ proc evalConst(p: Parser, e: Expr): int64 =
       p.consts[e.sval]
     elif p.isConst(e.sval):
       err(e.line, "'" & e.sval & "' is not an int const")
+    elif e.sval in p.failed: knownProblem()
     else:
-      err(e.line, "unknown const: '" & e.sval & "'")
+      var names: seq[string]
+      for known in p.consts.keys: names.add known
+      err(e.line, "unknown const: '" & e.sval & "'" & suggestion(e.sval, names))
   of FieldExpr:
     # RangeType.lo and RangeType.hi, following aliases not yet resolved.
     let base = e.kids[0]
@@ -1466,6 +1575,7 @@ proc parseDeclaration(p: var Parser, result: Module) =
       p.unfinished.excl name
       result.types.add TypeDef(name: name, typ: typ, line: t.line)
     of "enum":
+      if p.toks[p.pos + 1].text in p.failed: knownProblem()
       result.types.add p.parseEnum()
     of "type":
       discard p.next
@@ -1580,6 +1690,7 @@ proc parseDeclaration(p: var Parser, result: Module) =
         elif ct.kind == IdentToken and p.pos + 1 < p.toks.len and
             p.toks[p.pos + 1].kind == IdentToken:
           if ct.text notin p.consts:
+            if ct.text in p.failed: knownProblem()
             err(ct.line, "unknown const '" & ct.text & "' as thread count")
           discard p.next
           count = int(p.consts[ct.text])
@@ -1674,41 +1785,55 @@ proc nextDeclaration(p: Parser, start: int): int =
     of IdentToken:
       if depth == 0 and i > start and
           p.toks[i - 1].kind in {NewlineToken, DedentToken} and
-          p.toks[i].text in ["const", "var", "type", "object", "func", "proc",
-            "thread", "extern"]:
+          p.toks[i].text in ["const", "var", "type", "object", "enum", "func",
+            "proc", "thread", "extern"]:
         return i
     else: discard
   p.toks.high
 
+proc markFailed(p: var Parser, start, finish: int) =
+  ## Remembers what a broken declaration would have named, so that its uses
+  ## are not reported as well.
+  let word = p.toks[start].text
+  if word in ["enum", "extern"]:
+    # Members and foreign routines are names of the module too.
+    for i in start + 1 ..< finish:
+      if p.toks[i].kind == IdentToken: p.failed.incl p.toks[i].text
+  else:
+    var at = start + 1
+    if word == "thread" and p.toks[at].kind in {IntToken, IdentToken} and
+        p.toks[at + 1].kind == IdentToken: inc at
+    if at < finish and p.toks[at].kind == IdentToken: p.failed.incl p.toks[at].text
+  if start + 1 < finish and word in ["object", "type", "enum"]:
+    let name = p.toks[start + 1].text
+    p.unfinished.excl name
+    if name in p.types: p.types[name].broken = true
+
 proc parseModule(p: var Parser): Module =
-  ## Continues behind a declaration that does not parse, to report one syntax
-  ## error for each declaration.
+  ## Continues behind a declaration that does not parse.
   result = Module()
-  let errors = newErrorList()
-  var
-    failed: HashSet[string] # Names that later declarations miss.
   while p.peek.kind != EofToken:
     if p.peek.kind == NewlineToken:
       discard p.next
       continue
     let start = p.pos
+    let doubts = p.doubts
     try:
       p.parseDeclaration(result)
+      # A constant without a value has a name, but nothing may rest on it.
+      if p.doubts > doubts and p.toks[start].text in ["const", "extern"]:
+        p.markFailed(start, p.pos)
     except CompileStopped: raise
     except NiftyError as error:
+      if p.errors == nil: raise
+      p.errors.add error
       p.depth = 0
       p.exprs = 0
       p.allowTypeVar = false
       p.symbolicExpr = false
+      p.localConsts.setLen(0)
       p.pos = p.nextDeclaration(start)
-      var follows = false
-      for i in start ..< p.pos:
-        if p.toks[i].kind == IdentToken and p.toks[i].text in failed:
-          follows = true
-      if not follows: errors.add error
-      if p.toks[start].text in ["const", "type", "object"]:
-        failed.incl p.toks[start + 1].text
-  errors.finish()
+      p.markFailed(start, p.pos)
 
 proc predeclare(p: var Parser) =
   ## Reserve named shapes without making later routines visible.
@@ -1735,7 +1860,14 @@ proc predeclare(p: var Parser) =
         "uint64", "float32", "float64", "opaque", "cstring"]:
       err(token.line, "duplicate or reserved type name: '" & name & "'")
     # Members size arrays and tables, so an enum is complete from the start.
-    if token.text == "enum": p.types[name] = p.enumAt(i)
+    if token.text == "enum":
+      try: p.types[name] = p.enumAt(i)
+      except CompileStopped: raise
+      except NiftyError as error:
+        if p.errors == nil: raise
+        p.errors.add error
+        p.types[name] = standInType()
+        p.failed.incl name
     else:
       p.types[name] = Typ(kind: ObjectType, name: name)
       p.unfinished.incl name
@@ -1874,7 +2006,7 @@ proc finishTypes(p: var Parser, m: Module) =
   for pending in p.pendingSizes:
     checkTypeShape(pending.typ, pending.line, shapes)
   # Every type is finite now, so the remaining rules are independent.
-  let errors = newErrorList()
+  let errors = if p.errors == nil: newErrorList() else: p.errors
   proc checkDefinition(definition: TypeDef) =
     let typ = definition.typ
     if typ.kind == UnionType:
@@ -1926,22 +2058,48 @@ proc finishTypes(p: var Parser, m: Module) =
     else:
       discard
   for definition in m.types:
+    if definition.typ.hasBroken: continue
+    let before = errors.blocked
     errors.attempt: checkDefinition(definition)
+    if errors.blocked > before: definition.typ.broken = true
   for pending in p.pendingSizes:
-    errors.attempt: checkPending(pending)
-  errors.finish()
+    let before = errors.blocked
+    if not pending.typ.hasBroken:
+      errors.attempt: checkPending(pending)
+    if errors.blocked > before or pending.typ.hasBroken:
+      # Its size has no meaning, and neither has any size computed from it.
+      if pending.typ.kind notin {ObjectType, UnionType}: pending.typ[] = standInType()[]
+      pending.typ.broken = true
   for definition in m.types:
     discard typeSize(definition.typ, definition.line)
   for pending in p.pendingSizes:
     errors.attempt: discard typeSize(pending.typ, pending.line)
   for global in m.globals:
     errors.attempt: discard typeSize(global.typ, global.line)
-  errors.finish()
+  if p.errors == nil: errors.finish()
 
-proc parse*(toks: seq[Token]): Module =
-  ## Parse a token stream into a Module AST.
-  var p = Parser(toks: toks, scope: SymbolScope())
-  p.predeclare()
+proc finishErrors(p: var Parser, m: Module, keepGoing: bool) =
+  ## Raises what was found, or leaves it in the module for the checker.
+  if keepGoing:
+    m.errors = p.errors
+    m.broken = p.failed
+  else: p.errors.finish()
+
+proc parse*(toks: seq[Token], keepGoing = false): Module =
+  ## Parses a token stream into a Module AST. With `keepGoing`, a module that
+  ## contains errors is returned too; only check() may use it, and it raises.
+  var p = Parser(toks: toks, scope: SymbolScope(), errors: newErrorList())
+  if toks.len > 0 and toks[^1].problems != nil:
+    p.errors = toks[^1].problems
+    p.failed.incl UnknownName
+  for token in toks:
+    if token.sourceName.len > 0: symbolNames[token.text] = token.sourceName
+  try: p.predeclare()
+  except CompileStopped: raise
+  except NiftyError as error:
+    # The names of the types decide how everything else reads.
+    p.errors.add error
+    p.errors.finish()
   result = p.parseModule()
   for td in p.instTypeDefs:
     result.types.add td
@@ -1949,7 +2107,13 @@ proc parse*(toks: seq[Token]): Module =
   p.scope.types = p.types
   p.scope.genericObjects = p.genericObjects
   p.scope.genericInsts = p.genericInsts
-  p.finishTypes(result)
+  try: p.finishTypes(result)
+  except CompileStopped: raise
+  except NiftyError as error:
+    # Types without a finite size leave nothing to check against.
+    p.errors.add error
+    p.errors.finish()
+  p.finishErrors(result, keepGoing)
   result.files.add(srcFiles)
   if toks.len > 0:
     result.moduleLookups = toks[^1].moduleLookups
@@ -1964,7 +2128,7 @@ proc parse*(toks: seq[Token]): Module =
 
 proc parseWithBase*(toks: seq[Token], base: Module, excludeName = ""): Module =
   ## Parse a snippet token stream using constants and named types already declared in `base`.
-  var p = Parser(toks: toks, scope: SymbolScope())
+  var p = Parser(toks: toks, scope: SymbolScope(), errors: newErrorList())
   if base != nil:
     for c in base.consts:
       if c.name != excludeName:
@@ -1983,6 +2147,7 @@ proc parseWithBase*(toks: seq[Token], base: Module, excludeName = ""): Module =
   p.scope.genericObjects = p.genericObjects
   p.scope.genericInsts = p.genericInsts
   p.finishTypes(result)
+  p.finishErrors(result, keepGoing = false)
   result.files.add(srcFiles)
   if toks.len > 0:
     result.moduleLookups = toks[^1].moduleLookups
