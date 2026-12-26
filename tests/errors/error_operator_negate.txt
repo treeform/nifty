@@ -1,0 +1,1 @@
+error_operator_negate.nifty:10: '-' on objects needs a visible func neg(Vec)

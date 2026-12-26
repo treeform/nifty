@@ -1,0 +1,47 @@
+# Builtin float maths. Every result is printed as its exact value,
+# mantissa * 2^exponent, so all backends must agree on the last bit.
+
+proc show(x: float64) =
+  if x != x:
+    echo "nan"
+    return
+  if x == 0.0:
+    if 1.0 / x < 0.0:
+      echo "-0"
+    else:
+      echo "0"
+    return
+  var m = if x < 0.0: -x else: x
+  if m == 1.0 / 0.0:
+    if x < 0.0:
+      echo "-inf"
+    else:
+      echo "inf"
+    return
+  var e = 0
+  while m >= 9007199254740992 max 1100:
+    m *= 0.5
+    if e < 2000:
+      e += 1
+  while m < 4503599627370496 max 1100:
+    m *= 2
+    if e > -2000:
+      e -= 1
+  echo (if x < 0.0: -m else: m).toInt, " ", e
+
+proc logs(x: float64) =
+  # exp log log2 log10 sqrt
+  show(exp(x))
+  show(log(x))
+  show(log2(x))
+  show(log10(x))
+  show(sqrt(x))
+
+thread main() =
+  let zero = 0.0
+  let inf = 1.0 / zero
+  let nan = inf - inf
+  let positives = [0.0, -zero, 1.0, 2.0, 0.1, 10.0, 1000.0, 1.41421356, 0.99999,
+    5.0e-324, 1.0e-310, 700.5, 709.8, -0.3, -20.0, -740.0, -746.0, inf, -inf, nan]
+  for x in positives:
+    logs(x)

@@ -1,0 +1,13 @@
+object Grid =
+  cells: array[40, float64]
+
+func add(a: Grid, b: Grid): Grid =
+  var sum = a
+  sum.cells[0] += b.cells[0]
+  return sum
+
+thread main() =
+  var g: Grid
+  g.cells[0] = 1
+  let h = g + g + g
+  echo h.cells[0]

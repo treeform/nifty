@@ -360,3 +360,28 @@ func clampVal(x: 0 .. 500): 0 .. LIMIT =
     check rt.getGlobal("runs").asInt() == 2
     check rt.getGlobal("lastOut").asInt() == 68
 
+  test "an edit may start using builtin maths and object operators":
+    const Source = """
+object Vec =
+  x: float64
+
+func add(a: Vec, b: Vec): Vec =
+  return Vec(a.x + b.x)
+
+var output: float64
+
+thread main() =
+  output = VALUE
+"""
+    let store = newMemoryFileStore()
+    store.setFile("main.nifty", Source.replace("VALUE", "1.0"))
+    let hot = initHotProgram("main.nifty", store.provider(), backend = AutoScript)
+    let rt = initRuntime(hot.program)
+    for (value, expected) in [("sin(0.0) + sqrt(4)", 2.0),
+        ("cos(0.0) + sin(0.0)", 1.0), ("(Vec(1) + Vec(2)).x", 3.0),
+        ("atan2(0.0, 1) + sin(0)", 0.0)]:
+      store.setFile("main.nifty", Source.replace("VALUE", value))
+      check not hot.checkForChanges().fullRecompile
+      check hot.syncRuntime(rt)
+      discard rt.run()
+      check rt.getGlobal("output").asFloat() == expected

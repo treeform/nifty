@@ -1,0 +1,6 @@
+# A module may name its own routines after the builtins.
+func sqrt(x: int): int =
+  return x / 2
+
+func helper(x: float64): float64 =
+  return cos(x) + pi

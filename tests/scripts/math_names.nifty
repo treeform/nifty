@@ -1,0 +1,26 @@
+# A visible user name always wins over a builtin function or constant.
+import _mathnames as names
+
+object Tile =
+  height: float64
+
+func round(x: float64): float64 =
+  return x + 100.0
+
+func floor(tile: Tile): float64 =
+  return tile.height
+
+func log(text: string): int =
+  return text.len
+
+func area(radius: float64): float64 =
+  let pi = 3.0
+  return radius * radius * pi
+
+thread main() =
+  echo round(1.5), " ", 1.5.round(), " ", floor(Tile(4.5)), " ", log("four")
+  echo names.sqrt(10), " ", names.helper(0.0), " ", area(2.0)
+  let tau = 7
+  echo tau, " ", (pi * 1000).toInt
+  # The import's own sqrt is visible here too, so it is the one that runs.
+  echo sqrt(9)

@@ -152,7 +152,10 @@ proc scalar(op: IrOpcode, a, b: uint64, kind: IrType): uint64 =
     of FloorOp: z = T(floor(x))
     of RoundOp:
       when T is float32: z = roundSingle(x)
-      else: z = round(x)
+      else:
+        # The C library may add 0.5 first, which is wrong just below 0.5.
+        let low = floor(abs(x))
+        z = copySign(if abs(x) - low >= 0.5: low + 1.0 else: low, x)
     else: error("Unsupported floating IR operation: " & $op)
     return uint64(cast[U](z))
   if kind == Float32Type:

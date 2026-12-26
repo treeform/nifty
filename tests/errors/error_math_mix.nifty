@@ -1,0 +1,4 @@
+thread main() =
+  let x: float32 = 1
+  let y = 2.0
+  echo atan2(y, x)

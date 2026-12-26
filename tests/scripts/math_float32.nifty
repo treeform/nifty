@@ -1,0 +1,38 @@
+# Float32 maths keeps its width: float64 inside, rounded once at the end.
+# Method spelling, literals and pi adapt to the width around them.
+
+proc show(x: float32) =
+  # 2^40 makes these results exact integers.
+  echo (float64(x) * 1099511627776).toInt
+
+func wave(t: float32): float32 =
+  return sin(t * tau) * 0.5 + 0.5
+
+thread main() =
+  let x: float32 = 0.7
+  show(sin(x))
+  show(x.cos())
+  show(x.tan())
+  show(x.asin())
+  show(x.acos())
+  show(x.atan())
+  show(atan2(x, -2.0))
+  show(x.exp())
+  show(x.log())
+  show(log2(x))
+  show(log10(x))
+  show(pow(x, 2.5))
+  show(pow(2, x))
+  show(hypot(x, 3))
+  show(sqrt(x))
+  show(floor(-x))
+  show(ceil(x))
+  show(trunc(-x))
+  show(round(-x))
+  show(fract(-x))
+  for i in 0 ..< 5:
+    show(wave(float32(i) * 0.3))
+  let half = float32(pi / 2)
+  show(half)
+  show(sqrt(2.0f))
+  echo sqrt(16), " ", (tau * 1000).toInt, " ", 2.25.sqrt()

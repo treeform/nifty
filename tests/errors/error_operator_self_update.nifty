@@ -1,0 +1,10 @@
+object Vec =
+  x: float64
+
+func add(a: Vec, b: Vec): Vec =
+  return Vec(a.x + b.x)
+
+thread main() =
+  var a = Vec(1)
+  a = a + a
+  echo a.x

@@ -1,5 +1,5 @@
 ## Compound assignments retain ordinary arithmetic for the proof engine.
-import types, common
+import types, common, lexer
 
 const updateOperators* = ["+", "-", "*", "/", "%"]
 
@@ -57,7 +57,8 @@ proc isExpandedUpdate*(lhs, rhs: Expr): bool =
     else: stableUpdateExpr(lhs)
   stable and sameUpdateExpr(lhs, rhs.kids[0])
 
-proc updateStmt*(lhs, operand: Expr, op: string, line: int): Stmt =
+proc updateStmt*(lhs, operand: Expr, op: string, line: int,
+    hooks: DotHooks = nil): Stmt =
   let read = copyUpdateExpr(lhs)
   var target = lhs
   while target.kind in {FieldExpr, IndexExpr}:
@@ -65,4 +66,4 @@ proc updateStmt*(lhs, operand: Expr, op: string, line: int): Stmt =
     target = target.kids[0]
   Stmt(kind: AssignStmt, line: line, lhs: lhs, updateOp: op,
     rhs: Expr(kind: BinExpr, line: line, sval: op, numericUpdate: true,
-      kids: @[read, operand]))
+      dotHooks: hooks, kids: @[read, operand]))

@@ -3,7 +3,8 @@
 ## forward prototypes: definitions appear in call order.
 
 import std/[math, strutils, tables, sets, sequtils]
-import common, types, semantics, echolowering, standardbridges, bulkloops
+import common, types, semantics, echolowering, standardbridges, bulkloops,
+  mathbuiltins
 
 type
   Gen = object
@@ -143,6 +144,11 @@ proc genPathOrdered(g: var Gen, e: Expr): string
 proc destinationCall(e: Expr): bool
 proc genCallInto(g: var Gen, e: Expr, dest: string)
 proc borrowArg(g: var Gen, e: Expr, target: Typ, ordered: bool): string
+
+proc cMathOperation(e: Expr, value: string): string =
+  ## Calls the prelude helper of one exact float operation.
+  "ni_" & e.sval.mathOperation & (if e.typ.width == 4: "f" else: "") &
+    "(" & value & ")"
 
 proc floatLiteral(e: Expr): string =
   ## Emits the parsed value after rounding to its checked storage width.
@@ -324,6 +330,8 @@ proc genExpr(g: var Gen, e: Expr): string =
       return "((float)(" & g.genExpr(e.kids[0]) & "))"
     if e.sval == "float64":
       return "((double)(" & g.genExpr(e.kids[0]) & "))"
+    if e.sval.mathOperation != "":
+      return cMathOperation(e, g.genExpr(e.kids[0]))
     let r = g.routines[e.sval]
     var parts: seq[string]
     for i, a in e.kids:
@@ -798,6 +806,8 @@ proc genOrdered(g: var Gen, e: Expr): string =
       return "((float)(" & g.genOrdered(e.kids[0]) & "))"
     if e.sval == "float64":
       return "((double)(" & g.genOrdered(e.kids[0]) & "))"
+    if e.sval.mathOperation != "":
+      return cMathOperation(e, g.genOrdered(e.kids[0]))
     if e.sval == "swap" and e.sval notin g.routines:
       let
         lhs = g.genPathOrdered(e.kids[0])
@@ -1763,6 +1773,35 @@ static inline int64_t ni_ftoi(double f) {
   if (f <= -9223372036854775808.0) return INT64_MIN;
   return (int64_t)f;
 }
+
+// Exact float operations. NaN signs differ between processors, so every NaN
+// result becomes the positive quiet one.
+static inline int64_t ni_bits(double f) {
+  int64_t bits;
+  memcpy(&bits, &f, 8);
+  return bits;
+}
+static inline double ni_fromBits(int64_t bits) {
+  double f;
+  memcpy(&f, &bits, 8);
+  return f;
+}
+// The platform's round may add 0.5 first, which is wrong just below 0.5.
+static inline double ni_nearest(double f) {
+  double size = fabs(f), low = floor(size);
+  return copysign(size - low >= 0.5 ? low + 1.0 : low, f);
+}
+#define NI_MATH(name, type, call) \
+  static inline type name(type f) { \
+    f = call(f); \
+    return f == f ? f : (type)ni_fromBits(0x7FF8000000000000LL); \
+  }
+NI_MATH(ni_sqrt, double, sqrt)
+NI_MATH(ni_sqrtf, float, sqrtf)
+NI_MATH(ni_floor, double, floor)
+NI_MATH(ni_floorf, float, floorf)
+NI_MATH(ni_round, double, ni_nearest)
+NI_MATH(ni_roundf, float, ni_nearest)
 """
 
 const cMemoryPrelude = """

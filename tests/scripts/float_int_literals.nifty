@@ -1,0 +1,42 @@
+# An integer literal beside a float is that float, for either width.
+
+object Point =
+  x: float32
+  y: float64
+
+func scaled(x: float64, by: float64): float64 =
+  return x * by
+
+func clampTo(x: $T, low: $T, high: $T): $T =
+  if x < low:
+    return low
+  if x > high:
+    return high
+  return x
+
+func one(): float64 =
+  return 1
+
+thread main() =
+  var x: float64 = 3
+  let narrow: float32 = -2
+  x += 1
+  x *= 2
+  echo x * 2 - 1, " ", 1 / x, " ", narrow * 3, " ", -4 * x
+  echo x > 7, " ", x == 8, " ", 0 <= narrow
+  let p = Point(x: 1, y: 2)
+  echo p.x + 1, " ", p.y
+  echo scaled(x, 3), " ", scaled(5, 2), " ", clampTo(x, 0, 5), " ", one()
+  let mixed = [1, 2.5, 3]
+  let fixed: array[2, float32] = [1, 2]
+  echo mixed[0] + mixed[2], " ", fixed[1]
+  let picked = if x > 2: 1 else: 0.5
+  let other = if x > 100: x else: 0
+  echo picked, " ", other
+  var items: seq[4, float64]
+  items.add(7)
+  if items.len > 0:
+    items[0] = 9
+    echo items[0]
+  let maybe: float64? = 6
+  echo maybe.or(0)

@@ -1,6 +1,6 @@
 ## Resolve per-file namespaces, then flatten bound symbols for whole-program checks.
 import std/[os, sets, tables, strutils, uri, hashes]
-import common, lexer, importcache, parser, glsl
+import common, lexer, importcache, parser, glsl, mathbuiltins
 from types import builtinMethods
 export ShaderSource, ShaderStage
 
@@ -64,8 +64,6 @@ const keywords = ["const", "var", "let", "type", "opaque", "object",
 const builtins = ["type", "int", "bool", "Lock", "array", "seq", "string", "cstring",
   "set", "queue", "channel", "table", "int8", "uint8", "char", "int16",
   "uint16", "int32", "uint32", "int64", "uint64", "float32", "float64",
-  "sqrt", "sin", "cos", "tan", "asin", "acos", "atan", "atan2",
-  "exp", "log", "log2", "log10", "pow", "floor", "ceil", "round", "trunc",
   "abs", "min", "max", "swap"]
 
 proc standardLibraryDirs(): seq[string] =
@@ -634,6 +632,23 @@ proc lookup(ld: Loader, module: SourceModule, name: string): Symbol =
     result = Symbol(kind: AmbiguousSymbol, name: name, owner: module, candidates: imported)
   module.visible[name] = result
 
+proc operatorHooks(ld: Loader, module: SourceModule, text: string): DotHooks =
+  ## The routines that an arithmetic operator names when an operand is an object.
+  proc visible(name: string): string =
+    let symbol = ld.lookup(module, name)
+    if symbol != nil and symbol.kind in {RoutineSymbol, ViewSymbol}:
+      symbol.internal
+    else: ""
+  let name = case text
+    of "+", "+=": "add"
+    of "-", "-=": "sub"
+    of "*", "*=": "mul"
+    of "/", "/=": "div"
+    else: return nil
+  result = DotHooks(routine: visible(name))
+  if text == "-": result.negate = visible("neg")
+  if result.routine == "" and result.negate == "": return nil
+
 proc rewrite(ld: Loader, module: SourceModule): seq[Token] =
   let tokens = module.tokens
   var scopes: seq[HashSet[string]]
@@ -644,6 +659,10 @@ proc rewrite(ld: Loader, module: SourceModule): seq[Token] =
   var index = 0
   proc localName(name: string): string =
     if module.main: name else: module.prefix & "s_" & name
+  var operators: Table[string, DotHooks]
+  proc operator(text: string): DotHooks =
+    if text notin operators: operators[text] = ld.operatorHooks(module, text)
+    operators[text]
   proc isLocal(name: string): bool =
     for scope in scopes:
       if name in scope: return true
@@ -782,6 +801,7 @@ proc rewrite(ld: Loader, module: SourceModule): seq[Token] =
             "true", "false", "none"] or
           (position in typePositions and token.text in ["var", "boundedBy"]) or
           (depth == 0 and word == "type" and token.text == "opaque"):
+        if token.kind == OpToken: token.dotHooks = operator(token.text)
         result.add token
       else:
         let name = token.text
@@ -852,7 +872,10 @@ proc rewrite(ld: Loader, module: SourceModule): seq[Token] =
             result.add token
             if qualified: position = next - 1
           else:
-            if not module.main and symbol == nil:
+            if symbol == nil and name.isMathName:
+              token.text = MathPrefix & name
+              token.sourceName = name
+            elif not module.main and symbol == nil:
               token.text = localName(name)
               token.sourceName = name
             result.add token

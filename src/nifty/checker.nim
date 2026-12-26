@@ -12,7 +12,8 @@
 ## parameters require an exclusive borrow before facts can attach.
 
 import std/[algorithm, strutils, tables, sets]
-import common, lexer, types, parser, semantics, progress, assignmentupdates
+import common, lexer, types, parser, semantics, progress, assignmentupdates,
+  mathbuiltins
 
 type
   Fact = object
@@ -61,6 +62,8 @@ type
     routineLocks: Table[string, HashSet[string]] # routine -> locks it may take
     overloads: Table[string, seq[string]] # shared name -> unique routine names
     moduleViews: Table[string, string] # Scoped overload views -> source spelling.
+    mathModule: Module                 # The builtin maths source, once used
+    mathRoutines: seq[Routine]         # its routines this program needs
 
 const
   MaxInstances* = 1024
@@ -260,6 +263,8 @@ proc coerceStrLit(c: Ctx, e: Expr, target: Typ): bool =
     false
 
 proc checkExpr(c: var Ctx, e: Expr): Typ
+proc checkRoutine(c: var Ctx, r: Routine)
+proc isNumericLiteral(e: Expr): bool
 proc instantiate(c: var Ctx, e: Expr, ats: seq[Typ]): string
 
 proc coerceFloatLit(e: Expr, want: Typ): bool =
@@ -268,6 +273,13 @@ proc coerceFloatLit(e: Expr, want: Typ): bool =
   if e == nil or want == nil or want.kind != FloatType:
     return false
   let base = deOpt(want)
+  # An integer literal is a float here, when that float is exactly its value.
+  let literal = if e.kind == NegExpr: e.kids[0] else: e
+  if literal.kind == IntExpr and literal.ival < 1'i64 shl 62:
+    let value = if base.width == 4: float64(float32(literal.ival))
+      else: float64(literal.ival)
+    if int64(value) == literal.ival:
+      literal[] = Expr(kind: FloatExpr, line: literal.line, fval: value)[]
   if e.kind == FloatExpr:
     if e.typ != nil and e.typ.width == 4:
       if base.width != 4:
@@ -2491,6 +2503,7 @@ proc checkDynamicMethod(c: var Ctx, e: Expr, bt: Typ): Typ =
 ## Expression Checking
 
 include checker_dispatch
+include checker_maths
 
 proc checkArrayLit(c: var Ctx, e: Expr, target: Typ): Typ =
   ## Checks an ArrayExpr against an expected ArrayType destination.
@@ -2527,7 +2540,21 @@ proc checkArrayLit(c: var Ctx, e: Expr, target: Typ): Typ =
   e.typ = target
   target
 
-proc resolveOverload(c: Ctx, name: string, first: Typ, line: int): string =
+proc secondKey(r: Routine): string =
+  ## The kind of the second parameter, when it can pick an overload.
+  if r.params.len > 1 and r.params[1].typ.kind != TypeVarType:
+    result = dispatchKey(r.params[1].typ)
+
+proc sameOverload(a, b: Routine): bool =
+  ## Whether no call can choose between two routines. Overloads differ in the kind of the first parameter, or in the second.
+  let first = dispatchKey(a.params[0].typ)
+  let ka = a.secondKey
+  let kb = b.secondKey
+  first == dispatchKey(b.params[0].typ) and
+    (ka == "" or kb == "" or ka == kb or first == "$T")
+
+proc resolveOverload(c: Ctx, name: string, first: Typ, line: int,
+    args: seq[Expr] = @[]): string =
   ## Calls and property write-back must select exactly the same receiver.
   template ambiguousImport() =
     err(line, "ambiguous imported name '" & c.moduleViews.getOrDefault(name, name) &
@@ -2540,16 +2567,39 @@ proc resolveOverload(c: Ctx, name: string, first: Typ, line: int): string =
     err(line, "cannot resolve overloaded '" & name & "': " &
       $first & " does not pick an overload")
   var found = ""
-  for cn in c.overloads[name]:
-    let cand =
-      if cn in c.routineTab: c.routineTab[cn]
-      elif cn in c.generics: c.generics[cn]
-      else: nil
-    if cand != nil and cand.params.len > 0 and
-        dispatchKey(cand.params[0].typ) == key:
-      if found.len > 0:
-        ambiguousImport()
-      found = cn
+  var matches: seq[Routine]
+  proc collect(c: Ctx, key: string) =
+    for cn in c.overloads[name]:
+      let cand =
+        if cn in c.routineTab: c.routineTab[cn]
+        elif cn in c.generics: c.generics[cn]
+        else: nil
+      if cand != nil and cand.params.len > 0 and
+          dispatchKey(cand.params[0].typ) == key:
+        matches.add cand
+  c.collect(key)
+  if matches.len == 0 and args.len > 0 and args[0].kind == IntExpr:
+    c.collect("a float") # The literal fits either kind.
+  var bySecond = false
+  for cand in matches: bySecond = bySecond or not cand.sameOverload(matches[0])
+  if bySecond:
+    # The first argument leaves several routines: the second one decides.
+    if args.len < 2 or args[1].typ == nil:
+      err(line, "cannot resolve overloaded '" & name & "' on " & key &
+        " by its first argument alone")
+    let candidates = matches
+    var second = dispatchKey(args[1].typ)
+    matches = @[]
+    for attempt in 0 .. 1:
+      for cand in candidates:
+        if cand.secondKey == second: matches.add cand
+      if matches.len > 0 or not args[1].isNumericLiteral: break
+      second = "a float"
+    if matches.len == 0:
+      err(line, "no overload of '" & name & "' takes " & key & " and " &
+        $args[1].typ & " as its first two arguments")
+  if matches.len > 1: ambiguousImport()
+  if matches.len == 1: found = matches[0].name
   if found == "" and first.kind == ObjectType:
     for candidate in c.overloads[name]:
       if candidate notin c.routineTab:
@@ -2644,6 +2694,13 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
       if child.kind == NoneExpr:
         err(child.line, "none needs an explicit array element type")
       discard c.expectVal(child)
+    for child in e.kids:
+      if child.typ.kind == FloatType:
+        # One float makes the integer literals beside it floats.
+        for literal in e.kids:
+          if literal.isNumericLiteral and literal.typ.kind == IntType:
+            discard coerceFloatLit(literal, child.typ)
+        break
     var elemT = e.kids[0].typ
     if elemT.kind == IntType and not elemT.opt:
       var lo = exprFact(e.kids[0]).lo
@@ -2729,6 +2786,12 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
       e.rlo = lo
       e.rhi = hi
       e.rnz = f1.notZero and f2.notZero
+    elif t1.kind == FloatType and t2.kind == IntType and not t1.opt and
+        coerceFloatLit(e.kids[2], t1):
+      resT = t1
+    elif t2.kind == FloatType and t1.kind == IntType and not t2.opt and
+        coerceFloatLit(e.kids[1], t2):
+      resT = t2
     elif t1.kind == FloatType and t2.kind == FloatType and not t1.opt and not t2.opt:
       if e.kids[1].kind == FloatExpr and t1.width != t2.width:
         discard coerceFloatLit(e.kids[1], t2)
@@ -2772,6 +2835,7 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
     if e.typ == nil or e.typ.kind != StringType:
       e.typ = Typ(kind: StringLitType)
   of IdentExpr:
+    if c.checkMathConstant(e): return e.typ
     if e.sval in c.namedTypes:
       let target = c.namedTypes[e.sval]
       e.kind = TypeIdExpr
@@ -2812,8 +2876,11 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
         # declared range invariant holds.
         e.setFact typeFact(e.typ)
   of NegExpr:
+    let bigOk = c.allowBigRet
+    c.allowBigRet = false
     let nt = c.expectVal(e.kids[0])
     rejectOpt(nt, e.kids[0])
+    if c.checkOperator(e, bigOk): return e.typ
     if nt.kind == FloatType:
       e.typ = nt
       return e.typ
@@ -2852,10 +2919,13 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
         c.delFacts n
       e.typ = Typ(kind: BoolType)
     else:
+      let bigOk = c.allowBigRet
+      c.allowBigRet = false
       let a = c.expectVal(e.kids[0])
       let b = c.expectVal(e.kids[1])
       rejectOpt(a, e.kids[0])
       rejectOpt(b, e.kids[1])
+      if c.checkOperator(e, bigOk): return e.typ
       if a.kind notin {IntType, FloatType} or b.kind notin {IntType, FloatType}:
         e.checkNumericUpdate(false)
       var fa = a
@@ -3304,6 +3374,10 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
       e.typ = optOf(Typ(kind: CStringType, dynamic: true))
       return e.typ
     if bt != nil and bt.kind == FloatType:
+      if e.sval.mathName.isMathName:
+        e.kind = CallExpr
+        e.kids[0].checkedReceiver = true
+        return c.checkExpr(e)
       if e.sval != "toInt":
         err(e.line, $bt & " has no method '" & e.sval & "'")
       if nArgs != 0:
@@ -4030,6 +4104,7 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
             c.delFacts root.sval
       e.typ = nil
       return nil
+    if c.checkMathCall(e): return e.typ
     if name notin c.allRoutines:
       err(e.line, "unknown func or proc: '" & name & "'")
     if name == c.cur.name:
@@ -4044,9 +4119,10 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
       if arg.kind != NoneExpr:
         ats[i] = c.expectVal(arg)
     if name in c.overloads and not e.directCall:
-      # Overload resolution: the first argument's kind picks the
-      # routine, and from here on the call is the plain one.
-      name = c.resolveOverload(name, if ats.len > 0: ats[0] else: nil, e.line)
+      # Overload resolution: the kinds of the first two arguments pick
+      # the routine, and from here on the call is the plain one.
+      name = c.resolveOverload(name, if ats.len > 0: ats[0] else: nil, e.line,
+        e.kids)
       e.sval = name
       if name == c.cur.name:
         err(e.line, "recursion is not allowed: '" & name & "' calls itself")
@@ -4305,7 +4381,7 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
         t.kind == ArrayType:
       discard c.checkArrayLit(s.init, t)
     elif s.init != nil:
-      if s.init.kind in {CallExpr, MethodExpr, FieldExpr}:
+      if s.init.kind in {CallExpr, MethodExpr, FieldExpr, BinExpr, NegExpr}:
         c.allowBigRet = true
       c.cstringInitializer = s.init
       var it = c.expectVal(s.init)
@@ -4507,7 +4583,7 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
     elif s.rhs.kind == ArrayExpr and lt != nil and lt.kind == ArrayType:
       rt = c.checkArrayLit(s.rhs, lt)
     else:
-      if s.rhs.kind in {CallExpr, MethodExpr, FieldExpr}:
+      if s.rhs.kind in {CallExpr, MethodExpr, FieldExpr, BinExpr, NegExpr}:
         c.allowBigRet = true
       rt = c.expectVal(s.rhs)
       if c.coerceOpt(s.rhs, lt):
@@ -5000,7 +5076,7 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
       elif s.value.kind == ArrayExpr and c.cur.ret.kind == ArrayType:
         t = c.checkArrayLit(s.value, c.cur.ret)
       else:
-        if s.value.kind in {CallExpr, MethodExpr, FieldExpr}:
+        if s.value.kind in {CallExpr, MethodExpr, FieldExpr, BinExpr, NegExpr}:
           c.allowBigRet = true
         c.inReturnTransfer = hasOwned(c.cur.ret)
         t = c.expectVal(s.value)
@@ -5378,7 +5454,8 @@ proc unifyPat(c: Ctx, pat, at: Typ, sizes: var Table[string, int64],
       if argExpr != nil and isNumericLiteral(argExpr):
         if prev.kind == IntType and not prev.opt and at.kind == IntType and not at.opt:
           return
-        if prev.kind == FloatType and not prev.opt and at.kind == FloatType and not at.opt:
+        if prev.kind == FloatType and not prev.opt and at.kind in {IntType, FloatType} and
+            not at.opt:
           return
       if not (typeEq(prev, at) and typeRangeEq(prev, at) and
           prev.opt == at.opt):
@@ -5850,7 +5927,7 @@ proc check*(m: Module, skipChecked: HashSet[string] = initHashSet[string]()) =
         if other.params.len == 0:
           err(r.line, "cannot overload '" & src & "': the declaration at " &
             "line " & $other.line & " takes no parameters")
-        if dispatchKey(other.params[0].typ) == key:
+        if other.sameOverload(r):
           err(r.line, "ambiguous overload: '" & src & "' declared at " &
             "line " & $other.line & " also takes " & key & " first")
       if r.externLib != "" and r.cname == "":
@@ -5896,16 +5973,18 @@ proc check*(m: Module, skipChecked: HashSet[string] = initHashSet[string]()) =
     for target in definition.imports:
       for member in members(target):
         if member notin imported: imported.add member
-    proc key(name: string): string =
-      let routine = if name in c.routineTab: c.routineTab[name] else: c.generics[name]
-      if routine.params.len == 0: return "()"
-      let dk = dispatchKey(routine.params[0].typ)
-      if dk == "": "*" else: dk
-    var hidden: HashSet[string]
-    for member in local: hidden.incl key(member)
+    proc replaces(local, imported: string): bool =
+      proc routine(name: string): Routine =
+        if name in c.routineTab: c.routineTab[name] else: c.generics[name]
+      let a = routine(local)
+      let b = routine(imported)
+      if a.params.len == 0 or b.params.len == 0: a.params.len == b.params.len
+      else: a.sameOverload(b)
     var candidates = local
     for member in imported:
-      if key(member) notin hidden and member notin candidates: candidates.add member
+      var hidden = member in candidates
+      for other in local: hidden = hidden or replaces(other, member)
+      if not hidden: candidates.add member
     c.overloads[name] = candidates
     c.moduleViews[name] = definition.display
     c.allRoutines.incl name
@@ -6251,6 +6330,7 @@ proc check*(m: Module, skipChecked: HashSet[string] = initHashSet[string]()) =
       c.checked.incl r.name
       continue
     c.checkRoutine(r)
+  c.checkMathRoutines()
   var flat: seq[Routine]
   for r in m.routines:
     if r.generic:
@@ -6258,6 +6338,7 @@ proc check*(m: Module, skipChecked: HashSet[string] = initHashSet[string]()) =
         flat.add inst
     else:
       flat.add r
+  flat.add c.mathRoutines
   m.routines = orderRoutines(flat)
 
   # Smallest scope for globals (Power of 10, rule 6): a global is only

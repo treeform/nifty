@@ -1,0 +1,665 @@
+# Builtin float64 maths: one portable implementation for every backend.
+#
+# The compiler adds the functions that a program calls, and nothing else.
+# Only IEEE + - * / and sqrt are used, so results are the same bits everywhere.
+# floor, round, sqrt, bits and fromBits are compiler operations, not functions.
+# Every invalid result is the one positive quiet NaN.
+#
+# Derived from FreeBSD msun / fdlibm, which carries this notice:
+#
+# Copyright (C) 1993, 2004 by Sun Microsystems, Inc. All rights reserved.
+# Permission to use, copy, modify, and distribute this software is freely
+# granted, provided that this notice is preserved.
+#
+# hypot follows musl: Copyright (C) 2005-2020 Rich Felker, et al. (MIT).
+# Constants are exact bit patterns, so no decimal conversion takes part.
+
+object Reduced =
+  quadrant: 0 .. 3
+  high: float64
+  low: float64
+
+object Parts =
+  power: -1100 .. 1100
+  rest: float64
+
+func infinity(): float64 =
+  return fromBits(0x7FF0000000000000)
+
+func invalid(): float64 =
+  return fromBits(0x7FF8000000000000)
+
+func size(x: float64): float64 =
+  if x < 0.0:
+    return -x
+  return x
+
+func magnitude(x: float64): 0 .. 0x7FFFFFFFFFFFFFFF =
+  # The bits of the absolute value.
+  let b = bits(x)
+  if b >= 0:
+    return b
+  let n = bits(-x)
+  if n >= 0:
+    return n
+  return 0
+
+func head(x: float64): float64 =
+  # Clears the low 32 bits, so products of two heads are nearly exact.
+  let h = fromBits(magnitude(x) bitand 0x7FFFFFFF00000000)
+  if x < 0.0:
+    return -h
+  return h
+
+func power2(n: -1022 .. 1023): float64 =
+  return fromBits((n + 1023) shl 52)
+
+func scale(x: float64, n: -1100 .. 1024): float64 =
+  # x * 2^n with a single rounding. x is close to 1.
+  if n > 1023:
+    return x * power2(1023) * 2.0
+  if n < -1022:
+    return x * power2(n + 100) * power2(-100)
+  return x * power2(n)
+
+func ceil(x: float64): float64 =
+  if x != x:
+    return invalid()
+  return -floor(-x)
+
+func trunc(x: float64): float64 =
+  if x < 0.0:
+    return ceil(x)
+  return floor(x)
+
+func fract(x: float64): float64 =
+  let part = x - floor(x)
+  if part != part:
+    return invalid()
+  return part
+
+# Trigonometry
+
+func reduceHuge(x: float64): Reduced =
+  # Payne-Hanek: x * 2/pi modulo 4 in 24-bit digits, for x >= 2^20.
+  let table = [
+    0xA2F983, 0x6E4E44, 0x1529FC, 0x2757D1, 0xF534DD, 0xC0DB62, 0x95993C, 0x439041,
+    0xFE5163, 0xABDEBB, 0xC561B7, 0x246E3A, 0x424DD2, 0xE00649, 0x2EEA09, 0xD1921C,
+    0xFE1DEB, 0x1CB129, 0xA73EE8, 0x8235F5, 0x2EBB44, 0x84E99C, 0x7026B4, 0x5F7E41,
+    0x3991D6, 0x398353, 0x39F49C, 0x845F8B, 0xBDF928, 0x3B1FF8, 0x97FFDE, 0x05980F,
+    0xEF2F11, 0x8B5A0A, 0x6D1F6D, 0x367ECF, 0x27CB09, 0xB74F46, 0x3F669E, 0x5FEA2D,
+    0x7527BA, 0xC7EBE5, 0xF17B3D, 0x0739F7, 0x8A5292, 0xEA6BFB, 0x5FB11F, 0x8D5D08,
+    0x560330, 0x46FC7B]
+  let b = magnitude(x)
+  let m = (b bitand 0xFFFFFFFFFFFFF) bitor 0x10000000000000
+  let limbs = [m bitand 0xFFFFFF, (m shr 24) bitand 0xFFFFFF, (m shr 48) bitand 31]
+  var e = b shr 52
+  if e < 1027:
+    e = 1027
+  let first = (e - 1027) / 24
+  let shift = (e - 1027) % 24
+  var digits: array[9, 0 .. 0xFFFFFF]
+  var carry: 0 .. 0x3FFFFFFFFFFFF = 0
+  for k in countdown(8, 0):
+    var sum: 0 .. 0x3FFFFFFFFFFFF = carry
+    for j in 0 .. 2:
+      let i = first + j + k - 3
+      if i >= 0 and i < 50:
+        let next = sum + limbs[j] * table[i]
+        if next <= 0x3FFFFFFFFFFFF:
+          sum = next
+    digits[k] = sum bitand 0xFFFFFF
+    carry = sum shr 24
+  carry = 0
+  for k in countdown(8, 0):
+    let moved = (digits[k] shl shift) + carry
+    digits[k] = moved bitand 0xFFFFFF
+    carry = moved shr 24
+  var quadrant = digits[0] bitand 3
+  let above = digits[1] >= 0x800000
+  if above:
+    quadrant = (quadrant + 1) bitand 3
+  var pieces: array[9, float64]
+  var unit = 1.0
+  for k in 1 .. 8:
+    unit *= fromBits(0x3E70000000000000)
+    if above:
+      digits[k] = 0xFFFFFF - digits[k]
+    pieces[k] = float64(digits[k]) * unit
+  var high = 0.0
+  for k in countdown(8, 1):
+    high += pieces[k]
+  var low = pieces[1] - high
+  for k in 2 .. 8:
+    low += pieces[k]
+  # (high + low) * pi/2 with an exact leading product.
+  let halfPi = fromBits(0x3FF921FB54442D18)
+  let halfPiHigh = fromBits(0x3FF921FB58000000)
+  let halfPiLow = halfPi - halfPiHigh
+  let spread = high * 134217729.0
+  let left = spread - (spread - high)
+  let right = high - left
+  let product = high * halfPi
+  let error = ((left * halfPiHigh - product) + left * halfPiLow +
+    right * halfPiHigh) + right * halfPiLow
+  let tail = error + (high * fromBits(0x3C91A62633145C07) + low * halfPi)
+  let sum = product + tail
+  let rest = (product - sum) + tail
+  if above:
+    return Reduced(quadrant, -sum, -rest)
+  return Reduced(quadrant, sum, rest)
+
+func reduce(x: float64): Reduced =
+  # Subtracts the nearest multiple of pi/2. x is finite.
+  if x >= 1647099.0:
+    return reduceHuge(x)
+  if x <= -1647099.0:
+    let mirror = reduceHuge(-x)
+    return Reduced((4 - mirror.quadrant) bitand 3, -mirror.high, -mirror.low)
+  let count = (x * fromBits(0x3FE45F306DC9C883) + fromBits(0x4338000000000000)) -
+    fromBits(0x4338000000000000)
+  var quadrant = count.toInt % 4
+  if quadrant < 0:
+    quadrant += 4
+  var r = x - count * fromBits(0x3FF921FB54400000)
+  var w = count * fromBits(0x3DD0B4611A626331)
+  var high = r - w
+  let exponent = magnitude(x) shr 52
+  if exponent - (magnitude(high) shr 52) > 16:
+    var before = r
+    w = count * fromBits(0x3DD0B4611A600000)
+    r = before - w
+    w = count * fromBits(0x3BA3198A2E037073) - ((before - r) - w)
+    high = r - w
+    if exponent - (magnitude(high) shr 52) > 49:
+      before = r
+      w = count * fromBits(0x3BA3198A2E000000)
+      r = before - w
+      w = count * fromBits(0x397B839A252049C1) - ((before - r) - w)
+      high = r - w
+  return Reduced(quadrant bitand 3, high, (r - high) - w)
+
+func sinPart(x: float64, y: float64): float64 =
+  let z = x * x
+  let w = z * z
+  let r = fromBits(0x3F8111111110F8A6) + z * (-fromBits(0x3F2A01A019C161D5) +
+    z * fromBits(0x3EC71DE357B1FE7D)) + z * w * (-fromBits(0x3E5AE5E68A2B9CEB) +
+    z * fromBits(0x3DE5D93A5ACFD57C))
+  let v = z * x
+  return x - ((z * (0.5 * y - v * r) - y) + v * fromBits(0x3FC5555555555549))
+
+func cosPart(x: float64, y: float64): float64 =
+  let z = x * x
+  let w = z * z
+  let r = z * (fromBits(0x3FA555555555554C) + z * (-fromBits(0x3F56C16C16C15177) +
+    z * fromBits(0x3EFA01A019CB1590))) + w * w * (-fromBits(0x3E927E4F809C52AD) +
+    z * (fromBits(0x3E21EE9EBDB4B1C4) - z * fromBits(0x3DA8FAE9BE8838D4)))
+  let half = 0.5 * z
+  let near = 1.0 - half
+  return near + (((1.0 - near) - half) + (z * r - x * y))
+
+func tanPart(x0: float64, y0: float64, inverse: bool): float64 =
+  var x = x0
+  var y = y0
+  let large = size(x0) >= 0.67434
+  if large:
+    if x < 0.0:
+      x = -x
+      y = -y
+    x = (fromBits(0x3FE921FB54442D18) - x) + (fromBits(0x3C81A62633145C07) - y)
+    y = 0.0
+  let z = x * x
+  let w = z * z
+  let odd = fromBits(0x3FC111111110FE7A) + w * (fromBits(0x3F9664F48406D637) +
+    w * (fromBits(0x3F6D6D22C9560328) + w * (fromBits(0x3F4344D8F2F26501) +
+    w * (fromBits(0x3F147E88A03792A6) - w * fromBits(0x3EF375CBDB605373)))))
+  let even = z * (fromBits(0x3FABA1BA1BB341FE) + w * (fromBits(0x3F8226E3E96E8493) +
+    w * (fromBits(0x3F57DBC8FEE08315) + w * (fromBits(0x3F3026F71A8D1068) +
+    w * (fromBits(0x3F12B80F32F0A7E9) + w * fromBits(0x3EFB2A7074BF7AD4))))))
+  let s = z * x
+  let r = y + z * (s * (odd + even) + y) + fromBits(0x3FD5555555555563) * s
+  let sum = x + r
+  if large:
+    let v = if inverse: -1.0 else: 1.0
+    let value = v - 2.0 * (x - (sum * sum / (sum + v) - r))
+    if x0 < 0.0:
+      return -value
+    return value
+  if not inverse:
+    return sum
+  # -1 / (x + r) needs more than one division to stay accurate.
+  let near = head(sum)
+  let rest = r - (near - x)
+  let a = -1.0 / sum
+  let t = head(a)
+  return t + a * ((1.0 + t * near) + t * rest)
+
+func sin(x: float64): float64 =
+  if size(x) <= fromBits(0x3FE921FB54442D18):
+    if size(x) < fromBits(0x3E40000000000000):
+      return x
+    return sinPart(x, 0.0)
+  if x - x != 0.0:
+    return invalid()
+  let r = reduce(x)
+  if r.quadrant == 0:
+    return sinPart(r.high, r.low)
+  if r.quadrant == 1:
+    return cosPart(r.high, r.low)
+  if r.quadrant == 2:
+    return -sinPart(r.high, r.low)
+  return -cosPart(r.high, r.low)
+
+func cos(x: float64): float64 =
+  if size(x) <= fromBits(0x3FE921FB54442D18):
+    return cosPart(x, 0.0)
+  if x - x != 0.0:
+    return invalid()
+  let r = reduce(x)
+  if r.quadrant == 0:
+    return cosPart(r.high, r.low)
+  if r.quadrant == 1:
+    return -sinPart(r.high, r.low)
+  if r.quadrant == 2:
+    return -cosPart(r.high, r.low)
+  return sinPart(r.high, r.low)
+
+func tan(x: float64): float64 =
+  if size(x) <= fromBits(0x3FE921FB54442D18):
+    if size(x) < fromBits(0x3E40000000000000):
+      return x
+    return tanPart(x, 0.0, false)
+  if x - x != 0.0:
+    return invalid()
+  let r = reduce(x)
+  return tanPart(r.high, r.low, (r.quadrant bitand 1) == 1)
+
+func arcRatio(t: float64): float64 =
+  # (asin(x) - x) / x for t = x^2, shared by asin and acos.
+  let p = t * (fromBits(0x3FC5555555555555) + t * (-fromBits(0x3FD4D61203EB6F7D) +
+    t * (fromBits(0x3FC9C1550E884455) + t * (-fromBits(0x3FA48228B5688F3B) +
+    t * (fromBits(0x3F49EFE07501B288) + t * fromBits(0x3F023DE10DFDF709))))))
+  let q = 1.0 + t * (-fromBits(0x40033A271C8A2D4B) + t * (fromBits(0x40002AE59C598AC8) +
+    t * (-fromBits(0x3FE6066C1B8D0159) + t * fromBits(0x3FB3B8C5B12E9282))))
+  return p / q
+
+func asin(x: float64): float64 =
+  let a = size(x)
+  if a < 0.5:
+    if a < fromBits(0x3E40000000000000):
+      return x
+    return x + x * arcRatio(x * x)
+  if not (a <= 1.0):
+    return invalid()
+  let t = (1.0 - a) * 0.5
+  let r = arcRatio(t)
+  let s = sqrt(t)
+  let halfPiLow = fromBits(0x3C91A62633145C07)
+  var result = fromBits(0x3FF921FB54442D18) - (2.0 * (s + s * r) - halfPiLow)
+  if a < 0.975:
+    let w = head(s)
+    let c = (t - w * w) / (s + w)
+    let quarter = fromBits(0x3FE921FB54442D18)
+    result = quarter - ((2.0 * s * r - (halfPiLow - 2.0 * c)) - (quarter - 2.0 * w))
+  if x < 0.0:
+    return -result
+  return result
+
+func acos(x: float64): float64 =
+  let halfPi = fromBits(0x3FF921FB54442D18)
+  let halfPiLow = fromBits(0x3C91A62633145C07)
+  if size(x) < 0.5:
+    if size(x) < fromBits(0x3C60000000000000):
+      return halfPi
+    return halfPi - (x - (halfPiLow - x * arcRatio(x * x)))
+  if not (size(x) <= 1.0):
+    return invalid()
+  if x < 0.0:
+    let z = (1.0 + x) * 0.5
+    let s = sqrt(z)
+    return 2.0 * halfPi - 2.0 * (s + (arcRatio(z) * s - halfPiLow))
+  let z = (1.0 - x) * 0.5
+  if z == 0.0:
+    return 0.0
+  let s = sqrt(z)
+  let near = head(s)
+  let c = (z - near * near) / (s + near)
+  return 2.0 * (near + (arcRatio(z) * s + c))
+
+func atan(x: float64): float64 =
+  if x != x:
+    return invalid()
+  let a = size(x)
+  if a < fromBits(0x3E40000000000000):
+    return x
+  var t = a
+  var high = 0.0
+  var low = 0.0
+  if a >= fromBits(0x4410000000000000):
+    t = 0.0
+    high = fromBits(0x3FF921FB54442D18)
+    low = fromBits(0x3C91A62633145C07)
+  elif a >= 2.4375:
+    t = -1.0 / a
+    high = fromBits(0x3FF921FB54442D18)
+    low = fromBits(0x3C91A62633145C07)
+  elif a >= 1.1875:
+    t = (a - 1.5) / (1.0 + 1.5 * a)
+    high = fromBits(0x3FEF730BD281F69B)
+    low = fromBits(0x3C7007887AF0CBBD)
+  elif a >= 0.6875:
+    t = (a - 1.0) / (a + 1.0)
+    high = fromBits(0x3FE921FB54442D18)
+    low = fromBits(0x3C81A62633145C07)
+  elif a >= 0.4375:
+    t = (2.0 * a - 1.0) / (2.0 + a)
+    high = fromBits(0x3FDDAC670561BB4F)
+    low = fromBits(0x3C7A2B7F222F65E2)
+  let z = t * t
+  let w = z * z
+  let odd = z * (fromBits(0x3FD555555555550D) + w * (fromBits(0x3FC24924920083FF) +
+    w * (fromBits(0x3FB745CDC54C206E) + w * (fromBits(0x3FB10D66A0D03D51) +
+    w * (fromBits(0x3FA97B4B24760DEB) + w * fromBits(0x3F90AD3AE322DA11))))))
+  let even = w * (-fromBits(0x3FC999999998EBC4) + w * (-fromBits(0x3FBC71C6FE231671) +
+    w * (-fromBits(0x3FB3B0F2AF749A6D) + w * (-fromBits(0x3FADDE2D52DEFD9A) -
+    w * fromBits(0x3FA2B4442C6A6C2F)))))
+  let result = high - ((t * (odd + even) - low) - t)
+  if x < 0.0:
+    return -result
+  return result
+
+func atan2(y: float64, x: float64): float64 =
+  if x != x or y != y:
+    return invalid()
+  let a = size(x)
+  let b = size(y)
+  let left = bits(x) < 0
+  var z = 0.0
+  if a == infinity() and b == infinity():
+    z = fromBits(0x3FE921FB54442D18)
+  elif b != 0.0 and a != infinity():
+    let gap = (magnitude(y) shr 52) - (magnitude(x) shr 52)
+    if a == 0.0 or gap > 60:
+      if y < 0.0:
+        return -fromBits(0x3FF921FB54442D18)
+      return fromBits(0x3FF921FB54442D18)
+    if gap >= -60 or not left:
+      z = atan(b / a)
+  if left:
+    z = fromBits(0x400921FB54442D18) - (z - fromBits(0x3CA1A62633145C07))
+  if bits(y) < 0:
+    return -z
+  return z
+
+# Exponentials and logarithms
+
+func expRatio(t: float64): float64 =
+  return fromBits(0x3FC555555555553E) + t * (-fromBits(0x3F66C16C16BEBD93) +
+    t * (fromBits(0x3F11566AAF25DE2C) + t * (-fromBits(0x3EBBBD41C5D26BF1) +
+    t * fromBits(0x3E66376972BEA4D0))))
+
+func exp(x: float64): float64 =
+  if x != x:
+    return invalid()
+  if x > fromBits(0x40862E42FEFA39EF):
+    return infinity()
+  if x < -fromBits(0x40874910D52D3051):
+    return 0.0
+  if x == 1.0:
+    return fromBits(0x4005BF0A8B145769)
+  let a = size(x)
+  if a < fromBits(0x3E30000000000000):
+    return 1.0 + x
+  var high = x
+  var low = 0.0
+  var k: -1100 .. 1024 = 0
+  if a > fromBits(0x3FD62E42FEFA39EF):
+    let bias = if x < 0.0: -0.5 else: 0.5
+    let steps = (fromBits(0x3FF71547652B82FE) * x + bias).toInt
+    if steps >= -1100 and steps <= 1024:
+      k = steps
+    let count = float64(k)
+    high = x - count * fromBits(0x3FE62E42FEE00000)
+    low = count * fromBits(0x3DEA39EF35793C76)
+  let r = high - low
+  let t = r * r
+  let c = r - t * expRatio(t)
+  if k == 0:
+    return 1.0 - ((r * c) / (c - 2.0) - r)
+  return scale(1.0 - ((low - (r * c) / (2.0 - c)) - high), k)
+
+func parts(x: float64): Parts =
+  # x = 2^power * (1 + rest) with 1 + rest near 1. x is positive and finite.
+  var b = magnitude(x)
+  var k: -1100 .. 0 = -1023
+  if b < 0x10000000000000:
+    b = magnitude(x * fromBits(0x4350000000000000))
+    k = -1077
+  let fraction = b bitand 0xFFFFFFFFFFFFF
+  let exponent = b shr 52
+  if exponent > 2046:
+    return Parts(0, 0.0)
+  if fraction >= 0x6A09C00000000:
+    return Parts(k + exponent + 1, fromBits(fraction bitor 0x3FE0000000000000) - 1.0)
+  return Parts(k + exponent, fromBits(fraction bitor 0x3FF0000000000000) - 1.0)
+
+func logTail(f: float64): float64 =
+  # log(1 + f) - f + f*f/2
+  let s = f / (2.0 + f)
+  let z = s * s
+  let w = z * z
+  let even = w * (fromBits(0x3FD999999997FA04) + w * (fromBits(0x3FCC71C51D8E78AF) +
+    w * fromBits(0x3FC39A09D078C69F)))
+  let odd = z * (fromBits(0x3FE5555555555593) + w * (fromBits(0x3FD2492494229359) +
+    w * (fromBits(0x3FC7466496CB03DE) + w * fromBits(0x3FC2F112DF3E5244))))
+  return s * (0.5 * f * f + (odd + even))
+
+func logSpecial(x: float64): float64 =
+  # The result for zero, infinity, NaN and negative arguments.
+  if x == 0.0:
+    return -infinity()
+  if x == infinity():
+    return x
+  return invalid()
+
+func log(x: float64): float64 =
+  if not (x > 0.0 and x < infinity()):
+    return logSpecial(x)
+  let p = parts(x)
+  let f = p.rest
+  let k = float64(p.power)
+  return k * fromBits(0x3FE62E42FEE00000) - ((0.5 * f * f -
+    (logTail(f) + k * fromBits(0x3DEA39EF35793C76))) - f)
+
+func log2(x: float64): float64 =
+  if not (x > 0.0 and x < infinity()):
+    return logSpecial(x)
+  let p = parts(x)
+  let f = p.rest
+  let k = float64(p.power)
+  let half = 0.5 * f * f
+  let high = head(f - half)
+  let low = (f - high) - half + logTail(f)
+  let main = high * fromBits(0x3FF7154765200000)
+  let sum = k + main
+  return ((low + high) * fromBits(0x3DE705FC2EEFA200) +
+    low * fromBits(0x3FF7154765200000) + ((k - sum) + main)) + sum
+
+func log10(x: float64): float64 =
+  if not (x > 0.0 and x < infinity()):
+    return logSpecial(x)
+  let p = parts(x)
+  let f = p.rest
+  let k = float64(p.power)
+  let half = 0.5 * f * f
+  let high = head(f - half)
+  let low = (f - high) - half + logTail(f)
+  let main = high * fromBits(0x3FDBCB7B15200000)
+  let whole = k * fromBits(0x3FD34413509F6000)
+  let sum = whole + main
+  return (k * fromBits(0x3D59FEF311F12B36) + (low + high) * fromBits(0x3DBB9438CA9AADD5) +
+    low * fromBits(0x3FDBCB7B15200000) + ((whole - sum) + main)) + sum
+
+object Pair =
+  high: float64
+  low: float64
+
+func log2Pair(a: float64, near: bool): Pair =
+  # log2(a) as a head and a tail, for finite a > 0. near: a is within 2^-20 of 1.
+  if near:
+    let t = a - 1.0
+    let w = (t * t) * (0.5 - t * (fromBits(0x3FD5555555555555) - t * 0.25))
+    let u = fromBits(0x3FF7154760000000) * t
+    let v = t * fromBits(0x3E54AE0BF85DDF44) - w * fromBits(0x3FF71547652B82FE)
+    let high = head(u + v)
+    return Pair(high, v - (high - u))
+  var b = magnitude(a)
+  var n: -1100 .. 1100 = -1023
+  if b < 0x10000000000000:
+    b = magnitude(a * fromBits(0x4340000000000000))
+    n = -1076
+  let fraction = b bitand 0xFFFFFFFFFFFFF
+  let exponent = b shr 52
+  if exponent <= 2046 and n <= -1023:
+    n += exponent
+  var x = fromBits(fraction bitor 0x3FF0000000000000)
+  var base = 1.0
+  var baseHigh = 0.0
+  var baseLow = 0.0
+  if fraction >= 0xBB67A00000000:
+    x *= 0.5
+    if n < 1100:
+      n += 1
+  elif fraction > 0x3988EFFFFFFFF:
+    base = 1.5
+    baseHigh = fromBits(0x3FE2B80340000000)
+    baseLow = fromBits(0x3E4CFDEB43CFD006)
+  let u = x - base
+  let v = 1.0 / (x + base)
+  let ss = u * v
+  let sh = head(ss)
+  let th = head(x + base)
+  let tl = x - (th - base)
+  let sl = v * ((u - sh * th) - sh * tl)
+  let s2 = ss * ss
+  let r = s2 * s2 * (fromBits(0x3FE3333333333303) + s2 * (fromBits(0x3FDB6DB6DB6FABFF) +
+    s2 * (fromBits(0x3FD55555518F264D) + s2 * (fromBits(0x3FD17460A91D4101) +
+    s2 * (fromBits(0x3FCD864A93C9DB65) + s2 * fromBits(0x3FCA7E284A454EEF)))))) +
+    sl * (sh + ss)
+  let square = sh * sh
+  let gh = head(3.0 + square + r)
+  let gl = r - ((gh - 3.0) - square)
+  let main = sh * gh
+  let rest = sl * gh + gl * ss
+  let ph = head(main + rest)
+  let pl = rest - (ph - main)
+  let zh = fromBits(0x3FEEC709E0000000) * ph
+  let zl = pl * fromBits(0x3FEEC709DC3A03FD) - fromBits(0x3E3E2FE0145B01F5) * ph + baseLow
+  let t = float64(n)
+  let high = head(((zh + zl) + baseHigh) + t)
+  return Pair(high, zl - (((high - t) - baseHigh) - zh))
+
+func pow(x: float64, y: float64): float64 =
+  if y == 0.0 or x == 1.0:
+    return 1.0
+  if x != x or y != y:
+    return invalid()
+  let a = size(x)
+  let steep = size(y)
+  let negative = bits(x) < 0
+  # Even: 0, odd: 1, not an integer: 2. Floats from 2^53 up are all even.
+  var parity = 0
+  if steep < fromBits(0x4340000000000000):
+    let whole = steep.toInt
+    if float64(whole) != steep:
+      parity = 2
+    elif whole % 2 != 0:
+      parity = 1
+  if steep == infinity():
+    if a == 1.0:
+      return 1.0
+    if (a > 1.0) == (y > 0.0):
+      return infinity()
+    return 0.0
+  let sign = if negative and parity == 1: -1.0 else: 1.0
+  if a == 0.0 or a == infinity():
+    if (a == 0.0) == (y < 0.0):
+      return sign * infinity()
+    return sign * 0.0
+  if negative and parity == 2:
+    return invalid()
+  if a == 1.0:
+    return sign
+  if y == 1.0:
+    return x
+  if y == 2.0:
+    return x * x
+  if y == -1.0:
+    return 1.0 / x
+  if y == 0.5:
+    return sqrt(x)
+  let near = size(a - 1.0) < fromBits(0x3EB0000000000000)
+  if steep > 2147483648.0 and not near:
+    if (a > 1.0) == (y > 0.0):
+      return sign * infinity()
+    return sign * 0.0
+  let t = log2Pair(a, steep > 2147483648.0)
+  let yh = head(y)
+  let pl = (y - yh) * t.high + y * t.low
+  var ph = yh * t.high
+  let z = pl + ph
+  if z > 1024.0 or (z == 1024.0 and pl + fromBits(0x3C971547652B82FE) > z - ph):
+    return sign * infinity()
+  if z < -1075.0 or (z == -1075.0 and pl <= z - ph):
+    return sign * 0.0
+  var n: -1100 .. 1024 = 0
+  if size(z) > 0.5:
+    let bias = if z < 0.0: -0.5 else: 0.5
+    let steps = (z + bias).toInt
+    if steps >= -1100 and steps <= 1024:
+      n = steps
+    ph -= float64(n)
+  let th = head(pl + ph)
+  let u = th * fromBits(0x3FE62E4300000000)
+  let v = (pl - (th - ph)) * fromBits(0x3FE62E42FEFA39EF) - th * fromBits(0x3E205C610CA86C39)
+  let e = u + v
+  let w = v - (e - u)
+  let square = e * e
+  let c = e - square * expRatio(square)
+  let r = (e * c) / (c - 2.0) - (w + e * w)
+  return sign * scale(1.0 - (r - e), n)
+
+func hypot(x: float64, y: float64): float64 =
+  var a = size(x)
+  var b = size(y)
+  if a == infinity() or b == infinity():
+    return infinity()
+  if a != a or b != b:
+    return invalid()
+  if a < b:
+    let c = a
+    a = b
+    b = c
+  if b == 0.0 or (magnitude(a) shr 52) - (magnitude(b) shr 52) > 64:
+    return a + b
+  var unit = 1.0
+  if a > power2(510):
+    unit = power2(700)
+    a *= power2(-700)
+    b *= power2(-700)
+  elif b < power2(-450):
+    unit = power2(-700)
+    a *= power2(700)
+    b *= power2(700)
+  # Dekker products keep the rounding error of both squares.
+  let ac = a * 134217729.0
+  let ah = a - ac + ac
+  let al = a - ah
+  let bc = b * 134217729.0
+  let bh = b - bc + bc
+  let bl = b - bh
+  let aa = a * a
+  let bb = b * b
+  let aLow = ah * ah - aa + 2.0 * ah * al + al * al
+  let bLow = bh * bh - bb + 2.0 * bh * bl + bl * bl
+  return unit * sqrt(bLow + aLow + bb + aa)

@@ -11,6 +11,7 @@ type
     # Lexically visible routines when the receiver decides between a field,
     # a builtin operation and a user routine.
     getter*, setter*, routine*: string
+    negate*: string # For '-': the routine behind a unary minus.
   TokKind* = enum
     IdentToken, IntToken, FloatToken, StrToken, OpToken, NewlineToken, IndentToken, DedentToken, EofToken
   Token* = object
