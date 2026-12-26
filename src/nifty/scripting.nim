@@ -2,7 +2,7 @@
 ## No filesystem, network, native library loading, or OS workers are implicit.
 import std/[algorithm, tables, sets, strutils]
 import common, lexer, loader, parser, checker, types, lowering, nativefiles,
-  nativecontainers, interpreterffi
+  nativecontainers, containercosts, nativeplans, interpreterffi
 import backend/[irs, context, irinterpreters, memories]
 
 when NativeSupported:
@@ -70,6 +70,7 @@ type
     interpreter: IrInterpreterPlan
     host: Host
     hostCallbacks: seq[int]
+    hostOperations: seq[HostOperation]
     globals: Table[string, Global]
     inputs: Table[string, int]
     inputSlots: seq[Input]
@@ -562,7 +563,10 @@ proc buildProgramFromChecked(m: Module, dataNames: Table[string, string],
   for i, callback in host.functions:
     callbackIndices[callback.name] = i
   result.hostCallbacks = newSeq[int](result.plan.hosts.len)
+  result.hostOperations = newSeq[HostOperation](result.plan.hosts.len)
   for binding, entry in result.plan.hosts:
+    if entry.kind == ContainerHost:
+      result.hostOperations[binding] = hostOperation(entry.operation)
     if entry.kind == EmbeddedHost:
       if entry.operation.startsWith("$"):
         result.hostCallbacks[binding] = -1
@@ -631,11 +635,8 @@ when NativeSupported:
     let available = limits.maxMemoryBytes - fixedRuntimeBytes(program.plan, limits)
     let bounds = scriptNativeLimits(program.plan, program.interpreter,
       limits.maxCallDepth, available)
-    let reason = if program.stringInputs.len > 0:
-        "native policies require fixed scalar host inputs"
-      else: bounds.reason
-    if reason.len > 0:
-      if requested != AutoScript: fail(reason)
+    if bounds.reason.len > 0:
+      if requested != AutoScript: fail(bounds.reason)
       return
     try:
       const target = when Arm64Supported: Arm64Target else: Amd64Target
@@ -1165,28 +1166,35 @@ proc callEmbedded(runtime: Runtime, host: ptr NativeHost, binding: int,
     var values = newSeq[Value](count)
     runtime.callValues(host, callback, args, output, values)
 
+proc callService(runtime: Runtime, binding: int,
+    receiver, args, output: pointer) =
+  ## Runs one container or callback service for every scripting backend.
+  let program = runtime.program
+  let host = addr program.plan.hosts[binding]
+  case host.kind
+  of ContainerHost:
+    let operation = program.hostOperations[binding]
+    (addr runtime.budget).spend(containerCost(host[], operation,
+      program.plan.layouts, receiver, args, runtime.pool.liveBytes))
+    executeContainer(host[], program.plan.layouts, receiver, args, output,
+      scriptMemory, operation)
+    runtime.checkAllocation()
+  of EmbeddedHost:
+    runtime.callEmbedded(host, binding, args, output)
+  of ExternHost, ReservedHost, LockHost:
+    fail("unsupported service in a script")
+
 proc executeHost(context: pointer, hostIndex: int, arguments: openArray[uint64],
     returns: var openArray[uint64]) {.nimcall, gcsafe.} =
   {.cast(gcsafe).}:
     let runtime = cast[Runtime](context)
     let binding = int(runtime.program.plan.module.hosts[hostIndex].binding)
-    let host = addr runtime.program.plan.hosts[binding]
-    case host.kind
-    of ExternHost:
+    if runtime.program.plan.hosts[binding].kind == ExternHost:
       (addr runtime.budget).spend()
       callForeign(addr runtime.foreign[hostIndex], arguments, returns)
-    of ContainerHost:
-      # Conservative charge covers traversal/copy/destruction of nested owners.
-      # Allocation callbacks additionally charge requested allocation bytes.
-      let cost = runtime.program.plan.layouts[host.receiverType].bytes + runtime.pool.liveBytes
-      (addr runtime.budget).spend(max(1'i64, cost))
-      executeContainer(host[], runtime.program.plan.layouts, cast[pointer](arguments[2]),
-        cast[pointer](arguments[3]), cast[pointer](arguments[4]), scriptMemory)
-      runtime.checkAllocation()
-    of EmbeddedHost:
-      runtime.callEmbedded(host, binding, cast[pointer](arguments[3]), cast[pointer](arguments[4]))
-    of ReservedHost, LockHost:
-      fail("unsupported service in a script")
+    else:
+      runtime.callService(binding, cast[pointer](arguments[2]),
+        cast[pointer](arguments[3]), cast[pointer](arguments[4]))
 
 when NativeSupported:
   proc scriptHost(context: ptr ScriptNativeContext, binding: int64,
@@ -1194,8 +1202,7 @@ when NativeSupported:
     ## Returns normally through generated code when the host raises.
     let runtime = cast[Runtime](context.user)
     try:
-      runtime.callEmbedded(addr runtime.program.plan.hosts[binding.int],
-        binding.int, args, output)
+      runtime.callService(binding.int, receiver, args, output)
     except Exception as error:
       runtime.nativeError = error
       context.failure = 2

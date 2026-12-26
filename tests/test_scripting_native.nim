@@ -1,7 +1,7 @@
 ## Differential tests for the bounded, in-process scripting backends.
-import std/unittest
-import ../src/nifty/scripting
-import ../src/nifty/backend/memories
+import std/[strutils, unittest]
+import ../src/nifty/[scripting, hotreload]
+import ../src/nifty/backend/[irs, memories]
 
 when NativeSupported:
   const
@@ -207,11 +207,235 @@ thread main() =
       check exercise(HostScript) == expected
       check exercise(AutoScript) == expected
 
-    test "auto uses the interpreter for unsupported capabilities and tight limits":
-      for source in ["thread main() =\n  echo \"hello\"\n",
-          "thread main() =\n  var text: string\n  discard text.reserve(64)\n"]:
-        check compile(source, backend = AutoScript).backend() == InterpretScript
-        expect ScriptError: discard compile(source, backend = HostScript)
+    test "every container runs in native scripts with interpreter work":
+      const Source = """
+object Unit =
+  id: int
+  hp: 0 .. 100
+  x: float32
+  z: float32
+
+var units: seq[16, Unit]
+var orders: queue[4, 0 .. 99]
+var seen: set[0 .. 63]
+var stock: table[0 .. 7, 0 .. 1000]
+var names: table[4, string[8], 0 .. 9]
+var label: string[40]
+var trail: seq[int]
+var words: seq[string]
+var story: string
+var frame: 0 .. 1000
+
+proc spawn(id: 0 .. 1000) =
+  discard units.push(Unit(id: id, hp: 100, x: 1.5, z: 2.5))
+  discard trail.push(id)
+
+proc think() =
+  if not orders.push(frame % 100) and orders.len > 0:
+    note(orders.pop())
+  seen.incl(frame % 64)
+  stock.put(frame % 8, frame)
+  discard names.put("al", frame % 10)
+  names.remove("bo")
+  label.clear()
+  label.add("tick ")
+  label.addNum(frame)
+  discard story.copyFrom(label)
+  discard words.push(story)
+  if units.len > 2:
+    let fallen = units.pop()
+    note(fallen.id)
+
+thread main() =
+  if frame < 1000:
+    frame += 1
+  spawn(frame)
+  think()
+  var total = 0
+  for unit in units:
+    if total < 1000000 and unit.x < 2.0:
+      total += unit.hp
+  for key in seen:
+    note(key)
+  for key, amount in stock:
+    note(key * 1000 + amount)
+  let fits = words.len == frame and trail.len == frame
+  echo label, " ", total, " ", orders.len, " ", stock.get(1, 7), " ", fits
+  report(story, names.get("al", 0))
+"""
+      proc exercise(mode: ScriptBackend): tuple[log: seq[string], work: int64] =
+        var log: seq[string]
+        var host = initHost()
+        host.addFunction("note", [IntValue], VoidValue,
+          proc(args: openArray[Value]): Value =
+            log.add $args[0].asInt()
+            Value())
+        host.addFunction("report", [StringValue, IntValue], VoidValue,
+          proc(args: openArray[Value]): Value =
+            log.add args[0].asString() & "/" & $args[1].asInt()
+            Value())
+        let runtime = initRuntime(compile(Source, host, backend = mode))
+        check runtime.backend() == (if mode == AutoScript: HostScript else: mode)
+        for pass in 0 ..< 2:
+          for tick in 0 ..< 12:
+            result.work += runtime.run(proc(text: string) = log.add text).work
+            check runtime.getGlobal("label").asString() == "tick " & $(tick + 1)
+            runtime.restart()
+          # Containers start empty again and owned storage is released.
+          runtime.reset()
+        result.log = log
+      let baseline = exercise(InterpretScript)
+      check baseline.log.len > 200
+      check exercise(HostScript) == baseline
+      check exercise(AutoScript) == baseline
+
+    test "text inputs, results and echo work in native scripts":
+      const Source = """
+var answer: string
+thread main() =
+  let text = decorate(greeting)
+  discard answer.copyFrom(text)
+  echo answer, " ", 1.25, " ", true, " ", -3
+"""
+      for mode in [InterpretScript, HostScript, AutoScript]:
+        var host = initHost()
+        host.addData("greeting", "hello")
+        host.addFunction("decorate", [StringValue], StringValue,
+          proc(args: openArray[Value]): Value =
+            value("<" & args[0].asString() & ">"))
+        let runtime = initRuntime(compile(Source, host, backend = mode))
+        check runtime.backend() == (if mode == AutoScript: HostScript else: mode)
+        for greeting in ["hello", "", "a longer greeting"]:
+          runtime.setData("greeting", greeting)
+          var output = ""
+          discard runtime.run(proc(text: string) = output.add text)
+          check output == "<" & greeting & "> 1.25 true -3\n"
+          check runtime.getGlobal("answer").asString() == "<" & greeting & ">"
+          runtime.restart()
+        runtime.reset()
+        check runtime.getGlobal("greeting").asString() == "a longer greeting"
+
+    test "container work follows the storage an operation touches":
+      proc work(capacity: int, mode: ScriptBackend): int64 =
+        let source = """
+object Unit =
+  hp: 0 .. 100
+  path: array[32, int]
+
+var units: seq[""" & $capacity & """, Unit]
+var orders: queue[""" & $capacity & """, Unit]
+
+proc cycle(unit: var Unit) =
+  unit.hp = 9
+  discard units.push(unit)
+  discard orders.push(unit)
+  if units.len > 0:
+    discard units.pop()
+  if orders.len > 0:
+    let first = orders.pop()
+    note(first.hp)
+
+thread main() =
+  var unit: Unit
+  for i in 0 ..< 10:
+    cycle(unit)
+"""
+        var host = initHost()
+        host.addFunction("note", 1, proc(args: openArray[int64]): int64 = 0)
+        # The callback result is unused by this script.
+        let program = compile(source.replace("note(first.hp)",
+          "discard note(first.hp)"), host, backend = mode)
+        initRuntime(program).run().work
+      for mode in [InterpretScript, HostScript]:
+        # A roomy container costs no more to use than a small one.
+        check work(1024, mode) == work(4, mode)
+        check work(4, mode) == work(4, InterpretScript)
+
+    test "a container that exceeds a limit stops native code cleanly":
+      const Source = """
+var items: seq[int]
+var rounds: 0 .. 1000000
+proc fill() =
+  for i in 0 ..< 1000000:
+    if items.push(i) and rounds < 1000000:
+      rounds += 1
+  after()
+thread main() =
+  if greedy:
+    fill()
+  else:
+    discard items.push(4)
+  after()
+"""
+      for limited in ["work", "memory"]:
+        for mode in [InterpretScript, HostScript]:
+          var limits = defaultLimits()
+          if limited == "work": limits.maxWork = 20_000
+          else:
+            limits.maxMemoryBytes = 512 * 1024
+            limits.maxWork = 1_000_000_000
+          var calls = 0
+          var host = initHost()
+          host.addData("greedy", true)
+          host.addFunction("after", [], VoidValue,
+            proc(args: openArray[Value]): Value =
+              inc calls
+              Value())
+          let runtime = initRuntime(compile(Source, host, limits, backend = mode))
+          expect ExecutionLimitError: discard runtime.run()
+          check calls == 0
+          runtime.reset()
+          runtime.setData("greedy", false)
+          discard runtime.run()
+          check calls == 1
+
+    test "hot reload keeps native containers and rebinds their services":
+      const Before = """
+var items: seq[8, int]
+var tally: set[0 .. 63]
+proc grow() =
+  if items.len < 8:
+    items.add(items.len)
+thread main() =
+  grow()
+  tally.incl(items.len)
+  echo items.len, " ", tally.len
+"""
+      let store = newMemoryFileStore()
+      store.setFile("main.nifty", Before)
+      let hot = initHotProgram("main.nifty", store.provider(),
+        initHost(allowImports = true), backend = HostScript)
+      let runtime = initRuntime(hot.program)
+      var output = ""
+      let print = proc(text: string) = output.add text
+      discard runtime.run(print)
+      # New services ahead of the unchanged routines renumber the old ones.
+      store.setFile("main.nifty", Before.replace("proc grow() =",
+        "proc first() =\n  tally.incl(40)\n  tally.excl(41)\nproc grow() =")
+        .replace("thread main() =", "thread main() =\n  first()"))
+      check hot.checkForChanges().changedFiles == 1
+      check hot.program.backend() == HostScript
+      check hot.syncRuntime(runtime)
+      runtime.restart()
+      discard runtime.run(print)
+      check output == "1 1\n2 3\n"
+
+    test "rejected facilities name the script line that needs them":
+      var host = initHost(allowExterns = true)
+      proc twice(x: int64): int64 {.cdecl.} = x * 2
+      host.allowUnsafeFfi("app", "twice", cast[pointer](twice),
+        [Int64Type], [Int64Type])
+      const Source = "extern \"app\":\n  proc twice(x: int): int\n" &
+        "thread main() =\n  discard 0\n  discard twice(21)\n"
+      check compile(Source, host, backend = AutoScript).backend() == InterpretScript
+      try:
+        discard compile(Source, host, backend = HostScript)
+        fail()
+      except ScriptError as error:
+        check "script.nifty:5: " in error.msg
+        check "'twice'" in error.msg
+
+    test "auto uses the interpreter under tight limits":
       var limits = defaultLimits()
       limits.maxCallDepth = 1
       const Nested = "proc helper() =\n  discard 0\nthread main() =\n  helper()\n"

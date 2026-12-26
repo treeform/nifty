@@ -112,15 +112,18 @@ one; this API does not execute arbitrary serialized IR or native images.
 
 `compile(..., backend = AutoScript)` and `newContext(..., backend = AutoScript)`
 enable native execution for eligible scripts. The current host CPU selects
-`Arm64Script` or `Amd64Script`. Numeric policies with fixed storage and scalar
-callbacks can use native code. Scalar `float32` and `float64` operations
-are supported. The host's `FloatValue` parameters and results use
-`float64`. Check finiteness and range before narrowing a callback value
-for a device interface. Scripts that need other facilities, including
-strings or owned containers, run in the interpreter under `AutoScript`, as do
-builds without a supported native backend. `InterpretScript` is the default.
+`Arm64Script` or `Amd64Script`. Native scripts support every type that the
+interpreter does: `seq`, `queue`, `set`, `table`, fixed and growable strings,
+objects, optionals and unions. Text inputs, text callbacks and `echo` work too.
+Scalar `float32` and `float64` operations are supported. The host's
+`FloatValue` parameters and results use `float64`. Check finiteness and range
+before narrowing a callback value for a device interface. `AutoScript` uses the
+interpreter for a script that calls an enabled `extern` routine or may exceed
+the call-depth or memory limit, and in builds without a supported native backend.
+`InterpretScript` is the default.
 Request `Arm64Script` or `Amd64Script` explicitly to require that backend and
-receive a compile error if the host or script cannot use it. `backend()` on a
+receive a compile error if the host or script cannot use it. The error names
+the script line that calls an `extern` routine. `backend()` on a
 program or runtime reports the selected backend.
 
 Native scripts run on the calling thread and charge the same logical work at
@@ -181,7 +184,7 @@ compiler time or memory. They cover the script and its imported modules.
 Functions and data added by the host do not count against them. The routine
 count is checked again after generic instances are made. Each of these may be
 raised up to 100,000 (tokens up to 4,000,000). Work counts IR instructions and terminators, byte operations, bridge
-string copies, allocations, conservative container traversal costs, and each
+string copies, allocations, the bytes that each container operation touches, and each
 callback's declared `workUnits`. Callback work is charged before entering Nim.
 Callbacks can also call `runtime.chargeWork(amount)` before variable-cost work.
 These charges count toward the same work limit as script instructions. A charge

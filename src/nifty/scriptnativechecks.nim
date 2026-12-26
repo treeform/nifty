@@ -1,5 +1,5 @@
 ## Eligibility and static resource bounds for the scripting machine-code path.
-import types, nativeplans
+import common, nativeplans
 import backend/[engine, irinterpreters, irs]
 
 const MaxScriptMachineStack = 64 * 1024
@@ -31,26 +31,21 @@ proc callOrder(module: IrModule, entry: int): seq[int] =
       visited[callee] = Active
       stack.add((callee, 0))
 
-proc nativeHostSupported(plan: NativePlan, target: int): bool =
-  let host = addr plan.hosts[plan.module.hosts[target].binding]
-  if host.kind != EmbeddedHost or host.operation.len == 0 or host.operation[0] == '$':
-    return false
-  template scalar(layout: int): bool =
-    plan.layouts[layout].kind in {IntType, types.BoolType, FloatType} and
-      not plan.layouts[layout].optional
-  if host.resultType >= 0 and not scalar(host.resultType): return false
-  for i, layout in host.paramTypes:
-    if host.paramVars[i] or not scalar(layout): return false
-  true
+proc located(module: IrModule, location: LocationId, reason: string): string =
+  ## Names the script line that needs an unsupported facility.
+  let index = int(location)
+  if index notin 0 ..< module.locations.len: return reason
+  let source = module.locations[index]
+  locOf(int(source.file) * fileLineBase + int(source.line)) & ": " & reason
 
 proc scriptNativeLimits*(plan: NativePlan, interpreted: IrInterpreterPlan,
     maxCallDepth: int, memoryAvailable: int64): tuple[reason: string, frameBytes: int64] =
-  ## Supports checked scalar routines and static storage with scalar callbacks.
+  ## Supports checked routines, containers and callbacks on the calling thread.
   ## Uses the interpreter's frame costs, preserving behavior at tight limits.
   if plan.module.pointerBytes != 8 or plan.threads.len != 1 or plan.threads[0].count != 1:
     return ("native scripts require one 64-bit entry point", 0'i64)
-  if plan.ownedGlobals.len != 0 or plan.lockOffsets.len != 0 or plan.channelOffsets.len != 0:
-    return ("native scripts require static global storage", 0'i64)
+  if plan.lockOffsets.len != 0 or plan.channelOffsets.len != 0:
+    return ("native scripts cannot create locks or channels", 0'i64)
   let order = plan.module.callOrder(plan.threads[0].functionIndex)
   if order.len == 0: return ("native scripts require an acyclic call graph", 0'i64)
   var depths = newSeq[int](plan.module.functions.len)
@@ -73,10 +68,14 @@ proc scriptNativeLimits*(plan: NativePlan, interpreted: IrInterpreterPlan,
         depth = max(depth, depths[item.target])
         frame = max(frame, frames[item.target])
       of HostCallOp:
-        if not plan.nativeHostSupported(int(item.target)):
-          return ("native scripts require scalar embedded callbacks", 0'i64)
+        let host = addr plan.hosts[plan.module.hosts[item.target].binding]
+        if host.kind notin {ContainerHost, EmbeddedHost}:
+          return (plan.module.located(item.location,
+            "native scripts cannot call the external routine '" & host.symbol &
+            "'; register a host function instead"), 0'i64)
       of IndirectCallOp:
-        return ("native scripts require a static call graph", 0'i64)
+        return (plan.module.located(item.location,
+          "native scripts require a static call graph"), 0'i64)
       else: discard
     depth += 1
     frame += interpreted.frameCharge(routine)
