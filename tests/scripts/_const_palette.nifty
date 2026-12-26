@@ -1,0 +1,14 @@
+# Constants shared by const_modules.nifty.
+const Bright: float32 = 0.75
+const Brand = "acme"
+
+const Spare = [Bright, 2.0]
+
+object Tint =
+  r, g, b: uint8
+
+const Tints: array[2, Tint] = [Tint(1, 2, 3), Tint(250, 251, 252)]
+
+func tint(i: 0 .. 1): Tint =
+  const Order = [1, 0]
+  return Tints[Order[i]]

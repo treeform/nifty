@@ -1,7 +1,7 @@
 ## Lowers checked Nifty syntax to explicit native SSA and storage.
 import std/tables
 import types, common, semantics, nativeplans, nativeirtypes, nativecontainers,
-  echolowering, bulkloops, backend/irs
+  echolowering, bulkloops, constants, backend/irs
 
 type
   Binding = object
@@ -2290,6 +2290,8 @@ proc statements(g: var Lower, body: seq[Stmt], scope: int) =
   if g.live:
     g.cleanup(g.source.semantics.scopes[scope].drops)
 
+include lowering_static
+
 proc lowerNative*(checked: Module, filename = "",
     portableIo = false, echoLibrary: Module = nil,
     optSpeed = false): NativePlan =
@@ -2339,7 +2341,7 @@ proc lowerNative*(checked: Module, filename = "",
   g.frames = newSeq[int](g.plan.module.functions.len)
   g.calls = newSeq[seq[int]](g.frames.len)
   for c in source.consts: g.constants[c.name] = c.value
-  for v in source.globals:
+  for v in source.storedGlobals:
     let l = g.plan.layouts[g.layout(v.typ)]
     g.plan.globalBytes = aligned(g.plan.globalBytes, int(l.align))
     let off = g.plan.globalBytes
@@ -2351,6 +2353,7 @@ proc lowerNative*(checked: Module, filename = "",
     if v.typ.kind == ChannelType: g.plan.channelOffsets.add(off)
     g.plan.globalBytes = int(nativeSize(
       sizeAdd(g.plan.globalBytes, l.bytes), v.line))
+    if not v.constant: g.plan.constantOffset = g.plan.globalBytes
   # Runtime metadata keeps its declaration-order ABI and reverses at exit.
   for i in countdown(source.semantics.globalDrops.high, 0):
     let owner = source.semantics.bindings[source.semantics.globalDrops[i]]
@@ -2358,10 +2361,13 @@ proc lowerNative*(checked: Module, filename = "",
     g.plan.ownedGlobals.add(OwnedGlobal(offset: int(global.offset),
       layout: g.layout(owner.typ)))
   g.plan.initialData = newSeq[byte](g.plan.globalBytes)
-  for v in source.globals:
+  for v in source.storedGlobals:
     let global = g.plan.module.globals[g.globals[v.name]]
-    initializeValue(g.plan.layouts, g.layout(v.typ),
-      addr g.plan.initialData[int(global.offset)])
+    if v.init != nil:
+      g.writeStatic(v.init, v.typ, g.layout(v.typ), int(global.offset))
+    else:
+      initializeValue(g.plan.layouts, g.layout(v.typ),
+        addr g.plan.initialData[int(global.offset)])
   g.plan.module.data = g.plan.initialData
   for fn in 0 ..< g.plan.module.functions.len:
     g.fn = fn

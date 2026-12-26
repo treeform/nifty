@@ -1,0 +1,1 @@
+error_const_call.nifty:4: constant expression expected

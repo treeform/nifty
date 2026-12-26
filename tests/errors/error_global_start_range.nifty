@@ -1,0 +1,7 @@
+var hp: 0 .. 100 = 101
+
+proc show() =
+  echo hp
+
+thread main() =
+  show()

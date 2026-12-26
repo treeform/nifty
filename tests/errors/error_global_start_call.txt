@@ -1,0 +1,1 @@
+error_global_start_call.nifty:4: constant expression expected

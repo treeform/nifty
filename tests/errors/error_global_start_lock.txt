@@ -1,0 +1,1 @@
+error_global_start_lock.nifty:1: a Lock cannot have a starting value

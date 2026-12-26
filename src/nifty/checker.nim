@@ -12,7 +12,8 @@
 ## parameters require an exclusive borrow before facts can attach.
 
 import std/[algorithm, strutils, tables, sets]
-import common, lexer, types, parser, semantics, progress, assignmentupdates
+import common, lexer, types, parser, semantics, progress, assignmentupdates,
+  constants
 
 type
   Fact = object
@@ -25,10 +26,14 @@ type
     mutable: bool
     isVarParam: bool
     isBorrowLocal: bool
+    literal: Expr  # local const: the value its name stands for
+    table: string  # local const: the stored table its name stands for
   Ctx = object
     module: Module
     namedTypes: Table[string, Typ]
     consts: Table[string, int64]
+    literals: Table[string, Expr] # float, bool, and string consts
+    tables: Table[string, Expr]   # const tables, also listed in globals
     globals: Table[string, Typ]
     routineTab: Table[string, Routine]
     allRoutines: HashSet[string]
@@ -183,7 +188,8 @@ proc isDeclared(c: Ctx, name: string): bool =
   for sc in c.scopes:
     if name in sc:
       return true
-  name in c.consts or name in c.globals or name in c.allRoutines
+  name in c.consts or name in c.literals or name in c.globals or
+    name in c.allRoutines
 
 proc exprFact(e: Expr): Fact =
   Fact(lo: e.rlo, hi: e.rhi, notZero: e.rnz)
@@ -332,13 +338,14 @@ proc resolveIdent(c: var Ctx, e: Expr) =
     e.typ = intType()
     return
   if name in c.globals:
-    if c.cur.kind == FuncRoutine:
+    let table = name in c.tables
+    if c.cur.kind == FuncRoutine and not table:
       err(e.line, "func '" & c.cur.name & "' cannot access global '" & name & "'")
     let t = c.globals[name]
     if t.kind == LockType:
       err(e.line, "'" & name & "' is a Lock; it can only be used in a with statement")
     e.symKind = GlobalSym
-    e.mut = true
+    e.mut = not table
     e.typ = t
     return
   if name in c.allRoutines:
@@ -2577,6 +2584,10 @@ proc resolveOverload(c: Ctx, name: string, first: Typ, line: int): string =
       " as its first argument")
   found
 
+proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool)
+
+include checker_constants
+
 proc checkExpr(c: var Ctx, e: Expr): Typ =
   let transferHere = c.inReturnTransfer
   c.inReturnTransfer = false
@@ -2779,6 +2790,8 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
       e.typ = intType()
       e.setFact Fact(lo: e.ival, hi: e.ival)
       return e.typ
+    if c.expandConst(e):
+      return c.checkExpr(e)
     c.resolveIdent(e)
     if e.symKind == LocalSym and e.sval in c.movedOwners:
       err(e.line, "cannot use '" & e.sval & "' after its ownership was transferred")
@@ -3250,6 +3263,7 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
         c.inReturnTransfer = transferHere
         return c.checkExpr(e)
     let nArgs = e.kids.len - 1
+    for i in 1 .. nArgs: discard c.expandConst(e.kids[i])
     if e.sval == "or":
       # Total read of an optional: the value, or the fallback.
       if nArgs != 1:
@@ -4268,11 +4282,14 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
       if hasOwned(argument.typ) or argument.typ.kind == StringType:
         for j in i + 1 ..< e.kids.len:
           c.rejectOwnerEffects(argument, e.kids[j], borrowedView = true)
+  if e.kind in {IndexExpr, FieldExpr} and e.typ != nil and
+      e.typ.kind == IntType and not e.typ.opt:
+    let value = c.tableValue(e)
+    if value != nil and value.kind == IntExpr and not value.wrapOpt:
+      e.setFact Fact(lo: value.ival, hi: value.ival, notZero: value.ival != 0)
   e.typ
 
 ## Statement Checking
-
-proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool)
 
 include checker_properties
 
@@ -4291,6 +4308,9 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
   case s.kind
   of VarStmt, LetStmt:
     validateOwnedType(s.typ, s.line)
+    if s.constant:
+      c.checkLocalConst(s)
+      return
     if s.typ != nil and s.typ.kind in {LockType, ChannelType}:
       err(s.line, "a " & (if s.typ.kind == LockType: "Lock" else: "channel") &
         " must be a global")
@@ -4495,6 +4515,8 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
             "' (func params are read-only; use a proc with a var parameter)")
         err(s.lhs.line, "cannot assign to parameter '" & root.sval &
           "' (make it a var parameter if it must change)")
+      if root.sval in c.tables:
+        err(s.lhs.line, "cannot assign to const '" & root.sval & "'")
       err(s.lhs.line, "cannot assign to immutable '" & root.sval &
         "' (declared with let or a loop variable; make it var)")
 
@@ -5486,7 +5508,7 @@ proc scanNoGlobals(c: Ctx, gname: string, body: seq[Stmt]) =
     ## Rejects global references and effects in an expression.
     if e.isNil:
       return
-    if e.kind == IdentExpr and e.sval in c.globals:
+    if e.kind == IdentExpr and e.sval in c.globals and e.sval notin c.tables:
       err(e.line, "generic '" & gname & "' touches global '" & e.sval &
         "'; generic routines cannot access globals - pass values " &
         "through parameters")
@@ -5595,6 +5617,8 @@ proc instantiate(c: var Ctx, e: Expr, ats: seq[Typ]): string =
   var
     instanceTypes: Table[string, Typ]
     instanceConsts: Table[string, int64]
+    instanceLiterals: Table[string, Expr]
+    instanceTables: HashSet[string]
     nominalAliases: Table[string, string]
     occupied: HashSet[string]
   for token in gr.toks:
@@ -5606,7 +5630,12 @@ proc instantiate(c: var Ctx, e: Expr, ats: seq[Typ]): string =
         instanceTypes[token.text] = gr.scope.types[token.text]
       if token.text in gr.scope.order and
           gr.scope.order[token.text] < gr.constCount:
-        instanceConsts[token.text] = gr.scope.consts[token.text]
+        if token.text in gr.scope.literals:
+          instanceLiterals[token.text] = gr.scope.literals[token.text]
+        elif token.text in gr.scope.tables:
+          instanceTables.incl token.text
+        else:
+          instanceConsts[token.text] = gr.scope.consts[token.text]
   var aliasSerial = 0
   proc bindType(typ: Typ) =
     if typ == nil: return
@@ -5673,7 +5702,8 @@ proc instantiate(c: var Ctx, e: Expr, ats: seq[Typ]): string =
   var genObjs = if gr.scope != nil: gr.scope.genericObjects else: initTable[string, GenericObjDef]()
   var genInsts = if gr.scope != nil: gr.scope.genericInsts else: initTable[string, Typ]()
   var newTypes: seq[TypeDef]
-  let inst = parseInstance(toks, instanceConsts, instanceTypes, genObjs, genInsts, newTypes)
+  let inst = parseInstance(toks, instanceConsts, instanceTypes, genObjs, genInsts, newTypes,
+    instanceLiterals, instanceTables)
   if gr.scope != nil:
     gr.scope.genericInsts = genInsts
   for td in newTypes:
@@ -5808,13 +5838,21 @@ proc check*(m: Module, skipChecked: HashSet[string] = initHashSet[string]()) =
     if cd.name in used:
       err(cd.line, "duplicate name: '" & cd.name & "'")
     used.incl cd.name
-    c.consts[cd.name] = cd.value
-  for gd in m.globals:
+    checkConstType(cd)
+    if cd.literal.isNil: c.consts[cd.name] = cd.value
+    else: c.literals[cd.name] = cd.literal
+  for i in countdown(m.globals.high, 0):
+    # A routine that is checked again declares its local constants again.
+    if m.globals[i].owner.len > 0 and m.globals[i].owner notin skipChecked:
+      m.globals.delete(i)
+  for gd in m.globals.mitems:
     validateOwnedType(gd.typ, gd.line)
     if gd.name in used:
       err(gd.line, "duplicate name: '" & gd.name & "'")
     used.incl gd.name
-    if not zeroOk(gd.typ):
+    if gd.init != nil:
+      c.checkModuleValue(gd)
+    elif not zeroOk(gd.typ):
       err(gd.line, "global '" & gd.name & "' is zero-initialized, but 0 is " &
         "not in " & $gd.typ)
     if gd.typ.kind == LockType:
@@ -5937,7 +5975,8 @@ proc check*(m: Module, skipChecked: HashSet[string] = initHashSet[string]()) =
   var wr: HashSet[string]
 
   proc isPlainGlobal(name: string): bool =
-    name in c.globals and c.globals[name].kind != LockType
+    name in c.globals and c.globals[name].kind != LockType and
+      name notin c.tables
 
   var lockGlobals: Table[string, HashSet[string]] # lock -> globals under it
   var lockEcho: HashSet[string]                   # locks held around an echo
@@ -6267,9 +6306,11 @@ proc check*(m: Module, skipChecked: HashSet[string] = initHashSet[string]()) =
   for r in m.routines:
     for s in r.body:
       directStmt(s, c.globals, r.name, direct)
-  for gd in m.globals:
+  for gd in m.globals.mitems:
     let users = direct.getOrDefault(gd.name)
-    if users.len == 0:
+    if gd.constant:
+      gd.unused = users.len == 0
+    elif users.len == 0:
       err(gd.line, "global '" & gd.name & "' is never used; remove it")
     elif users.len == 1:
       var rn = ""

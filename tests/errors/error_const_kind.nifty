@@ -1,0 +1,4 @@
+const Limit: int = 1.5
+
+thread main() =
+  echo Limit

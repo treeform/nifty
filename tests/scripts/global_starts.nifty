@@ -1,0 +1,54 @@
+# Globals begin with their declared starting value.
+const Full = 100
+const Origin = [1, 2, 3]
+
+object Player =
+  hp: 0 .. Full
+  name: string[8]
+  level: 1 .. 9
+  bag: seq[4, int]
+  notes: string
+
+var hp: 0 .. Full = Full
+var lives: 1 .. 5 = 3
+var ratio: float32 = 0.1
+var active: bool = true
+var title: string[12] = "start"
+var table: array[3, 0 .. 99] = Origin
+var hero: Player = Player(hp: 90, name: "Ada", level: 2)
+var party: array[2, Player]  = [Player(level: 4), Player(hp: 1, level: 5)]
+var target: int? = 12
+var nobody: int? = none
+var plain: 0 .. 5
+
+proc hurt(amount: 0 .. Full) =
+  if hp >= amount:
+    hp -= amount
+  if lives > 1:
+    lives -= 1
+  ratio *= 2.0
+  active = not active
+  title = "later"
+  if table[1] < 50:
+    table[1] += 40
+  hero.level = 9
+  discard hero.bag.push(5)
+  discard hero.notes.copyFrom("kept")
+  party[1].hp = 77
+  target = none
+  nobody = 3
+  if plain < 5:
+    plain += 1
+
+proc show() =
+  echo hp, " ", lives, " ", ratio, " ", active, " ", title, " ", plain
+  echo table[0], " ", table[1], " ", table[2]
+  echo hero.hp, " ", hero.name, " ", hero.level, " ", hero.bag.len, " [", hero.notes, "]"
+  for p in party:
+    echo p.hp, " ", p.level, " [", p.name, "]"
+  echo target.or(-1), " ", nobody.or(-1)
+
+thread main() =
+  show()
+  hurt(25)
+  show()

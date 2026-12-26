@@ -1,0 +1,4 @@
+const Speeds = [10, 20]
+
+thread main() =
+  Speeds[0] = 11

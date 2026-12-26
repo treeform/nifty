@@ -1,0 +1,119 @@
+# Constant tables live in static storage; any routine may read them.
+const Count = 3
+const Speeds: array[Count, 0 .. 99] = [10, 20, 30]
+const Steps = [
+  1, 2,
+  4,  # comments and blank lines are fine
+
+  8,
+]
+const Unused = [1, 2, 3]
+
+object Vec2 =
+  x, y: float64
+
+object Circle =
+  radius: 1 .. 50
+
+object Label =
+  text: string[8]
+
+type Shape = Circle or Label
+
+object Town =
+  name: string[12]
+  pos: Vec2
+  size: 1 .. 9
+  tint: uint8
+  port: bool
+  mayor: int?
+  roads: array[2, int16]
+  shape: Shape
+
+const Origin = Vec2(0.0, 0.0)
+const Home = Vec2(1.5, -2.0)
+const Corners = [Origin, Home, Vec2(y: 4.0, x: 3.0)]
+const Names: array[4, string[8]] = ["north", "", "a\"b", "12345678"]
+const Title: string[16] = "Atlas"
+const Grid: array[2, array[3, int8]] = [[1, 2, 3], [-4, 5, -128]]
+const Towns: array[Count, Town] = [
+  Town("Aber", Home, 3, 200, true, 7, [1, 2], Circle(9)),
+  Town(name: "Brae", size: 5, shape: Label("sign")),
+  Town(
+    "Crail", Vec2(9.0, 8.0), 9, 0, false, none,
+    [-300, 300], Circle(1),
+  ),
+]
+const Capital = Town(name: "Delos", size: 1)
+const Ring = Circle(5)
+const Shapes: array[2, Shape] = [Ring, Label("end")]
+const Spots: array[3, Vec2?] = [Home, none, Vec2(6.0, 7.0)]
+
+func speed(i: 0 ..< Count): 0 .. 99 =
+  return Speeds[i]
+
+func total(values: array[3, 0 .. 99]): int =
+  var sum = 0
+  for v in values:
+    sum += v
+  return sum
+
+func hypot2(p: Vec2): float64 =
+  return p.x * p.x + p.y * p.y
+
+func pick(value: $T, i: 0 .. 3): int =
+  if value == Steps[0]:
+    return 0
+  return Steps[i]
+
+proc describe(t: Town) =
+  echo t.name, " ", t.pos.x, " ", t.pos.y, " ", t.size, " ", t.tint, " ", t.port
+  if t.mayor.ok:
+    echo "  mayor ", t.mayor
+  if type(t.shape) == Circle:
+    echo "  circle ", t.shape.radius
+  else:
+    echo "  label ", t.shape.text
+  echo "  roads ", t.roads[0], " ", t.roads[1]
+
+func week(day: 0 .. 6): 0 .. 31 =
+  const Days: array[7, 0 .. 31] = [3, 1, 4, 1, 5, 9, 26]
+  const First = Days
+  return (Days[day] + First[0]) / 2
+
+func other(day: 0 .. 1): int =
+  const Days = [100, 200]
+  return Days[day]
+
+thread main() =
+  echo speed(0), " ", speed(2), " ", total(Speeds)
+  # A constant index knows the exact element.
+  var ten: array[11, int]
+  ten[Speeds[0]] = 5
+  echo ten[10], " ", 100 / Speeds[1], " ", 60 / Steps[2]
+  for s in Steps:
+    echo s
+  echo hypot2(Home), " ", hypot2(Corners[2]), " ", Corners[1].y
+  for n in Names:
+    echo "[", n, "] ", n.len
+  echo Title, " ", Title == "Atlas"
+  for row in 0 .. 1:
+    for col in 0 .. 2:
+      echo Grid[row][col]
+  for i in 0 ..< Count:
+    describe(Towns[i])
+  describe(Capital)
+  for shape in Shapes:
+    if type(shape) == Circle:
+      echo "ring ", shape.radius
+    else:
+      echo "label ", shape.text
+  for spot in Spots:
+    if spot.ok:
+      echo "spot ", spot.x, " ", spot.y
+    else:
+      echo "no spot"
+  echo pick(5, 3), " ", week(6), " ", other(1)
+  var copy = Speeds
+  copy[0] = 1
+  echo copy[0], " ", Speeds[0]

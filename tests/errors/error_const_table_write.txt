@@ -1,0 +1,1 @@
+error_const_table_write.nifty:4: cannot assign to const 'Speeds'

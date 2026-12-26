@@ -1,0 +1,20 @@
+import "_const_palette.nifty" as palette
+
+const Dim = palette.Bright / 2.0
+const Swapped: array[2, palette.Tint] = [palette.Tint(9, 9, 9), palette.Tint(r: 7)]
+
+var chosen: palette.Tint = palette.Tint(4, 5, 6)
+
+func tint(): int =
+  const Order = [40, 2]
+  return Order[0] + Order[1]
+
+proc choose() =
+  chosen = palette.Tints[0]
+
+thread main() =
+  echo Dim, " ", palette.Bright, " ", palette.Brand
+  echo palette.tint(0).r, " ", palette.tint(1).b, " ", palette.Tints[1].g
+  echo Swapped[1].r, " ", Swapped[0].g, " ", chosen.b
+  choose()
+  echo chosen.b, " ", tint()

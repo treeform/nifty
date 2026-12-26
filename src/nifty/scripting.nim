@@ -1,6 +1,6 @@
 ## Capability-based embedding of checked Nifty source in a Nim application.
 ## No filesystem, network, native library loading, or OS workers are implicit.
-import std/[algorithm, tables, sets, strutils]
+import std/[algorithm, sequtils, tables, sets, strutils]
 import common, lexer, loader, parser, checker, types, lowering, nativefiles,
   nativecontainers, containercosts, nativeplans, interpreterffi
 import backend/[irs, context, irinterpreters, memories]
@@ -339,6 +339,7 @@ proc checkSource(source: string, limits: Limits, filename: string): int =
     srcFiles = previousFiles
     symbolNames = previousNames
   var depth, expressionDepth, lineTokens: int
+  var literalBrackets: seq[bool] # Whether each open bracket is a '['.
   var signature = false
   let tokens = lexer.tokenize(source)
   if tokens.len > limits.maxTokens: fail("script token limit exceeded")
@@ -364,10 +365,16 @@ proc checkSource(source: string, limits: Limits, filename: string): int =
         elif token.text == ")": signature = false
       inc lineTokens
       if lineTokens > 256: fail("script expression size limit exceeded")
+      # Array elements are separate expressions, so tables can have many rows.
+      if token.text == "," and literalBrackets.len > 0 and literalBrackets[^1]:
+        lineTokens = 0
       if token.text in ["(", "["]:
+        literalBrackets.add token.text == "["
         inc expressionDepth
         if expressionDepth > limits.maxSyntaxDepth: fail("script syntax depth limit exceeded")
-      elif token.text in [")", "]"]: dec expressionDepth
+      elif token.text in [")", "]"]:
+        dec expressionDepth
+        if literalBrackets.len > 0: discard literalBrackets.pop()
 
 proc validateLimits*(limits: Limits) = validate(limits)
 proc scriptPrelude*(host: Host): string = host.prelude()
@@ -402,7 +409,9 @@ proc prepareScriptModule*(m: Module, host: Host, limits: Limits,
       m.files[line div fileLineBase] == "host.nifty"
   var globals, routines, types, consts: int
   for g in m.globals:
-    if not fromHost(g.line): inc globals
+    if g.constant:
+      if g.owner.len == 0: inc consts
+    elif not fromHost(g.line): inc globals
   for r in m.routines:
     if not fromHost(r.line) and not r.observer: inc routines
   for t in m.types:
@@ -431,7 +440,7 @@ proc prepareScriptModule*(m: Module, host: Host, limits: Limits,
   for i in countdown(m.routines.high, 0):
     if m.routines[i].observer:
       m.routines.delete(i)
-  if m.globals.len > 0:
+  if m.globals.anyIt(not it.constant):
     var observer = "niftyScriptObserve"
     var occupied: HashSet[string]
     for r in m.routines: occupied.incl r.name
@@ -439,6 +448,7 @@ proc prepareScriptModule*(m: Module, host: Host, limits: Limits,
     while observer in occupied: observer.add "_"
     var body: seq[Stmt]
     for g in m.globals:
+      if g.constant: continue
       body.add Stmt(kind: DiscardStmt, line: g.line,
         value: Expr(kind: IdentExpr, sval: g.name, line: g.line))
     m.routines.add Routine(kind: ProcRoutine, name: observer, line: 1,
@@ -590,7 +600,7 @@ proc buildProgramFromChecked(m: Module, dataNames: Table[string, string],
     layouts[(l.kind, l.bytes, l.dynamic, l.capacity, l.optional,
       l.lower, l.upper)] = i
   for g in m.globals:
-    if g.name notin offsets:
+    if g.constant or g.name notin offsets:
       continue
     let key = (g.typ.kind, typeSize(g.typ), g.typ.dynamic,
       int64(g.typ.len), g.typ.opt, g.typ.rlo, g.typ.rhi)
@@ -620,8 +630,9 @@ proc buildProgramFromChecked(m: Module, dataNames: Table[string, string],
   for (offset, bytes) in retained:
     if offset > next: result.resetRanges.add((next, offset - next))
     next = offset + bytes
-  if next < result.plan.globalBytes:
-    result.resetRanges.add((next, result.plan.globalBytes - next))
+  # Constant tables cannot change, so a reset leaves them alone.
+  if next < result.plan.constantOffset:
+    result.resetRanges.add((next, result.plan.constantOffset - next))
   result.interpreter = prepareInterpreter(result.plan.module, verify = not skipIrVerify)
 
 when NativeSupported:
@@ -958,6 +969,14 @@ proc bindProgram(runtime: Runtime) =
       return
   runtime.bindForeign()
 
+proc loadConstants(runtime: Runtime) =
+  ## Copies the read-only tables of a new program into this runtime.
+  let plan = addr runtime.program.plan
+  let bytes = plan.globalBytes - plan.constantOffset
+  if bytes > 0:
+    copyMem(at(runtime.prefix.globals, plan.constantOffset),
+      addr plan.initialData[plan.constantOffset], bytes)
+
 proc initRuntimeWithHost(program: Program, host: Host): Runtime =
   if program == nil: fail("nil scripting program")
   new(result)
@@ -973,6 +992,7 @@ proc initRuntimeWithHost(program: Program, host: Host): Runtime =
   result.arena = newSeq[byte](program.plan.threads[0].arenaBytes + 16)
   result.pool.allocations = newSeq[Allocation](limits.maxAllocations)
   result.prefix.globals = alignedAddress(result.globals)
+  result.loadConstants()
   result.inputStrings = newSeq[string](program.stringInputs.len)
   for data in host.data:
     let slot = program.inputSlots[program.inputId(data.name)]
@@ -989,7 +1009,7 @@ proc initRuntime*(program: Program): Runtime =
   initRuntimeWithHost(program, program.host)
 
 proc layoutsCompatible(a, b: Program): bool =
-  if a.plan.globalBytes != b.plan.globalBytes: return false
+  if a.plan.constantOffset != b.plan.constantOffset: return false
   if a.globals.len != b.globals.len or a.inputs.len != b.inputs.len: return false
   for name, ga in a.globals:
     if name notin b.globals: return false
@@ -1032,9 +1052,14 @@ proc swapProgram*(runtime: Runtime, program: Program): bool =
     (addr runtime.budget).release(oldFixed - newFixed)
   if program.plan.threads[0].arenaBytes + 16 > runtime.arena.len:
     runtime.arena = newSeq[byte](program.plan.threads[0].arenaBytes + 16)
-  if not preserve:
-    runtime.globals = newSeq[byte](program.plan.globalBytes + 16)
-    runtime.prefix.globals = alignedAddress(runtime.globals)
+  if not preserve or program.plan.globalBytes != old.plan.globalBytes:
+    var globals = newSeq[byte](program.plan.globalBytes + 16)
+    let base = alignedAddress(globals)
+    if preserve and old.plan.constantOffset > 0:
+      copyMem(base, runtime.prefix.globals, old.plan.constantOffset)
+    runtime.globals = move globals
+    runtime.prefix.globals = base
+  runtime.loadConstants()
   runtime.bindProgram()
   if preserve:
     runtime.budget.work = 0

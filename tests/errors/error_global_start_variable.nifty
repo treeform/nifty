@@ -1,0 +1,5 @@
+var first: int = 5
+var second: int = first
+
+thread main() =
+  echo second, first

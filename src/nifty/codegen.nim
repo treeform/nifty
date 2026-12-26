@@ -3,7 +3,8 @@
 ## forward prototypes: definitions appear in call order.
 
 import std/[math, strutils, tables, sets, sequtils]
-import common, types, semantics, echolowering, standardbridges, bulkloops
+import common, types, semantics, echolowering, standardbridges, bulkloops,
+  constants
 
 type
   Gen = object
@@ -164,6 +165,8 @@ proc integerLiteral(value: int64): string =
   ## The positive magnitude of int64.min is not a signed C integer literal.
   ## Emitting it as unary minus followed by an LL literal requires an extension.
   if value == low(int64): "INT64_MIN" else: $value & "LL"
+
+include codegen_static
 
 proc genExpr(g: var Gen, e: Expr): string =
   if e.wrapOpt and typeSize(e.typ) > arenaThreshold:
@@ -2515,11 +2518,16 @@ proc generatePass(m: Module, src: string,
   if m.consts.len > 0:
     g.put ""
     for cd in m.consts:
+      if cd.literal != nil: continue # its uses are already literals
       g.put "static const int64_t C_" & cd.name & " = " & integerLiteral(cd.value) & ";"
   if m.globals.len > 0:
     g.put ""
-    for gd in m.globals:
-      if gd.typ.kind == LockType:
+    for gd in m.storedGlobals:
+      if gd.init != nil:
+        var value = "static " & cDecl("g_" & gd.name, gd.typ) & " = "
+        staticValue(gd.init, gd.typ, value)
+        g.put value & ";"
+      elif gd.typ.kind == LockType:
         g.put "static pthread_mutex_t g_" & gd.name & " = PTHREAD_MUTEX_INITIALIZER;"
       elif gd.typ.kind == ChannelType:
         # A zeroed pthread mutex/cond is not valid on every platform
@@ -2638,7 +2646,7 @@ proc generatePass(m: Module, src: string,
   g.put "int main(void) {"
   inc g.ind
   for gd in m.globals:
-    if needsDefaultInit(gd.typ):
+    if gd.init == nil and needsDefaultInit(gd.typ):
       g.initialize("&g_" & gd.name, gd.typ)
   g.put "#ifdef _WIN32"
   g.put "if (_setmode(_fileno(stdout), _O_BINARY) < 0) ni_output_failure();"

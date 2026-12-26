@@ -44,6 +44,7 @@ proc expandIndexedUpdate(c: var Ctx, s: Stmt): bool =
   proc capture(c: var Ctx, e: Expr) =
     if e.kind notin {FieldExpr, IndexExpr}: return
     capture(c, e.kids[0])
+    if e.kind == IndexExpr: discard c.expandConst(e.kids[1])
     if e.kind == IndexExpr and e.kids[1].kind notin
         {IntExpr, StrExpr, BoolExpr}:
       let index = e.kids[1]

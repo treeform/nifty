@@ -55,6 +55,7 @@ type
     module*: IrModule
     globalBytes*: int
     initialData*: seq[byte]
+    constantOffset*: int ## Read-only tables follow the variables from here.
     threads*: seq[ThreadPlan]
     hosts*: seq[NativeHost]
     layouts*: seq[NativeLayout]

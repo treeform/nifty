@@ -1,0 +1,1 @@
+error_const_later.nifty:1: unknown const: 'First'

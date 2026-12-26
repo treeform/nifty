@@ -1,0 +1,7 @@
+const Speeds = [10, 20]
+
+func speed(i: int): int =
+  return Speeds[i]
+
+thread main() =
+  echo speed(1)

@@ -1,0 +1,1 @@
+error_const_table_var.nifty:7: argument for var parameter 'values' must be mutable

@@ -1,0 +1,1 @@
+error_const_float_length.nifty:4: 'Size' is not an int const
