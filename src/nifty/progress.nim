@@ -96,8 +96,8 @@ proc expression(a: Analysis, e: Expr, p: var Protocol) =
     if rhs.unknown or rhs.actions.len > 0:
       p.unknown = true
     return
-  for child in e.kids:
-    a.expression(child, p)
+  for i in e.argumentOrder:
+    a.expression(e.kids[i], p)
   if e.kind == MethodExpr and e.kids.len > 0 and
       e.kids[0].typ.kind == ChannelType:
     let receiver = e.kids[0]

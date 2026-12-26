@@ -1,0 +1,5 @@
+proc twice(act: proc()) =
+  act()
+  act()
+thread main() =
+  twice(3)

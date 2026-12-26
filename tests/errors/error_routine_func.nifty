@@ -1,0 +1,7 @@
+func apply(value: $T, change: func(x: $T): int): int =
+  return change(value)
+proc noisy(x: int): int =
+  echo x
+  return x
+thread main() =
+  echo apply(1, noisy)

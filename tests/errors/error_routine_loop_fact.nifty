@@ -1,0 +1,19 @@
+var index: 0 .. 9
+proc each(items: seq[$N, $T], act: proc(item: $T)) =
+  for item in items:
+    act(item)
+proc move(item: int) =
+  if item > 0:
+    index = 9
+proc run() =
+  var values: array[2, int]
+  var items: seq[4, int]
+  items.add(1)
+  if index < 2:
+    for i in 0 ..< 2:
+      values[index] = i
+      each(items, move)
+  echo values[0]
+thread main() =
+  run()
+  index = 0

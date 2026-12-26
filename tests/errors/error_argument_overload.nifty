@@ -1,0 +1,8 @@
+func f(a: int, b: int): int =
+  return a * 0 + b * 0
+func f(a: bool, b: int): int =
+  if a:
+    return 1
+  return b
+thread main() =
+  echo f(b: 1, a: 2)

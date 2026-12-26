@@ -1,0 +1,10 @@
+# Written order still decides which argument is borrowed first.
+proc grow(items: var seq[int]): int =
+  if items.add(1):
+    return 1
+  return 0
+proc show(count: int, items: seq[int]) =
+  echo count, items.len
+thread main() =
+  var items: seq[int]
+  show(items: items, count: grow(items))

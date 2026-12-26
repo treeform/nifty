@@ -1,0 +1,23 @@
+import _reuse_ui as ui
+
+const Wide = 7
+var drawn: 0 .. 9
+
+proc paint(value: int) =
+  drawn = (drawn + 1) % 9
+  echo "game paint ", value, " ", drawn
+proc price(line: int) =
+  echo "game value ", line, " ", Wide
+
+thread main() =
+  var panel: ui.Panel[3]
+  panel.add(4)
+  panel.add(5)
+  ui.plain(panel)
+  ui.eachLine(panel, paint)
+  panel.eachLine(draw: price, drawn2: 3)
+  ui.eachLine(panel, ui.paint)
+  ui.row(1)
+  ui.row(2, shown: false)
+  ui.row(3, mark: ")", wide: Wide)
+  paint(0)

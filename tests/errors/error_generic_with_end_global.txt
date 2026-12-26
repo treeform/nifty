@@ -1,3 +1,1 @@
-error_generic_with_end_global.nifty:14: generic 'inner' calls 'end', which touches globals; generic routines cannot access globals - pass values through parameters
-  while instantiating 'inner' with $T = int at error_generic_with_end_global.nifty:17
-  while instantiating 'outer' with $T = int at error_generic_with_end_global.nifty:22
+error_generic_with_end_global.nifty:23: cannot prove index is inside 0 ..< 1 (index is 0 .. 1); test it first

@@ -1,7 +1,7 @@
 ## Compile a shader block with the Nifty parser and shader-specific type rules.
 ## Only data types and pure operations mapped here can reach GLSL.
 import std/[sets, tables, strutils, sequtils, math]
-import common, lexer, parser, types, glsltypes, assignmentupdates
+import common, lexer, parser, types, glsltypes, assignmentupdates, callarguments
 export ShaderStage, ShaderSource
 
 type
@@ -123,10 +123,12 @@ proc expr(b: Body, e: Expr, write = false): GValue
 
 proc call(b: Body, e: Expr, statement = false): GValue =
   if e.sval notin b.stage.helpers:
+    if e.argNames.len > 0:
+      err(e.line, "shader builtin '" & e.sval & "' takes no named arguments")
     let args = e.kids.mapIt(b.expr(it))
     return intrinsic(e.sval, args, b.stage.kind, e.line)
   let r = b.stage.helpers[e.sval]
-  if e.kids.len != r.params.len: err(e.line, "wrong argument count for " & r.name)
+  discard e.arrangeArguments(r, r.name)
   if (r.ret == nil) != statement: err(e.line, "wrong use of shader routine " & r.name)
   var args: seq[GValue]
   for i, param in r.params:

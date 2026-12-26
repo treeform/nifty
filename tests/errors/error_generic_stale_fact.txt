@@ -1,0 +1,1 @@
+error_generic_stale_fact.nifty:9: cannot prove index is inside 0 ..< 2 (index is 0 .. 9); test it first

@@ -1,0 +1,27 @@
+# A shared library: it knows none of the names of the programs that use it.
+const Wide = 40
+object Panel[$N] =
+  lines: seq[$N, int]
+var drawn: 0 .. 1000
+
+proc paint(value: int) =
+  drawn = (drawn + 1) % 1000
+  echo "default paint ", value
+
+proc add(panel: var Panel[$N], line: int) =
+  if panel.lines.len < $N:
+    panel.lines.add(line)
+
+proc row(value: int, wide: 0 .. 100 = Wide + (2 * 1), mark: string = "(,)",
+    shown: bool = true) =
+  if shown:
+    echo mark, value, " ", wide
+
+proc eachLine(panel: Panel[$N], draw: proc(value: int), drawn2: int = 1) =
+  for line in panel.lines:
+    draw(line)
+    drawn = (drawn + 1) % 1000
+  echo "lines ", drawn, " ", drawn2
+
+proc plain(panel: Panel[$N]) =
+  eachLine(panel, paint)

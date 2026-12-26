@@ -109,7 +109,10 @@ proc synthesizeUnionDispatchers(c: var Ctx, m: Module,
         var parameterName = internal & "_arg" & $i
         while parameterName in used:
           parameterName.add "_"
-        routine.params.add Param(name: parameterName,
+        var label = parameter.label
+        for target in targets:
+          if target.params[i].label != label: label = ""
+        routine.params.add Param(name: parameterName, label: label,
           typ: (if i == 0: union else: parameter.typ),
           isVar: parameter.isVar)
       let dispatch = Stmt(kind: IfStmt, line: first.line)

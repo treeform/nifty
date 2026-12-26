@@ -1,0 +1,1 @@
+error_generic_channel_lock.nifty:9: 'report' may block sending on channel 'line' and lock 'gate' is held here; blocking while holding a lock can deadlock

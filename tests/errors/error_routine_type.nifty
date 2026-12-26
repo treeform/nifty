@@ -1,0 +1,4 @@
+object Table =
+  act: proc()
+thread main() =
+  echo 1

@@ -1,0 +1,9 @@
+var last: 0 .. 100
+proc note(value: $T) =
+  last = 5
+  if value > last:
+    echo last
+thread main() =
+  let small: 0 .. 9 = 9
+  note(1)
+  note(small)

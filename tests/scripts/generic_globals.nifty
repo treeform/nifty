@@ -1,0 +1,63 @@
+# Generic routines reach globals. Ownership, lock and channel proofs see
+# through them, even when a callee is declared after the generic.
+const Slots = 4
+object Unit =
+  hp: 0 .. 100
+object Event =
+  kind: 0 .. 9
+object Pool[$N, $T] =
+  items: seq[$N, $T]
+  peak: 0 .. $N
+
+var gate: Lock
+var units: Pool[Slots, Unit]
+var events: Pool[2, Event]
+var spawned: 0 .. 1000
+var rejected: 0 .. 1000
+var log: channel[4, int]
+var done: channel[1, bool]
+
+proc spawn(pool: var Pool[$N, $T], item: $T): bool =
+  note()
+  if pool.items.len >= $N:
+    rejected = (rejected + 1) % 1000
+    return false
+  pool.items.add(item)
+  if pool.items.len > pool.peak:
+    pool.peak = pool.items.len
+  return true
+
+proc note() =
+  spawned = (spawned + 1) % 1000
+
+proc report(value: $T) =
+  log.send(value)
+
+proc guarded(amount: $T) =
+  with gate:
+    if amount > 0 and spawned < 1000:
+      spawned += 1
+
+proc fill() =
+  for i in 0 ..< 5:
+    with gate:
+      discard spawn(units, Unit(i))
+  with gate:
+    discard events.spawn(Event(3))
+  guarded(1)
+
+thread worker() =
+  fill()
+  with gate:
+    let made = spawned
+    let lost = rejected
+    echo made, " ", lost, " ", units.items.len, " ", units.peak, " ", events.items.len
+  report(7)
+  done.send(true)
+
+thread main() =
+  echo log.recv()
+  if done.recv():
+    guarded(2)
+    with gate:
+      echo spawned, " ", units.items.len, " ", events.items.len, " ", rejected

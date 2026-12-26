@@ -1,0 +1,4 @@
+thread main() =
+  var items: seq[4, int]
+  items.add(x: 3)
+  echo items.len

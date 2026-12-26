@@ -360,3 +360,71 @@ func clampVal(x: 0 .. 500): 0 .. LIMIT =
     check rt.getGlobal("runs").asInt() == 2
     check rt.getGlobal("lastOut").asInt() == 68
 
+
+  for backend in [InterpretScript, AutoScript]:
+    test "defaults and routine arguments are dependencies (" & $backend & ")":
+      const
+        Library = """
+const WIDE = 5
+func area(x: 0 .. 100, wide: 0 .. 100 = 2, tall: 0 .. 100 = WIDE): int =
+  return x * wide + tall
+proc twice(act: proc()) =
+  act()
+  act()
+proc visit(value: $T, act: proc(item: $T)) =
+  act(value)
+"""
+        Main = """
+import library
+var sum: 0 .. 100000
+var level: 0 .. 100
+proc plus() =
+  sum = (sum + 1) % 100000
+proc times() =
+  sum = (sum * 3) % 100000
+proc take(item: 0 .. 100) =
+  sum = (sum + item) % 100000
+proc drop(item: 0 .. 100) =
+  sum = (sum + item * 2) % 100000
+proc work() =
+  level = 4
+  sum = area(level) % 100000
+  library.twice(plus)
+  library.visit(level, take)
+thread main() =
+  work()
+"""
+      let store = newMemoryFileStore()
+      store.setFile("library.nifty", Library)
+      store.setFile("main.nifty", Main)
+      let hot = initHotProgram("main.nifty", store.provider(),
+        host = initHost(allowImports = true), backend = backend)
+      var library = Library
+      var main = Main
+      proc sum(program: Program): int64 =
+        let runtime = initRuntime(program)
+        discard runtime.run()
+        runtime.getGlobal("sum").asInt()
+      proc edit(source: var string, path, before, after: string, expected: int64) =
+        ## A reload must match both the expected value and a fresh compile.
+        doAssert before in source
+        source = source.replace(before, after)
+        store.setFile(path, source)
+        check hot.checkForChanges().changedFiles == 1
+        check hot.program.sum == expected
+        check initHotProgram("main.nifty", store.provider(),
+          host = initHost(allowImports = true), backend = backend).program.sum == expected
+      check hot.program.sum == 19
+      library.edit("library.nifty", "wide: 0 .. 100 = 2", "wide: 0 .. 100 = 3", 23)
+      library.edit("library.nifty", "WIDE = 5", "WIDE = 6", 24)
+      main.edit("main.nifty", "sum + 1", "sum + 2", 26)
+      main.edit("main.nifty", "library.twice(plus)", "library.twice(times)", 18 * 9 + 4)
+      main.edit("main.nifty", "visit(level, take)", "visit(level, drop)", 18 * 9 + 8)
+      # The instance made by the previous edit must not keep the old signature.
+      let accepted = main
+      store.setFile("main.nifty", main.replace("drop(item: 0 .. 100)", "drop(item: 0 .. 90)"))
+      expect ScriptError: discard hot.checkForChanges()
+      main = accepted
+      main.edit("main.nifty", "proc drop(item: 0 .. 100) =\n  sum = (sum + item * 2)",
+        "proc drop(other: 0 .. 100) =\n  sum = (sum + other * 3)", 18 * 9 + 12)
+      library.edit("library.nifty", "  act()\n  act()\n", "  act()\n", 18 * 3 + 12)

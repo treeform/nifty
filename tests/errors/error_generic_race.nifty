@@ -1,0 +1,8 @@
+var total: 0 .. 100
+proc add(value: $T) =
+  if value > 0:
+    total = 3
+thread 2 worker() =
+  add(1)
+thread main() =
+  echo total

@@ -22,7 +22,8 @@ type
     predeclared: bool
     aliases: Table[string, Typ]
     allowTypeVar: bool           # $names legal (generic parameter lists only)
-    instance: bool               # Parsing one instance with its $names bound.
+    placeholders: bool           # Skip types in a generic body with unbound names.
+    instance: bool               # Parsing one instance: routine arguments are bound.
     symbolicExpr: bool           # Scan clause boundaries in deferred generic bodies.
     depth: int                   # Current recursive parse nesting.
     scope: SymbolScope           # Names shared with generic routines.
@@ -93,7 +94,7 @@ proc parseIntLit(t: Token): int64 =
   except ValueError:
     err(t.line, "integer literal is too large for int64")
 
-proc hasTypeVar(t: Typ): bool =
+proc hasTypeVar*(t: Typ): bool =
   if t.isNil:
     return false
   if t.kind == TypeVarType or t.lenVar != "" or t.genericRange:
@@ -580,7 +581,19 @@ proc parseTypeCore(p: var Parser): Typ =
       err(t.line, "empty range type: " & $lo & " .. " & $hi)
     intType(lo, hi)
 
+proc skipType(p: var Parser): Typ =
+  ## A local type ends at its initializer or at the end of the statement.
+  var depth = 0
+  while p.peek.kind notin {NewlineToken, EofToken, DedentToken} and
+      not (depth == 0 and (p.atOp("=") or p.atOp(";"))):
+    let t = p.next
+    if t.kind == OpToken:
+      if t.text in ["(", "["]: inc depth
+      elif t.text in [")", "]"]: dec depth
+  intType()
+
 proc parseType(p: var Parser): Typ =
+  if p.placeholders: return p.skipType()
   let line = p.peek.line
   p.enter()
   result = p.parseTypeCore()
@@ -645,6 +658,15 @@ proc parseAtom(p: var Parser): Expr =
       result = Expr(kind: BoolExpr, line: t.line, bval: false)
     elif t.text == "none":
       result = Expr(kind: NoneExpr, line: t.line)
+    elif p.placeholders and t.text in p.genericObjects and p.atOp("["):
+      var depth = 0
+      while p.peek.kind != EofToken:
+        let t = p.next
+        if t.kind == OpToken and t.text == "[": inc depth
+        elif t.kind == OpToken and t.text == "]":
+          dec depth
+          if depth == 0: break
+      result = Expr(kind: IdentExpr, line: t.line, sval: t.text)
     elif t.text in p.genericObjects and p.atOp("["):
       dec p.pos
       let instTyp = p.parseTypeCore()
@@ -671,6 +693,23 @@ proc parseAtom(p: var Parser): Expr =
     else:
       err(t.line, "expression expected")
 
+proc parseArguments(p: var Parser, args: var seq[Expr], names: var seq[string]) =
+  ## Parses call arguments after "(". Names stay empty until one is written.
+  while not p.atOp(")"):
+    let named = p.peek.kind == IdentToken and p.pos + 1 < p.toks.len and
+      p.toks[p.pos + 1].kind == OpToken and p.toks[p.pos + 1].text == ":"
+    if named or names.len > 0:
+      while names.len < args.len: names.add ""
+      names.add ""
+    if named:
+      names[^1] = p.next.text
+      p.expectOp(":")
+    args.add p.parseExpr()
+    if not p.atOp(","):
+      break
+    discard p.next
+  p.expectOp(")")
+
 proc parsePostfix(p: var Parser): Expr =
   result = p.parseAtom()
   while true:
@@ -688,14 +727,7 @@ proc parsePostfix(p: var Parser): Expr =
         discard p.next
         var m = Expr(kind: MethodExpr, line: result.line, sval: fname, dotHooks: hooks,
           kids: @[result])
-        if not p.atOp(")"):
-          m.kids.add p.parseExpr()
-          while p.atOp(","):
-            discard p.next
-            if p.atOp(")"):
-              break
-            m.kids.add p.parseExpr()
-        p.expectOp(")")
+        p.parseArguments(m.kids, m.argNames)
         result = m
       else:
         result = Expr(kind: FieldExpr, line: result.line, sval: fname, dotHooks: hooks,
@@ -706,22 +738,7 @@ proc parsePostfix(p: var Parser): Expr =
       discard p.next
       var args: seq[Expr]
       var names: seq[string]
-      if not p.atOp(")"):
-        while true:
-          let named = p.peek.kind == IdentToken and p.pos + 1 < p.toks.len and
-            p.toks[p.pos + 1].text == ":"
-          if args.len > 0 and named != (names.len > 0):
-            err(p.peek.line, "cannot mix named and positional constructor values")
-          if named:
-            names.add p.next.text
-            p.expectOp(":")
-          args.add p.parseExpr()
-          if not p.atOp(","):
-            break
-          discard p.next
-          if p.atOp(")"):
-            break
-      p.expectOp(")")
+      p.parseArguments(args, names)
       result = Expr(kind: CallExpr, line: result.line, sval: result.sval,
         kids: args, argNames: names)
     else:
@@ -1058,6 +1075,7 @@ proc parseStmt(p: var Parser): Stmt =
     p.expectNewline()
 
 proc evalConst(p: Parser, e: Expr): int64 =
+  if p.placeholders: return 1
   case e.kind
   of IntExpr:
     e.ival
@@ -1369,9 +1387,7 @@ proc parseModule(p: var Parser): Module =
           if p.atIdent("var"):
             discard p.next
             isVar = true
-          let ty = p.parseType()
-          for n in names:
-            r.params.add Param(name: n, typ: ty, isVar: isVar)
+          p.addParameters(r, names, isVar)
           while p.peek.kind in {NewlineToken, IndentToken, DedentToken}:
             discard p.next
           if p.atOp(","):
@@ -1386,7 +1402,7 @@ proc parseModule(p: var Parser): Module =
       p.allowTypeVar = false
       var isGen = false
       for pm in r.params:
-        if hasTypeVar(pm.typ):
+        if hasTypeVar(pm.typ) and not (p.instance and pm.signature != nil):
           isGen = true
       if isGen:
         # A generic: keep the whole declaration as tokens; each
@@ -1397,6 +1413,7 @@ proc parseModule(p: var Parser): Module =
         while not p.atOp("=") and p.peek.kind != EofToken:
           discard p.next
         p.expectOp("=")
+        r.bodyStart = p.pos - startPos
         if p.peek.kind == NewlineToken:
           discard p.next
         if p.peek.kind != IndentToken:
@@ -1660,6 +1677,7 @@ proc parse*(toks: seq[Token]): Module =
     if token.sourceName.len > 0:
       result.sourceNames[token.text] = token.sourceName
       symbolNames[token.text] = token.sourceName
+  result.labelParameters()
   for routine in result.routines:
     routine.groupName = routine.name
     routine.sourceName = result.sourceNames.getOrDefault(routine.name, routine.name)
@@ -1689,6 +1707,7 @@ proc parseWithBase*(toks: seq[Token], base: Module, excludeName = ""): Module =
     if token.sourceName.len > 0:
       result.sourceNames[token.text] = token.sourceName
       symbolNames[token.text] = token.sourceName
+  result.labelParameters()
   for routine in result.routines:
     routine.groupName = routine.name
     routine.sourceName = result.sourceNames.getOrDefault(routine.name, routine.name)

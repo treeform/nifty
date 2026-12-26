@@ -1,0 +1,10 @@
+var units: seq[4, int]
+proc push(items: var seq[$N, $T], value: $T) =
+  units.clear()
+  if items.len < $N:
+    items.add(value)
+proc fill() =
+  push(units, 1)
+thread main() =
+  fill()
+  echo units.len

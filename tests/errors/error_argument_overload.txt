@@ -1,0 +1,1 @@
+error_argument_overload.nifty:8: 'f' is overloaded; pass its first argument by position, since that argument picks the overload

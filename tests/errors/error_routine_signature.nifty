@@ -1,0 +1,11 @@
+object Unit =
+  hp: int
+proc each(items: var seq[$N, $T], act: proc(item: var $T)) =
+  for i in 0 ..< items.len:
+    act(items[i])
+proc grow(count: var int, by: int) =
+  count = by
+thread main() =
+  var units: seq[4, Unit]
+  units.add(Unit(1))
+  each(units, grow)

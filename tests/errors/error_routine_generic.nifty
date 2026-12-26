@@ -1,0 +1,6 @@
+proc run(value: $T, act: proc(x: $T)) =
+  act(value)
+proc show(x: $T) =
+  echo x
+thread main() =
+  run(1, show)

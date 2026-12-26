@@ -821,20 +821,21 @@ proc genOrdered(g: var Gen, e: Expr): string =
         g.put rhs & " = " & tmp & ";"
       return ""
     let r = g.routines[e.sval]
-    var parts: seq[string]
-    for i, a in e.kids:
+    var parts = newSeq[string](e.kids.len)
+    for i in e.argumentOrder:
+      let a = e.kids[i]
       if r.externLib != "" and r.params[i].typ.kind in {StringType, CStringType}:
-        parts.add g.genPathOrdered(a) & ".m_data"
+        parts[i] = g.genPathOrdered(a) & ".m_data"
       elif bigRet(r.params[i].typ) and r.params[i].typ.passByPtr and
           not g.source.mode(r.params[i].binding).isBorrow:
-        parts.add "&(" & g.genOrdered(a) & ")"
+        parts[i] = "&(" & g.genOrdered(a) & ")"
       elif g.source.mode(r.params[i].binding).isBorrow and
           r.params[i].typ.passByPtr:
-        parts.add g.borrowArg(a, r.params[i].typ, true)
+        parts[i] = g.borrowArg(a, r.params[i].typ, true)
       elif a.typ != nil and a.typ.kind == ArrayType:
-        parts.add g.genPathOrdered(a)
+        parts[i] = g.genPathOrdered(a)
       else:
-        parts.add g.genOrdered(a)
+        parts[i] = g.genOrdered(a)
     let call =
       if r.externLib != "": externSym(r) & "(" & parts.join(", ") & ")"
       else: "f_" & e.sval & "(" & parts.join(", ") & ")"
@@ -927,18 +928,19 @@ proc genCallInto(g: var Gen, e: Expr, dest: string) =
       index & ", " & dest & ");"
     return
   let r = g.routines[e.sval]
-  var parts: seq[string]
-  for i, a in e.kids:
+  var parts = newSeq[string](e.kids.len)
+  for i in e.argumentOrder:
+    let a = e.kids[i]
     if bigRet(r.params[i].typ) and r.params[i].typ.passByPtr and
         not g.source.mode(r.params[i].binding).isBorrow:
-      parts.add "&(" & g.genOrdered(a) & ")"
+      parts[i] = "&(" & g.genOrdered(a) & ")"
     elif g.source.mode(r.params[i].binding).isBorrow and
         r.params[i].typ.passByPtr:
-      parts.add g.borrowArg(a, r.params[i].typ, true)
+      parts[i] = g.borrowArg(a, r.params[i].typ, true)
     elif a.typ != nil and a.typ.kind == ArrayType:
-      parts.add g.genPathOrdered(a)
+      parts[i] = g.genPathOrdered(a)
     else:
-      parts.add g.genOrdered(a)
+      parts[i] = g.genOrdered(a)
   parts.add dest
   g.put "f_" & e.sval & "(" & parts.join(", ") & ");"
 

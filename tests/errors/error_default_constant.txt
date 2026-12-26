@@ -1,0 +1,1 @@
+error_default_constant.nifty:3: a default value must be a constant

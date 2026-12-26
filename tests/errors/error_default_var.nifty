@@ -1,0 +1,5 @@
+proc bump(count: var int = 1) =
+  count = 2
+thread main() =
+  var n = 1
+  bump(n)

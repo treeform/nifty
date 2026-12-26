@@ -1,0 +1,13 @@
+var index: 0 .. 9
+proc move(value: $T) =
+  if value > 0:
+    index = 9
+proc run() =
+  var values: array[2, int]
+  if index < 2:
+    move(1)
+    values[index] = 1
+  echo values[0]
+thread main() =
+  run()
+  index = 0

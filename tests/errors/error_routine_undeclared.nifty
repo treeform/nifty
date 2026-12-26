@@ -1,0 +1,9 @@
+proc twice(act: proc()) =
+  act()
+  act()
+proc start2() =
+  twice(tick)
+proc tick() =
+  echo 1
+thread main() =
+  start2()

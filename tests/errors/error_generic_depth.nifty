@@ -1,0 +1,144 @@
+func f0(x: $T): int =
+  return f1(x)
+func f1(x: $T): int =
+  return f2(x)
+func f2(x: $T): int =
+  return f3(x)
+func f3(x: $T): int =
+  return f4(x)
+func f4(x: $T): int =
+  return f5(x)
+func f5(x: $T): int =
+  return f6(x)
+func f6(x: $T): int =
+  return f7(x)
+func f7(x: $T): int =
+  return f8(x)
+func f8(x: $T): int =
+  return f9(x)
+func f9(x: $T): int =
+  return f10(x)
+func f10(x: $T): int =
+  return f11(x)
+func f11(x: $T): int =
+  return f12(x)
+func f12(x: $T): int =
+  return f13(x)
+func f13(x: $T): int =
+  return f14(x)
+func f14(x: $T): int =
+  return f15(x)
+func f15(x: $T): int =
+  return f16(x)
+func f16(x: $T): int =
+  return f17(x)
+func f17(x: $T): int =
+  return f18(x)
+func f18(x: $T): int =
+  return f19(x)
+func f19(x: $T): int =
+  return f20(x)
+func f20(x: $T): int =
+  return f21(x)
+func f21(x: $T): int =
+  return f22(x)
+func f22(x: $T): int =
+  return f23(x)
+func f23(x: $T): int =
+  return f24(x)
+func f24(x: $T): int =
+  return f25(x)
+func f25(x: $T): int =
+  return f26(x)
+func f26(x: $T): int =
+  return f27(x)
+func f27(x: $T): int =
+  return f28(x)
+func f28(x: $T): int =
+  return f29(x)
+func f29(x: $T): int =
+  return f30(x)
+func f30(x: $T): int =
+  return f31(x)
+func f31(x: $T): int =
+  return f32(x)
+func f32(x: $T): int =
+  return f33(x)
+func f33(x: $T): int =
+  return f34(x)
+func f34(x: $T): int =
+  return f35(x)
+func f35(x: $T): int =
+  return f36(x)
+func f36(x: $T): int =
+  return f37(x)
+func f37(x: $T): int =
+  return f38(x)
+func f38(x: $T): int =
+  return f39(x)
+func f39(x: $T): int =
+  return f40(x)
+func f40(x: $T): int =
+  return f41(x)
+func f41(x: $T): int =
+  return f42(x)
+func f42(x: $T): int =
+  return f43(x)
+func f43(x: $T): int =
+  return f44(x)
+func f44(x: $T): int =
+  return f45(x)
+func f45(x: $T): int =
+  return f46(x)
+func f46(x: $T): int =
+  return f47(x)
+func f47(x: $T): int =
+  return f48(x)
+func f48(x: $T): int =
+  return f49(x)
+func f49(x: $T): int =
+  return f50(x)
+func f50(x: $T): int =
+  return f51(x)
+func f51(x: $T): int =
+  return f52(x)
+func f52(x: $T): int =
+  return f53(x)
+func f53(x: $T): int =
+  return f54(x)
+func f54(x: $T): int =
+  return f55(x)
+func f55(x: $T): int =
+  return f56(x)
+func f56(x: $T): int =
+  return f57(x)
+func f57(x: $T): int =
+  return f58(x)
+func f58(x: $T): int =
+  return f59(x)
+func f59(x: $T): int =
+  return f60(x)
+func f60(x: $T): int =
+  return f61(x)
+func f61(x: $T): int =
+  return f62(x)
+func f62(x: $T): int =
+  return f63(x)
+func f63(x: $T): int =
+  return f64(x)
+func f64(x: $T): int =
+  return f65(x)
+func f65(x: $T): int =
+  return f66(x)
+func f66(x: $T): int =
+  return f67(x)
+func f67(x: $T): int =
+  return f68(x)
+func f68(x: $T): int =
+  return f69(x)
+func f69(x: $T): int =
+  return f70(x)
+func f70(x: $T): int =
+  return 1
+thread main() =
+  echo f0(3)
