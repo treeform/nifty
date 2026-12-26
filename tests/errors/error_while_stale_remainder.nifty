@@ -1,0 +1,13 @@
+func f(first, second: 0 .. 100): int =
+  var a = first
+  var b = second
+  while b != 0:
+    let r = a % b
+    b = r
+    if a > 3:
+      a -= 1
+    b = r
+  return a
+
+thread main() =
+  echo f(3, 4)

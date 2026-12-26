@@ -1,0 +1,8 @@
+thread main() =
+  var i = 0
+  var step: 0 .. 3 = 0
+  for k in 0 ..< 3:
+    step = k
+  while i < 20:
+    i += step
+  echo i

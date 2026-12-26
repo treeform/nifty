@@ -1,0 +1,11 @@
+var g: 0 .. 100
+
+proc bump(x: var $T) =
+  if x < 100:
+    x += 1
+
+thread one() =
+  bump(g)
+
+thread two() =
+  bump(g)

@@ -1,0 +1,15 @@
+object A =
+  x: int
+object B =
+  x: int
+func w(a: A): 1 .. 3 =
+  return 1 + a.x * 0
+func w(b: B): 0 .. 0 =
+  return 0 * b.x
+
+thread main() =
+  var b: B
+  b.x = 0
+  var i = 0
+  while i < 10:
+    i += w(b)

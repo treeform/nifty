@@ -175,6 +175,9 @@ proc body(a: Analysis, statements: seq[Stmt]): Protocol =
         # A while condition is evaluated again after every iteration.
         if condition.unknown or condition.actions.len > 0:
           result.unknown = true
+        let atCap = a.body(s.elseBody)
+        if atCap.unknown or atCap.stopped or atCap.actions.len > 0:
+          result.unknown = true
       let iteration = a.body(s.body)
       if iteration.unknown or iteration.stopped or iteration.actions.len > 0:
         result.unknown = true

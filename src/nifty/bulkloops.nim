@@ -616,6 +616,7 @@ proc isGuardedLE32WordFunc(source: Module, name: string,
 proc analyzeWordScanWhileLoop*(source: Module, s: Stmt): WordScanWhilePlan =
   ## Matches stride-4 little-endian 32-bit word-comparison scan while-loops.
   if source.isNil or s.isNil or s.kind != WhileStmt or s.cond.isNil or
+      s.hi != nil or
       s.cond.kind != BinExpr or s.cond.sval notin ["<=", "<"]:
     return
   let

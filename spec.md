@@ -826,15 +826,50 @@ deterministic floats. Generics exist — see Generics above.
   read-only. Modifying the container inside is a compile error. Bounded
   containers have a static trip bound; growable containers terminate at
   their runtime length and are reported as runtime-dependent work.
-- `while cond:` — must be provably bounded. Either the compiler
-  recognizes induction — a finite-ranged local that strictly steps
-  toward a bound on every iteration (`i += 1` at the top level of the
-  body), or halves toward a zero-exit condition (`d /= 2` under
-  `while d != 0:`) — or the loop carries an explicit cap:
-  `while cond max N:`, bounded *by construction*: the loop also stops
-  after N iterations (no trap; worst case is exactly N passes). Facts
-  from the negated condition apply after the loop only when it cannot
-  exit another way (no `break`, no `max` cap).
+- `while cond:` — must be provably bounded. The compiler looks for a
+  measure that every path back to the condition moves by a proven step;
+  a path that leaves by `break` or `return` needs none, and a path that
+  ends in `continue` is checked like the end of the body. Accepted:
+  - a comparison of integers that closes: `while i < n:` with `i += 1`,
+    `while lo < hi:` moving either end, `while i < items.len:`. The
+    sides may add and subtract variables, fields, and lengths. Steps may
+    be any size with a proven positive range. One closing conjunct of an
+    `and` is enough. The far side must not change in the loop, or must
+    have a fixed maximum: `while head < pending.len:` ends even when a
+    fixed-capacity `pending` grows inside.
+  - a container that only drains: `while q.len > 0:` when every path
+    takes out more than it adds;
+  - a local whose declared range is finite and which always steps the
+    same way, whatever the condition is;
+  - halving, `x /= 2` or `x = x shr 1`, when the condition excludes 0,
+    and remainders, `r = a % b`, `b = r` while `b != 0`.
+
+  A step inside a nested loop may help but never counts as progress. A
+  call that may write a variable ends its proof. The error names the
+  variable and what stopped it.
+- `while cond max N:` — a loop without a proof needs an explicit cap.
+  **It stops early:** after N passes it ends silently even when the
+  condition is still true, and the condition is not evaluated again. `N`
+  is any int expression, evaluated once before the condition; it may not
+  change variables. A run-time `N` below 1 means no passes. Add an
+  `else:` whenever stopping early would be a mistake:
+
+  ```nim
+  while n != 0 max 60:
+    n = chain[n]
+  else:
+    echo "chain too long"
+  ```
+
+  With an `else:` the condition is evaluated before every pass and once
+  more after the Nth. The `else:` body runs only when that last answer is
+  true: not after `break`, and not when the condition became false. A
+  `break` or `continue` in it belongs to the loop around the `while`. A
+  `while` without `max` cannot have an `else:`.
+
+  Facts from the negated condition apply after the loop when it cannot
+  end another way: there is no `break`, and no `max` or a `max` with an
+  `else:` that always leaves.
 - `loop:` — infinite loop, allowed **only at the top level of a `thread`
   body**. The event/server loop; everything inside must be bounded.
   `break` is allowed.
@@ -1094,8 +1129,8 @@ with queueLock:
 3. **Overflow**: every `+ - * /` (and unary `-`) must prove its result
    fits int64. Full-range `int + int` does not compile — narrow a range
    or guard first. Ranges cannot silently wrap.
-4. **Termination**: every `while` must be provably bounded — induction
-   or an explicit `max N` cap. `loop` at the top of a thread is the only
+4. **Termination**: every `while` must be provably bounded — proven
+   progress or an explicit `max` cap. `loop` at the top of a thread is the only
    infinite control flow in the language.
 5. **Containment / presence**: `m[k]` requires proven containment;
    using a `T?` requires proven presence; `pop` requires proven
@@ -1269,7 +1304,7 @@ rangeType   = constExpr (".." | "..<") constExpr
 cap         = int | constIdent
 body        = simpleStmt NL | NL INDENT { stmt } DEDENT
 stmt        = simpleStmt NL | ifStmt | whileStmt | forStmt | loopStmt | withStmt
-whileStmt   = "while" expr ["max" constExpr] ":" body
+whileStmt   = "while" expr ["max" expr] ":" body ["else" ":" body]   (else only with max)
 forStmt     = "for" ident ["," ident] "in" (expr (".." | "..<") expr | expr) ":" body
 simpleStmt  = varDecl | assign | callStmt | commandStmt
             | "return" [expr] | "break"

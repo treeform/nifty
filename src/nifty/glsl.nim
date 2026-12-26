@@ -308,6 +308,10 @@ proc statements(b: Body, body: seq[Stmt]): bool {.discardable.} =
       b.repeats = outer
       b.emit "}"
       b.locals.del(name)
+    of WhileStmt:
+      err(st.line, "shaders have no while loops" &
+        (if st.elseBody.len > 0: " and no loop 'else:'" else: "") &
+        "; use 'for i in 0 ..< N:' with constant bounds and 'break'")
     of BreakStmt, ContinueStmt:
       if b.loops == 0: err(st.line, "expected an enclosing shader loop")
       b.emit (if st.kind == BreakStmt: "break;" else: "continue;")

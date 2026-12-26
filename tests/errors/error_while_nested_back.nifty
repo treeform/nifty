@@ -1,0 +1,8 @@
+thread main() =
+  var i = 0
+  while i < 20:
+    i += 2
+    for k in 0 ..< 3:
+      if k == 2 and i > 0:
+        i -= 1
+  echo i

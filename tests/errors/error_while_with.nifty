@@ -1,0 +1,15 @@
+object R =
+  n: int
+
+proc start(r: var R) =
+  r.n = 0
+
+proc end(r: var R) =
+  r.n = 0
+
+thread main() =
+  var r: R
+  while r.n < 10:
+    r.n += 1
+    with r:
+      echo r.n

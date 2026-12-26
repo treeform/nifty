@@ -77,7 +77,8 @@ on functions.
 | Shared state | Shared mutable globals require a common lock for reads and writes; channels synchronize themselves. Locks are acquired in declaration order, including across calls. |
 | Reuse and evaluation | Imports, constants, and checked generic specialization replace textual preprocessing. Expressions evaluate left to right, including effects. |
 
-A `max N` loop exits normally when it reaches its cap. Traversal of growable
+A `max N` loop stops silently when it reaches its cap; an `else:` after it runs
+when the condition was still true at that point. Traversal of growable
 containers depends on their runtime length. Channel progress can be proved
 for supported closed protocols; other cases are reported as **not proven**.
 The report distinguishes static bounds from runtime-dependent work and

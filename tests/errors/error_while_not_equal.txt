@@ -1,0 +1,1 @@
+error_while_not_equal.nifty:3: cannot prove this while loop terminates: '!=' only stops at one exact value; compare with '<' or '>' instead; add 'max N' to bound it (the loop then also stops after N iterations)

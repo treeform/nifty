@@ -1,0 +1,7 @@
+thread main() =
+  var q: seq[8, int]
+  q.add(1)
+  while q.len > 0:
+    let x = q.pop()
+    if x == 1:
+      q.add(1)

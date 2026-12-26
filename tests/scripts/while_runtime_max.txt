@@ -1,0 +1,13 @@
+3 6
+cap -1 passes 0
+plain 0
+cap 0 passes 0
+plain 0
+cap 1 passes 1
+plain 1
+cap 2 passes 2
+plain 2
+9
+3
+-1
+56

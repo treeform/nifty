@@ -1,0 +1,1 @@
+error_while_max_zero.nifty:4: max bound must be at least 1

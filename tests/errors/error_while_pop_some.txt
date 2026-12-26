@@ -1,0 +1,1 @@
+error_while_pop_some.nifty:5: cannot prove this while loop terminates: 'q.len' does not shrink when the 'if' at line 6 is not taken; add 'max N' to bound it (the loop then also stops after N iterations)

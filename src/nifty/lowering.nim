@@ -1518,24 +1518,44 @@ proc statement(g: var Lower, s: Stmt, initialize = true) =
     g.current = done
   of WhileStmt, LoopStmt:
     proc emitScalarWhileOrLoop(g: var Lower, s: Stmt) =
-      let ctr = if s.maxTrips > 0: g.allocate(8) else: NoValue
-      if s.maxTrips > 0: g.store(ctr, g.constant(0))
+      let
+        capped = s.maxTrips > 0 or (s.kind == WhileStmt and s.hi != nil)
+        ctr = if capped: g.allocate(8) else: NoValue
+        runtimeCap = if capped and s.maxTrips == 0: g.expression(s.hi)
+          else: NoValue
+      template belowCap(): ValueId =
+        g.compare(LessComparison, g.load(ctr),
+          (if s.maxTrips > 0: g.constant(s.maxTrips) else: runtimeCap))
+      if capped:
+        g.flushTempDrops(stmtFloor)
+        g.store(ctr, g.constant(0))
       let test = g.blockId
       let run = g.blockId
       let cont = g.blockId
       let done = g.blockId
       g.jump(test)
       g.current = test
-      if s.maxTrips > 0:
+      if capped and s.elseBody.len == 0:
         let check = g.blockId
-        g.branch(g.compare(LessComparison, g.load(ctr),
-          g.constant(s.maxTrips)), check, done)
+        g.branch(belowCap(), check, done)
         g.current = check
       if s.kind == WhileStmt:
         let condFloor = g.markDropFloor()
         let cond = g.expression(s.cond)
         g.flushTempDrops(condFloor)
-        g.branch(cond, run, done)
+        if s.elseBody.len == 0:
+          g.branch(cond, run, done)
+        else:
+          # The condition also runs at the cap: only true leads to the else.
+          let
+            check = g.blockId
+            atCap = g.blockId
+          g.branch(cond, check, done)
+          g.current = check
+          g.branch(belowCap(), run, atCap)
+          g.current = atCap
+          g.statements(s.elseBody, s.elseScope)
+          g.jump(done)
       else:
         g.jump(run)
       g.current = run
@@ -1546,7 +1566,7 @@ proc statement(g: var Lower, s: Stmt, initialize = true) =
       discard g.breaks.pop()
       g.jump(cont)
       g.current = cont
-      if s.maxTrips > 0:
+      if capped:
         g.store(ctr, g.binary(AddOp, g.load(ctr), g.constant(1)))
       g.jump(test)
       g.current = done

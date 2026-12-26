@@ -1,0 +1,64 @@
+# A cap may be a run-time value. It is evaluated once, before the condition.
+func twice(n: 0 .. 100): 0 .. 200 =
+  return n * 2
+
+proc walk(chain: seq[8, 0 .. 7], first: 0 .. 7): int =
+  var n = first
+  var steps = 0
+  while n < chain.len and chain[n] != n max chain.len + 1:
+    n = chain[n]
+    steps += 1
+  else:
+    return -1
+  return steps
+
+thread main() =
+  var items: seq[int]
+  for i in 0 ..< 3:
+    if not items.push(i):
+      echo "no memory"
+  var turns = 0
+  # Growing the container does not move the cap.
+  while items.len > 0 max items.len:
+    if not items.push(turns):
+      break
+    turns += 1
+  echo turns, " ", items.len
+
+  for cap in -1 .. 2:
+    var passes = 0
+    while passes >= 0 max cap:
+      passes += 1
+    else:
+      echo "cap ", cap, " passes ", passes
+    var plain = 0
+    while plain >= 0 max cap:
+      plain += 1
+    echo "plain ", plain
+
+  var x = 0
+  while x != -1 max twice(4) + 1:
+    x += 1
+  echo x
+
+  var chain: seq[8, 0 .. 7]
+  for i in 0 ..< 6:
+    if chain.len < 8:
+      chain.add(i / 2)
+  echo walk(chain, 5)
+  if chain.len > 0:
+    chain[0] = 5
+  echo walk(chain, 5)
+
+  # Nested, with the outer cap untouched by the inner one.
+  var total: 0 .. 1000 = 0
+  for size in 1 .. 3:
+    var left = 10
+    while left > 0 max size:
+      var inner = 0
+      while inner < 100 max left:
+        inner += 1
+      if total <= 900:
+        total += inner
+      left -= 1
+  echo total

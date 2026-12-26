@@ -1,0 +1,7 @@
+thread main() =
+  var d: 0 .. 9 = 0
+  while d == 0 max 3:
+    echo d
+  else:
+    echo "cap"
+  echo 10 / d

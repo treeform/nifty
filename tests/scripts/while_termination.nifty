@@ -1,0 +1,210 @@
+# While loops that need no `max`.
+object Reader =
+  pos: int
+  marks: int
+
+object Work =
+  queue: seq[8, int]
+  done: int
+
+func width(c: 0 .. 255): 1 .. 4 =
+  if c < 128: return 1
+  if c < 224: return 2
+  if c < 240: return 3
+  return 4
+
+func gcd(first, second: 0 .. 1000000): int =
+  var a = first
+  var b = second
+  while b != 0:
+    let r = a % b
+    a = b
+    b = r
+  return a
+
+func gcdDirect(first, second: 0 .. 1000000): int =
+  var a = first
+  var b = second
+  while b != 0:
+    let old = b
+    b = a % b
+    a = old
+  return a
+
+func digits(value: int): int =
+  var n = value
+  var count = 0
+  while n != 0:
+    n /= 10
+    count += 1
+  return count
+
+proc skip(r: var Reader, text: string[16]) =
+  while r.pos >= 0 and r.pos < text.len and text[r.pos] == ' ':
+    r.pos += 1
+    r.marks = r.pos
+
+proc drain(w: var Work): int =
+  var last = 0
+  while w.queue.len > 0:
+    last = w.queue.pop()
+    if w.done < 1000:
+      w.done += 1
+  return last
+
+func countTo(n: int): int =
+  # The number of passes is known to fit, so the counter cannot overflow.
+  var i = 0
+  var count = 0
+  while i < n:
+    i += 1
+    count += 1
+  return count
+
+thread main() =
+  # One conjunct is enough, and the bound may be a length.
+  var items: seq[8, int]
+  for i in 0 ..< 6:
+    if items.len < 8:
+      items.add(i * i)
+  var i = 0
+  while i < items.len and items[i] != 9:
+    i += 1
+  echo i
+  echo countTo(12), " ", countTo(-3)
+
+  # Every branch steps, by different amounts, and the else path leaves.
+  var at = 0
+  var passes = 0
+  while at < 20:
+    passes += 1
+    if at % 3 == 0:
+      at += 1
+    elif at % 3 == 1:
+      at += 4
+      continue
+    elif at > 100:
+      break
+    else:
+      at += 2
+  echo at, " ", passes
+
+  # Steps with a proven positive range, also through a guard.
+  var line: string[16]
+  line.add("a")
+  line.addByte(195)
+  line.addByte(169)
+  line.addByte(226)
+  line.addByte(130)
+  line.addByte(172)
+  var pos = 0
+  var chars = 0
+  while pos >= 0 and pos < line.len:
+    let size = width(line[pos])
+    pos += size
+    chars += 1
+  echo chars, " ", pos
+  var where = 0
+  while where < 50:
+    let jump = 4 - where / 10
+    if jump <= 0:
+      break
+    where += jump
+  echo where
+
+  # Down, by more than one, and two ends that meet.
+  var down = 17
+  while down > 3:
+    down -= 5
+  echo down
+  var lo = 0
+  var hi = 9
+  var swaps = 0
+  while lo < hi:
+    swaps += 1
+    if swaps % 2 == 0:
+      lo += 1
+    else:
+      hi -= 1
+  echo lo, " ", hi, " ", swaps
+
+  # Doubling, halving, shifting, remainders.
+  var size: 1 .. 4096 = 1
+  while size < 1000:
+    size *= 2
+  echo size
+  var bits: 0 .. 1000 = 1000
+  var shifts = 0
+  while bits > 1:
+    bits = bits shr 1
+    shifts += 1
+  echo bits, " ", shifts
+  echo digits(1234567), " ", digits(-9223372036854775807), " ", digits(0)
+  echo gcd(84, 36), " ", gcdDirect(1071, 462), " ", gcd(5, 0)
+
+  # Containers that only shrink, and swap removal.
+  var w: Work
+  for n in 0 ..< 5:
+    if w.queue.len < 8:
+      w.queue.add(n + 10)
+  echo drain(w), " ", w.done, " ", w.queue.len
+  i = 0
+  while i < items.len:
+    if items[i] % 2 == 1:
+      items.delete(i)
+    else:
+      i += 1
+  echo items.len, " ", i
+
+  # The queue grows inside the loop, but its capacity does not.
+  var pending: seq[16, 0 .. 100]
+  pending.add(1)
+  var head = 0
+  while head < pending.len:
+    let node = pending[head]
+    head += 1
+    if node < 6 and pending.len < 15:
+      pending.add(node * 2)
+      pending.add(node * 2 + 1)
+  echo head
+
+  var heap: seq[int]
+  for n in 0 ..< 4:
+    if not heap.push(n):
+      echo "no memory"
+  var sum = 0
+  while heap.len > 0:
+    let top = heap.pop()
+    if top >= 0 and top < 100 and sum < 1000:
+      sum += top
+  echo sum
+
+  var padded: seq[6, int]
+  padded.add(1)
+  while padded.len < 6:
+    padded.add(0)
+  echo padded.len
+
+  var r: Reader
+  skip(r, "   x  ")
+  echo r.pos, " ", r.marks
+
+  # A nested loop may only add progress. An inner cap can end the pass.
+  var n = 0
+  while n < 6:
+    for k in 0 ..< 3:
+      if k == 1 and n < 3:
+        n += 1
+    var spin = 0
+    while spin < 5 max n:
+      spin += 1
+    else:
+      n += 1
+      continue
+    n += 1
+  echo n
+
+  # A body that always leaves runs at most once.
+  while items.len > 0:
+    echo "once"
+    break

@@ -110,6 +110,7 @@ proc statement(p: var Planner, s: Stmt) =
     s.bodyScope = p.body(s.body, initial, loop = true)
   of WhileStmt, LoopStmt:
     s.bodyScope = p.body(s.body, loop = true)
+    s.elseScope = p.body(s.elseBody) # A break there leaves the outer loop.
   of IfStmt:
     for branch in s.elifs.mitems:
       p.expression(branch.cond)

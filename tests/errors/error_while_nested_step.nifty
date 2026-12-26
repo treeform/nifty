@@ -1,0 +1,8 @@
+thread main() =
+  var i = 0
+  var n: 0 .. 4 = 4
+  while i < 10:
+    for k in 1 .. n:
+      i += k
+    n = 0
+  echo i

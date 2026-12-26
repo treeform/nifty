@@ -1,0 +1,1 @@
+error_while_else_break.nifty:6: break outside a loop

@@ -1,0 +1,100 @@
+# `else:` on a capped while runs only when the cap stopped the loop while
+# its condition was still true.
+var calls: int
+
+proc again(limit: 0 .. 100): bool =
+  if calls < 1000:
+    calls += 1
+  return calls <= limit
+
+proc chainLength(chain: array[8, 0 .. 7], first: 0 .. 7): int =
+  var n = first
+  var length = 0
+  while n != 0 max 5:
+    n = chain[n]
+    length += 1
+  else:
+    return -1
+  # The else always leaves, so the condition is false here.
+  return length * 10 + 7 / (n + 1)
+
+func firstAbove(xs: array[6, 0 .. 9], floor: 0 .. 9): int =
+  var i: 0 .. 6 = 0
+  while i < 6 and xs[i] <= floor max 3:
+    i += 1
+  else:
+    return -100
+  return i
+
+thread main() =
+  # Finishes, breaks, hits the cap.
+  for stop in 0 .. 4:
+    var i: 0 .. 10 = 0
+    while i < stop max 3:
+      if stop == 2:
+        break
+      i += 1
+    else:
+      echo "capped at ", i, " of ", stop
+    echo "stop ", stop, " i ", i
+
+  # The condition runs once more after the last pass, never after a break.
+  for limit in 2 .. 5:
+    calls = 0
+    while again(limit) max 3:
+      if limit == 5 and calls == 2:
+        break
+    else:
+      echo "still true"
+    echo "limit ", limit, " calls ", calls
+  # Without an else the condition does not run at the cap.
+  calls = 0
+  while again(100) max 3:
+    echo "pass ", calls
+  echo "calls ", calls
+
+  let good = [0, 0, 1, 2, 3, 4, 5, 6]
+  let loop8 = [0, 2, 1, 0, 0, 0, 0, 0]
+  echo chainLength(good, 0), " ", chainLength(good, 5), " ",
+    chainLength(good, 6), " ", chainLength(loop8, 1)
+  echo firstAbove([1, 2, 9, 0, 0, 0], 5), " ",
+    firstAbove([1, 2, 3, 9, 0, 0], 5), " ",
+    firstAbove([1, 2, 3, 4, 9, 0], 5)
+
+  # continue still counts a pass, and break or continue in the else belong
+  # to the loop around it.
+  for outer in 0 ..< 5:
+    var odd: 0 .. 20 = 0
+    var passes = 0
+    while odd < outer * 4 max 10:
+      passes += 1
+      if passes % 2 == 0:
+        continue
+      if odd <= 18:
+        odd += 2
+    else:
+      if outer == 3:
+        echo "skip ", outer
+        continue
+      var reason: string
+      if reason.add("leave "):
+        echo reason, outer
+      break
+    echo "outer ", outer, " passes ", passes
+
+  # Owned values in the body and the else are released normally.
+  var words: seq[string]
+  while words.len < 4 max 2:
+    var word: string
+    let named = word.add("item")
+    let numbered = word.addNum(words.len)
+    if not named or not numbered:
+      break
+    if not words.push(word):
+      break
+  else:
+    var note: string
+    if note.add("only two"):
+      echo note
+  for word in words:
+    echo word

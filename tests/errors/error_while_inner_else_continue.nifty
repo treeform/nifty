@@ -1,0 +1,9 @@
+thread main() =
+  var i = 0
+  while i < 10:
+    var k = 0
+    while k < 100 max 5:
+      k += 1
+    else:
+      continue
+    i += 1
