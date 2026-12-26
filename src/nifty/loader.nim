@@ -789,10 +789,16 @@ proc rewrite(ld: Loader, module: SourceModule): seq[Token] =
           while p < finish and tokens[p].text != "=":
             typePositions.incl p
             inc p
+        var mark = index + 2
+        while mark < finish and tokens[mark].text != "=": inc mark
+        if tokens.at(mark + 1, "var") or tokens.at(mark + 1, "let"):
+          grammar.incl mark + 1
     elif bodyDepth >= 0 and word == "for":
       var p = index + 1
       while p < finish and tokens[p].text != "in":
-        if tokens[p].kind == IdentToken:
+        if tokens[p].text == "var":
+          grammar.incl p
+        elif tokens[p].kind == IdentToken:
           checkLocal(tokens[p].text, tokens[p].line)
           forced[p] = localName(tokens[p].text)
           pending.incl tokens[p].text

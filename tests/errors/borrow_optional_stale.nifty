@@ -1,0 +1,17 @@
+object Order =
+  cost: 0 .. 100
+object Unit =
+  hp: 0 .. 100
+  orders: seq[4, Order]
+object Squad =
+  units: seq[8, Unit]
+thread main() =
+  var s: array[3, int?]
+  s[1] = 5
+  for i in 0 ..< 3:
+    var one = var s[i]
+    if one.ok:
+      s[2] = none
+      let v = one + 1
+      echo v
+      one = none

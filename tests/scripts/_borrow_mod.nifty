@@ -1,0 +1,12 @@
+object Bot =
+  hp: 0 .. 100
+proc heal(bots: var seq[$N, Bot]) =
+  for i, var bot in bots:
+    bot.hp = 50
+    if i > 0 and bots.len > 0:
+      var first = var bots[0]
+      first.hp = 9
+proc getArmor(bot: Bot): int =
+  return bot.hp + 1
+proc setArmor(bot: var Bot, v: 0 .. 100) =
+  bot.hp = v

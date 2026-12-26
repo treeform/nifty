@@ -1,0 +1,1 @@
+error_borrow_generic_forward.nifty:17: cannot pass global 'units' as a var argument to 'outer__Unit': it also accesses 'units' directly, and writes through the parameter would make its facts lie (aliasing)

@@ -2375,7 +2375,8 @@ proc lowerNative*(checked: Module, filename = "",
     g.routines[r.name] = i + 1
     g.plan.module.functions.add(IrFunction(name: r.name,
       signature: signature, failureMode: NoFailCall,
-      directOnly: r.kind != ThreadRoutine and r.externLib == ""))
+      directOnly: r.kind != ThreadRoutine and r.externLib == "",
+      exclusiveReferences: r.aliases.len == 0))
   g.argumentTypes = newSeq[int32](g.plan.module.functions.len)
   for i, r in source.routines:
     var

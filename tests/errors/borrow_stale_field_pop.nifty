@@ -1,0 +1,12 @@
+object G =
+  xs: seq[8, int]
+thread main() =
+  var g: G
+  if g.xs.len < 8:
+    g.xs.add(1)
+  let i = g.xs.len - 1
+  if i >= 0:
+    if i < g.xs.len:
+      if g.xs.len > 0:
+        discard g.xs.pop()
+        echo g.xs[i]

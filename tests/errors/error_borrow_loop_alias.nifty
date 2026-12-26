@@ -1,0 +1,11 @@
+object Unit =
+  hp: 0 .. 100
+  slot: 0 .. 100
+var units: array[4, Unit]
+var items: seq[8, int]
+proc reset() = units[0].hp = 0
+proc spin(u: var Unit) =
+  while u.hp < 100:
+    u.hp += 1
+    reset()
+thread main() = spin(units[0])

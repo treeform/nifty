@@ -909,7 +909,7 @@ Exclusivity applies to every `var` parameter, including scalars and fixed
 arrays. Read-only fixed arrays also participate in borrow conflict checks.
 Overlapping arguments are rejected when either permits mutation, including
 passing a container alongside a reference to one of its elements. Calls
-cannot bypass a borrow through a global alias, and borrowed references
+cannot bypass a borrow of owned storage through a global alias, and borrowed references
 cannot escape into stored values. Iteration cannot mutate its source;
 an iteration element containing owned storage is borrowed through a
 read-only pointer.
@@ -1085,9 +1085,24 @@ Generics exist — see Generics above.
 - `for x in c:` — iterate a seq, string, set, or queue; `for k, v in m:`
   (or `for k in m:`) iterates a map. Loop variables are immutable
   copies, except elements containing owned storage, which are borrowed
-  read-only. Modifying the container inside is a compile error. Bounded
+  read-only. Modifying the container inside is a compile error. An
+  indexed loop names elements instead of copying them:
+  `for i, x in xs:` over an array, seq, or string gives `i` its proven
+  index range and reads `x` in place, `for var x in xs:` changes the
+  elements, and `for i, var x in xs:` does both. Bounded
   containers have a static trip bound; growable containers terminate at
   their runtime length and are reported as runtime-dependent work.
+- `var unit = var units[i]` — a second name for one element or field, until
+  its block ends. The index is evaluated once, no copy is made, and
+  `unit.hp -= 1` changes the array. `let unit = let units[i]` is the
+  read-only form. The name is a place, not a pointer value: it cannot be
+  stored or returned, and proofs work through it as through `units[i]`.
+  While it lives, nothing may change the length of a sequence it goes
+  through, directly or in a called routine, and `units[i]` itself must be
+  written `unit`. Other indexes stay usable; one that may be the same
+  element drops the proofs its write can affect. A `var` name (or loop
+  `var`) that never changes anything is an error. Map entries and queue
+  elements have no fixed place and cannot be named.
 - `while cond:` — must be provably bounded. The compiler looks for a
   measure that every path back to the condition moves by a proven step;
   a path that leaves by `break` or `return` needs none, and a path that
@@ -1356,13 +1371,17 @@ variable as a `var` argument, using it as a `with` target, mutating it
 through a method, calling a routine that may write it (including a
 `with` block's `start`/`end`), releasing the lock that protected it, or
 entering a loop whose body modifies it (the loop condition re-proves
-what it can on every entry). Ordinary `var` parameters conservatively use
+what it can on every entry). A write reaches its own place, everything
+inside it, and every index that may be equal; the containers around it and
+their lengths keep their facts. Ordinary `var` parameters conservatively use
 their declared ranges rather than carrying flow facts. Exclusive borrows
 of owned storage support the facts needed for growable access. Aliasing
-itself is restricted: a global
+itself is restricted: a whole global
 cannot be passed as a `var` argument to a routine that also touches that global
-directly, and a `var` param cannot be forwarded toward a routine
-touching a type-compatible global.
+directly. One element or field of it can, when its type has no unions or
+owned storage and the routine never changes the length of a sequence the
+element lives in. The routine is then checked knowing both names, so a write
+through either drops the facts of the other.
 All mutable parameters reject overlapping borrows, including aliases
 introduced by argument evaluation. For owned storage, this also prevents
 accessing an element while another argument reallocates its container.
@@ -1598,8 +1617,10 @@ caseStmt    = "case" expr NL { "of" labels ":" body } ["else" ":" body]
 labels      = label { "," label }
 label       = constExpr [(".." | "..<") constExpr]
 whileStmt   = "while" expr ["max" expr] ":" body ["else" ":" body]   (else only with max)
-forStmt     = "for" ident ["," ident] "in" (expr (".." | "..<") expr | expr) ":" body
-simpleStmt  = varDecl | assign | callStmt | commandStmt
+forStmt     = "for" forNames "in" (expr (".." | "..<") expr | expr) ":" body
+forNames    = ["var"] ident | ident "," ["var"] ident
+borrowDecl  = "var" ident "=" "var" expr | "let" ident "=" "let" expr
+simpleStmt  = varDecl | borrowDecl | assign | callStmt | commandStmt
             | "return" [expr] | "break"
             | "echo" expr { "," expr } | "discard" expr
 commandStmt = ident expr { "," expr }   (next token starts an argument)

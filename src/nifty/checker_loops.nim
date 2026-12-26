@@ -30,6 +30,7 @@ type
     measure: LoopMeasure
     terms: seq[LoopTerm]
     changed: HashSet[string]   # Every root the loop may write.
+    shared: HashSet[string]    # Roots it may also write through another name.
     lets: Table[string, Fact]  # Values of the body's own lets.
     nested: int
     least: int64               # The shortest way back to the condition.
@@ -379,6 +380,12 @@ proc runBody(c: Ctx, p: var LoopProof, path: var LoopPath, body: seq[Stmt]) =
 proc follow(c: Ctx, p: var LoopProof, s: Stmt): bool =
   ## Does every path back to the condition make progress?
   p.least = IntHigh
+  for term in p.terms:
+    if term.place[0] in p.shared:
+      p.reason = "'" & termName(term) & "' may change through another name " &
+        "of the same storage"
+      p.wild = true
+      return false
   var path: LoopPath
   c.runExprs(p, path, s.line, [s.cond])
   if p.reason == "" and path.moved < 0:
@@ -623,6 +630,11 @@ proc proveWhile(c: var Ctx, s: Stmt, entry: Table[string, Fact],
   ## that are true at every evaluation of the condition.
   var base = LoopProof(stage: stage, changed: assigned)
   c.collectAssignedExpr(s.cond, base.changed)
+  if c.cur.aliases.len > 0:
+    for name in c.withOtherNames(base.changed):
+      for other in c.otherNames(name):
+        if other in base.changed: base.shared.incl name
+    base.changed = c.withOtherNames(base.changed)
   block once:
     var p = base
     if c.follow(p, s) and p.least == IntHigh:

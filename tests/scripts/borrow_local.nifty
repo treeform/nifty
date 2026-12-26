@@ -1,0 +1,114 @@
+# var x = var place names one element or field; the index runs once.
+object Order =
+  cost: 0 .. 100
+object Spot =
+  x, y: 0 .. 500
+object Unit =
+  hp: 0 .. 1000
+  pos: Spot
+  target: 0 .. 9?
+  orders: seq[4, Order]
+object Squad =
+  units: seq[8, Unit]
+object Circle =
+  radius: 1 .. 9
+object Square =
+  side: 20 .. 90
+type Shape = Circle or Square
+
+var calls: 0 .. 100
+
+proc next(): 0 .. 1 =
+  if calls < 100:
+    calls += 1
+  if calls > 1:
+    return 0
+  return 1
+
+func reach(unit: Unit): int =
+  return unit.pos.x + 1
+
+proc wound(unit: var Unit, by: 0 .. 100) =
+  if unit.hp > by:
+    unit.hp -= by
+  else:
+    unit.hp = 0
+
+proc shrink(shape: var Shape) =
+  if type(shape) == Square:
+    shape = Circle(3)
+
+thread main() =
+  var squads: array[2, Squad]
+  for var squad in squads:
+    for i in 0 ..< 3:
+      if squad.units.len < 8:
+        squad.units.add(Unit(hp: 10 + i))
+  # next() runs once although unit is used many times.
+  let pick = next()
+  if squads[pick].units.len > 2:
+    var unit = var squads[pick].units[2]
+    if unit.hp < 900:
+      unit.hp += 100
+    unit.pos.x = 30
+    wound(unit, 7)
+    unit.wound(1)
+    echo unit.hp, " ", unit.reach()
+    if unit.hp > 0:
+      unit.hp -= 1
+    var spot = var unit.pos
+    if spot.x < 400:
+      spot.y = spot.x + 4
+    echo spot.y
+    unit.target = 5
+    if unit.target.ok:
+      var target = var unit.target
+      if target < 9:
+        target += 1
+      echo target
+      target = none
+    echo unit.target.or(-1)
+    # Changing an inner queue keeps the proof about the outer one.
+    if unit.orders.len < 4:
+      unit.orders.add(Order(9))
+    if unit.orders.len > 0:
+      let order = unit.orders.pop()
+      echo order.cost
+    unit.hp = 1
+  echo calls
+
+  var i: 0 .. 3 = 1
+  var levels: array[4, 0 .. 9]
+  if levels[i] == 0:
+    # A moving index does not move the name; proofs follow the element.
+    var level = var levels[i]
+    i = 3
+    level += 9
+    levels[i] = 4
+    echo levels[1], " ", levels[3], " ", level
+
+  var shapes: array[3, Shape]
+  shapes[1] = Square(30)
+  for j in 0 ..< 3:
+    var shape = var shapes[j]
+    if type(shape) == Square:
+      if shape.side < 90:
+        shape.side += 1
+      echo shape.side
+      shrink(shape)
+    if type(shape) == Circle:
+      if shape.radius < 9:
+        shape.radius += 1
+      echo shape.radius
+  let last = let shapes[2]
+  if type(last) == Circle:
+    echo last.radius
+
+  # The order fact survives popping a queue inside another element.
+  let side = pick
+  for j in 0 ..< 6:
+    if j < squads[side].units.len:
+      if squads[side].units[j].orders.push(Order(j)):
+        if squads[side].units[j].orders.len > 0:
+          discard squads[side].units[j].orders.pop()
+      echo squads[side].units[j].hp

@@ -1,0 +1,11 @@
+object Game =
+  limit: 0 .. 9
+thread main() =
+  var game: Game
+  game.limit = 9
+  for i in 0 ..< game.limit:
+    let left = game.limit - i
+    game.limit = 0
+    var xs: array[10, int]
+    xs[left] = i
+    echo xs[left]

@@ -1,0 +1,14 @@
+object Unit =
+  d: int
+func pick(n: int): 0 .. 1 =
+  if n > 1:
+    return 1
+  return 0
+thread main() =
+  var xs: array[2, Unit]
+  xs[0].d = 5
+  let i = pick(0)
+  let j = pick(1)
+  if xs[i].d != 0:
+    xs[j].d = 0
+    echo 10 / xs[i].d

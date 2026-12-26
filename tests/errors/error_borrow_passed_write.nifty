@@ -1,0 +1,13 @@
+object Unit =
+  hp: 0 .. 100
+  slot: 0 .. 100
+var units: array[4, Unit]
+var items: seq[8, int]
+proc zero() = units[0].hp = 0
+proc twice(n: $T, act: proc()) =
+  if n > 0: act()
+proc go() =
+  if units[0].hp > 0:
+    twice(1, zero)
+    units[1].hp = 100 / units[0].hp
+thread main() = go()

@@ -1,0 +1,55 @@
+object Unit =
+  hp: 0 .. 100
+  slot: 0 .. 100
+var units: array[4, Unit]
+var items: seq[8, int]
+proc touchAll() =
+  units[0].slot = 1
+  items.clear()
+enum Side =
+  Red
+  Blue
+object Man =
+  side: Side
+  hp: 0 .. 9
+var men: array[Side, Man]
+
+proc heal(u: var Unit, by: 0 .. 50 = 5) =
+  u.hp = min(u.hp + by, 100)
+proc each(all: var array[$N, $T], act: proc(item: var $T)) =
+  for var x in all: act(x)
+proc up(u: var Unit) =
+  heal(u)
+proc enlist(side: Side) =
+  var m = var men[side]
+  m.side = side
+  case m.side
+  of Red: m.hp = 3
+  of Blue: m.hp = 2 + m.hp / 2
+
+proc drills() =
+  var u = var units[1]
+  var n = 9
+  while n != 0 max 3:
+    u.hp = 7
+    if n > 0: n -= 1
+  else:
+    u.slot = 44
+
+proc copies() =
+  var u = var units[2]
+  u.hp = 33
+  var data: string[20]
+  var at = 0
+  var other = var units[3]
+  if data.pack(u) and data.unpack(at, other): echo "copied ", other.hp
+
+thread main() =
+  touchAll()
+  each(units, up)
+  heal(by: 9, u: units[0])
+  drills()
+  copies()
+  for side in Side: enlist(side)
+  for i, u in units: echo i, " ", u.hp, " ", u.slot
+  for m in men: echo m.side, " ", m.hp

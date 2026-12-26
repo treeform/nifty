@@ -139,6 +139,9 @@ type
     failureMode*: IrFailureMode
     directOnly*: bool
     ## Identifies private source procedures with no first-class function value.
+    exclusiveReferences*: bool
+    ## No borrowed parameter names part of a global this procedure also uses.
+    ## A pass that loses this only gives up optimizations.
     signature*: IrSignature
     values*: seq[IrValue]
     blocks*: seq[IrBlock]

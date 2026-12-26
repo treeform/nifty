@@ -42,6 +42,7 @@ proc hashIrFunction*(module: ir.IrModule, index: int): uint64 =
   result.mix(uint64(module.pointerBytes))
   result.mix(if index == 0: 1'u64 else: 0'u64)
   result.mix(if fn.directOnly: 1'u64 else: 0'u64)
+  result.mix(if fn.exclusiveReferences: 1'u64 else: 0'u64)
   result.mixSig(fn.signature)
   result.mix(uint64(fn.values.len))
   for v in fn.values:

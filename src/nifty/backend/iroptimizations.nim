@@ -126,7 +126,8 @@ proc compact(function: var IrFunction, aliases: seq[ValueId]) =
     mapping = newSeq[ValueId](old.values.len)
     blocks = newSeq[int](old.blocks.len)
     rebuilt = IrFunction(name: old.name, signature: old.signature,
-      failureMode: old.failureMode, directOnly: old.directOnly, slots: old.slots)
+      failureMode: old.failureMode, directOnly: old.directOnly,
+      exclusiveReferences: old.exclusiveReferences, slots: old.slots)
   while pending.len > 0:
     let owner = pending.pop()
     if reachable[owner]:
@@ -766,7 +767,8 @@ proc removeDead(function: var IrFunction, removableLoads: seq[bool] = @[]) =
     mapping = newSeq[ValueId](old.values.len)
     blockMapping = newSeq[int](old.blocks.len)
     rebuilt = IrFunction(name: old.name, signature: old.signature,
-      failureMode: old.failureMode, directOnly: old.directOnly, slots: old.slots)
+      failureMode: old.failureMode, directOnly: old.directOnly,
+      exclusiveReferences: old.exclusiveReferences, slots: old.slots)
   proc define(span: Span, filter: bool): Span =
     ## Rebuilds contiguous result spans with compact virtual register IDs.
     result.first = int32(rebuilt.values.len)

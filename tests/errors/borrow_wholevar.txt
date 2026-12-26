@@ -1,0 +1,1 @@
+borrow_wholevar.nifty:10: 'a' already has a name; borrow one of its fields or elements

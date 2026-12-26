@@ -778,8 +778,11 @@ proc checkForChanges*(hot: HotProgram): ReloadStats =
               break
 
       if not needsFull:
-        result.recompiledDefs = hot.incrementalRecompile(newSnaps, dirtyConsts, affectedRoutines)
-        return
+        try:
+          result.recompiledDefs = hot.incrementalRecompile(newSnaps, dirtyConsts, affectedRoutines)
+          return
+        except StaleCheckError:
+          discard # Untouched callers relied on the old effects: check them all.
 
     # Structural fallback (imports/types/globals/added or removed defs):
     # still reuses cached sources for untouched files AND native codegen cache for untouched IR!

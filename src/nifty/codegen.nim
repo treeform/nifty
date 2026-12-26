@@ -343,9 +343,11 @@ proc genExpr(g: var Gen, e: Expr): string =
       cBase(e.kids[0].typ) & "_at(&" & g.genExpr(e.kids[0]) & ", " &
         g.genExpr(e.kids[1]) & ")"
     elif e.kids[0].typ != nil and e.kids[0].typ.kind in {SeqType, StringType}:
-      g.genExpr(e.kids[0]) & ".m_data[" & g.genExpr(e.kids[1]) & "]"
+      g.genExpr(e.kids[0]) & ".m_data[" & g.genExpr(e.kids[1]) & "]" &
+        (if e.unwrapOpt: ".m_val" else: "")
     else:
-      g.genExpr(e.kids[0]) & "[" & g.genExpr(e.kids[1]) & "]"
+      g.genExpr(e.kids[0]) & "[" & g.genExpr(e.kids[1]) & "]" &
+        (if e.unwrapOpt: ".m_val" else: "")
   of CallExpr:
     if e.sval == "float32":
       return "((float)(" & g.genExpr(e.kids[0]) & "))"
@@ -517,10 +519,11 @@ proc genPathOrdered(g: var Gen, e: Expr): string =
   of IndexExpr:
     let base = g.genPathOrdered(e.kids[0])
     let idx = g.genOrdered(e.kids[1])
+    let payload = if e.unwrapOpt: ".m_val" else: ""
     if e.kids[0].typ != nil and e.kids[0].typ.kind in {SeqType, StringType}:
-      base & ".m_data[" & idx & "]"
+      base & ".m_data[" & idx & "]" & payload
     else:
-      base & "[" & idx & "]"
+      base & "[" & idx & "]" & payload
   else:
     if g.hasEffects(e): g.genOrdered(e) else: g.genExpr(e)
 
@@ -2722,7 +2725,9 @@ proc generatePass(m: Module, src: string,
       var ps: seq[string]
       for pm in r.params:
         if m.mode(pm.binding) == MutBorrowMode and pm.typ.passByPtr:
-          ps.add cBase(pm.typ) & " * restrict p_" & pm.name
+          # Parameters that may also name part of a global stay unrestricted.
+          ps.add cBase(pm.typ) &
+            (if pm.name in r.aliases: " * p_" else: " * restrict p_") & pm.name
         elif m.mode(pm.binding) == ReadBorrowMode and pm.typ.passByPtr:
           ps.add "const " & cBase(pm.typ) & " *p_" & pm.name
         elif bigRet(pm.typ) and pm.typ.passByPtr:

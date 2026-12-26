@@ -1,0 +1,14 @@
+object Order =
+  cost: 0 .. 100
+object Unit =
+  hp: 0 .. 100
+  orders: seq[4, Order]
+object Squad =
+  units: seq[8, Unit]
+thread main() =
+  var squads: array[2, Squad]
+  if squads[1].units.push(Unit(hp: 4)):
+    if squads[1].units.len > 0:
+      var unit = var squads[1].units[0]
+      squads[1] = Squad()
+      unit.hp = 1

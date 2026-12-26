@@ -1,0 +1,17 @@
+object Unit =
+  hp: 0 .. 100
+  slot: 0 .. 100
+var units: array[4, Unit]
+var items: seq[8, int]
+proc touchAll() =
+  units[0].slot = 1
+  items.clear()
+proc inner(u: var Unit) =
+  if u.hp > 0:
+    units[0].hp = 0
+    u.slot = 100 / u.hp
+proc outer(u: var $T) =
+  inner(u)
+thread main() =
+  touchAll()
+  outer(units[0])

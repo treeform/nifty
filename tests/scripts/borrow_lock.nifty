@@ -1,0 +1,36 @@
+# A borrow of a shared global lives inside the block that holds its lock.
+object Unit =
+  hp: 0 .. 100000
+var units: seq[4, Unit]
+var guard: Lock
+var done: 0 .. 4
+
+proc bump(unit: var Unit) =
+  if unit.hp < 100000:
+    unit.hp += 1
+
+proc grow() =
+  # Every caller holds the lock, so the loop needs none of its own.
+  for var unit in units:
+    bump(unit)
+
+thread 3 worker() =
+  for i in 0 ..< 200:
+    let slot = i % 4
+    with guard:
+      if units.len < 4:
+        units.add(Unit())
+      if slot < units.len:
+        var unit = var units[slot]
+        if unit.hp < 100000:
+          unit.hp += 1
+      grow()
+  with guard:
+    if done < 4:
+      done += 1
+    if done == 3:
+      var total = 0
+      for unit in units:
+        if unit.hp > 600:
+          total += 1
+      echo units.len, " ", total

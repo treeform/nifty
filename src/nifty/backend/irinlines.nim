@@ -117,6 +117,8 @@ proc inlineCall(function: var IrFunction, owner, index: int,
     firstSlot = original.slots.len
   var rewritten = IrFunction(name: original.name,
     failureMode: original.failureMode, directOnly: original.directOnly,
+    exclusiveReferences: original.exclusiveReferences and
+      callee.exclusiveReferences,
     signature: original.signature, values: original.values,
     slots: original.slots)
   rewritten.slots.add(callee.slots)

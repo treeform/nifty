@@ -1,0 +1,1 @@
+borrow_optional_stale.nifty:15: cannot use 'one' before proving it has a value; test with '.ok' first (or use .or(fallback))

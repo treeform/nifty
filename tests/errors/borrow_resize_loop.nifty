@@ -1,0 +1,13 @@
+object Order =
+  cost: 0 .. 100
+object Unit =
+  hp: 0 .. 100
+  orders: seq[4, Order]
+object Squad =
+  units: seq[8, Unit]
+thread main() =
+  var units: seq[Unit]
+  discard units.push(Unit(hp: 4))
+  for var unit in units:
+    unit.hp = 1
+    discard units.push(Unit(hp: 3))

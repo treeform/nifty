@@ -1,0 +1,2 @@
+error_borrow_loop_limit.nifty:8: cannot prove this while loop terminates: 'u.hp' may change through another name of the same storage; add 'max N' to bound it (the loop then also stops after N iterations)
+  'u' may name 'units[0]' (a caller passes it), so a write through either name drops proofs about the other

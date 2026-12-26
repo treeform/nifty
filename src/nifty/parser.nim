@@ -977,11 +977,21 @@ proc parseSimpleStmt(p: var Parser): Stmt =
     if p.atOp(":"):
       discard p.next
       typ = p.parseType()
+    var borrow: Borrow
     if p.atOp("="):
       discard p.next
+      if p.atIdent("var") or p.atIdent("let"):
+        # var x = var xs[i]: x names the element instead of copying it.
+        let mark = p.next.text
+        if mark != t.text:
+          err(t.line, "write '" & mark & " " & name & " = " & mark &
+            " ...': both sides of a borrow use the same word")
+        if typ != nil:
+          err(t.line, "a borrowed name takes its type from the element")
+        borrow = Borrow(name: name, line: t.line, mutable: mark == "var")
       init = p.parseExpr()
     Stmt(kind: (if t.text == "let": LetStmt else: VarStmt), line: t.line,
-      name: name, typ: typ, init: init)
+      name: name, typ: typ, init: init, borrow: borrow)
   of "return":
     discard p.next
     var val: Expr = nil
@@ -1145,6 +1155,10 @@ proc parseStmt(p: var Parser): Stmt =
       result.elseBody = p.parseBody()
   of "for":
     discard p.next
+    var borrow: Borrow
+    if p.atIdent("var"):
+      discard p.next
+      borrow = Borrow(line: t.line, mutable: true, loop: true)
     var vname = p.expectIdent()
     if vname == "_":
       vname = "__discard_" & $p.synthN
@@ -1152,6 +1166,11 @@ proc parseStmt(p: var Parser): Stmt =
     var vname2 = ""
     if p.atOp(","):
       discard p.next
+      if borrow != nil:
+        err(t.line, "an index cannot change; write 'for " & vname & ", var x in ...'")
+      if p.atIdent("var"):
+        discard p.next
+        borrow = Borrow(line: t.line, mutable: true, loop: true)
       vname2 = p.expectIdent()
       if vname2 == "_":
         vname2 = "__discard_" & $p.synthN
@@ -1186,6 +1205,11 @@ proc parseStmt(p: var Parser): Stmt =
     else:
       err(p.peek.line, "expected '..', '..<', 'downto' (a range) or ':' (iterate a " &
         "seq/string) in for loop")
+    if borrow != nil:
+      if result.kind != ForEachStmt or desugarArr != nil:
+        err(t.line, "for var changes elements in place; iterate a variable")
+      borrow.name = if vname2 != "": vname2 else: vname
+      result.borrow = borrow
     p.expectOp(":")
     result.body = p.parseBody()
     if desugarArr != nil:

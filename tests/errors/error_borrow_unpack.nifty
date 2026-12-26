@@ -1,0 +1,14 @@
+object Unit =
+  hp: 0 .. 100
+  slot: 0 .. 100
+var units: array[4, Unit]
+var items: seq[8, int]
+proc go(data: string[8]) =
+  var at = 0
+  if units[0].hp > 0:
+    for i in 0 ..< 2:
+      units[1].hp = 100 / units[0].hp
+      discard unpack(data, at, units[0].hp)
+thread main() =
+  let d: string[8] = "a"
+  go(d)

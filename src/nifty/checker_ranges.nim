@@ -67,6 +67,7 @@ proc callBounds(c: Ctx, e: Expr, name = ""): seq[Expr] =
   var touched: HashSet[string]
   c.collectAssignedExpr(e, touched)
   touched.incl name
+  touched = c.withOtherNames(touched)
   for bound in upperBounds(e):
     var stable = true
     for changed in touched:

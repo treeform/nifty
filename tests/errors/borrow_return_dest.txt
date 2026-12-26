@@ -1,0 +1,1 @@
+borrow_return_dest.nifty:16: cannot assign 'make(...)' straight into 'pool': its argument 'b' may name the same storage; store to a local first

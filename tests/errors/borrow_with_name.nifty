@@ -1,0 +1,16 @@
+object Order =
+  cost: 0 .. 100
+object Unit =
+  hp: 0 .. 100
+  orders: seq[4, Order]
+object Squad =
+  units: seq[8, Unit]
+proc start(x: var Unit) =
+  x.hp = 1
+proc end(x: var Unit) =
+  x.hp = 0
+thread main() =
+  var units: array[4, Unit]
+  var unit = var units[0]
+  with unit:
+    unit.hp = 2

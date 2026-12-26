@@ -1,0 +1,1 @@
+borrow_stale_generic.nifty:8: cannot prove 'd' is not zero here; guard the division with 'if d != 0:'

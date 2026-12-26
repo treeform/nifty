@@ -1,0 +1,19 @@
+object Unit =
+  hp: 0 .. 100
+  slot: 0 .. 100
+var units: array[4, Unit]
+var items: seq[8, int]
+proc wipe(): 0 .. 7 =
+  items.clear()
+  return 5
+object Box =
+  list: seq[8, int]
+var boxes: array[2, Box]
+proc drop(): 0 .. 7 =
+  boxes[0].list.clear()
+  return 5
+proc go(b: var Box) =
+  if b.list.len > 0:
+    let i = min(drop(), b.list.len - 1)
+    if i >= 0: b.list[i] = 3
+thread main() = go(boxes[0])

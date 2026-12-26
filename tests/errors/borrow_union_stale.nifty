@@ -1,0 +1,20 @@
+object Order =
+  cost: 0 .. 100
+object Unit =
+  hp: 0 .. 100
+  orders: seq[4, Order]
+object Squad =
+  units: seq[8, Unit]
+object A =
+  x: 1 .. 9
+object B =
+  y: 20 .. 90
+type S = A or B
+thread main() =
+  var s: array[3, S]
+  s[1] = B(30)
+  for i in 0 ..< 3:
+    var one = var s[i]
+    if type(one) == A:
+      s[2] = B(20)
+      one.x = 3

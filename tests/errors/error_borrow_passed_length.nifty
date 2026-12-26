@@ -1,0 +1,14 @@
+object Unit =
+  hp: 0 .. 100
+  slot: 0 .. 100
+var units: array[4, Unit]
+var items: seq[8, int]
+proc wipe() = items.clear()
+proc twice(n: $T, act: proc()) =
+  if n > 0: act()
+proc go() =
+  if items.len > 2:
+    var x = var items[2]
+    twice(1, wipe)
+    x = 5
+thread main() = go()

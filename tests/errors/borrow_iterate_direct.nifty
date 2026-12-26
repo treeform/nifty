@@ -1,0 +1,12 @@
+object Order =
+  cost: 0 .. 100
+object Unit =
+  hp: 0 .. 100
+  orders: seq[4, Order]
+object Squad =
+  units: seq[8, Unit]
+thread main() =
+  var units: array[4, Unit]
+  for unit in units:
+    units[0].hp = 2
+    echo unit.hp

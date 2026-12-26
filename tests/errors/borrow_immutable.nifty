@@ -1,0 +1,13 @@
+object Order =
+  cost: 0 .. 100
+object Unit =
+  hp: 0 .. 100
+  orders: seq[4, Order]
+object Squad =
+  units: seq[8, Unit]
+proc show(units: array[4, Unit]) =
+  for var unit in units:
+    unit.hp = 1
+thread main() =
+  let units: array[4, Unit] = [Unit(), Unit(), Unit(), Unit()]
+  show(units)

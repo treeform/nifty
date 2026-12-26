@@ -1,0 +1,13 @@
+object Unit =
+  hp: 0 .. 100
+  slot: 0 .. 100
+var units: array[4, Unit]
+var items: seq[8, int]
+proc zap(n: int, target: var 0 .. 100) =
+  if n > 0: target = 0
+proc go() =
+  if units[0].hp > 0:
+    for i in 0 ..< 2:
+      units[1].hp = 100 / units[0].hp
+      zap(target: units[0].hp, n: 1)
+thread main() = go()
