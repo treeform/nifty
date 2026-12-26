@@ -27,6 +27,7 @@ type
     isBorrowLocal: bool
   Ctx = object
     module: Module
+    errors: ErrorList          # found so far; checking goes on past them
     namedTypes: Table[string, Typ]
     consts: Table[string, int64]
     globals: Table[string, Typ]
@@ -2877,7 +2878,7 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
             "; convert explicitly (float64(x), float32(x), or x.toInt)")
         case e.sval
         of "+", "-", "*", "/":
-          e.checkNumericUpdate(true)
+          c.errors.attempt: e.checkNumericUpdate(true)
           # IEEE never traps: x / 0.0 is inf, overflow is inf, 0.0 / 0.0
           # is NaN - all values, no exits. Floats carry no proofs.
           e.typ = fa
@@ -2896,7 +2897,7 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
           return e.typ
         if a.kind != IntType or b.kind != IntType:
           err(e.line, "'" & e.sval & "' needs int operands, got " & $a & " and " & $b)
-        e.checkNumericUpdate(true)
+        c.errors.attempt: e.checkNumericUpdate(true)
         let af = exprFact(e.kids[0])
         let bf = exprFact(e.kids[1])
         case e.sval
@@ -5233,7 +5234,7 @@ proc narrowTarget(u: Stmt, name: string): string =
   else:
     ""
 
-proc checkSmallestScope(body: seq[Stmt]) =
+proc checkSmallestScope(c: Ctx, body: seq[Stmt]) =
   ## A local declared wider than its use must move in. Only literal or
   ## missing initializers are considered: their evaluation is timing-
   ## independent, so moving the declaration provably changes nothing.
@@ -5248,11 +5249,11 @@ proc checkSmallestScope(body: seq[Stmt]) =
       if users.len == 1:
         let msg = narrowTarget(body[users[0]], s.name)
         if msg != "":
-          err(s.line, msg)
-    checkSmallestScope(s.body)
+          c.errors.note(s.line, msg)
+    c.checkSmallestScope(s.body)
     for br in s.elifs:
-      checkSmallestScope(br.body)
-    checkSmallestScope(s.elseBody)
+      c.checkSmallestScope(br.body)
+    c.checkSmallestScope(s.elseBody)
 
 proc checkRoutine(c: var Ctx, r: Routine) =
   if r.ret != nil and r.ret.kind == CStringType:
@@ -5313,12 +5314,12 @@ proc checkRoutine(c: var Ctx, r: Routine) =
       if isParam:
         if r.name in ["start", "end"] or r.sourceName in ["start", "end"]:
           continue # the with protocol imposes the var signature
-        err(vline, "var parameter '" & vname & "' is never modified in '" &
+        c.errors.note(vline, "var parameter '" & vname & "' is never modified in '" &
           r.name & "'; remove var")
       else:
-        err(vline, "'" & vname & "' is never modified; declare it with " &
+        c.errors.note(vline, "'" & vname & "' is never modified; declare it with " &
           "let instead of var")
-  checkSmallestScope(r.body)
+  c.checkSmallestScope(r.body)
   c.checked.incl r.name
 
 ## Generic Instantiation
@@ -5704,12 +5705,17 @@ proc instantiate(c: var Ctx, e: Expr, ats: seq[Typ]): string =
   let savedIterating = c.iteratingOwners
   let savedNoInit = c.noInitOwnedVars
   c.instStack.add gname
+  let
+    earlier = c.errors.len
+    origin = "  while instantiating '" & gname & "' with " &
+      binds.join(", ") & " at " & locOf(e.line)
   try:
     c.scanNoGlobals(gname, inst.body)
     c.checkRoutine(inst)
+    c.errors.addNote(earlier, origin)
   except NiftyError as ex:
-    ex.addNote("  while instantiating '" & gname & "' with " &
-      binds.join(", ") & " at " & locOf(e.line))
+    c.errors.addNote(earlier, origin)
+    ex.addNote(origin)
     raise ex
   finally:
     discard c.instStack.pop
@@ -5786,11 +5792,11 @@ proc orderRoutines(routines: seq[Routine]): seq[Routine] =
     visit(routine.name)
   ordered
 
-proc check*(m: Module, skipChecked: HashSet[string] = initHashSet[string]()) =
-  ## Check the module and publish its shared semantic plan on success.
+proc checkModule(m: Module, skipChecked: HashSet[string], errors: ErrorList) =
+  ## Reports what it can into `errors` and raises when it cannot go on.
   m.semantics = nil
   var lockReport: seq[LockProof]
-  var c = Ctx(module: m)
+  var c = Ctx(module: m, errors: errors)
   m.assignTypeIds()
   c.namedTypes["int"] = intType()
   c.namedTypes["bool"] = Typ(kind: BoolType)
@@ -5802,7 +5808,7 @@ proc check*(m: Module, skipChecked: HashSet[string] = initHashSet[string]()) =
     c.namedTypes[definition.name] = definition.typ
   var used: HashSet[string]
   for td in m.types:
-    validateOwnedType(td.typ, td.line)
+    errors.attempt: validateOwnedType(td.typ, td.line)
     if td.name in used:
       err(td.line, "duplicate name: '" & td.name & "'")
     used.incl td.name
@@ -5812,12 +5818,12 @@ proc check*(m: Module, skipChecked: HashSet[string] = initHashSet[string]()) =
     used.incl cd.name
     c.consts[cd.name] = cd.value
   for gd in m.globals:
-    validateOwnedType(gd.typ, gd.line)
+    errors.attempt: validateOwnedType(gd.typ, gd.line)
     if gd.name in used:
       err(gd.line, "duplicate name: '" & gd.name & "'")
     used.incl gd.name
     if not zeroOk(gd.typ):
-      err(gd.line, "global '" & gd.name & "' is zero-initialized, but 0 is " &
+      errors.note(gd.line, "global '" & gd.name & "' is zero-initialized, but 0 is " &
         "not in " & $gd.typ)
     if gd.typ.kind == LockType:
       c.lockOrder[gd.name] = c.lockOrder.len
@@ -5921,8 +5927,11 @@ proc check*(m: Module, skipChecked: HashSet[string] = initHashSet[string]()) =
   for name in definitions.keys: install(name)
   c.synthesizeUnionDispatchers(m, used)
   c.usedNames = used
+  # Errors that rest on every use of a name are only sound when each routine
+  # was understood; a misspelled name must not make its target look unused.
+  var sound = anyThread
   if not anyThread:
-    err(1, "a nifty program needs at least one thread (thread name() = ...)")
+    errors.note(1, "a nifty program needs at least one thread (thread name() = ...)")
 
   ## Thread Ownership and Lock Protection
   # For every routine, compute (a) which globals it may touch and which
@@ -6099,8 +6108,11 @@ proc check*(m: Module, skipChecked: HashSet[string] = initHashSet[string]()) =
     curLocks = default(HashSet[string])
     curSends = default(HashSet[string])
     curRecvs = default(HashSet[string])
-    for st in r.body:
-      scanS(st, default(HashSet[string]))
+    let known = errors.len
+    errors.attempt:
+      for st in r.body:
+        scanS(st, default(HashSet[string]))
+    if errors.len > known: sound = false
     # Move, not copy: these tables hold one entry per global.
     access[r.name] = move acc
     writes[r.name] = move wr
@@ -6149,12 +6161,13 @@ proc check*(m: Module, skipChecked: HashSet[string] = initHashSet[string]()) =
       sendInst[ch] = sendInst.getOrDefault(ch, 0) + r.instances
     for ch in routineRecvs[r.name]:
       recvInst[ch] = recvInst.getOrDefault(ch, 0) + r.instances
+  var oneSided: seq[ref NiftyError]
   for gd in m.globals:
     if gd.typ.kind == ChannelType:
       if sendInst.getOrDefault(gd.name, 0) == 0 or
           recvInst.getOrDefault(gd.name, 0) == 0 or
           accInstances.getOrDefault(gd.name, 0) < 2:
-        err(gd.line, "channel '" & gd.name & "' needs a thread that " &
+        oneSided.add diagnose(gd.line, "channel '" & gd.name & "' needs a thread that " &
           "sends and a thread that receives (" &
           $sendInst.getOrDefault(gd.name, 0) & " sending, " &
           $recvInst.getOrDefault(gd.name, 0) & " receiving); a channel " &
@@ -6165,22 +6178,26 @@ proc check*(m: Module, skipChecked: HashSet[string] = initHashSet[string]()) =
     let g = gd.name
     if g in accThreads and accInstances[g] >= 2 and g in writeThreads:
       if lockProt[g].len == 0:
-        err(gd.line, "shared global '" & g & "' is accessed by threads " &
+        sound = false
+        errors.note(gd.line, "shared global '" & g & "' is accessed by threads " &
           accThreads[g].join(", ") & " but not consistently protected; " &
           "every access (reads too) must be inside a with block holding " &
           "one common lock")
+        # Its uses are checked as if they were protected, or each of them
+        # would fail again for want of stable facts.
+        continue
       c.sharedProt[g] = lockProt[g]
 
   for name in skipChecked:
     if name in c.routineTab:
       c.checked.incl name
-  for r in m.routines:
+  proc checkDeclared(r: Routine) =
     if r.generic:
       c.checked.incl r.name
-      continue
+      return
     if r.name in skipChecked and not r.hostBinding and r.externLib == "":
       c.checked.incl r.name
-      continue
+      return
     if r.hostBinding:
       # Safe embedding callbacks exchange copied values, not the C ABI.
       for pm in r.params:
@@ -6191,7 +6208,7 @@ proc check*(m: Module, skipChecked: HashSet[string] = initHashSet[string]()) =
           {IntType, FloatType, BoolType, StringType}):
         err(r.line, "unsupported embedding callback result")
       c.checked.incl r.name
-      continue
+      return
     if r.externLib != "":
       # Binary FFI: we declared the shape; validate it is expressible.
       for pm in r.params:
@@ -6251,8 +6268,23 @@ proc check*(m: Module, skipChecked: HashSet[string] = initHashSet[string]()) =
         err(r.line, "extern '" & r.name &
           "': result range is not guaranteed by the foreign ABI")
       c.checked.incl r.name
-      continue
+      return
     c.checkRoutine(r)
+  for r in m.routines:
+    try: checkDeclared(r)
+    except CompileStopped: raise
+    except NiftyError as error:
+      errors.add error
+      sound = false
+      # Its callers are still checked against its declaration.
+      c.checked.incl r.name
+      if r.kind == FuncRoutine:
+        # Already reported; its callers need not pass variables.
+        for pm in r.params.mitems: pm.isVar = false
+      c.mutBan = 0
+      c.cstringInitializer = nil
+  if not sound: errors.finish()
+  for error in oneSided: errors.add error
   var flat: seq[Routine]
   for r in m.routines:
     if r.generic:
@@ -6269,7 +6301,7 @@ proc check*(m: Module, skipChecked: HashSet[string] = initHashSet[string]()) =
   for r in m.routines:
     for s in r.body:
       directStmt(s, c.globals, r.name, direct)
-  for gd in m.globals:
+  proc checkUse(gd: GlobalDef) =
     let users = direct.getOrDefault(gd.name)
     if users.len == 0:
       err(gd.line, "global '" & gd.name & "' is never used; remove it")
@@ -6316,9 +6348,22 @@ proc check*(m: Module, skipChecked: HashSet[string] = initHashSet[string]()) =
         us.add u
       us.sort()
       lockReport.add LockProof(name: gd.name, guards: guards, users: us)
+  for gd in m.globals:
+    errors.attempt: checkUse(gd)
+  errors.finish()
   m.assignTypeIds()
   let channelProgress = checkProgress(m)
   prepareSemantics(m)
   m.semantics.locks = lockReport
   m.semantics.channelProgress = channelProgress
   m.moduleLookups.setLen(0) # All scoped views are now resolved to real callees.
+
+proc check*(m: Module, skipChecked: HashSet[string] = initHashSet[string]()) =
+  ## Check the module and publish its shared semantic plan on success.
+  ## Otherwise raise one NiftyError that lists every error found.
+  let errors = newErrorList()
+  try: checkModule(m, skipChecked, errors)
+  except CompileStopped: raise
+  except NiftyError as error:
+    errors.add error
+    errors.finish()

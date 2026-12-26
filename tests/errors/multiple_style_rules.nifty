@@ -1,0 +1,8 @@
+thread main() =
+  var x = 3
+  var t = 5
+  var n = 0
+  n = n + 1
+  for i in 0 .. 3:
+    echo t, i
+  echo x, n

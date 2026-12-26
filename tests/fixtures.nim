@@ -16,6 +16,7 @@ proc withoutExcerpts*(output: string): string =
   for line in output.strip().splitLines():
     if line.startsWith("  ") and not line.startsWith("  while instantiating "):
       continue
+    if line.startsWith("stopped after "): continue
     result.add line & "\n"
   result = result.strip()
 

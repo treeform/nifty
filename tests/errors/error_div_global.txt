@@ -1,1 +1,2 @@
 error_div_global.nifty:1:5: shared global 'zero' is accessed by threads writer, main but not consistently protected; every access (reads too) must be inside a with block holding one common lock
+error_div_global.nifty:7:13: cannot prove 'zero' is not zero here; guard the division with 'if zero != 0:'

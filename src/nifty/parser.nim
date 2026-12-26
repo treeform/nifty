@@ -2,7 +2,7 @@
 ## Named type shapes support forward references; routines retain source order.
 
 import std/[strutils, tables, sequtils, sets]
-import common, lexer, types, assignmentupdates
+import common, diagnostics, lexer, types, assignmentupdates
 
 const
   MaxNesting* = 128
@@ -1110,12 +1110,8 @@ proc evalConst(p: Parser, e: Expr): int64 =
   else:
     err(e.line, "constant expression expected")
 
-proc parseModule(p: var Parser): Module =
-  result = Module()
-  while p.peek.kind != EofToken:
-    if p.peek.kind == NewlineToken:
-      discard p.next
-      continue
+proc parseDeclaration(p: var Parser, result: Module) =
+    ## Adds one top-level declaration to the module.
     var t = p.peek
     if t.kind != IdentToken:
       err(t.line, "declaration expected")
@@ -1196,7 +1192,7 @@ proc parseModule(p: var Parser): Module =
         p.genericObjects[name] = def
         if p.scope != nil:
           p.scope.genericObjects[name] = def
-        continue
+        return
       if (name in p.types and not p.predeclared) or name in p.consts or
           name in ["int", "bool", "Lock", "array"]:
         err(t.line, "duplicate or reserved type name: '" & name & "'")
@@ -1243,7 +1239,7 @@ proc parseModule(p: var Parser): Module =
         typ.kind = OpaqueType
         result.types.add TypeDef(name: name, typ: typ, line: t.line)
         p.expectNewline()
-        continue
+        return
       let first = p.parseType()
       if p.atIdent("or"):
         typ.kind = UnionType
@@ -1427,6 +1423,52 @@ proc parseModule(p: var Parser): Module =
         "' (expected const, var, type, object, func, proc, thread, or extern; " &
         "import must be at the top of the file)")
 
+proc nextDeclaration(p: Parser, start: int): int =
+  ## Finds the declaration behind the one that begins at `start`.
+  var depth = 0
+  for i in start ..< p.toks.high:
+    case p.toks[i].kind
+    of IndentToken: inc depth
+    of DedentToken: dec depth
+    of IdentToken:
+      if depth == 0 and i > start and
+          p.toks[i - 1].kind in {NewlineToken, DedentToken} and
+          p.toks[i].text in ["const", "var", "type", "object", "func", "proc",
+            "thread", "extern"]:
+        return i
+    else: discard
+  p.toks.high
+
+proc parseModule(p: var Parser): Module =
+  ## Continues behind a declaration that does not parse, to report one syntax
+  ## error for each declaration.
+  result = Module()
+  let errors = newErrorList()
+  var
+    failed: HashSet[string] # Names that later declarations miss.
+  while p.peek.kind != EofToken:
+    if p.peek.kind == NewlineToken:
+      discard p.next
+      continue
+    let start = p.pos
+    try:
+      p.parseDeclaration(result)
+    except CompileStopped: raise
+    except NiftyError as error:
+      p.depth = 0
+      p.exprs = 0
+      p.allowTypeVar = false
+      p.symbolicExpr = false
+      p.pos = p.nextDeclaration(start)
+      var follows = false
+      for i in start ..< p.pos:
+        if p.toks[i].kind == IdentToken and p.toks[i].text in failed:
+          follows = true
+      if not follows: errors.add error
+      if p.toks[start].text in ["const", "type", "object"]:
+        failed.incl p.toks[start + 1].text
+  errors.finish()
+
 proc predeclare(p: var Parser) =
   ## Reserve named shapes without making later routines visible.
   var depth = 0
@@ -1586,7 +1628,9 @@ proc finishTypes(p: var Parser, m: Module) =
     checkTypeShape(definition.typ, definition.line, shapes)
   for pending in p.pendingSizes:
     checkTypeShape(pending.typ, pending.line, shapes)
-  for definition in m.types:
+  # Every type is finite now, so the remaining rules are independent.
+  let errors = newErrorList()
+  proc checkDefinition(definition: TypeDef) =
     let typ = definition.typ
     if typ.kind == UnionType:
       var names: seq[string]
@@ -1601,7 +1645,7 @@ proc finishTypes(p: var Parser, m: Module) =
         if field.typ.kind in {LockType, ChannelType}:
           err(definition.line, $field.typ &
             " cannot be a field; it must be a global")
-  for pending in p.pendingSizes:
+  proc checkPending(pending: tuple[typ: Typ, line: int]) =
     let typ = pending.typ
     case typ.kind
     of ArrayType, SeqType, QueueType, ChannelType:
@@ -1637,11 +1681,17 @@ proc finishTypes(p: var Parser, m: Module) =
     else:
       discard
   for definition in m.types:
-    discard typeSize(definition.typ, definition.line)
-  for global in m.globals:
-    discard typeSize(global.typ, global.line)
+    errors.attempt: checkDefinition(definition)
   for pending in p.pendingSizes:
-    discard typeSize(pending.typ, pending.line)
+    errors.attempt: checkPending(pending)
+  errors.finish()
+  for definition in m.types:
+    discard typeSize(definition.typ, definition.line)
+  for pending in p.pendingSizes:
+    errors.attempt: discard typeSize(pending.typ, pending.line)
+  for global in m.globals:
+    errors.attempt: discard typeSize(global.typ, global.line)
+  errors.finish()
 
 proc parse*(toks: seq[Token]): Module =
   ## Parse a token stream into a Module AST.

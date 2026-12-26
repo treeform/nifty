@@ -1,0 +1,3 @@
+multiple_no_cascade.nifty:7:10: unknown func or proc: 'missing'
+multiple_no_cascade.nifty:10:3: unknown identifier: 'totl'
+multiple_no_cascade.nifty:13:3: unknown identifier: 'job'

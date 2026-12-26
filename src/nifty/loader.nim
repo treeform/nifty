@@ -1,6 +1,6 @@
 ## Resolve per-file namespaces, then flatten bound symbols for whole-program checks.
 import std/[os, sets, tables, strutils, uri, hashes]
-import common, lexer, importcache, parser, glsl
+import common, diagnostics, lexer, importcache, parser, glsl
 from types import builtinMethods
 export ShaderSource, ShaderStage
 
@@ -890,10 +890,13 @@ proc finish(ld: Loader): seq[Token] =
     for name, entry in module.exportedSymbols:
       discard ld.pathLookup(module, entry.target, entry.line)
     for name in module.exportNames(): discard ld.lookup(module, name)
+  let errors = newErrorList()
   for module in ld.order:
-    var rewritten = ld.rewrite(module)
+    var rewritten: seq[Token]
+    errors.attempt: rewritten = ld.rewrite(module)
     if rewritten.len > 0 and rewritten[^1].kind == EofToken: rewritten.setLen(rewritten.len - 1)
     result.add rewritten
+  errors.finish()
   var definitions: seq[ModuleLookup]
   for definition in ld.lookups.values: definitions.add definition
   result.add Token(kind: EofToken, line: 1, moduleLookups: definitions)

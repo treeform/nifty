@@ -1,0 +1,4 @@
+multiple_routines.nifty:6:12: cannot prove '+' does not overflow: int + int; narrow the ranges or guard first
+multiple_routines.nifty:9:15: unknown identifier: 'nope'
+multiple_routines.nifty:12:10: func 'pick' cannot access global 'items'
+multiple_routines.nifty:20:11: cannot prove index is inside 0 ..< 4 (index is 0 .. 9); test it first

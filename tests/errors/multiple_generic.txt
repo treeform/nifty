@@ -1,0 +1,4 @@
+multiple_generic.nifty:3:7: 'step' is never modified; declare it with let instead of var
+  while instantiating 'sum' with $N = 4, $T = 0 .. 9 at multiple_generic.nifty:14:8
+multiple_generic.nifty:7:16: cannot prove index is below the length (index is 0, length is at least 0); test .len first
+  while instantiating 'first' with $N = 4, $T = 0 .. 9 at multiple_generic.nifty:14:24

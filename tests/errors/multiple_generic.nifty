@@ -1,0 +1,14 @@
+# One mistake in a generic is reported once, at its first instantiation.
+func sum(items: seq[$N, $T]): int =
+  var step = 1
+  return items.len + step
+
+func first(items: seq[$N, $T]): $T =
+  return items[0]
+
+thread main() =
+  var a: seq[4, 0 .. 9]
+  var b: seq[4, 0 .. 99]
+  a.add(1)
+  b.add(1)
+  echo sum(a), sum(b), first(a)
