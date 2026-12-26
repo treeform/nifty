@@ -1,0 +1,1 @@
+enum_duplicate.nifty:3: duplicate enum member: 'One'

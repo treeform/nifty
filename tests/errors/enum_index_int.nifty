@@ -1,0 +1,13 @@
+enum Side =
+  Neutral
+  French
+  Russian
+
+enum Arm =
+  Cavalry
+  Guns
+
+thread main() =
+  var counts: array[Side, int]
+  counts[1] = 1
+  echo counts[French]

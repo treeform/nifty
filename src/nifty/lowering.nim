@@ -55,7 +55,7 @@ proc layout(g: var Lower, t: Typ): int =
   g.plan.layouts.add(NativeLayout(bytes: typeSize(t), align: typeAlign(t),
     typeId: t.typeId))
   var l = NativeLayout(kind: t.kind, align: 8, capacity: t.len,
-    elem: -1, key: -1, val: -1, okOffset: -1, display: t.dname,
+    elem: -1, key: -1, val: -1, okOffset: -1, display: enumSignature(if t.index != nil: t.index else: t),
     lower: t.rlo, upper: t.rhi, optional: t.opt,
     dynamic: t.dynamic, owned: hasOwned(t), typeId: t.typeId)
   if t.opt:

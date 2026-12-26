@@ -1,0 +1,5 @@
+enum A =
+  One = 4
+
+thread main() =
+  echo One

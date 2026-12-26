@@ -1,0 +1,5 @@
+func f(n: int): int =
+  return n
+
+thread main() =
+  echo (case f(1) of 0: 1 else: 2)

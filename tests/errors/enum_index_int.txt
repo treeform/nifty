@@ -1,0 +1,1 @@
+enum_index_int.nifty:12: index must be Side, got int

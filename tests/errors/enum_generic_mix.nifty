@@ -1,0 +1,14 @@
+enum Side =
+  Neutral
+  French
+  Russian
+
+enum Arm =
+  Cavalry
+  Guns
+
+func same(a, b: $T): bool =
+  return a == b
+
+thread main() =
+  echo same(French, 1)

@@ -1,0 +1,1 @@
+enum_generic_mix.nifty:14: argument 2 of 'same__Side': expected Side, got int

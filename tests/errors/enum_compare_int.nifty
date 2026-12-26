@@ -1,0 +1,14 @@
+enum Side =
+  Neutral
+  French
+  Russian
+
+enum Arm =
+  Cavalry
+  Guns
+
+func f(side: Side): bool =
+  return side == 1
+
+thread main() =
+  echo f(French)

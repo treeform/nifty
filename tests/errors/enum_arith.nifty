@@ -1,0 +1,13 @@
+enum Side =
+  Neutral
+  French
+  Russian
+
+enum Arm =
+  Cavalry
+  Guns
+
+thread main() =
+  var side = French
+  side += 1
+  echo side

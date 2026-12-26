@@ -1,0 +1,8 @@
+func f(n: int): int =
+  case n
+  of 1 .. 5: return 1
+  of 4 .. 9: return 2
+  else: return 3
+
+thread main() =
+  echo f(3)

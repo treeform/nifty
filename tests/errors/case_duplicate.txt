@@ -1,0 +1,1 @@
+case_duplicate.nifty:13: duplicate case label: French is already handled

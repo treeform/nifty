@@ -1,0 +1,7 @@
+func f(n, m: int): int =
+  case n
+  of m: return 1
+  else: return 3
+
+thread main() =
+  echo f(3, 4)

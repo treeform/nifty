@@ -1,0 +1,19 @@
+enum Side =
+  Neutral
+  French
+  Russian
+
+enum Arm =
+  Cavalry
+  Guns
+
+proc f(side: Side) =
+  var x = 0
+  case side
+  of French:
+    x = 4
+    echo x
+  else: echo "no"
+
+thread main() =
+  f(French)

@@ -1,0 +1,1 @@
+case_indent.nifty:4: 'of' must line up with 'case'

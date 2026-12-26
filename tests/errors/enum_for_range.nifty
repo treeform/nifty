@@ -1,0 +1,12 @@
+enum Side =
+  Neutral
+  French
+  Russian
+
+enum Arm =
+  Cavalry
+  Guns
+
+thread main() =
+  for s in French .. Russian:
+    echo s

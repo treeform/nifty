@@ -1,0 +1,148 @@
+# Enums: nominal small ranges, used as every kind of element, key and index.
+import _enum_units as units
+
+enum Side =
+  Neutral
+  French
+  Russian
+
+enum Nation =
+  Austria
+  French   # shared with Side: written Nation.French, or decided by the type
+  Prussia
+
+enum Only =
+  One
+
+object Unit =
+  side: Side
+  kind: units.Kind
+  target: Side?
+
+object Pair[$T] =
+  first, second: $T
+
+const Count = 3
+
+var ready: array[Side, bool]
+
+func enemy(side: Side): Side =
+  if side == Side.French:
+    return Russian
+  if side == Russian:
+    return French
+  return Neutral
+
+func describe(side: Side): int =
+  return int(side) + 100
+
+func describe(nation: Nation): int =
+  return int(nation) + 200
+
+func describe(value: 0 .. 9): int =
+  return value + 300
+
+func describe(kind: units.Kind): int =
+  return int(kind) + 400
+
+func pick(n: int): Side? =
+  if n >= 0 and n < Count:
+    return Side(n)
+  return none
+
+func same(a, b: $T): bool =
+  return a == b
+
+func largest(xs: array[Side, 0 .. 100]): Side =
+  var best = Side.Neutral
+  for side in Side:
+    if xs[side] > xs[best]:
+      best = side
+  return best
+
+proc mark(side: Side, on: bool) =
+  ready[side] = on
+
+proc flip(side: var Side) =
+  side = side.enemy()
+
+thread main() =
+  # Zero initialization is the first member.
+  var unit: Unit
+  echo unit.side, " ", unit.kind, " ", unit.target.ok
+  unit.side = French
+  unit.kind = units.Cavalry
+  unit.target = Russian
+  if unit.target.ok:
+    echo unit.side, " ", unit.kind, " ", unit.target
+  echo unit.target.or(Neutral), " ", Side.French, " ", Russian
+
+  # The destination decides a shared member name.
+  var nation: Nation = French
+  echo nation, " ", int(nation)
+  nation = Prussia
+  echo nation, " ", nation == French, " ", nation > Austria
+
+  # Overloads tell enums apart from ints and from each other.
+  echo describe(Russian), " ", describe(Prussia), " ", describe(5), " ",
+    describe(units.Artillery)
+
+  # Conversions carry proofs in both directions.
+  let n = int(unit.side)
+  let names = [10, 20, 30]
+  echo names[n], " ", names[int(Russian)], " ", Side(n), " ", Side(2)
+  echo pick(1).or(Neutral), " ", pick(9).ok, " ", pick(-1).ok
+
+  # Arrays indexed by an enum need no proof.
+  var counts: array[Side, 0 .. 100]
+  counts[French] = 4
+  if counts[French] < 100:
+    counts[French] += 1
+  counts[Russian] = 7
+  for side in Side:
+    mark(side, counts[side] > 4)
+    echo side, "=", counts[side], " ", ready[side]
+  echo largest(counts)
+  var total = 0
+  for _ in Side:
+    total += 1
+  for only in Only:
+    echo only, " ", total
+
+  # Sets, tables, queues, seqs and optionals.
+  var allies: set[Side]
+  allies.incl(French)
+  allies.incl(unit.side.enemy())
+  echo Neutral in allies, " ", French in allies, " ", allies.len
+  for side in allies:
+    echo "ally ", side
+  var money: table[Side, int]
+  money[Russian] = 12
+  money.put(French, 5)
+  for side, amount in money:
+    echo side, " has ", amount
+  echo money.get(Neutral, -1), " ", money.contains(Russian)
+  var sparse: table[4, Side, Nation]
+  echo sparse.put(Russian, Prussia), " ", sparse.get(Russian, Austria)
+  var orders: queue[4, Side]
+  discard orders.push(Russian)
+  discard orders.push(Neutral)
+  if orders.len > 1:
+    echo orders.pop(), " ", orders.pop()
+  var log: seq[Side]
+  discard log.add(French)
+  discard log.add(Russian)
+  if log.len > 1:
+    echo log[1], " ", log.contains(Neutral), " ", log[0] == log[1]
+  let sides = [Russian, Neutral, Russian]
+  echo sides[0], " ", sides[1], " ", sides.contains(Side.French)
+  let labels: array[Side, string[8]] = ["none", "fr", "ru"]
+  for side in Side:
+    echo labels[side]
+
+  # Generics bind an enum like any other type.
+  let pair = Pair[Side](French, Russian)
+  echo same(pair.first, pair.second), " ", same(nation, Prussia)
+  var turn = Side.French
+  flip(turn)
+  echo turn, " ", (if turn == Russian: Side.French else: Neutral)

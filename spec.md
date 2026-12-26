@@ -512,6 +512,38 @@ passed to them remain valid in generic routines.
   methods. A growable local starts empty; fill it with a checked operation
   instead of an allocating literal initializer.
 
+### Enums
+
+```
+enum Side =
+  Neutral
+  French
+  Russian
+```
+
+An enum is a nominal type with ordinals `0 .. n-1` in declaration order.
+Members are bare names, one per line, and `Neutral`, the first, is the
+default value. It is stored in one byte (two above 256 members).
+
+- Write a member bare (`French`) or qualified (`Side.French`). When two enums
+  share a name, a known destination type decides (`let n: Nation = French`, the
+  right side of a comparison, an argument, a `case` label); anywhere else the
+  bare name is an error and must be qualified. Members otherwise follow the
+  rules for `const` names: imported like them, and never shadowed.
+- Enums never mix with ints or with each other. `side == Cavalry`, `side = 1`,
+  `side + 1`, and passing or indexing with the wrong type are compile errors.
+  `== != < <= > >=` compare members of one enum by declaration order.
+- `int(side)` is a `0 .. n-1` int. `Side(n)` needs the ordinary range proof.
+  Facts about the number carry over in both directions.
+- `array[Side, T]` has one element per member and accepts only a `Side` index,
+  which is always in bounds. It is a different type from `array[3, T]`.
+  `set[Side]`, `table[Side, V]` (dense) and `table[N, Side, V]` work like their
+  range forms.
+- `for side in Side:` visits every member. `echo side` prints its name.
+- For overloading, each enum is its own kind of first parameter.
+- A hot reload that adds, removes, renames or reorders members resets globals
+  that hold the enum, because stored ordinals would change meaning.
+
 ### Tagged unions
 
 Declare a union from distinct nominal object types:
@@ -818,6 +850,27 @@ deterministic floats. Generics exist — see Generics above.
   or rejected by this style rule because the two calls may select different
   locations. Set union, difference, and intersection continue to use `=`.
 - `if cond: ... elif cond: ... else: ...`
+- `case value` with one or more `of` arms, lined up with `case`:
+
+  ```
+  case side
+  of French: advance()
+  of Russian, Neutral:
+    hold()
+  ```
+
+  The value is an enum, int, char, bool or tagged union, and is evaluated
+  once. Labels are constants or constant ranges (`of 1 .. 3, 9:`); for a union
+  they are member types (`of NumNode:`). The arms must cover every value that
+  is still possible, or end in `else:`; the error lists what is missing.
+  Repeated labels, labels outside the value's type and an `else` that can
+  never run are errors too (the last two are allowed inside a generic, where
+  another binding may need them). Each arm narrows the value like a matching
+  `if`, and facts join after the last arm. Long cases compile to a balanced
+  tree of comparisons.
+  As an expression: `(case side of French: 1 of Russian: 2 else: 0)`. Its
+  subject must be a plain variable, field or arithmetic, without calls, and it
+  has at most 64 arms.
 - `for i in lo ..< hi:` / `for i in lo .. hi:` — bounded by construction;
   `i` is immutable; bounds are evaluated once.
 - `for x in c:` — iterate a seq, string, set, or queue; `for k, v in m:`
@@ -846,7 +899,7 @@ deterministic floats. Generics exist — see Generics above.
   may not jump out of a `with` block — `end` would never run. Not
   allowed in `func`.
 - `return expr` / `return` / `break`
-- `echo a, b, c` — writes a line to stdout. Accepts `int`, `bool`,
+- `echo a, b, c` — writes a line to stdout. Accepts `int`, enums, `bool`,
   `string[N]`, and string literals. Arguments are evaluated left to
   right (hoisted to temporaries in the generated C). If a write or the
   final buffered flush fails, the process prints
@@ -1242,20 +1295,21 @@ statically known storage from runtime-dependent payloads and work:
 ```
 program     = { importDecl } module
 importDecl  = "import" (ident | STRING) ["as" ident] NL
-module      = { constDecl | globalDecl | typeDecl | aliasDecl | objectDecl | routineDecl }
+module      = { constDecl | globalDecl | typeDecl | aliasDecl | objectDecl | enumDecl | routineDecl }
 typeDecl    = "type" ident "=" ("opaque" | symbolPath) NL
 aliasDecl   = ident "=" symbolPath NL
 symbolPath  = ident { "." ident }
 constDecl   = "const" ident "=" constExpr NL
 globalDecl  = "var" ident ":" type NL
 objectDecl  = "object" ident "=" NL INDENT { fieldDecl } DEDENT
+enumDecl    = "enum" ident "=" NL INDENT { ident NL } DEDENT
 fieldDecl   = ident { "," ident } ":" type NL
 routineDecl = ("func" | "proc" | "thread" [cap]) ident "(" [params] ")" [":" type] "=" body
 params      = param { "," param }
 param       = ident { "," ident } ":" ["var"] type
 type        = baseType ["?"]
 baseType    = "int" | "bool" | "Lock"
-            | "array" "[" cap "," type "]"
+            | "array" "[" (cap | enumName) "," type "]"
             | "seq" "[" cap "," type "]"
             | "seq" "[" type "]"
             | "queue" "[" cap "," type "]"
@@ -1264,11 +1318,14 @@ baseType    = "int" | "bool" | "Lock"
             | "set" "[" rangeType "]"
             | "map" "[" rangeType "," type "]"
             | "map" "[" cap "," type "," type "]"
-            | objectTypeName | rangeType
+            | objectTypeName | enumName | rangeType
 rangeType   = constExpr (".." | "..<") constExpr
 cap         = int | constIdent
 body        = simpleStmt NL | NL INDENT { stmt } DEDENT
-stmt        = simpleStmt NL | ifStmt | whileStmt | forStmt | loopStmt | withStmt
+stmt        = simpleStmt NL | ifStmt | caseStmt | whileStmt | forStmt | loopStmt | withStmt
+caseStmt    = "case" expr NL { "of" labels ":" body } ["else" ":" body]
+labels      = label { "," label }
+label       = constExpr [(".." | "..<") constExpr]
 whileStmt   = "while" expr ["max" constExpr] ":" body
 forStmt     = "for" ident ["," ident] "in" (expr (".." | "..<") expr | expr) ":" body
 simpleStmt  = varDecl | assign | callStmt | commandStmt
@@ -1279,6 +1336,7 @@ expr        = orExpr; standard precedence:
               or < and < not < (== != < <= > >=) < (+ -) < (* / %) < unary - < postfix
 postfix     = atom { "[" expr "]" | "." ident | "." ident "(" [args] ")" | "(" [args] ")" }
 atom        = int | string | "true" | "false" | "none" | ident | "(" expr ")"
+            | "case" expr { "of" labels ":" expr } ["else" ":" expr]
 ```
 
 Comments run from `#` to end of line. Indentation is spaces only.

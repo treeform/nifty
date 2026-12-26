@@ -1,0 +1,12 @@
+object A =
+  x: int
+object B =
+  y: int
+type U = A or B
+
+func f(u: U): int =
+  case u
+  of A: return u.x
+
+thread main() =
+  echo f(A(1))

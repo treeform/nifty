@@ -1,0 +1,1 @@
+enum_table_key.nifty:12: map key must be Side, got int

@@ -1,0 +1,11 @@
+enum A =
+  One
+  Two
+
+enum B =
+  One
+  Three
+
+thread main() =
+  let x = One
+  echo x

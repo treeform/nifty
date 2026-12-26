@@ -1,0 +1,1 @@
+enum_compare_types.nifty:11: cannot compare Side with Arm

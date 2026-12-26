@@ -13,6 +13,7 @@
 
 import std/[algorithm, strutils, tables, sets]
 import common, lexer, types, parser, semantics, progress, assignmentupdates
+import caselowering
 
 type
   Fact = object
@@ -28,6 +29,7 @@ type
   Ctx = object
     module: Module
     namedTypes: Table[string, Typ]
+    enumMembers: Table[string, seq[Typ]] # bare member -> the enums declaring it
     consts: Table[string, int64]
     globals: Table[string, Typ]
     routineTab: Table[string, Routine]
@@ -183,7 +185,8 @@ proc isDeclared(c: Ctx, name: string): bool =
   for sc in c.scopes:
     if name in sc:
       return true
-  name in c.consts or name in c.globals or name in c.allRoutines
+  name in c.consts or name in c.globals or name in c.allRoutines or
+    name in c.enumMembers
 
 proc exprFact(e: Expr): Fact =
   Fact(lo: e.rlo, hi: e.rhi, notZero: e.rnz)
@@ -295,12 +298,15 @@ proc coerceFloatLit(e: Expr, want: Typ): bool =
 
 proc stablePathName(c: Ctx, e: Expr): string
 
+include checker_enums
+
 proc expectVal(c: var Ctx, e: Expr): Typ =
   if e.checkedReceiver:
     e.checkedReceiver = false
     c.allowBigRet = false
     return e.typ
   result = c.checkExpr(e)
+  e.checkEnumUse()
   if result != nil and result.kind == UnionType and not result.opt:
     let path = c.stablePathName(e)
     var remaining: seq[Typ]
@@ -436,6 +442,8 @@ proc foreignWritable(t: Typ): bool =
     return false
   case t.kind
   of IntType:
+    if t.isEnum:
+      return false
     let unsigned = t.dname.startsWith("uint") or t.dname == "char"
     if t.width == 8 and unsigned:
       return false # C uint64 can exceed nifty's signed interval domain.
@@ -996,9 +1004,13 @@ proc applyCmpFact(c: var Ctx, name, op: string, k: int64) =
   c.facts[name] = f
 
 proc collectAssignedExpr(c: Ctx, e: Expr, s: var HashSet[string])
+proc applyCaseFacts(c: var Ctx, facts: CaseFacts, negated: bool)
 
 proc addCondFacts(c: var Ctx, e: Expr, negated = false) =
   ## Record what is proven when `e` is true (or false, if negated).
+  if e.caseFacts != nil:
+    c.applyCaseFacts(e.caseFacts, negated)
+    return
   if e.kind == BinExpr and e.sval in ["==", "!="] and
       e.kids[0].kind == TypeIdExpr and e.kids[1].kind == TypeIdExpr:
     var touched: HashSet[string]
@@ -1848,7 +1860,7 @@ proc dispatchKey(t: Typ): string =
   if t == nil or t.opt:
     return ""
   case t.kind
-  of IntType: "an int"
+  of IntType: (if t.isEnum: t.name else: "an int")
   of FloatType: "a float"
   of BoolType: "a bool"
   of StringType, StringLitType: "a string"
@@ -2492,6 +2504,8 @@ proc checkDynamicMethod(c: var Ctx, e: Expr, bt: Typ): Typ =
 
 include checker_dispatch
 
+proc expandCaseExpr(c: var Ctx, e: Expr)
+
 proc checkArrayLit(c: var Ctx, e: Expr, target: Typ): Typ =
   ## Checks an ArrayExpr against an expected ArrayType destination.
   if int64(e.kids.len) != target.len:
@@ -2506,6 +2520,7 @@ proc checkArrayLit(c: var Ctx, e: Expr, target: Typ): Typ =
     elif child.kind == ArrayExpr and elemT.kind == ArrayType:
       discard c.checkArrayLit(child, elemT)
     else:
+      c.hintEnum(child, elemT)
       var actual = c.expectVal(child)
       if c.coerceOpt(child, elemT) or
           c.coerceStrLit(child, elemT) or
@@ -2621,6 +2636,7 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
       elif e.kids[i].kind == ArrayExpr and field.typ.kind == ArrayType:
         actual = c.checkArrayLit(e.kids[i], field.typ)
       else:
+        c.hintEnum(e.kids[i], field.typ)
         actual = c.expectVal(e.kids[i])
       c.inReturnTransfer = false
       if c.coerceOpt(e.kids[i], field.typ) or
@@ -2645,14 +2661,14 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
         err(child.line, "none needs an explicit array element type")
       discard c.expectVal(child)
     var elemT = e.kids[0].typ
-    if elemT.kind == IntType and not elemT.opt:
+    if elemT.kind == IntType and not elemT.opt and not elemT.isEnum:
       var lo = exprFact(e.kids[0]).lo
       var hi = exprFact(e.kids[0]).hi
       var sameWidth = elemT.width
       var sameName = elemT.dname
       for i in 1 ..< e.kids.len:
         let ct = e.kids[i].typ
-        if ct.kind != IntType or ct.opt:
+        if ct.kind != IntType or ct.opt or ct.isEnum:
           err(e.kids[i].line, "array literal elements must have the same type, got " &
             $ct & " after " & $elemT)
         let f = exprFact(e.kids[i])
@@ -2691,6 +2707,9 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
           markConsumedOwner(child)
     e.typ = Typ(kind: ArrayType, len: int64(e.kids.len), elem: elemT)
   of IfExpr:
+    if e.isCase:
+      c.expandCaseExpr(e)
+      return c.expectVal(e)
     let ct = c.expectVal(e.kids[0])
     if ct.kind != BoolType:
       err(e.kids[0].line, "if condition must be bool, got " & $ct)
@@ -2722,10 +2741,11 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
       resT = if t1.opt: t1 else: optOf(t1)
       e.kids[2].typ = resT
       discard c.coerceOpt(e.kids[1], resT)
-    elif t1.kind == IntType and t2.kind == IntType and not t1.opt and not t2.opt:
+    elif t1.kind == IntType and t2.kind == IntType and typeEq(t1, t2) and
+        not t1.opt and not t2.opt:
       let lo = min(f1.lo, f2.lo)
       let hi = max(f1.hi, f2.hi)
-      resT = intType(lo, hi)
+      resT = if t1.isEnum: t1 else: intType(lo, hi)
       e.rlo = lo
       e.rhi = hi
       e.rnz = f1.notZero and f2.notZero
@@ -2761,7 +2781,8 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
     if e.typ == nil:
       e.typ = floatType(8, "float64") # unsuffixed literals default to float64
   of IntExpr:
-    e.typ = intType()
+    if not e.typ.isEnum:
+      e.typ = intType()
     e.setFact Fact(lo: e.ival, hi: e.ival, notZero: e.ival != 0)
   of BoolExpr:
     e.typ = Typ(kind: BoolType)
@@ -2778,6 +2799,8 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
       e.ival = c.module.ensureTypeId(target)
       e.typ = intType()
       e.setFact Fact(lo: e.ival, hi: e.ival)
+      return e.typ
+    if c.resolveEnumMember(e):
       return e.typ
     c.resolveIdent(e)
     if e.symKind == LocalSym and e.sval in c.movedOwners:
@@ -2853,9 +2876,14 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
       e.typ = Typ(kind: BoolType)
     else:
       let a = c.expectVal(e.kids[0])
+      if e.enumCast:
+        e.setFact exprFact(e.kids[0])
+        return e.typ
+      c.hintEnum(e.kids[1], a)
       let b = c.expectVal(e.kids[1])
       rejectOpt(a, e.kids[0])
       rejectOpt(b, e.kids[1])
+      e.checkEnumOperands(a, b)
       if a.kind notin {IntType, FloatType} or b.kind notin {IntType, FloatType}:
         e.checkNumericUpdate(false)
       var fa = a
@@ -3070,7 +3098,10 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
     if base.kind in {DenseMapType, SparseMapType}:
       # Reading m[k] must be proven present: a contains test, a strict
       # write, or iteration provides the fact.
+      c.hintEnum(e.kids[1], base.elem)
       var kt = c.expectVal(e.kids[1])
+      if base.kind == DenseMapType:
+        e.kids[1].checkEnumKey(base.elem, "map key")
       if base.kind == SparseMapType and c.coerceStrLit(e.kids[1], base.elem):
         kt = base.elem
       if (base.kind == DenseMapType and kt.kind != IntType) or
@@ -3086,8 +3117,10 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
       return e.typ
     if base.kind notin {ArrayType, SeqType, StringType}:
       err(e.line, "'[]' needs an array, seq, string, or map, got " & $base)
+    c.hintEnum(e.kids[1], base.index)
     if c.expectVal(e.kids[1]).kind != IntType:
       err(e.line, "index must be an int")
+    e.kids[1].checkEnumKey(base.index, "index")
     c.rejectOwnerEffects(e.kids[0], e.kids[1])
     let f = exprFact(e.kids[1])
     if (not base.dynamic and f.lo > base.len - 1) or f.hi < 0:
@@ -3121,6 +3154,8 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
         tf.notZero = true
     e.setFact tf
   of FieldExpr:
+    if c.resolveEnumField(e):
+      return e.typ
     let bigOk = c.allowBigRet
     c.allowBigRet = false
     var base = c.expectVal(e.kids[0])
@@ -3269,6 +3304,7 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
         err(e.line, "or() needs an optional value")
       if hasOwned(bt):
         err(e.line, "or() cannot copy an owning value")
+      c.hintEnum(e.kids[1], bt)
       var ft = c.expectVal(e.kids[1])
       if c.coerceOpt(e.kids[1], deOpt(bt)) or
           c.coerceStrLit(e.kids[1], deOpt(bt)) or
@@ -3292,6 +3328,8 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
         e.setFact typeFact(e.typ)
       return e.typ
     rejectOpt(bt, e.kids[0])
+    for i in 1 .. nArgs:
+      c.hintEnum(e.kids[i], methodDomain(bt, e.sval, i))
     if bt != nil and bt.kind == CStringType:
       err(e.line, "cstring is immutable and exposes no methods")
     if bt != nil and bt.kind == StringType and e.sval == "toCString":
@@ -3944,6 +3982,8 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
       e.typ = c.namedTypes[name]
       c.inReturnTransfer = transferHere
       return c.checkExpr(e)
+    if c.convertEnum(e, name):
+      return e.typ
     if e.argNames.len > 0:
       err(e.line, "named values are only supported in object constructors")
     if name == "type":
@@ -4040,7 +4080,10 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
     # Every argument is typed exactly once, in source order, up front:
     # a generic callee needs the types to bind its $names.
     var ats = newSeq[Typ](e.kids.len)
+    let known = if name in c.overloads: nil else: c.routineTab.getOrDefault(name)
     for i, arg in e.kids:
+      if known != nil and i < known.params.len:
+        c.hintEnum(arg, known.params[i].typ)
       if arg.kind != NoneExpr:
         ats[i] = c.expectVal(arg)
     if name in c.overloads and not e.directCall:
@@ -4275,6 +4318,7 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
 proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool)
 
 include checker_properties
+include checker_cases
 
 proc checkBody(c: var Ctx, body: seq[Stmt]) =
   c.scopes.add initTable[string, Sym]()
@@ -4308,6 +4352,7 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
       if s.init.kind in {CallExpr, MethodExpr, FieldExpr}:
         c.allowBigRet = true
       c.cstringInitializer = s.init
+      c.hintEnum(s.init, t)
       var it = c.expectVal(s.init)
       c.cstringInitializer = nil
       if c.coerceOpt(s.init, t):
@@ -4415,6 +4460,7 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
         if bt.kind == DenseMapType:
           if kt.kind != IntType:
             err(s.lhs.kids[1].line, "map key must be an int")
+          s.lhs.kids[1].checkEnumKey(bt.elem, "map key")
           if not exprFact(s.lhs.kids[1]).fits(bt.elem):
             err(s.lhs.kids[1].line, "cannot prove key (" &
               rangeStr(exprFact(s.lhs.kids[1])) & ") is inside " &
@@ -4433,6 +4479,7 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
           s.rhs.typ = bt.val
           vt = bt.val
         else:
+          c.hintEnum(s.rhs, bt.val)
           vt = c.expectVal(s.rhs)
           if c.coerceOpt(s.rhs, bt.val):
             vt = bt.val
@@ -4509,6 +4556,7 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
     else:
       if s.rhs.kind in {CallExpr, MethodExpr, FieldExpr}:
         c.allowBigRet = true
+      c.hintEnum(s.rhs, lt)
       rt = c.expectVal(s.rhs)
       if c.coerceOpt(s.rhs, lt):
         rt = lt
@@ -4595,6 +4643,10 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
         if path != "" and (s.rhs.wrapOpt or s.rhs.unwrapOpt):
           c.facts[path & "@ok"] = Fact(lo: 1, hi: 1)
   of IfStmt:
+    if s.isCase and s.value != nil:
+      c.expandCase(s)
+      c.checkStmt(s, topLevel)
+      return
     let baseMoved = c.movedOwners
     var negAcc = c.facts
     var branchFacts: seq[Table[string, Fact]]
@@ -4694,6 +4746,9 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
     let hiT = c.expectVal(s.hi)
     rejectOpt(loT, s.lo)
     rejectOpt(hiT, s.hi)
+    if loT.isEnum or hiT.isEnum:
+      err(s.line, "for loop bounds must be ints; use 'for x in " &
+        $(if loT.isEnum: loT else: hiT) & ":' to visit every member")
     if loT.kind != IntType or hiT.kind != IntType:
       err(s.line, "for loop bounds must be ints")
     if c.isDeclared(s.name):
@@ -4807,6 +4862,9 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
   of BlockStmt:
     c.checkBody(s.body)
   of ForEachStmt:
+    if c.expandEnumLoop(s):
+      c.checkStmt(s, topLevel)
+      return
     let t = c.expectVal(s.value)
     if t.kind notin {ArrayType, SeqType, StringType, SetType, QueueType, DenseMapType, SparseMapType}:
       err(s.line, "for-in needs an array, seq, string, set, queue, or map to " &
@@ -5003,6 +5061,7 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
         if s.value.kind in {CallExpr, MethodExpr, FieldExpr}:
           c.allowBigRet = true
         c.inReturnTransfer = hasOwned(c.cur.ret)
+        c.hintEnum(s.value, c.cur.ret)
         t = c.expectVal(s.value)
         c.inReturnTransfer = false
         if c.coerceOpt(s.value, c.cur.ret):
@@ -5075,8 +5134,10 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
           c.rejectOwnerEffects(a, s.args[j])
   of DiscardStmt:
     discard c.checkExpr(s.value)
+    s.value.checkEnumUse()
   of CallStmt:
     let t = c.checkExpr(s.value)
+    s.value.checkEnumUse()
     if not t.isNil:
       err(s.line, "return value of '" & s.value.sval &
         "' is discarded (use discard or assign it)")
@@ -5191,6 +5252,10 @@ proc narrowTarget(u: Stmt, name: string): string =
   ## text, or "" when moving would change meaning.
   case u.kind
   of BlockStmt:
+    if u.isCase:
+      # The subject is read before any arm runs.
+      if containsIdent(u.body[0].init, name): return ""
+      return narrowTarget(u.body[1], name)
     if u.syntheticBlock: return ""
     "'" & name & "' is only used inside the block at line " &
       $(u.line mod fileLineBase) & "; declare it inside the block"
@@ -5218,8 +5283,9 @@ proc narrowTarget(u: Stmt, name: string): string =
       inBranches.inc
     if inBranches != 1:
       return ""
-    "'" & name & "' is only used inside one branch of the if at line " &
-      $(u.line mod fileLineBase) & "; declare it in that branch"
+    let (part, whole) = if u.isCase: ("arm", "case") else: ("branch", "if")
+    "'" & name & "' is only used inside one " & part & " of the " & whole &
+      " at line " & $(u.line mod fileLineBase) & "; declare it in that " & part
   of WhileStmt, ForStmt, ForEachStmt, LoopStmt:
     for e in [u.cond, u.lo, u.hi, u.value]:
       if containsIdent(e, name):
@@ -5340,7 +5406,9 @@ proc mangleTyp(t: Typ): string =
       (if t.dynamic: "seqdyn_" else: "seq" & $t.len & "_") &
         mangleTyp(t.elem)
     of ObjectType, UnionType, OpaqueType: t.name
-    of ArrayType: "arr" & $t.len & "_" & mangleTyp(t.elem)
+    of ArrayType:
+      "arr" & (if t.index != nil: t.index.name else: $t.len) & "_" &
+        mangleTyp(t.elem)
     else: "x"
   if t.opt:
     result.add "opt"
@@ -5350,12 +5418,12 @@ proc bindingKey(t: Typ): string =
   if t.isNil:
     return "nil"
   result = typeIdentity(t) & ";width=" & $t.width
-  for child in [t.elem, t.val]:
+  for child in [t.elem, t.val, t.index]:
     let key = bindingKey(child)
     result.add ";" & $key.len & ":" & key
 
 proc isNumericLiteral(e: Expr): bool =
-  if e.isNil: return false
+  if e.isNil or e.typ.isEnum: return false
   if e.kind in {IntExpr, FloatExpr}: return true
   if e.kind == NegExpr and e.kids.len == 1 and e.kids[0].kind in {IntExpr, FloatExpr}:
     return true
@@ -5459,7 +5527,8 @@ proc typToToks(t: Typ, line: int, gname: string): seq[Token] =
     result = @[idt(t.name)]
   of ArrayType:
     result = @[idt("array"), op("["),
-      Token(kind: IntToken, text: $t.len, line: line), op(",")] &
+      (if t.index != nil: idt(t.index.name)
+       else: Token(kind: IntToken, text: $t.len, line: line)), op(",")] &
       typToToks(t.elem, line, gname) & @[op("]")]
   else:
     err(line, "generic '" & gname & "': cannot substitute " & $t &
@@ -5610,7 +5679,8 @@ proc instantiate(c: var Ctx, e: Expr, ats: seq[Typ]): string =
   var aliasSerial = 0
   proc bindType(typ: Typ) =
     if typ == nil: return
-    if typ.kind in {ObjectType, UnionType, OpaqueType} and typ.name notin nominalAliases:
+    if (typ.kind in {ObjectType, UnionType, OpaqueType} or typ.isEnum) and
+        typ.name notin nominalAliases:
       var alias = ""
       while alias.len == 0 or alias in occupied or
           (gr.scope != nil and alias in gr.scope.types):
@@ -5626,6 +5696,7 @@ proc instantiate(c: var Ctx, e: Expr, ats: seq[Typ]): string =
       instanceTypes[alias] = base
     bindType(typ.elem)
     bindType(typ.val)
+    bindType(typ.index)
   for typ in typs.values: bindType(typ)
   var toks: seq[Token]
   var i = 0
@@ -5643,7 +5714,7 @@ proc instantiate(c: var Ctx, e: Expr, ats: seq[Typ]): string =
           gr.toks[i + 3].kind == IdentToken and
           gr.toks[i + 3].text in ["lo", "hi"]:
         let bt = typs[nm]
-        if bt.kind != IntType or bt.opt:
+        if bt.kind != IntType or bt.opt or bt.isEnum:
           err(tk.line, "$" & nm & "." & gr.toks[i + 3].text &
             " needs an int type; $" & nm & " is " & $bt)
         let v = if gr.toks[i + 3].text == "lo": bt.rlo else: bt.rhi
@@ -5804,6 +5875,13 @@ proc check*(m: Module, skipChecked: HashSet[string] = initHashSet[string]()) =
     if td.name in used:
       err(td.line, "duplicate name: '" & td.name & "'")
     used.incl td.name
+  for td in m.types:
+    if td.typ.isEnum and td.typ.name == td.name:
+      for member in td.typ.enums.keys:
+        if member in used and member notin c.enumMembers:
+          err(td.line, "duplicate name: '" & member & "'")
+        used.incl member
+        c.enumMembers.mgetOrPut(member, @[]).add td.typ
   for cd in m.consts:
     if cd.name in used:
       err(cd.line, "duplicate name: '" & cd.name & "'")
@@ -6316,6 +6394,9 @@ proc check*(m: Module, skipChecked: HashSet[string] = initHashSet[string]()) =
       lockReport.add LockProof(name: gd.name, guards: guards, users: us)
   m.assignTypeIds()
   let channelProgress = checkProgress(m)
+  for r in m.routines:
+    var serial = 0
+    balanceCases(r.body, serial)
   prepareSemantics(m)
   m.semantics.locks = lockReport
   m.semantics.channelProgress = channelProgress

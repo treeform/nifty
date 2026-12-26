@@ -1,0 +1,115 @@
+# case inside generics, loops, locks, var parameters and optional fields.
+import _enum_units as units
+import _enum_more as more
+
+enum Phase =
+  Idle
+  March
+  Fire
+  Reload
+  Rally
+  Rout
+  Charge
+  Melee
+  Halt
+  Infantry # Also a units.Kind; the local name wins, units.Infantry is the other.
+
+object Tally[$K] =
+  counts: array[$K, 0 .. 1000]
+  last: $K?
+
+object Squad =
+  phase: Phase
+  order: Phase?
+
+func rank(kind: $T): int =
+  # A generic matches members through the bound type only by conversion.
+  case int(kind)
+  of 0: return 100
+  of 1 .. 2: return 200
+  else: return 300
+
+func sumAll(xs: array[$N, 0 .. 1000]): int =
+  var total = 0
+  for x in xs:
+    total += x
+  return total
+
+func members(first: $T): int =
+  var n = 0
+  for member in $T:
+    if member >= first:
+      n += 1
+  return n
+
+proc advance(phase: var Phase, step: 0 .. 9) =
+  # Long enough to dispatch through a tree, with shared and leftover arms.
+  case phase
+  of Idle: phase = March
+  of March, Rally, Halt: phase = Fire
+  of Fire: phase = Reload
+  of Reload: phase = Charge
+  of Charge: phase = Melee
+  of Melee: phase = Rout
+  of Rout:
+    case step * 10
+    of 0: phase = Halt
+    of 10: phase = Halt
+    of 20: phase = Halt
+    of 30: phase = Halt
+    of 40: phase = Halt
+    of 50: phase = Rally
+    of 60: phase = Idle
+    of 70: phase = Idle
+    of 80: phase = Idle
+    else: phase = Infantry
+  of Infantry: phase = Idle
+
+proc record(tally: var Tally[units.Kind], kind: units.Kind) =
+  if tally.counts[kind] < 1000:
+    tally.counts[kind] += 1
+  tally.last = kind
+
+func scan(): int =
+  var hits = 0
+  for i in 0 .. 40:
+    case i
+    of 0, 2, 4, 6: continue
+    of 1: hits += 1
+    of 3: hits += 10
+    of 5: hits += 100
+    of 7: hits += 1000
+    of 8: hits += 1
+    of 9: hits += 1
+    of 10: hits += 1
+    of 30: break
+    else:
+      hits += 10000
+  return hits
+
+thread main() =
+  var phase: Phase
+  for step in 0 .. 9:
+    advance(phase, step)
+    echo phase
+  echo rank(phase), " ", rank(units.Artillery), " ", members(Rally), " ",
+    members(units.Cavalry)
+  var tally: Tally[units.Kind]
+  record(tally, units.Cavalry)
+  record(tally, units.Cavalry)
+  record(tally, units.Kind.Infantry)
+  for kind in units.Kind:
+    echo kind, " ", tally.counts[kind]
+  let last = tally.last
+  if last.ok:
+    echo last
+  echo sumAll([1, 2, 3]), " ", scan()
+  var squad: Squad
+  squad.order = Fire
+  if squad.order.ok:
+    case squad.order
+    of Fire: squad.phase = squad.order
+    else: echo "never"
+  echo squad.phase
+  # Another module's enum of the same name is a different type.
+  echo more.opposite(more.Left), " ", more.Phase.Idle, " ", int(more.Phase.Busy)

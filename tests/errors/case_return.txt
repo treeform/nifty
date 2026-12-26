@@ -1,0 +1,1 @@
+case_return.nifty:10: 'f': not all code paths return a value

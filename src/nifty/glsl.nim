@@ -1,7 +1,7 @@
 ## Compile a shader block with the Nifty parser and shader-specific type rules.
 ## Only data types and pure operations mapped here can reach GLSL.
 import std/[sets, tables, strutils, sequtils, math]
-import common, lexer, parser, types, glsltypes, assignmentupdates
+import common, lexer, parser, types, glsltypes, assignmentupdates, caselowering
 export ShaderStage, ShaderSource
 
 type
@@ -33,6 +33,7 @@ type
     returns: GType
     depth, loops: int
     code: string
+    cases: int ## Case subjects bound so far.
     steps: int64 ## Loop iterations so far.
     repeats: int64 ## How often the statement being compiled can run.
   ExpandShader* = proc(tokens: seq[Token], defines: HashSet[string]): seq[Token] {.closure.}
@@ -149,6 +150,39 @@ proc constInt(b: Body, e: Expr): int64 =
   else: discard
   err(e.line, "shader loop bounds and indices require integer constants")
 
+proc caseTest(b: Body, subject, labels: Expr, used: var seq[CaseRange]): Expr =
+  ## Tests one arm. Shader ints have no range, so only repeats are rejected.
+  var arm: seq[CaseRange]
+  for label in labels.kids:
+    var item: CaseRange
+    if label.kind == BinExpr and label.sval in ["..", "..<"]:
+      item = (b.constInt(label.kids[0]), b.constInt(label.kids[1]))
+      if item.lo > item.hi or (label.sval == "..<" and item.lo == item.hi):
+        err(label.line, "empty case range")
+      if label.sval == "..<": dec item.hi
+    else:
+      item = (b.constInt(label), b.constInt(label))
+    if overlap(used, item).found: err(label.line, "duplicate shader case label")
+    used.addRange item
+    arm.addRange item
+  caseCondition(subject, arm, @[], labels.line)
+
+proc expandCaseExpr(b: Body, e: Expr): Expr =
+  ## A shader case expression becomes nested conditional expressions.
+  if not stableUpdateExpr(e.kids[0]):
+    err(e.line, "a case expression reads its subject more than once; " &
+      "bind the value with let first")
+  if not e.bval: err(e.line, "a shader case needs else")
+  b.expr(e.kids[0]).require(gInt, e.line)
+  var used: seq[CaseRange]
+  var tests: seq[Expr]
+  for i in countup(1, e.kids.len - 3, 2):
+    tests.add b.caseTest(e.kids[0], e.kids[i], used)
+  result = e.kids[^1]
+  for i in countdown(tests.high, 0):
+    result = Expr(kind: IfExpr, line: e.line,
+      kids: @[tests[i], e.kids[2 + 2 * i], result])
+
 proc expr(b: Body, e: Expr, write = false): GValue =
   if write and e.kind notin {IdentExpr, FieldExpr, IndexExpr}:
     err(e.line, "invalid shader assignment target")
@@ -213,6 +247,7 @@ proc expr(b: Body, e: Expr, write = false): GValue =
     result = binary(e.sval, a, c, e.line)
     e.checkNumericUpdate(true)
   of IfExpr:
+    if e.isCase: return b.expr(b.expandCaseExpr(e))
     let c = b.expr(e.kids[0])
     c.require(gBool, e.line)
     let a = b.expr(e.kids[1])
@@ -225,12 +260,29 @@ proc expr(b: Body, e: Expr, write = false): GValue =
 proc emit(b: Body, code: string) =
   b.code.add repeat("  ", b.depth) & code & "\n"
 
+proc expandCase(b: Body, s: Stmt): Stmt =
+  ## Binds the subject once, then tests the arms in order.
+  if s.elseBody.len == 0: err(s.line, "a shader case needs else")
+  let subject = b.expr(s.value)
+  subject.require(gInt, s.line)
+  inc b.cases
+  let name = "niftyCase" & $b.cases
+  b.addLocal(name, gInt, s.line)
+  b.emit "int " & b.locals[name].value.code & " = " & subject.code & ";"
+  result = Stmt(kind: IfStmt, line: s.line, elseBody: s.elseBody)
+  var used: seq[CaseRange]
+  let value = Expr(kind: IdentExpr, line: s.line, sval: name)
+  for branch in s.elifs:
+    result.elifs.add Elif(cond: b.caseTest(value, branch.cond, used),
+      body: branch.body)
+
 proc statements(b: Body, body: seq[Stmt]): bool {.discardable.} =
   ## Check lexical scope and report whether all paths return.
   inc b.depth
   var locals: seq[string]
-  for st in body:
-    if result: err(st.line, "unreachable shader statement")
+  for source in body:
+    if result: err(source.line, "unreachable shader statement")
+    let st = if source.isCase: b.expandCase(source) else: source
     case st.kind
     of LetStmt, VarStmt:
       var t = shaderType(st.typ, st.line)
@@ -475,6 +527,8 @@ proc parseStage(s: Stage, body: seq[Token], line: int) =
   let m = parseWithBase(toks, base)
   s.sharedArrays = m.globals
   for td in m.types:
+    if td.typ.isEnum:
+      err(td.line, "enums are not supported in shaders; use int consts")
     if td.typ.genericName notin ["Uniform", "Attribute", "ReadBuffer", "WriteBuffer", "StorageBuffer"]:
       err(td.line, "unsupported shader declaration " & td.name)
   for c in m.consts:

@@ -1,7 +1,7 @@
 ## Expands checked echo syntax into ordinary standard-library calls.
 ## Source checking and progress proofs retain the language-level echo effect.
 import std/[tables, sets]
-import common, lexer, types, parser, loader, checker, semantics
+import common, lexer, types, parser, loader, checker, semantics, caselowering
 
 proc copyExpr(value: Expr): Expr =
   if value.isNil:
@@ -155,6 +155,34 @@ proc lowerEcho*(source: Module, filename = "", portableIo = false,
     Stmt(kind: CallStmt, line: line,
       value: Expr(kind: CallExpr, sval: renamed[name], kids: arguments,
         line: line))
+  var enumEchoes: seq[Routine]
+  proc enumHelper(typ: Typ): string =
+    ## One procedure per printed enum writes the member's name.
+    let key = "enum " & typ.name
+    if key notin renamed:
+      renamed[key] = unique(typ.name)
+      let
+        parameter = unique("member")
+        value = Expr(kind: IdentExpr, sval: parameter, typ: typ, line: 1,
+          symKind: ParamSym, rhi: typ.rhi)
+        chain = Stmt(kind: IfStmt, line: 1)
+      for i, name in typ.enums.names:
+        let text = Expr(kind: StrExpr, sval: name, line: 1,
+          typ: Typ(kind: StringType, dynamic: true))
+        let arm = @[call("echoText", @[text], 1)]
+        chain.caseSegments.add (int64(i), int64(i), i)
+        if i == typ.enums.names.high:
+          chain.elseBody = arm
+        else:
+          chain.elifs.add Elif(body: arm, cond: caseCondition(value,
+            @[(int64(i), int64(i))], @[], 1, typ))
+          chain.elifs[^1].cond.typ = Typ(kind: BoolType)
+      let body = if chain.elifs.len > 0: @[chain] else: chain.elseBody
+      var serial = 0
+      balanceCases(body, serial)
+      enumEchoes.add Routine(kind: ProcRoutine, name: renamed[key], line: 1,
+        params: @[Param(name: parameter, typ: typ)], body: body)
+    key
   proc expand(body: seq[Stmt]): seq[Stmt] =
     for statement in body:
       if statement.kind == EchoStmt:
@@ -184,7 +212,8 @@ proc lowerEcho*(source: Module, filename = "", portableIo = false,
                   typ: floatType(8, "float64"), line: value.line)
               "echoFloat"
             else:
-              if typ.dname == "char": "echoChar" else: "echoInt"
+              if typ.isEnum: enumHelper(typ)
+              elif typ.dname == "char": "echoChar" else: "echoInt"
           output.add(call(helper, @[value], argument.line))
         captures.add(call("echoStart", @[], statement.line))
         captures.add(output)
@@ -205,7 +234,8 @@ proc lowerEcho*(source: Module, filename = "", portableIo = false,
     routine.body = expand(copyBody(original.body))
     result.routines.add(routine)
   result.routines.add(library.routines)
-  result.supportCount = library.routines.len
+  result.routines.add(enumEchoes)
+  result.supportCount = library.routines.len + enumEchoes.len
   let locks = source.semantics.locks
   let progress = source.semantics.channelProgress
   prepareSemantics(result)

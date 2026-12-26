@@ -1,0 +1,28 @@
+Neutral Infantry false
+French Cavalry Russian
+Russian French Russian
+French 1
+Prussia false true
+102 202 305 402
+20 30 French Russian
+French false false
+Neutral=0 false
+French=5 true
+Russian=7 true
+Russian
+One 3
+false true 2
+ally French
+ally Russian
+French has 5
+Russian has 12
+-1 true
+true Prussia
+Russian Neutral
+Russian false false
+Russian Neutral false
+none
+fr
+ru
+false true
+Russian French

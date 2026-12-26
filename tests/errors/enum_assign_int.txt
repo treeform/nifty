@@ -1,0 +1,1 @@
+enum_assign_int.nifty:12: type mismatch: cannot assign int to Side

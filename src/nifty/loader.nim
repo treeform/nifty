@@ -12,7 +12,7 @@ type
     {.closure.}
   SymbolKind = enum
     ConstantSymbol, TypeSymbol, GlobalSymbol, RoutineSymbol, NamespaceSymbol,
-    AliasSymbol, ViewSymbol, AmbiguousSymbol, ShaderSymbol
+    AliasSymbol, ViewSymbol, AmbiguousSymbol, ShaderSymbol, MemberSymbol
   ShaderBinding = ref object
     id: int64
     stages: array[ShaderStage, string]
@@ -56,7 +56,7 @@ type
     prefix: string
 
 const keywords = ["const", "var", "let", "type", "opaque", "object",
-  "extern", "export", "func", "proc", "thread", "return", "break", "continue", "echo",
+  "enum", "case", "of", "extern", "export", "func", "proc", "thread", "return", "break", "continue", "echo",
   "discard", "if", "elif", "else", "when", "while", "max", "for", "in", "notin",
   "downto", "countdown", "loop", "block", "with", "and", "or", "not", "is",
   "bitand", "bitor", "bitxor", "shl", "shr", "swap", "true", "false", "none",
@@ -416,13 +416,27 @@ proc load(ld: Loader, source, path: string, main: bool,
   result.tokens = tokens[index .. ^1]
   var depth = 0
   var external = false
+  var members = false
   var position = 0
   while position < result.tokens.len:
     let token = result.tokens[position]
     if token.kind == IndentToken: inc depth
     elif token.kind == DedentToken:
       dec depth
-      if depth == 0: external = false
+      if depth == 0:
+        external = false
+        members = false
+    elif members and depth == 1 and token.kind == IdentToken:
+      # Two enums may share a member name; the checker then asks for Side.name.
+      let previous = result.locals.getOrDefault(token.text)
+      if token.text in result.direct:
+        err(token.line, "module name '" & token.text & "' is reserved by an import; rename the import with 'as'")
+      if previous != nil and previous.kind != MemberSymbol:
+        err(token.line, "duplicate name: '" & token.text & "'")
+      if previous == nil:
+        result.locals[token.text] = Symbol(kind: MemberSymbol, name: token.text,
+          owner: result, line: token.line)
+      result.declarations[position] = result.locals[token.text]
     elif token.kind == IdentToken and
         (depth == 0 or (external and depth == 1 and token.text == "proc")):
       let finish = result.tokens.lineEnd(position)
@@ -470,6 +484,9 @@ proc load(ld: Loader, source, path: string, main: bool,
       of "type":
         kind = TypeSymbol
       of "object": kind = TypeSymbol
+      of "enum":
+        kind = TypeSymbol
+        members = true
       of "func", "proc", "thread":
         kind = RoutineSymbol
         if token.text == "thread":
@@ -634,6 +651,23 @@ proc lookup(ld: Loader, module: SourceModule, name: string): Symbol =
     result = Symbol(kind: AmbiguousSymbol, name: name, owner: module, candidates: imported)
   module.visible[name] = result
 
+proc isCaseLabel(tokens: seq[Token], position: int): bool =
+  ## Tells `of A, B:` from the named value in `Point(x: 1, B: 2)`.
+  var depth = 0
+  for i in countdown(position - 1, 0):
+    let token = tokens[i]
+    if token.kind == NewlineToken: return false
+    case token.text
+    of ")", "]": inc depth
+    of "(", "[":
+      if depth == 0: return false
+      dec depth
+    of ":":
+      if depth == 0: return false
+    of "of":
+      if depth == 0: return true
+    else: discard
+
 proc rewrite(ld: Loader, module: SourceModule): seq[Token] =
   let tokens = module.tokens
   var scopes: seq[HashSet[string]]
@@ -688,7 +722,7 @@ proc rewrite(ld: Loader, module: SourceModule): seq[Token] =
     let word = tokens[index].text
     if (bodyDepth >= 0 and word in ["var", "let", "if", "elif", "else",
         "while", "for", "loop", "block", "with", "return", "break", "echo", "discard"]) or
-        (depth == 0 and word in ["const", "var", "type", "object", "func",
+        (depth == 0 and word in ["const", "var", "type", "object", "enum", "func",
           "proc", "thread", "extern"]):
       grammar.incl index
     if bodyDepth >= 0 and word == "while":
@@ -773,12 +807,13 @@ proc rewrite(ld: Loader, module: SourceModule): seq[Token] =
         result.add token
       elif token.kind != IdentToken or position in labels or
           (tokens.at(position + 1, ":") and position > index and
-            tokens[position - 1].text in ["(", ","]) or
+            tokens[position - 1].text in ["(", ","] and
+            not tokens.isCaseLabel(position)) or
           position in grammar or
           (position > 0 and tokens[position - 1].text == "$") or
           token.text in ["and", "or", "not", "is", "in", "notin", "downto",
             "countdown", "bitand", "bitor", "bitxor", "shl", "shr",
-            "if", "elif", "else", "continue", "break", "return", "discard",
+            "if", "elif", "else", "case", "of", "continue", "break", "return", "discard",
             "true", "false", "none"] or
           (position in typePositions and token.text in ["var", "boundedBy"]) or
           (depth == 0 and word == "type" and token.text == "opaque"):
@@ -958,7 +993,7 @@ proc rewriteDefTokens*(lp: LoadedProject, filePath, defName: string,
       inc i
     if i < toks.len:
       let kw = toks[i].text
-      if kw in ["const", "var", "type", "object", "func", "proc"]:
+      if kw in ["const", "var", "type", "object", "enum", "func", "proc"]:
         if i + 1 < toks.len and toks[i + 1].kind == IdentToken and toks[i + 1].text == defName:
           decls[i + 1] = sym
       elif kw == "thread":
