@@ -11,6 +11,10 @@ type
     id*: int64
     stage*: ShaderStage
     uniforms*: seq[ShaderUniform]
+    longestLoop*: int64 ## Most iterations of any single loop.
+    loopSteps*: int64
+      ## Most loop iterations that one invocation can run, counting helper
+      ## calls and ignoring early exits. Stops at high(int64).
   ShaderUniform* = object
     ## Source-level interface before the GPU optimizes unused fields away.
     name*: string

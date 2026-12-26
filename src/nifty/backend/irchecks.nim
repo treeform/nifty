@@ -22,6 +22,7 @@ proc byteCount*(kind: IrType, pointerBytes: int32): int32 {.raises: [].} =
 proc verifyReturnAbi*(module: IrModule) {.raises: [BackendError].} =
   ## Allows scalar returns or uniform private bundles of two to four floats.
   for function in module.functions:
+    watchCompile()
     require(Float32x2Type notin function.signature.parameters and
       Float32x2Type notin function.signature.returns,
       "vectors are internal values, not call ABI values")
@@ -156,6 +157,7 @@ proc verifyIr*(module: IrModule) {.raises: [BackendError].} =
       require(global.bytes.count == storage.byteCount and
         global.alignment == storage.alignment, "global layout mismatch")
   for index in 0 ..< module.functions.len:
+    watchCompile()
     let
       function = module.functions[index]
       count = function.blocks.len

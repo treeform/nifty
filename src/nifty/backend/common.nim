@@ -1,5 +1,6 @@
 ## Common errors and limits for the native backend.
 import ../common
+export watchCompile
 
 type BackendError* = NiftyError
 

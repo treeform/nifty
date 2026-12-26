@@ -256,6 +256,7 @@ proc emitArm64Ir*(module: ir.IrModule,
   if module.functions.len == 0 or maxBytes < 1:
     error("ARM64 IR requires an entry procedure and a positive code limit")
   for index, function in module.functions:
+    watchCompile()
     if function.signature.parameters.len == 0 or
         function.signature.parameters[0] != ir.AddressType or
         (index == 0 and function.signature.parameters !=
@@ -1389,9 +1390,11 @@ proc emitArm64Ir*(module: ir.IrModule,
       error("Native code size exceeds limits")
   if cache == nil:
     for function in module.functions:
+      watchCompile()
       entries.add(code.label())
     emitWrapper(code, entries[0])
     for index in 0 ..< module.functions.len:
+      watchCompile()
       result.frameBytes[index] = emitOne(code, index, entries[index], nil)
     code.resolve()
     when not defined(nimkeyNoArmCleanup):
@@ -1408,6 +1411,7 @@ proc emitArm64Ir*(module: ir.IrModule,
     var fnHashes = newSeq[uint64](module.functions.len)
     var totalWords = wrapperCode.code.len
     for index in 0 ..< module.functions.len:
+      watchCompile()
       let h = hashIrFunction(module, index)
       fnHashes[index] = h
       if h in cache.arm64:
@@ -1435,6 +1439,7 @@ proc emitArm64Ir*(module: ir.IrModule,
     result.offsets = newSeq[int](module.functions.len)
     var wordBases = newSeq[int](module.functions.len)
     for index in 0 ..< module.functions.len:
+      watchCompile()
       let cached = addr cache.arm64.mgetOrPut(fnHashes[index], CachedArm64Function())
       wordBases[index] = result.words.len
       result.offsets[index] = wordBases[index] * 4
@@ -1451,6 +1456,7 @@ proc emitArm64Ir*(module: ir.IrModule,
       words[atWord] = 0x94000000'u32 or (uint32(distance) and 0x03FFFFFF'u32)
     patchBl(result.words, wrapperCallAt, wordBases[0])
     for index in 0 ..< module.functions.len:
+      watchCompile()
       let base = wordBases[index]
       let cached = addr cache.arm64.mgetOrPut(fnHashes[index], CachedArm64Function())
       for s in cached.callSites:

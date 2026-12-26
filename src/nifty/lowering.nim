@@ -1457,6 +1457,7 @@ proc containerData(g: var Lower, ident: Expr, addrVal: ValueId): ValueId =
 
 proc statement(g: var Lower, s: Stmt, initialize = true) =
   ## Lowers statements to explicit mutation and structured branches.
+  watchCompile()
   g.line = s.line
   let stmtFloor = g.markDropFloor()
   case s.kind
