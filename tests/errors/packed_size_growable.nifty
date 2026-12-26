@@ -1,0 +1,7 @@
+object Chat =
+  text: string
+
+const Size = packedSize(Chat)
+
+thread main() =
+  echo Size

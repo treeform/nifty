@@ -1,0 +1,4 @@
+thread main() =
+  var buffer: string[4]
+  let level: 0 .. 9 = 3
+  pack(buffer, level)

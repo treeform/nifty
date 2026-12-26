@@ -1,7 +1,7 @@
 ## Lowers checked Nifty syntax to explicit native SSA and storage.
 import std/tables
 import types, common, semantics, nativeplans, nativeirtypes, nativecontainers,
-  echolowering, bulkloops, backend/irs
+  echolowering, bulkloops, packing, backend/irs
 
 type
   Binding = object
@@ -499,6 +499,19 @@ proc methodCall(g: var Lower, e: Expr, discardResult = false): ValueId =
   if producesHeapOwner(e) and not e.consumedOwner:
     g.tempDrops.add((e.typ, output))
   if e.typ.isNil: NoValue else: g.read(output, e.typ)
+
+proc floatBits(g: var Lower, e: Expr): ValueId =
+  ## Casts between equally wide floats and integers without converting.
+  let
+    single = e.sval in ["__float32Bits", "__bitsFloat32"]
+    bits = if single: UInt32Type else: Int64Type
+    value = g.expression(e.kids[0])
+    toInteger = e.typ.kind == IntType
+    source = g.convert(value, if toInteger: scalar(e.kids[0].typ) else: bits)
+    target = if toInteger: bits elif single: Float32Type else: Float64Type
+  result = g.emit(IrInstruction(op: ConvertOp, conversion: BitcastConversion),
+    [source], target)
+  if toInteger: result = g.convert(result, Int64Type)
 
 proc floatInt(g: var Lower, value: ValueId): ValueId =
   ## Implements saturating truncation including NaN and infinities.
@@ -1284,6 +1297,8 @@ proc expression(g: var Lower, e: Expr): ValueId =
   of CallExpr:
     if e.sval in ["float32", "float64"]:
       result = g.convert(g.expression(e.kids[0]), scalar(e.typ))
+    elif e.sval in FloatBits:
+      result = g.floatBits(e)
     elif e.sval == "swap" and e.sval notin g.routines:
       let
         left = g.path(e.kids[0])

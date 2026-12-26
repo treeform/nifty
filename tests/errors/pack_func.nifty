@@ -1,0 +1,7 @@
+func size(level: 0 .. 9): int =
+  var buffer: string[4]
+  discard pack(buffer, level)
+  return buffer.len
+
+thread main() =
+  echo size(3)

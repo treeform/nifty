@@ -3,7 +3,8 @@
 ## forward prototypes: definitions appear in call order.
 
 import std/[math, strutils, tables, sets, sequtils]
-import common, types, semantics, echolowering, standardbridges, bulkloops
+import common, types, semantics, echolowering, standardbridges, bulkloops,
+  packing
 
 type
   Gen = object
@@ -51,7 +52,7 @@ proc cQuote(s: string): string =
   result.add "\""
 
 proc mangleNum(n: int64): string =
-  if n < 0: "m" & $(-n) else: $n
+  if n < 0: "m" & $(0'u64 - cast[uint64](n)) else: $n
 
 proc mangle(t: Typ): string =
   if t.opt:
@@ -102,6 +103,18 @@ proc cDecl(name: string, t: Typ): string =
     dims.add "[" & $base.len & "]"
     base = base.elem
   cBase(base) & " " & name & dims
+
+proc cFloatBits(name, value: string): string =
+  ## Casts between equally wide floats and integers without converting.
+  case name
+  of "__float32Bits":
+    "((int64_t)((union { float f; uint32_t u; }){ .f = (" & value & ") }).u)"
+  of "__float64Bits":
+    "(((union { double f; int64_t u; }){ .f = (" & value & ") }).u)"
+  of "__bitsFloat32":
+    "(((union { uint32_t u; float f; }){ .u = (uint32_t)(" & value & ") }).f)"
+  else:
+    "(((union { int64_t u; double f; }){ .u = (" & value & ") }).f)"
 
 proc passByPtr(t: Typ): bool =
   ## var parameters pass by pointer, except arrays which already decay.
@@ -324,6 +337,8 @@ proc genExpr(g: var Gen, e: Expr): string =
       return "((float)(" & g.genExpr(e.kids[0]) & "))"
     if e.sval == "float64":
       return "((double)(" & g.genExpr(e.kids[0]) & "))"
+    if e.sval in FloatBits:
+      return cFloatBits(e.sval, g.genExpr(e.kids[0]))
     let r = g.routines[e.sval]
     var parts: seq[string]
     for i, a in e.kids:
@@ -401,7 +416,7 @@ proc borrowArg(g: var Gen, e: Expr, target: Typ, ordered: bool): string =
   let path = if ordered: g.genPathOrdered(e) else: g.genExpr(e)
   if e.borrowedView:
     return "&(" & cBase(target) & "){ .m_len = " & path &
-      ".m_len, .m_cap = " & $e.typ.len & "LL, .m_data = " &
+      ".m_len, .m_cap = " & $e.typ.len & "LL, .m_data = (void *)" &
       path & ".m_data }"
   "&" & path
 
@@ -798,6 +813,8 @@ proc genOrdered(g: var Gen, e: Expr): string =
       return "((float)(" & g.genOrdered(e.kids[0]) & "))"
     if e.sval == "float64":
       return "((double)(" & g.genOrdered(e.kids[0]) & "))"
+    if e.sval in FloatBits:
+      return cFloatBits(e.sval, g.genOrdered(e.kids[0]))
     if e.sval == "swap" and e.sval notin g.routines:
       let
         lhs = g.genPathOrdered(e.kids[0])

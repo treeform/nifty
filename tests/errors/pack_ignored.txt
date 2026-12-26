@@ -1,0 +1,1 @@
+pack_ignored.nifty:4: return value of 'pack' is discarded (use discard or assign it)

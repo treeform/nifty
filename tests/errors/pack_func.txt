@@ -1,0 +1,1 @@
+pack_func.nifty:3: func 'size' can only call other funcs; 'pack' is a proc

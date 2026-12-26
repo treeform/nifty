@@ -645,6 +645,25 @@ fine zero-initialized. `.len` reads create flow facts exactly like ints
   empty, at OS level. Not a container in the value sense (global-only,
   never copied, no iteration) — see Channels below.
 
+### Bit operators
+
+`bitand`, `bitor`, `bitxor`, `shl`, and `shr` work on nonnegative ints;
+`bitnot x` flips every bit, which is `-1 - x`. Named constants read better
+than division and remainder:
+
+```nim
+const Seen = 1
+const Fired = 4
+if flags bitand Fired != 0:
+  flags = flags bitand bitnot Fired
+```
+
+Every result carries a range: `x bitand 15` is `0 .. 15`, `x shr 4` divides
+the bounds by 16, and `bitor` and `bitxor` stay below the next power of two.
+`bitand` alone also accepts one negative operand, so a `bitnot` mask clears
+bits without widening the other operand's range. `shl` must prove that no bit
+is lost, and shift amounts must be proven in range.
+
 ### Growable strings and sequences
 
 Omitting the capacity selects scoped heap ownership: `string` and
@@ -753,6 +772,81 @@ Shared global owners use the ordinary lock rules for all access, reads
 included. The caller keeps the lock across the complete borrowed call.
 Borrowed access ends before releasing that lock; releasing the lock does
 not destroy the global owner's storage.
+
+### Packing values into bytes
+
+`pack` appends a value to a string and `unpack` reads it back, for network
+messages, saves, and data that crosses between a script and its host:
+
+```nim
+object Move =
+  unit: 0 .. 499
+  x: 0 .. 2499000
+  running: bool
+
+const MoveSize = packedSize(Move)   # 2 + 3 + 1 bytes
+
+proc send(move: Move) =
+  var message: string[MoveSize]
+  if message.pack(move):
+    ...
+
+proc receive(message: string) =
+  var position = 0
+  var move: Move
+  if message.unpack(position, move) and position == message.len:
+    ...                             # every field is inside its range
+```
+
+- `pack(buffer, value): bool` works on `var string[N]` and growable
+  `var string`. It returns `false` and leaves the buffer unchanged when the
+  value does not fit or cannot be allocated.
+- `unpack(data, position, value): bool` starts at `position`, a `var` int,
+  and advances it past the value. It returns `false` and changes neither
+  `position` nor `value` when the bytes are not a value of that type. Bytes
+  after the value are left alone, so compare `position` with `data.len` when
+  a message must end there.
+- Both are calls or methods, `pack(buffer, value)` or `buffer.pack(value)`.
+  They need a `proc` or `thread`. A routine you name `pack` or `unpack`
+  replaces the builtin.
+- The declared type alone decides the format. A proven optional still packs as
+  an optional, and a proven union member as its union. Literals and arithmetic
+  have no declared type, so store them in a typed variable first.
+- Packable: ints, `bool`, `char`, floats, `array`, `seq`, `string`, `set`,
+  `queue`, `table`, optionals, objects, and unions, in any nesting. Handles,
+  locks, channels, `cstring`, and types that contain themselves are errors.
+- `packedSize(T)` is the largest size in bytes, an int constant usable in
+  types. Types with growable storage have no largest size. `typeHash(T)` is a
+  32-bit constant that changes with the format: ranges, capacities, field
+  names, and union member names. Exchange it to refuse a mismatched build.
+  Named types must be declared above either constant.
+
+**Untrusted input is safe.** Both calls expand into ordinary Nifty code, so the
+checker proves that every stored value fits its range. `unpack` refuses early
+ends, numbers outside their range, lengths above capacity, unknown tags, unused
+flag or set bits, and table keys that repeat or are out of order. Every value
+has exactly one encoding, except that a NaN may have any bits. A growable
+length is checked against the remaining bytes before anything is allocated,
+yet one byte can still ask for one whole element in memory. Prefer bounded
+types for data from strangers. `unpack` builds the value in a local first, so it
+needs room for a second copy.
+
+The format has no padding and is the same on every backend:
+
+| Type | Bytes |
+|------|-------|
+| `lo .. hi`, sized ints, `char` | `value - lo`, little-endian, in the fewest whole bytes that hold `hi - lo` (at least 1). If that takes 8 bytes, the plain two's complement value instead |
+| `bool` | 1 byte, 0 or 1. Up to 8 consecutive `bool` fields of an object share a byte, first field in the lowest bit |
+| `float32`, `float64` | IEEE bits, 4 or 8 bytes. NaN packs as `7FC00000` or `7FF8000000000000` |
+| `string[N]`, `seq[N, T]`, `queue[N, T]` | length packed as `0 .. N`, then the elements |
+| growable `string`, `seq[T]` | length in 4 bytes, then the elements |
+| `array[N, T]` | the elements |
+| `set[lo .. hi]` | one bit per possible value, lowest value in the lowest bit of the first byte |
+| `table[lo .. hi, V]` | for each group of 8 keys, a byte of presence bits, then the values present |
+| `table[N, K, V]` | length packed as `0 .. N`, then key and value pairs in ascending key order |
+| `T?` | 1 byte, 0 for `none`, or 1 followed by the value |
+| object | the fields in order; an object without data takes no bytes |
+| union | the member's position in the declaration, packed as an int, then the member |
 
 ### Optionals
 
@@ -1311,7 +1405,8 @@ simpleStmt  = varDecl | assign | callStmt | commandStmt
             | "echo" expr { "," expr } | "discard" expr
 commandStmt = ident expr { "," expr }   (next token starts an argument)
 expr        = orExpr; standard precedence:
-              or < and < not < (== != < <= > >=) < (+ -) < (* / %) < unary - < postfix
+              or < and < not < (== != < <= > >=) < bitor < bitxor < bitand
+              < (+ -) < (* / % shl shr) < unary (- bitnot) < postfix
 postfix     = atom { "[" expr "]" | "." ident | "." ident "(" [args] ")" | "(" [args] ")" }
 atom        = int | string | "true" | "false" | "none" | ident | "(" expr ")"
 ```

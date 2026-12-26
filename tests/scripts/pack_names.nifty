@@ -1,0 +1,19 @@
+# Routines named pack and unpack win over the builtins, with their own rules.
+object Crate =
+  weight: 0 .. 90
+
+func pack(crate: Crate, extra: 0 .. 9): 0 .. 99 =
+  return crate.weight + extra
+
+func unpack(total: 0 .. 99): 0 .. 99 =
+  return total
+
+func packedSize(crate: Crate): 0 .. 90 =
+  return crate.weight
+
+const Clear = 255 bitand bitnot 16
+
+thread main() =
+  let crate = Crate(weight: 30)
+  echo pack(crate, 4), " ", crate.pack(5), " ", unpack(6), " ",
+    packedSize(crate), " ", packedSize(Crate), " ", Clear

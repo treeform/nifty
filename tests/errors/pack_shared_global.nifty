@@ -1,0 +1,9 @@
+# Appending to a buffer writes it, so threads must agree on a lock.
+var log: string[100]
+
+thread one() =
+  let level: 0 .. 9 = 3
+  discard pack(log, level)
+
+thread two() =
+  echo log.len

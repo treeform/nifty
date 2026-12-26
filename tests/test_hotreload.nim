@@ -360,3 +360,40 @@ func clampVal(x: 0 .. 500): 0 .. LIMIT =
     check rt.getGlobal("runs").asInt() == 2
     check rt.getGlobal("lastOut").asInt() == 68
 
+  test "edited routines reuse and extend expanded pack calls":
+    var source = """
+object Point =
+  x: 0 .. 100
+  y: 0 .. 1000
+
+var total: int
+
+proc roundTrip(point: Point) =
+  var data: string[40]
+  var position = 0
+  var copy: Point
+  if pack(data, point) and unpack(data, position, copy):
+    total = copy.x + data.len
+
+thread main() =
+  roundTrip(Point(x: 7, y: 900))
+"""
+    let store = newMemoryFileStore()
+    store.setFile("main.nifty", source)
+    let hot = initHotProgram("main.nifty", store.provider(),
+      host = initHost(allowImports = true), backend = AutoScript)
+    let rt = initRuntime(hot.program)
+    discard rt.run()
+    check rt.getGlobal("total").asInt() == 10
+    # The second version packs a type that no routine packed before.
+    for (before, after, expected) in [
+        ("copy.x + data.len", "copy.y + data.len", 903),
+        ("copy.y + data.len", "copy.y + data.len * 10", 930),
+        ("pack(data, point)", "pack(data, point) and pack(data, copy.x)", 940)]:
+      check before in source
+      source = source.replace(before, after)
+      store.setFile("main.nifty", source)
+      check not hot.checkForChanges().fullRecompile
+      check hot.syncRuntime(rt)
+      discard rt.run()
+      check rt.getGlobal("total").asInt() == expected

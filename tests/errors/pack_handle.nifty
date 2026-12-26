@@ -1,0 +1,8 @@
+type Window = opaque
+object Holder =
+  window: Window
+
+thread main() =
+  var buffer: string
+  let holder = Holder()
+  discard pack(buffer, holder)

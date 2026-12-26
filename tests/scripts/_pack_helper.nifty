@@ -1,0 +1,15 @@
+# Packs its own type behind exported calls.
+object Shot =
+  power: 1 .. 50
+  hot: bool
+
+const ShotSize = packedSize(Shot)
+
+proc encode(data: var string[20], shot: Shot): bool =
+  return data.pack(shot) and pack(data, shot.power)
+
+proc decode(data: string, shot: var Shot): bool =
+  var position = 0
+  return unpack(data, position, shot) and typeHash(Shot) != 0
+
+export Shot, ShotSize, encode, decode

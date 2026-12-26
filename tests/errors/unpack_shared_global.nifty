@@ -1,0 +1,9 @@
+var level: 0 .. 9
+
+thread one() =
+  let data: string[4] = "abc"
+  var position = 0
+  discard data.unpack(position, level)
+
+thread two() =
+  echo level

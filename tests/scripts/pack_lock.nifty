@@ -1,0 +1,16 @@
+# Threads that share a buffer pack and unpack it under one lock.
+var outbox: string[8]
+var guard: Lock
+
+thread writer() =
+  let level: -5 .. 5 = -4
+  with guard:
+    if outbox.len == 0:
+      discard outbox.pack(level)
+
+thread reader() =
+  var level: -5 .. 5 = -4
+  with guard:
+    var position = 0
+    discard outbox.unpack(position, level)
+  echo level

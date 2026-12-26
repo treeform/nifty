@@ -1,0 +1,150 @@
+# Widths, extremes, floats, full buffers, proofs and calls around packing.
+object Pair =
+  a: int8
+  b: 5 .. 260
+
+object Outer =
+  pairs: array[2, Pair]
+  label: string[3]
+
+object Swapped =
+  pairs: array[2, Pair]
+  title: string[3]
+
+object Box[$T] =
+  item: 0 .. 255
+  extra: $T
+
+type Level = -1000 .. 1000
+
+object Fields =
+  lowest: -9223372036854775807 - 1 .. -9223372036854775800
+  low: -9223372036854775807 .. -9223372036854775800
+  high: 9223372036854775800 .. 9223372036854775807
+  top: uint64
+  wide: -3 .. 9223372036854775807
+  # Seven bytes hold up to 256 to the power of 7 less one.
+  seven: 1 .. 72057594037927936
+  eight: 0 .. 72057594037927936
+
+const PairSize = packedSize(Pair)
+const Header = 4 + packedSize(seq[10, Pair])
+
+var log: string[64]
+var place: int
+
+func packedBits(x: 0 .. 7): 0 .. 255 =
+  return x shl 5
+
+proc save(level: Level): bool =
+  return pack(log, level)
+
+proc load(): Level? =
+  var level: Level
+  if unpack(log, place, level):
+    return level
+  return none
+
+proc echoed(value: $T): bool =
+  var buffer: string
+  var position = 0
+  var copy: $T
+  return pack(buffer, value) and unpack(buffer, position, copy) and
+    copy == value and position == buffer.len and buffer.len <= packedSize($T)
+
+func byteAt(data: string, index: 0 .. 99): int =
+  if index < data.len:
+    return data[index]
+  return -1
+
+proc tryFloat(value: float64) =
+  var buffer: string[12]
+  var position = 0
+  var copy: float64
+  var single: float32
+  let narrow = float32(value)
+  echo pack(buffer, value) and pack(buffer, narrow) and
+    unpack(buffer, position, copy) and unpack(buffer, position, single), " ",
+    copy == value, " ", single == narrow, " ", 1.0 / copy == 1.0 / value, " ",
+    copy == copy, " ", byteAt(buffer, 7), " ", byteAt(buffer, 11)
+
+thread main() =
+  echo packedSize(0 .. 100), packedSize(0 .. 255), packedSize(0 .. 256),
+    packedSize(Level), packedSize(int32), packedSize(int), packedSize(bool)
+  echo PairSize, " ", Header, " ", packedSize(Pair?), " ",
+    packedSize(set[0 .. 63]), " ", packedSize(table[0 .. 9, uint8]), " ",
+    packedSize(Box[uint16]), " ", packedSize(Fields)
+  echo typeHash(Outer) == typeHash(Outer), " ",
+    typeHash(Outer) == typeHash(Swapped), " ",
+    typeHash(0 .. 100) == typeHash(0 .. 101), " ", typeHash(Outer)
+
+  echo save(-1000), save(1000), " ", log.len
+  let first = load()
+  let second = load()
+  let third = load()
+  echo first.or(0), " ", second.or(0), " ", third.ok, " ", place
+
+  let level: Level = -7
+  let pair = Pair(a: -128, b: 260)
+  echo echoed(level), echoed(pair.b), echoed(true)
+  let text: string[3] = "abc"
+  echo echoed(text)
+
+  var fields = Fields(lowest: -9223372036854775807 - 1, low: -9223372036854775807, high: 9223372036854775807,
+    top: 9223372036854775807, wide: 9223372036854775807,
+    seven: 72057594037927936, eight: 72057594037927936)
+  var data: string[packedSize(Fields)]
+  var at: 0 .. 10 = 0
+  echo pack(data, fields), " ", data.len, " ", byteAt(data, 0), " ", byteAt(data, 1)
+  # Position 34 does not fit `at`, so nothing changes.
+  fields.wide = -3
+  echo unpack(data, at, fields), " ", at, " ", fields.wide
+  var from = 0
+  echo unpack(data, from, fields), " ", from, " ", fields.wide, " ",
+    fields.lowest, " ", fields.low, " ", fields.high, " ", fields.seven, " ", fields.eight
+
+  # A full buffer keeps what it had.
+  var small: string[5]
+  echo pack(small, pair), pack(small, pair), " ", small.len
+  echo small.pack(pair.a), small.pack(pair.a), small.pack(pair.a), " ",
+    small.len
+
+  # Proven presence and members still pack as declared.
+  var maybe: Level? = 5
+  var bytes: string[8]
+  if maybe.ok:
+    echo maybe + 1, pack(bytes, maybe), bytes.len
+  from = 0
+  maybe = none
+  echo unpack(bytes, from, maybe), " ", maybe.or(0)
+
+  # Values read inside a loop lose earlier proofs, then prove again.
+  let list: array[4, int] = [10, 20, 30, 40]
+  var index: 0 .. 9 = 0
+  from = 0
+  bytes.clear()
+  bytes.addByte(3)
+  bytes.addByte(9)
+  bytes.addByte(10)
+  while unpack(bytes, from, index) max 8:
+    if index < 4:
+      echo "item ", list[index]
+    else:
+      echo "skip ", index
+  echo "stopped at ", from
+
+  tryFloat(0.1)
+  tryFloat(-0.0)
+  tryFloat(1.0 / 0.0)
+  tryFloat(0.0 / 0.0)
+  tryFloat(5.0e-324)
+
+  # Named flags.
+  const Seen = 1
+  const Fired = 4
+  var flags: 0 .. 15 = Seen bitor Fired
+  echo flags bitand Fired != 0, " ", flags bitand 2 != 0
+  flags = flags bitand bitnot Fired
+  echo flags, " ", bitnot 0, " ", bitnot flags, " ", packedBits(5)
+  let slot = place bitand 3
+  echo list[slot]

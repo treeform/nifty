@@ -1,0 +1,10 @@
+# The loop rewrites index, so the proof before the loop must not survive.
+thread main() =
+  let list: array[4, int] = [1, 2, 3, 4]
+  let data: string[4] = "abc"
+  var position = 0
+  var index: 0 .. 255 = 0
+  if index < 4:
+    for i in 0 ..< 3:
+      echo i, list[index]
+      discard unpack(data, position, index)

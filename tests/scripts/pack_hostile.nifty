@@ -1,0 +1,246 @@
+# Untrusted bytes: every bit flip, every byte value at the ends, and every
+# truncation must either be refused without a trace or give a legal value.
+object Spot =
+  x: -40 .. 40
+  y: 10 .. 300
+
+object Idle =
+  discard
+
+object Order =
+  unit: 3 .. 9
+  to: Spot
+
+object Chat =
+  text: string[5]
+
+type Action = Idle or Order or Chat
+
+object Fixed =
+  small: 0 .. 100
+  wide: -70000 .. 70000
+  huge: -9000000000000000000 .. 9000000000000000000
+  one: bool
+  two: bool
+  three: bool
+  spot: Spot?
+  trail: array[2, Spot]
+  steps: seq[3, 5 .. 60]
+  name: string[6]
+  marks: set[-2 .. 9]
+  costs: table[1 .. 5, 2 .. 7]
+  owners: table[3, -5 .. 5, 1 .. 3]
+  words: table[3, string[2], bool]
+  recent: queue[3, 1 .. 200]
+  action: Action
+
+object Leaf =
+  weight: 1 .. 4
+
+object Branch =
+  label: string
+
+type Node = Leaf or Branch
+
+object Grown =
+  title: string
+  lines: seq[string]
+  nodes: seq[Node]
+  note: string?
+  level: 7 .. 8
+
+# The parameter forgets the proven range, so these tests really run.
+func inside(value, lo, hi: int): bool =
+  return value >= lo and value <= hi
+
+proc legalSpot(spot: Spot): bool =
+  return inside(spot.x, -40, 40) and inside(spot.y, 10, 300)
+
+proc legalFixed(value: Fixed): bool =
+  if not inside(value.small, 0, 100) or not inside(value.wide, -70000, 70000):
+    return false
+  if not inside(value.huge, -9000000000000000000, 9000000000000000000):
+    return false
+  if value.spot.ok:
+    if not legalSpot(value.spot):
+      return false
+  for i in 0 ..< 2:
+    if not legalSpot(value.trail[i]):
+      return false
+  if not inside(value.steps.len, 0, 3) or not inside(value.name.len, 0, 6) or
+      not inside(value.owners.len, 0, 3) or not inside(value.words.len, 0, 3) or
+      not inside(value.recent.len, 0, 3):
+    return false
+  for step in value.steps:
+    if not inside(step, 5, 60):
+      return false
+  var count = 0
+  for mark in value.marks:
+    if not inside(mark, -2, 9) or not value.marks.contains(mark):
+      return false
+    count += 1
+  if not inside(count, value.marks.len, value.marks.len):
+    return false
+  for key, cost in value.costs:
+    if not inside(key, 1, 5) or not inside(cost, 2, 7):
+      return false
+  var last = -100
+  for key, owner in value.owners:
+    if not inside(key, -5, 5) or key <= last or
+        not inside(owner, 1, 3):
+      return false
+    last = key
+  for key, _flag in value.words:
+    if not value.words.contains(key) or not inside(key.len, 0, 2):
+      return false
+  for item in value.recent:
+    if not inside(item, 1, 200):
+      return false
+  let action = value.action
+  if type(action) == Order:
+    return inside(action.unit, 3, 9) and legalSpot(action.to)
+  if type(action) == Chat:
+    return inside(action.text.len, 0, 5)
+  return true
+
+proc legalGrown(value: Grown): bool =
+  for i in 0 ..< value.nodes.len:
+    if type(value.nodes[i]) == Leaf:
+      if not inside(value.nodes[i].weight, 1, 4):
+        return false
+  return inside(value.level, 7, 8)
+
+object Tally =
+  accepted: 0 .. 1000000
+  refused: 0 .. 1000000
+  broken: 0 .. 1000000
+
+proc record(tally: var Tally, accepted, sound: bool) =
+  if not sound:
+    if tally.broken < 1000000:
+      tally.broken += 1
+  elif accepted:
+    if tally.accepted < 1000000:
+      tally.accepted += 1
+  elif tally.refused < 1000000:
+    tally.refused += 1
+
+# A message that is accepted must pack back into the very same bytes, and a
+# refused one must leave both the value and the position alone.
+proc tryFixed(data: string, tally: var Tally) =
+  var again: string[packedSize(Fixed)]
+  var before: string[packedSize(Fixed)]
+  var value: Fixed
+  value.small = 42
+  value.name = "old"
+  discard pack(before, value)
+  var position = 0
+  let accepted = unpack(data, position, value)
+  discard pack(again, value)
+  if accepted:
+    var used: string[packedSize(Fixed)]
+    used.copyRange(data, 0, position)
+    tally.record(true, legalFixed(value) and used == again)
+  else:
+    tally.record(false, position == 0 and before == again)
+
+proc tryGrown(data: string, tally: var Tally) =
+  var again: string
+  var before: string
+  var value: Grown
+  discard value.title.add("old")
+  discard pack(before, value)
+  var position = 0
+  let accepted = unpack(data, position, value)
+  discard pack(again, value)
+  if accepted:
+    var used: string
+    discard used.copyRange(data, 0, position)
+    tally.record(true, legalGrown(value) and used == again)
+  else:
+    tally.record(false, position == 0 and before == again)
+
+proc fill(value: var Fixed) =
+  value.small = 100
+  value.wide = 70000
+  value.huge = -9000000000000000000
+  value.two = true
+  value.spot = Spot(x: 40, y: 300)
+  value.trail[1] = Spot(x: -40, y: 11)
+  discard value.steps.push(60)
+  discard value.steps.push(5)
+  value.name = "abc"
+  value.marks.incl(-2)
+  value.marks.incl(9)
+  value.costs.put(1, 2)
+  value.costs.put(5, 7)
+  discard value.owners.put(4, 1)
+  discard value.owners.put(-5, 3)
+  discard value.words.put("b", true)
+  discard value.words.put("ab", false)
+  discard value.recent.push(200)
+  discard value.recent.push(1)
+  value.action = Order(unit: 9, to: Spot(x: 0, y: 299))
+
+proc grow(value: var Grown) =
+  discard value.title.add("title")
+  discard value.lines.add("one")
+  discard value.lines.add("")
+  discard value.nodes.add(Leaf(weight: 4))
+  discard value.nodes.add(Branch())
+  value.level = 8
+
+proc report(name: string[8], tally: Tally) =
+  echo name, " accepted ", tally.accepted, " refused ", tally.refused,
+    " broken ", tally.broken
+
+thread main() =
+  var fixed: Fixed
+  fill(fixed)
+  var bytes: string[packedSize(Fixed)]
+  echo pack(bytes, fixed), " ", bytes.len
+  block:
+    var tally: Tally
+    for i in 0 ..< bytes.len:
+      for change in 1 .. 255:
+        var bad = bytes
+        if i < bad.len:
+          bad[i] = bad[i] bitxor change
+        tryFixed(bad, tally)
+    report("changed", tally)
+  block:
+    var tally: Tally
+    for size in 0 ..< bytes.len:
+      var short: string[packedSize(Fixed)]
+      short.copyRange(bytes, 0, size)
+      tryFixed(short, tally)
+    report("short", tally)
+
+  var grown: Grown
+  grow(grown)
+  var text: string
+  echo pack(text, grown), " ", text.len
+  block:
+    var tally: Tally
+    for i in 0 ..< text.len:
+      for change in 1 .. 255:
+        var bad: string
+        discard bad.copyFrom(text)
+        if i < bad.len:
+          bad[i] = bad[i] bitxor change
+        tryGrown(bad, tally)
+    report("grown", tally)
+  block:
+    var tally: Tally
+    for size in 0 ..< text.len:
+      var short: string
+      discard short.copyRange(text, 0, size)
+      tryGrown(short, tally)
+    report("short", tally)
+
+  # Positions outside the data are refused as well.
+  var spot = Spot(x: 1, y: 20)
+  var position = -1
+  echo unpack(bytes, position, spot), " ", position
+  position = 9223372036854775807
+  echo unpack(bytes, position, spot), " ", position, " ", spot.y
