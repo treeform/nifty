@@ -6543,7 +6543,10 @@ proc check*(m: Module, skipChecked: HashSet[string] = initHashSet[string]()) =
   # Reused routines keep proofs about their callees' effects.
   var footprints: Table[string, int64]
   for r in m.routines:
-    footprints[r.name] = c.footprint(r.name)
+    # A routine without global effects, such as an expanded pack call, cannot
+    # invalidate a proof by appearing or going away.
+    let footprint = c.footprint(r.name)
+    if footprint != int64(hash(r.name)): footprints[r.name] = footprint
   if skipChecked.len > 0 and footprints != m.footprints:
     raise newException(StaleCheckError, "global effects changed")
   m.footprints = footprints
