@@ -199,6 +199,7 @@ thread other() =
   with gate:
     discard shared.add("other")
     work(shared)
+    observe(shared)
 """, "unroll-owners", ""))
   check(source)
   let

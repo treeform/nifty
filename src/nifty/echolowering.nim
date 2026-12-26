@@ -78,6 +78,7 @@ proc lowerEcho*(source: Module, filename = "", portableIo = false,
     tokens.add(tokenize("thread niftyEchoBootstrap() =\n  discard 0\n"))
     tokens[^1].moduleLookups = moduleLookups
     library = parse(tokens)
+    library.library = true
     check(library)
     library.routines.setLen(library.routines.len - 1)
 

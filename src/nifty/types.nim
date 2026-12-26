@@ -194,6 +194,7 @@ type
     borrow*: Borrow # Parsed borrow; later the block holding its place in value.
     drops*: seq[BindingId] # Ordered owners released by return or break.
     constant*: bool # let: a local const whose value is not an int
+    localConst*: bool # let: written as const, so its uses may be folded away
     hooks*: seq[string] # Lexically resolved start/end for a custom with block.
 
   RoutineKind* = enum
@@ -237,6 +238,7 @@ type
     observer*: bool           # Embedding API reader of every global.
     generic*: bool             # has $ variables; body kept as tokens
     instanceKey*: string       # binding key for an already checked specialization
+    given*: seq[string]        # instance only: the routines it received
     aliases*: Table[string, seq[Place]] # var param -> global places it may name
     toks*: seq[Token]          # generic only: the whole declaration
     bodyStart*: int            # generic only: first token after the header
@@ -264,6 +266,7 @@ type
     typ*: Typ
     line*: int
   Module* = ref object
+    library*: bool             # Only support routines; programs add the callers.
     externLibs*: seq[string]   # every extern library, for link flags
     consts*: seq[ConstDef]
     globals*: seq[GlobalDef]

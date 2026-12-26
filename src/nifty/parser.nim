@@ -980,12 +980,12 @@ proc parseSimpleStmt(p: var Parser): Stmt =
     elif value.isPlainInt: p.consts[name] = value.ival
     else: p.literals[name] = value
     if not table and value.isPlainInt:
-      Stmt(kind: LetStmt, line: t.line, name: name,
+      Stmt(kind: LetStmt, line: t.line, name: name, localConst: true,
         typ: (if typ.isNil: intType(value.ival, value.ival) else: typ),
         init: Expr(kind: IntExpr, line: t.line, ival: value.ival))
     else:
       Stmt(kind: LetStmt, line: t.line, name: name, typ: typ, init: value,
-        constant: true)
+        constant: true, localConst: true)
   of "var", "let":
     discard p.next
     t.line = p.peek.line # The name, not the keyword.

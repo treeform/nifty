@@ -23,6 +23,7 @@ proc setPosition(n: Node, v: Vec3) =
   discard writePosition(n.token, v.x, v.y, v.z)
 
 func getParent(n: Node): Node =
+  discard n
   return Node(8)
 """
   Scalar = """
@@ -52,6 +53,7 @@ object Scene =
   root: Node
 
 func add(a: Node, b: Node): Node =
+  discard a
   return b
 
 proc remove(a: var Node, b: Node) =
@@ -78,6 +80,7 @@ thread main() =
 object Point =
   x: int
 func add(a: Point, b: Point): Point =
+  discard b
   return a
 """
 
@@ -236,6 +239,7 @@ func getPosition(n: Node): Point =
   return Point(n.token)
 
 proc setPosition(n: Node, v: Point) =
+  discard v
   observed = n.token
 
 proc replaceNode(): int =
@@ -363,7 +367,7 @@ thread main() =
       let rt = initRuntime(hot.program)
       discard rt.run()
       check rt.getGlobal("resultValue").asInt() == 4
-      store.setFile("scene.nifty", Scalar.replace("n.slot = v", "n.slot = 7"))
+      store.setFile("scene.nifty", Scalar.replace("n.slot = v", "discard v\n  n.slot = 7"))
       let stats = hot.checkForChanges()
       check stats.recompiledDefs == 1
       when NativeSupported:
@@ -437,6 +441,7 @@ proc setVisible(n: var Node, flag: bool) =
 thread main() =
   var n: Node
   n.visible = true
+  n.x = clamp(n.x, 0, 10)
 """
     discard compile(scene)
     rejects(scene & "  discard n.visible\n", "property 'visible' is write-only")

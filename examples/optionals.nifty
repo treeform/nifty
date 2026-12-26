@@ -11,6 +11,7 @@ var seed: 0 .. 1023
 
 proc readSensor(ch: 0 ..< Channels): 0 .. 1023? =
   # Fake hardware: deterministic, and sometimes just not ready.
+  discard ch # A real driver would select this channel.
   seed = (seed + 371) % 1024
   if seed % 3 == 2:
     return none

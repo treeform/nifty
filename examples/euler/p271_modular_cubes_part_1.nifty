@@ -49,8 +49,7 @@ thread main() =
     if prodP <= 1000000000 / 50:
       prodP *= p
 
-  # Remaining factor M_other = N / (7*13*19*31*37*43), where x == 1 (mod M_other)
-  let mOther = MODN / prodP
+  # Remaining factor mOther = N / (7*13*19*31*37*43), where x == 1 (mod mOther).
   # Since x == 1 (mod mOther), weight for other primes:
   # wOther = prodP * inv(prodP, mOther). Simpler: note sum_i w[i] + wOther == 1 (mod N)!
   var sumW: 0 .. MODN = 0

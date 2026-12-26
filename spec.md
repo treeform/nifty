@@ -1298,13 +1298,12 @@ game.nifty:12:9: unknown identifier: 'scroe'
 One compilation reports up to 20 errors: at most one that stops the check of
 each routine or other declaration, plus every style error in the routines that
 could be checked. If the source does not parse, only syntax errors are shown.
-Errors that depend on every use of a name, such as an unused global, wait until
+Errors that depend on the whole program, such as an unused name, wait until
 each routine can be checked, so that a misspelling does not cause a second
 error elsewhere.
 
 The style rules are errors, not warnings: a `var` that never changes, a
-declaration wider than its use, an unused global, `x = x + 1`. An unused local,
-parameter, or routine is not reported.
+declaration wider than its use, an unused name, `x = x + 1`.
 
 ## Smallest scope (Power of 10, rule 6)
 
@@ -1313,6 +1312,14 @@ tell the truth about its lifetime. Where the truth is provable, wider
 than needed is a compile error:
 
 - A global used by **nothing** is an error: remove it.
+- A local that no later statement in its block mentions is an error. Loop
+  variables and local `const` values are exempt.
+- A parameter that its routine never mentions is an error. When callers must
+  still pass it, `discard x` in the body says so. Overloads, routines passed as
+  arguments, and the `start` and `end` hooks are exempt because their signature
+  is fixed elsewhere. So is a parameter whose type binds a `$` variable.
+- A routine that nothing mentions is an error in the program's own file.
+  Imported modules may offer routines that this program does not call.
 - A global used by exactly **one thread** is an error: threads run
   once, so a local of the thread has identical semantics (same
   zero-init, same persistence across `loop` iterations, arena for the
@@ -1821,7 +1828,7 @@ transfer by return, and owned values inside optionals, objects, and unions; stra
 destination passing; generic routines and objects via `$` substitution variables
 (splice-per-instantiation, proven per binding, `$T.lo`/`$T.hi`, computed
 return ranges);
-smallest-scope enforcement (unused/one-thread/scratch globals,
+smallest-scope enforcement (unused names, one-thread/scratch globals,
 narrowable locals) and `block:` with sibling-block arena overlay;
 lock order (deadlock freedom, lexical + cross-call), pointless-lock
 errors, and the report's locks section; hardware types (sized ints

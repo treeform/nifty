@@ -47,7 +47,6 @@ thread main() =
         isComp[j] = true
         j += i
 
-  let n = primes.len
   var best: 0 .. 100000 = 100000
 
   var i: 0 .. 2000 = 0

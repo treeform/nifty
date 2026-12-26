@@ -81,7 +81,7 @@ suite "Sandboxed standard library":
 
   test "a game module wins by name but cannot replace library internals":
     var host = initHost(allowImports = true)
-    host.addModule("math", "func gcd(a: int, b: int): int =\n  return 77\n")
+    host.addModule("math", "func gcd(a: int, b: int): int =\n  discard a\n  discard b\n  return 77\n")
     for path in ["jsontypes", "lib/jsontypes.nifty", "nifty/lib/jsontypes.nifty",
         "nifty/lib/json.nifty"]:
       host.addModule(path, "const Broken = 1\n")

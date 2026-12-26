@@ -6,7 +6,8 @@ proc routines(count: int): string =
   for i in 0 ..< count:
     result.add "proc f$1(a: int): int =\n  var t: 0 .. 100000 = 0\n" % $i
     result.add "  for i in 0 ..< 50:\n    if a > i and t < 90000: t += 3\n  return t\n"
-  result.add "var sum: int\nthread main() =\n  sum = f1(3)\n"
+  result.add "var sum: int\nthread main() =\n"
+  for i in 0 ..< count: result.add "  sum = f$1(3)\n" % $i
 
 proc oneRoutine(count: int): string =
   result = "var sum: int\nthread main() =\n"

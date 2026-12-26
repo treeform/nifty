@@ -1,0 +1,39 @@
+# Names that may stay unused, because something else requires them.
+object Circle =
+  size: int
+object Square =
+  size: int
+
+# Overloads share a shape, and the first argument only picks one.
+func corners(shape: Circle): int = return 0
+func corners(shape: Square): int = return 4
+
+# A pattern is there for its $N.
+func capacity(items: array[$N, $T]): int =
+  return $N
+
+# The routine that takes this one decides its parameters.
+proc each(items: array[$N, int], act: proc(item: int)) =
+  for item in items: act(item)
+proc beep(item: int) = echo "beep"
+
+object Guard =
+  depth: int
+proc start(guard: var Guard) = echo "in"
+proc end(guard: var Guard) = echo "out"
+
+# discard says that a value is ignored on purpose.
+proc advance(ticks: int, dt: 0 .. 100): int =
+  discard dt
+  return ticks % 10
+
+thread main() =
+  const Spare = 3
+  for i in 0 ..< 2: echo "again"
+  echo corners(Circle(1)), corners(Square(2))
+  let cells: array[2, int] = [5, 6]
+  echo capacity(cells)
+  each(cells, beep)
+  var guard: Guard
+  with guard:
+    echo advance(12, 5)

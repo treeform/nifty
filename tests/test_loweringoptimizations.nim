@@ -67,6 +67,9 @@ thread main() =
   let maybe = optional(padded(9.0))
   if maybe.ok:
     echo maybe.value
+  let few = partial(1.0)
+  let read = observed(2.0)
+  echo few.x, read.x
 """)
 let
   complete = module.routine("complete")

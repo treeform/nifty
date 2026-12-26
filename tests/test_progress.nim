@@ -72,12 +72,12 @@ thread consumer() =
   echo jobs.recv()
 """, "channel protocol can deadlock")
 
-for call in ["wait()", "indirect()"]:
+for (helper, call) in [("", "wait()"),
+    ("proc indirect() =\n  wait()\n", "indirect()")]:
   rejects("""
 extern "libc":
   proc wait()
-proc indirect() =
-  wait()
+""" & helper & """
 var gate: Lock
 thread 2 worker() =
   with gate:

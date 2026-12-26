@@ -12,6 +12,7 @@ proc replace(value: var Pair?): Pair =
   return Pair(77, 2.5)
 
 func snapshot(value: Pair?, ignored: Pair): Pair? =
+  discard ignored
   return value
 
 proc clearPair(value: var Pair?) =

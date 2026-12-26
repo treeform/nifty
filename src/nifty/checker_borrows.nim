@@ -381,7 +381,8 @@ proc checkBorrow(c: var Ctx, s: Stmt) =
 proc checkBorrowsWritten(c: Ctx) =
   ## var means it changes, for borrowed names as for variables.
   for borrow in c.borrows:
-    if borrow.mutable and not borrow.written:
+    if borrow.mutable and not borrow.written and
+        (borrow.name, borrow.line) notin c.unusedNames:
       err(borrow.line, "'" & borrow.name & "' is never modified; " &
         (if borrow.loop: "remove var from the loop"
          else: "borrow it with let instead of var"))

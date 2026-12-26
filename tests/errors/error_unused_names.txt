@@ -1,0 +1,9 @@
+_unused_helper.nifty:2:7: 'forgotten' is never used; remove it
+error_unused_names.nifty:4:5: global 'units' is only used by thread 'main'; declare it inside the thread
+error_unused_names.nifty:9:6: 'chained' is never used; remove it
+error_unused_names.nifty:12:20: parameter 'factor' of 'scale' is never used; remove it, or write 'discard factor' if callers must pass it
+error_unused_names.nifty:15:39: parameter 'extra' of 'heal' is never used; remove it, or write 'discard extra' if callers must pass it
+error_unused_names.nifty:16:7: 'kept' is never used; remove it
+error_unused_names.nifty:17:7: 'spare' is never used; remove it
+error_unused_names.nifty:19:9: 'u' is never used; remove it
+error_unused_names.nifty:21:9: 'inner' is never used; remove it

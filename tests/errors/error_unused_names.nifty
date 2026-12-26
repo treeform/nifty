@@ -1,0 +1,27 @@
+import _unused_helper
+object Unit =
+  hp: 0 .. 9
+var units: array[2, Unit]
+
+proc idle() =
+  echo "never called"
+
+proc chained() =
+  idle()
+
+func scale(x: int, factor: int): int =
+  return x % 9
+
+proc heal(units2: var array[2, Unit], extra: int) =
+  let kept = 1
+  var spare = 2
+  for i in 0 ..< 2:
+    var u = var units2[i]
+  if units2[0].hp == 0:
+    let inner = 3
+    units2[0].hp = 1
+
+thread main() =
+  heal(units, 1)
+  units[0].hp = 0
+  echo scale(3, 4), _unused_helper.helped()

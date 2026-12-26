@@ -409,6 +409,7 @@ var output: float64
 
 thread main() =
   output = VALUE
+  output += (Vec(0) + Vec(0)).x
 """
     let store = newMemoryFileStore()
     store.setFile("main.nifty", Source.replace("VALUE", "1.0"))
@@ -455,6 +456,11 @@ proc work() =
   library.visit(level, take)
 thread main() =
   work()
+  if level > 99: # The edits below switch between these.
+    plus()
+    times()
+    take(1)
+    drop(1)
 """
       let store = newMemoryFileStore()
       store.setFile("library.nifty", Library)
@@ -594,6 +600,44 @@ thread main() =
       let stats = hot.checkForChanges()
       check not stats.fullRecompile
       check stats.recompiledDefs == 1
+
+  test "a live edit reports unused names like a fresh compile":
+    const Source = """
+var total: 0 .. 100
+func double(x: 0 .. 50): 0 .. 100 =
+  return x * 2
+proc visit(value: $T, act: proc(item: $T)) =
+  act(value)
+proc keep(item: 0 .. 100) =
+  total = item
+proc work() =
+  visit(double(4), keep)
+thread main() =
+  work()
+"""
+    let store = newMemoryFileStore()
+    store.setFile("main.nifty", Source)
+    let hot = initHotProgram("main.nifty", store.provider(), backend = AutoScript)
+    for (before, after, message) in [
+        ("visit(double(4), keep)", "visit(total, keep)", "'double' is never used"),
+        ("  total = item", "  let spare = 1\n  total = item", "'spare' is never used"),
+        ("  total = item", "  total = 3", "parameter 'item' of 'keep'")]:
+      let edited = Source.replace(before, after)
+      var fresh = ""
+      try: discard compile(edited)
+      except ScriptError as error: fresh = error.msg
+      store.setFile("main.nifty", edited)
+      if message.startsWith("parameter"):
+        check fresh == "" # Its caller decides the signature.
+        discard hot.checkForChanges()
+      else:
+        check message in fresh
+        expect ScriptError: discard hot.checkForChanges()
+      store.setFile("main.nifty", Source)
+      discard hot.checkForChanges()
+    # An unrelated edit keeps generics and their routine arguments in use.
+    store.setFile("main.nifty", Source.replace("x * 2", "x + x"))
+    check not hot.checkForChanges().fullRecompile
 
   test "a callee body edit cannot invalidate proofs in a clean caller":
     let store = newMemoryFileStore()

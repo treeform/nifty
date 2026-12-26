@@ -396,6 +396,7 @@ proc getEchoLibrary(): Module =
       r.hostBinding = true
       r.externLib = "nifty.host"
       r.cname = "$" & r.name
+  lib.library = true
   check(lib)
   for i in countdown(lib.routines.high, 0):
     if lib.routines[i].kind == ThreadRoutine: lib.routines.delete(i)

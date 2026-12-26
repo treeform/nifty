@@ -63,12 +63,6 @@ func documentDigestTextBody(bytes: string, begin: int, limit: int, checksum: 0 .
     return (value * 66049 + bytes[position] * 257) % 1000000007
   return (value * 257) % 1000000007
 
-func documentDigestText(bytes: string, begin: int, limit: int, checksum: int): -1 .. 1000000006 =
-  # Keep the general entry's seed validation; traversal has typed seeds.
-  if checksum < 0 or checksum >= 1000000007:
-    return -1
-  return documentDigestTextBody(bytes, begin, limit, checksum)
-
 proc digestDocument(doc: JsonDocument): -1 .. 1000000006 =
   # Preorder nodes stream directly into the original typed-tree checksum.
   # Only inspect the end stack when the next container actually closes.

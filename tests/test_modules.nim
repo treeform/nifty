@@ -78,11 +78,12 @@ source("loopnames.nifty", "func n(): int =\n  return 0\n")
 source("worker.nifty", "thread worker() =\n  echo \"once\"\n")
 source("thread_a.nifty", "import worker\n")
 source("thread_b.nifty", "import \"./worker.nifty\"\n")
-source("over_a.nifty", "func choose(value: int): int =\n  return 1\n")
-source("over_b.nifty", "func choose(value: int): int =\n  return 2\n")
+source("over_a.nifty", "func choose(value: int): int =\n  discard value\n  return 1\n")
+source("over_b.nifty", "func choose(value: int): int =\n  discard value\n  return 2\n")
 source("over_local.nifty", """
 import over_a
 func choose(value: int): int =
+  discard value
   return 3
 func own(): int =
   return choose(0)
@@ -132,6 +133,7 @@ source("union_facade.nifty", "import union_number\nimport union_flag\n")
 source("union_duplicate.nifty", """
 import union_number
 func evaluate(item: Number): int =
+  discard item
   return 9
 """)
 source("union_effect.nifty", """
@@ -179,6 +181,7 @@ proc combine(value: int) =
 func inspect(item: Item): int =
   return dispatch(item)
 func evaluate(item: Item): int =
+  discard item
   return 99
 func inspectExplicit(item: Item): int =
   return evaluate(item)

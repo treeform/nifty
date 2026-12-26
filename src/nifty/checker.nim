@@ -14,7 +14,7 @@
 import std/[algorithm, hashes, strutils, tables, sets]
 import common, diagnostics, lexer, types, parser, semantics, progress, assignmentupdates,
   packing, mathbuiltins, callarguments, threadstacks, caselowering, borrows,
-  constants
+  constants, unused
 
 type
   Fact = object
@@ -61,6 +61,7 @@ type
     modified: HashSet[string]      # names actually modified this routine
     sharedProt: Table[string, HashSet[string]] # shared global -> its lock(s)
     routineWrites: Table[string, HashSet[string]] # routine -> globals it may write
+    unusedNames: HashSet[tuple[name: string, line: int]] # Reported as unused.
     usedNames: HashSet[string]     # every module-level name (shadow checks)
     generics: Table[string, Routine]    # generic name -> captured declaration
     instCache: Table[string, string]    # binding key -> instance name
@@ -5482,7 +5483,7 @@ proc checkRoutine(c: var Ctx, r: Routine) =
   # Mutability is strategic: var means it changes. A var that never
   # changes must be a let (or a plain parameter).
   for vname, vline in c.varDecls:
-    if vname notin c.modified:
+    if vname notin c.modified and (vname, vline) notin c.unusedNames:
       var isParam = false
       for pm in r.params:
         if pm.name == vname:
@@ -5854,6 +5855,7 @@ proc instantiate(c: var Ctx, e: Expr, ats: seq[Typ]): string =
     parameters[^1].label = gr.params[i].label
   inst.params = parameters
   if targets.len > 0: bindCalls(inst.body, targets)
+  for target in targets.values: inst.given.add target
   var constants: HashSet[string]
   for name in instanceConsts.keys:
     constants.incl name
@@ -6133,6 +6135,8 @@ proc checkModule(m: Module, skipChecked: HashSet[string], errors: ErrorList) =
       return c.overloads[name]
     groups.getOrDefault(name, @[name])
   for name in definitions.keys: install(name)
+  let unusedNames = m.findUnused(skipChecked, c.overloads)
+  for item in unusedNames: c.unusedNames.incl (item.name, item.line)
   var constants: HashSet[string]
   for constant in m.consts:
     constants.incl constant.name
@@ -6630,6 +6634,7 @@ proc checkModule(m: Module, skipChecked: HashSet[string], errors: ErrorList) =
   if sound: c.checkMathRoutines()
   if not sound: errors.finish()
   for error in oneSided: errors.add error
+  for item in unusedNames: errors.note(item.line, item.message)
   var flat: seq[Routine]
   for r in m.routines:
     if r.generic:

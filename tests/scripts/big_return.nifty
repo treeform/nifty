@@ -12,7 +12,7 @@ func rampTwice(step: 1 .. 3): array[6, int] =
   # Forwarding: the destination is handed straight to the inner call.
   return ramp(step)
 
-func banner(ch: 65 .. 90): string[300] =
+func banner(): string[300] =
   var s: string[300]
   for i in 0 ..< 5:
     if s.len <= 296:
@@ -32,7 +32,7 @@ thread main() =
   again = rampTwice(3)
   echo again[5]
 
-  let s = banner(65)
+  let s = banner()
   echo s.len
 
   var g = blank(7)
