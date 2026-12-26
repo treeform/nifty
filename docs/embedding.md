@@ -95,7 +95,7 @@ enable virtual modules.
 
 `host.addModule("maths", source)` provides a virtual `maths.nifty` module.
 `host.addModule("game/helpers.nifty", source)` provides a virtual path. Imports
-use only this map: no current-directory search, standard-library fallback,
+use only this map and the script library below: no current-directory search,
 environment lookup, download, cache, or `nifty.lock` write occurs. A supplied
 URL can be used as an exact virtual module identity; it is never downloaded.
 Virtual relative paths are normalized, so `shared.nifty` and
@@ -103,6 +103,15 @@ Virtual relative paths are normalized, so `shared.nifty` and
 and aliases apply. Bare imports prefer a supplied module beside the importing
 module, then a supplied module at the virtual root. The `host.nifty` identity is
 reserved for the host prelude.
+
+Scripts with imports enabled can also use the parts of the standard library
+that need no system access: `algo`, `bits`, `bytes`, `hash`, `json`, `math`,
+`parse`, `paths`, `random`, `strings`, `unicode`, `lib/jsondoc` and
+`lib/snappy`. Write `import math` or `import core/math`. A supplied module with
+the same bare name wins. The sources are embedded in the host application, and
+`src/nifty/scriptlibraries.nim` holds the list. Modules that use files, sockets,
+clocks or processes (`io`, `os`, `net`, `http`, `request`, `time`, `console`)
+are not provided; the host offers such services as callbacks if it wants to.
 
 ## Programs and persistent state
 

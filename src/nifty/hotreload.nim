@@ -1,7 +1,7 @@
 ## Incremental compilation and hot-code reload for embedded Nifty scripts.
 ## Supports filesystem directories, zip archives, and in-memory virtual filesystems.
 import std/[monotimes, times, os, sets, strutils, tables]
-import common, lexer, loader, parser, types, scripting
+import common, lexer, loader, parser, types, scripting, scriptlibraries
 import backend/[irs, ircache]
 
 type
@@ -429,6 +429,8 @@ proc fullCompile(hot: HotProgram, existingSources: Table[string, string]): int =
       return ImportSource(identity: path, source: hostSource)
     if not hostAllowImports(hot.host):
       raise newException(ScriptError, "imports are disabled for scripts: " & request)
+    if parent.isLibraryPath and path.isLibraryPath:
+      return ImportSource(identity: path, source: librarySource(path))
     var src = ""
     var fromProvider = false
     var st: tuple[exists: bool, stamp: FileStamp]
@@ -445,7 +447,11 @@ proc fullCompile(hot: HotProgram, existingSources: Table[string, string]): int =
             else: hot.provider.readFile(path)
     else:
       if bare and path notin hostMods: path = scriptModulePath("", request, true)
-      if path notin hostMods: return
+      if path notin hostMods:
+        if bare: path = libraryPath(request)
+        if bare and path.len > 0:
+          return ImportSource(identity: path, source: librarySource(path))
+        return
       src = hostMods[path]
     if path notin seen:
       seen.incl path

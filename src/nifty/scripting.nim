@@ -2,7 +2,8 @@
 ## No filesystem, network, native library loading, or OS workers are implicit.
 import std/[algorithm, tables, sets, strutils]
 import common, lexer, loader, parser, checker, types, lowering, nativefiles,
-  nativecontainers, containercosts, nativeplans, interpreterffi
+  nativecontainers, containercosts, nativeplans, interpreterffi,
+  scriptlibraries
 import backend/[irs, context, irinterpreters, memories]
 
 when NativeSupported:
@@ -478,8 +479,15 @@ proc compileSource(source: string, host: Host,
     var path = modulePath(parent, request, bare)
     if path == "host.nifty": return ImportSource(identity: path, source: hostSource)
     if not host.allowImports: fail("imports are disabled for scripts: " & request)
+    if parent.isLibraryPath and path.isLibraryPath:
+      # The library's own imports never reach a module supplied by a game.
+      return ImportSource(identity: path, source: librarySource(path))
     if bare and path notin host.modules: path = modulePath("", request, true)
-    if path notin host.modules: return
+    if path notin host.modules:
+      if bare: path = libraryPath(request)
+      if bare and path.len > 0:
+        return ImportSource(identity: path, source: librarySource(path))
+      return
     if path notin seen:
       seen.incl path
       totalSource += int64(host.modules[path].len)
