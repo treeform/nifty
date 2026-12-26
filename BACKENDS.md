@@ -74,13 +74,16 @@ node tools/wasm/run.mjs examples/growable.wasm
 The `run` command uses Wasmtime, with `NIFTY_WASMTIME` selecting another path.
 The Node adapter is an alternative execution host. Both require an engine with
 memory64 support; validation covers the installed Node and Wasmtime engines.
+The Node adapter also starts the workers of a multi-threaded module, so `run`
+uses Node (`NIFTY_NODE`) for a program with more than one thread instance.
 The adapters provide WASI I/O, exit, and clocks. Arithmetic, libm, containers,
 allocation, and cleanup execute inside the module. There is no JavaScript
 language evaluator, interpreter fallback, or source-to-C step for programs.
 
-This backend currently accepts exactly one thread instance. Multi-thread
-programs and channels are rejected rather than executed sequentially. Arbitrary
-native libraries, file access, and networking are not yet available. Supported
+A program may have up to 256 thread instances, with locks and channels. A
+program with one instance becomes a plain module. More instances select a
+module with shared memory that imports `wasi.thread-spawn`, so its host needs
+shared memory64 and WASI threads support. Arbitrary native libraries, file access, and networking are not yet available. Supported
 extern symbols and precise scalar signatures are listed in
 `src/nifty/wasmexterns.nim`; unsupported bindings fail during compilation.
 WASI clocks use `0` for realtime and `1` for monotonic time, independently of
@@ -95,7 +98,8 @@ values use the same fallible allocation and recursive release helpers as native
 code. Output crosses WASI Preview 1 through a low-memory staging buffer, without
 truncating program pointers, and handles partial writes.
 
-The compiler embeds `src/nifty/assets/wasm64.bin`. Compiling a Nifty program
+The compiler embeds `src/nifty/assets/wasm64.bin` and, for several threads,
+`wasm64_mt.bin`. Compiling a Nifty program
 requires no linker, Emscripten, or other compiler. Runtime source or ABI changes
 invalidate its fingerprint; developers regenerate it with:
 

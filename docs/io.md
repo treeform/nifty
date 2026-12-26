@@ -3,8 +3,8 @@
 `import io` provides ordinary procedures implemented with C library calls.
 `import console` provides console bytes without file operations. The compiler
 looks beside the importing source first, then in the standard library. A
-distribution can place that library in `std` beside the executable, or in
-`lib/nifty` under its installation prefix. `NIFTY_STDLIB` selects another
+distribution can place that library in `core` beside the executable, or in
+`lib/nifty` or `core` under its installation prefix. `NIFTY_STDLIB` selects another
 library directory.
 
 ```nifty

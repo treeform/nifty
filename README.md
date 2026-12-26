@@ -54,7 +54,16 @@ assignment. Proven direct accesses need no compiler-inserted bounds trap;
 the guard written in the program still decides whether to perform the write.
 
 The intended workflow is to generate code, compile it, use diagnostics to
-repair missing proofs, and test its behavior. Passing the checker establishes
+repair missing proofs, and test its behavior. One compilation reports the
+errors of every routine, each with its line and column:
+
+```text
+scores.nifty:2:10: cannot prove index is inside 0 ..< 10 (index is int); test it first
+    scores[i] = value
+           ^
+```
+
+Passing the checker establishes
 specific safety properties. It does not establish that the program meets the
 user's requirements.
 
@@ -136,8 +145,8 @@ invoking an external C compiler, assembler, or linker for each program.
 The native CLI builds an executable and runs it; the embedding API also
 supports compiling eligible scripts to machine code in memory.
 [BACKENDS.md](BACKENDS.md) covers runtime templates, cross-CPU builds, and
-platform restrictions. WASM64 currently supports one thread instance and a
-limited set of foreign functions.
+platform restrictions. WASM64 supports threads and channels in hosts with
+WASI threads, and a limited set of foreign functions.
 
 ## Try it
 
@@ -159,7 +168,8 @@ command; `build` writes the output without running it. Nifty applies source
 checks before optimization. `--opt:speed` is the default; `--opt:none` disables Nifty's
 optional AST and IR optimizations. The C toolchain still uses `-O2`.
 
-Running WASM64 through the CLI requires Wasmtime with memory64 support.
+Running WASM64 through the CLI requires Wasmtime with memory64 support, or
+Node.js for programs with several threads.
 CLI interpreter foreign calls, including console output, require libffi 3.x.
 Ordinary embedded host callbacks do not require libffi. See the
 [backend guide](BACKENDS.md) and [FFI setup](docs/ffi.md).

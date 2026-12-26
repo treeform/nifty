@@ -120,8 +120,7 @@ code and no special `main`:
 ```nim
 const MaxItems = 10        # compile-time int constant
 
-var total: 0 .. 1000       # globals: static, zero-initialized storage
-var items: array[MaxItems, int]
+var items: array[MaxItems, int]  # globals: static, zero-initialized storage
 var itemsLock: Lock
 
 func double(x: 0 .. 100): 0 .. 200 =  # pure: params in, value out
@@ -131,11 +130,43 @@ proc addItem(i: 0 ..< MaxItems, v: int) =  # may touch globals
   with itemsLock:
     items[i] = v
 
-thread main() =            # one OS thread, starts at program start
+thread filler() =          # one OS thread, starts at program start
   for i in 0 ..< MaxItems:
     addItem(i, double(i))
-  echo "total: ", total
+
+thread main() =            # another one
+  with itemsLock:
+    let first = items[0]   # locals: `let` never changes, `var` must
+    echo "first item: ", first
 ```
+
+Constants are integers. A constant expression combines literals and earlier
+constants with `+ - * / %`, `bitand bitor bitxor shl shr`, unary `-`, and
+parentheses. A `const` may also be local to a block.
+
+Integer literals are decimal, hexadecimal (`0xFF`), or binary (`0b101`), and
+accept `_` between digits (`1_000`). A character literal such as `'A'` is an
+integer too.
+
+### Conditional compilation
+
+`when` selects declarations or statements before anything is checked:
+
+```nim
+when defined(windows):
+  const PathSeparator = '\\'
+elif defined(linux) or defined(macosx):
+  const PathSeparator = '/'
+else:
+  const PathSeparator = '/'
+```
+
+A condition combines `defined(name)`, `true`, and `false` with `not`, `and`,
+`or`, and parentheses. The branches that are not taken must still tokenize, but
+nothing else about them is checked. The compiler defines `windows`; `linux` and
+`posix`; or `macosx`, `macos`, and `posix` for the operating system that runs
+it. The WASM backend defines `wasm` and `wasm64` instead. `-d:name` on the
+command line and `initHost(defines = ...)` when embedding add more names.
 
 ## Routines: `func`, `proc`, `thread`
 
@@ -233,7 +264,7 @@ close clientSocket         # command: parens optional as a statement
   apart by the *kind* of its first parameter: `close(file: File)` and
   `close(socket: Socket)` are two routines with one good name, and
   `file.close()` picks by what `file` is. Kinds are coarse on
-  purpose — int, float, bool, string, array, seq, queue, set, map, or
+  purpose — int, float, bool, string, array, seq, queue, set, table, or
   a specific object type; ranges, capacities, and widths never take
   part, and two overloads on the same kind are an error at the
   declaration. Resolution happens once at the call site from the
@@ -241,8 +272,10 @@ close clientSocket         # command: parens optional as a statement
   routine picked, and every proof (purity, ownership, locks,
   recursion, declare-before-use) runs on that routine. The ownership
   pre-pass, which runs before types are known, soundly
-  over-approximates an overloaded call as "any of them". `start`,
-  `end`, threads, and generics cannot be overloaded.
+  over-approximates an overloaded call as "any of them". Threads,
+  `start`, and `end` cannot be overloaded. A generic routine takes part
+  by the kind of its first parameter; one whose first parameter is a
+  bare `$T` is used only when no other overload matches.
 
 The point is names: without this, every routine drags its type into
 its name (`closeSocket`, `closeFile`); with it, the type stays in the
@@ -313,8 +346,9 @@ extern "libc":
   interpretation is appropriate for the API.
 - Pointers exist only at the boundary: `var` passes the address
   (scalars, objects), strings and arrays pass their data pointers
-  (`var` = writable, otherwise `const`). Opaque C pointers are held as
-  `int64` handles and never dereferenced. Nifty strings are
+  (`var` = writable, otherwise `const`). `type File = opaque` declares a
+  distinct C pointer type that can only be passed on, compared, and
+  tested with `.isNull`; see [docs/ffi.md](docs/ffi.md). Nifty strings are
   length-exact, not NUL-terminated — byte-count APIs (read, write,
   sockets) fit directly; NUL-expecting APIs need a 0 byte kept in the
   buffer by the caller.
@@ -397,6 +431,15 @@ The rules are few and mechanical:
   (`var i: 1 .. $N`), expressions (`while i < $N`), and local types
   (`var copy: seq[$N, $T]`). A type `$T` is a type, and exposes its
   bounds as constants: `$T.lo`, `$T.hi`.
+- A bare `$T` parameter takes any scalar, string, array, seq, or named
+  type: `func biggest(a: $T, b: $T): $T`. Both arguments must have
+  exactly the same type, ranges included; a literal must fit the type
+  that the other arguments bind. A `set[$T]` or `table[$N, $K, $V]` pattern is not supported.
+- An `object` can have parameters as well. `object Pair[$A, $B] =`
+  declares it, `Pair[int, bool]` names one instance, and
+  `Pair[int, bool](4, true)` constructs it. A generic routine binds the
+  parameters with a `Pair[$A, $B]` pattern. A size parameter is one
+  that its fields use as a capacity or range bound.
 - Return types are expressions over the bindings — sizes are already
   const-expressions, so arithmetic falls out:
   `func merge(a: seq[$N, $T], b: seq[$M, $T]): seq[$N + $M, $T]`, or the
@@ -435,6 +478,9 @@ passed to them remain valid in generic routines.
   threads, because no write anywhere can violate the invariant. Ranges
   feed the index and overflow proofs. Zero-initialized locations
   (globals, fields, un-initialized locals) need 0 inside their range.
+- `type Digit = 0 .. 9` names a range. `type` also names any other
+  type, such as `type Row = array[3, Digit]`. The name is an alias: it
+  adds no new type of its own.
 - `bool` — `true` / `false`.
 - **Hardware integers** `int8 uint8 int16 uint16 int32 uint32 int64
   uint64` — ordinary ranges (`uint8` *is* `0 .. 255`) that also fix the
@@ -470,6 +516,11 @@ passed to them remain valid in generic routines.
   assignment and initialization copy (a `memcpy` in the generated C), and
   a copy from a differently-ranged source must prove the element ranges
   fit. Arrays containing growable storage inherit its ownership rules.
+  `[1, 2, 3]` is an array literal: it takes the type of its
+  destination, or infers its length and range from its elements.
+  `x in a`, `a.contains(x)`, `a.find(x)`, `==`, and `!=` compare
+  elements that are ints, bools, floats, or strings. An array has no
+  `.len`; its length is part of its type.
 - `object` — a static struct, exactly like C:
 
   ```nim
@@ -583,6 +634,10 @@ fine zero-initialized. `.len` reads create flow facts exactly like ints
   - `s.add(x)` — requires proof of room; `s.push(x)` returns `false`
     when full instead (backpressure style, usable in helpers).
   - `s.pop()` — from the *end* (stack style); requires nonempty proof.
+  - `s.insert(i, x)` and `s.delete(i)` shift the elements behind `i`;
+    they require a proven position, and `insert` proven room.
+  - `s.contains(x)` and `s.find(x)` (the first index or `none`) compare
+    int, bool, float, or string elements; `==` compares whole seqs.
   - `s[i]` — requires proof `i < s.len` (pin or test the length first).
   - `s.clear()`; `for x in s:` — safe by construction, bounded by `N`.
 - `string[N]` — a `seq` of bytes (`0 .. 255`, stored one byte each) with
@@ -592,7 +647,8 @@ fine zero-initialized. `.len` reads create flow facts exactly like ints
 
   *Writes — capacity is proven at compile time:* `add(lit or string)`,
   `addByte(b)` (one byte, proven `0 .. 255`), `addNum(v)` (a decimal
-  int, priced at its 20-byte worst case), `clear()`, and `setLen(n)`
+  int, priced at its 20-byte worst case), `insert(i, byte)`,
+  `delete(i)`, `popByte()`, `clear()`, and `setLen(n)`
   (proven `0 .. N` — the FFI's "C filled my buffer" door).
 
   *Tests and slices — total, no proof needed:* `startsWith(x)`,
@@ -615,29 +671,35 @@ fine zero-initialized. `.len` reads create flow facts exactly like ints
   IS the capacity (`set[0 .. 63]` is one 64-bit word plus a cardinality
   field). Every operation is total: `incl`/`excl` (the value proves it
   fits the range, like any store), `contains` (any int; out-of-range is
-  simply false), `len`, `clear`, `for x in s:`.
+  simply false), `len`, `clear`, `for x in s:`. Two sets over the same
+  range combine with `a + b` (union), `a * b` (intersection), and
+  `a - b` (difference), and compare with `==` and `!=`.
 - `queue[N, T]` — a FIFO ring buffer (internal head, invisible wrap).
   `q.push(x)` returns `false` when full — the bounded capacity IS the
   backpressure. `q.pop()` takes from the *front* behind a nonempty
-  proof; `q.add(x)` is the strict push; `for x in q:` runs front to
-  back. No `q[i]` — queues are streams, not tables.
-- `map[lo .. hi, V]` (dense) — when the key is a range, the range IS the
+  proof, and `q.peek()` reads it without removing it; `q.add(x)` is the
+  strict push; `for x in q:` runs front to back. No `q[i]` — queues are
+  streams, not tables.
+- `table[lo .. hi, V]` (dense) — when the key is a range, the range IS the
   capacity: one value slot per possible key plus a presence bitset.
   Every operation is total: `put` always has room, `get(k, fallback)`,
   `contains` (out-of-range is false), `remove` (absent is a no-op).
-- `map[N, K, V]` (sparse) — sorted entries with binary search; keys are
+- `table[N, K, V]` (sparse) — sorted entries with binary search; keys are
   ints/ranges or `string[N]` (bytewise lexicographic, shorter-first on
   prefix ties). `m.put(k, v): bool` inserts-or-updates, `false` when
   full-and-absent; `m[k] = v` is the strict write — prove
   `m.contains(k)` (update) or `m.len < N` (insert) first. Vacated slots
-  are zeroed, so a map's bytes are a canonical function of its contents.
-- **Map reading rule** (both shapes): `m[k]` requires a **proven
+  are zeroed, so a table's bytes are a canonical function of its contents.
+- **Table reading rule** (both shapes): `m[k]` requires a **proven
   containment** — established by `if m.contains(k):`, a strict write, a
   total dense `put`, or iteration (`for k, v in m:` proves the loop key
   by construction). `m.get(k, fallback)` is the total escape hatch.
-  Map elements are values, not places: `m[k]` cannot be a `var` argument
+  Table elements are values, not places: `m[k]` cannot be a `var` argument
   or an iteration base.
-- **One iteration law**: `set` and both maps iterate **ascending by
+- **Membership**: `x in c` is `c.contains(x)` and `x notin c` is its
+  opposite, for a set, seq, array, table (by key), or string (by
+  substring).
+- **One iteration law**: `set` and both tables iterate **ascending by
   key** — iteration order is a function of contents, never of insertion
   history. Seq/string/queue iterate in element order.
 - `channel[N, T]` — a bounded *blocking* queue for handing work
@@ -693,6 +755,9 @@ Growth can relocate the payload, but the caller's owner remains the same.
   strings; sequence sources may be bounded or growable with compatible
   element types. There is no implicit allocating assignment or shallow
   owner copy.
+- `insert(index, x): bool` shifts the elements behind a proven index and
+  grows as necessary; it is not available for owned elements. `delete(index)`
+  removes one element, and `popByte()` the last byte of a string.
 - `clear()` destroys live owned elements and sets length to zero while
   retaining capacity for reuse. It does not allocate.
 - `pop()` requires proven nonempty storage and returns the last element
@@ -732,7 +797,7 @@ owner variable, or sent through a channel; initialization and assignment
 accept only fresh constructors, `none`, `seq.pop()`, or ownership-transferring
 calls, while explicit deep copies use `copyFrom`. The restriction applies
 recursively to values containing owners. Owned values remain excluded from
-queues and maps. Fixed sequences can contain owners, but their copying
+queues and tables. Fixed sequences can contain owners, but their copying
 `add`, `push`, and `pop` operations cannot be used on owned elements. Use
 dynamic sequences for collections of dynamically allocated values.
 
@@ -758,10 +823,10 @@ not destroy the global owner's storage.
 
 `T?` is a flow-typed optional: a value that may be absent. Usable
 anywhere a regular type is — variables, params, returns, object fields,
-container elements and map values (including growable `string?`, `seq[T]?`,
+container elements and table values (including growable `string?`, `seq[T]?`,
 and optional owning objects or unions; `cstring?` remains restricted to
 scoped `.toCString()` locals, and `.or(fallback)` requires a non-owning
-type); only `set` elements and map *keys* stay non-optional (domains, not
+type); only `set` elements and table *keys* stay non-optional (domains, not
 values).
 
 - `none` is the absent value — for *missing*, not for failure. A plain
@@ -778,13 +843,13 @@ values).
   or read totally with `.or(fallback)`, which works on any optional
   expression.
 - Using an unproven optional is a compile error — the same proof
-  obligation family as division, indexing, and map reads. The discard
+  obligation family as division, indexing, and table reads. The discard
   rule forces returned optionals to be consulted.
 
 Planned types: typed indices (`index arr` — a range plus provenance),
 absence *reasons* (`T ? codeRange` with a provable `.error`),
 fixed-point (`fixed[lo .. hi, step]` — a scaled ranged int),
-deterministic floats. Generics exist — see Generics above.
+deterministic floats.
 
 ## Statements
 
@@ -807,7 +872,7 @@ deterministic floats. Generics exist — see Generics above.
   readable. Its location is evaluated once, then its current value, then the
   right-hand operand, followed by the write. Integer overflow, destination
   ranges, nonzero divisors, indexing, ownership, and locking use the same
-  checks as ordinary arithmetic and assignment. A map update requires a
+  checks as ordinary arithmetic and assignment. A table update requires a
   proven existing key; a property update uses its getter and setter once.
   Compound operators also allow an indented continuation after the operator.
   Numeric `target = target + expr` (and the other four operators) is a
@@ -817,11 +882,18 @@ deterministic floats. Generics exist — see Generics above.
   effectful targets, such as `a[next()] = a[next()] + 1`, are not rewritten
   or rejected by this style rule because the two calls may select different
   locations. Set union, difference, and intersection continue to use `=`.
-- `if cond: ... elif cond: ... else: ...`
+- `if cond: ... elif cond: ... else: ...`. The same words form an
+  expression: `let s = if x > 3: 1 else: 0`. It needs an `else`, all its
+  branches must have the same type, and none may be an owned value. Put
+  it in parentheses inside a larger expression.
+- `swap(a, b)` — exchange two mutable variables, fields, or elements
+  with the same type and range. It works on owned values too.
 - `for i in lo ..< hi:` / `for i in lo .. hi:` — bounded by construction;
-  `i` is immutable; bounds are evaluated once.
-- `for x in c:` — iterate a seq, string, set, or queue; `for k, v in m:`
-  (or `for k in m:`) iterates a map. Loop variables are immutable
+  `i` is immutable; bounds are evaluated once. `for i in hi downto lo:`,
+  or `for i in countdown(hi, lo):`, runs down and includes both ends.
+  `_` discards a loop variable.
+- `for x in c:` — iterate an array, seq, string, set, or queue;
+  `for k, v in m:` (or `for k in m:`) iterates a table. Loop variables are immutable
   copies, except elements containing owned storage, which are borrowed
   read-only. Modifying the container inside is a compile error. Bounded
   containers have a static trip bound; growable containers terminate at
@@ -845,15 +917,39 @@ deterministic floats. Generics exist — see Generics above.
   `proc start(v: var T)` and `proc end(v: var T)`. `return` and `break`
   may not jump out of a `with` block — `end` would never run. Not
   allowed in `func`.
-- `return expr` / `return` / `break`
-- `echo a, b, c` — writes a line to stdout. Accepts `int`, `bool`,
-  `string[N]`, and string literals. Arguments are evaluated left to
-  right (hoisted to temporaries in the generated C). If a write or the
+- `return expr` / `return` / `break` / `continue`. A `while` that needs an
+  induction step must reach it before any `continue`.
+- A `;` separates several simple statements on one line.
+- `echo a, b, c` — writes a line to stdout, with nothing between the
+  arguments. Accepts ints, bools, floats, strings, and string literals.
+  Arguments are evaluated left to right (hoisted to temporaries in the generated C). If a write or the
   final buffered flush fails, the process prints
   `nifty: stdout write failed` to stderr and exits nonzero. A closed
   POSIX pipe uses this path instead of terminating through SIGPIPE.
 - `discard expr` — explicitly drop a value. Silently ignoring a returned
   value is an error.
+
+## Errors
+
+An error names its file, line, and column. The command line shows the source
+line under it:
+
+```text
+game.nifty:12:9: unknown identifier: 'scroe'
+    echo scroe
+         ^
+```
+
+One compilation reports up to 20 errors: at most one that stops the check of
+each routine or other declaration, plus every style error in the routines that
+could be checked. If the source does not parse, only syntax errors are shown.
+Errors that depend on every use of a name, such as an unused global, wait until
+each routine can be checked, so that a misspelling does not cause a second
+error elsewhere.
+
+The style rules are errors, not warnings: a `var` that never changes, a
+declaration wider than its use, an unused global, `x = x + 1`. An unused local,
+parameter, or routine is not reported.
 
 ## Smallest scope (Power of 10, rule 6)
 
@@ -1161,7 +1257,7 @@ The C mapping is:
 | `func` / `proc`        | `static` function                          |
 | `thread foo`           | `static void *t_foo(void*)` + `pthread_create`/`join` in generated `main` |
 | `object Name =`        | `typedef struct`                           |
-| seq/string/set/queue/map | `typedef struct` + tiny `static` op functions per instantiated type |
+| seq/string/set/queue/table | `typedef struct` + tiny `static` op functions per instantiated type |
 | growable seq/string | length, capacity, and data pointer; checked allocation helpers |
 | `T?`                   | `struct { T m_val; bool m_ok; }` (niche packing planned) |
 | `with` on a `Lock`     | `pthread_mutex_t` lock–unlock pair         |
@@ -1226,7 +1322,7 @@ statically known storage from runtime-dependent payloads and work:
   overflow impossible because the allocation equals the proof.
 - **ops** — worst-case abstract operation count per thread pass, from
   the proven loop trip bounds. Container ops priced honestly:
-  sparse-map searches ⌈log₂N⌉, map writes and string appends N.
+  sparse-table searches ⌈log₂N⌉, table writes and string appends N.
   Runtime-sized work and allocation are reported as runtime-dependent,
   including through calls, rather than assigned a false constant bound.
   Allocator latency is not a statically proven time bound.
@@ -1241,63 +1337,94 @@ statically known storage from runtime-dependent payloads and work:
 
 ```
 program     = { importDecl } module
-importDecl  = "import" (ident | STRING) ["as" ident] NL
-module      = { constDecl | globalDecl | typeDecl | aliasDecl | objectDecl | routineDecl }
-typeDecl    = "type" ident "=" ("opaque" | symbolPath) NL
+importDecl  = "import" (modulePath | STRING) ["as" ident] NL
+modulePath  = ident { "/" ident }
+module      = { constDecl | globalDecl | typeDecl | aliasDecl | objectDecl
+              | routineDecl | externDecl | exportDecl | whenDecl | shaderDecl }
+typeDecl    = "type" ident "=" ("opaque" | type { "or" type }) NL
 aliasDecl   = ident "=" symbolPath NL
+exportDecl  = "export" symbolPath { "," symbolPath } NL
 symbolPath  = ident { "." ident }
 constDecl   = "const" ident "=" constExpr NL
 globalDecl  = "var" ident ":" type NL
-objectDecl  = "object" ident "=" NL INDENT { fieldDecl } DEDENT
+objectDecl  = "object" ident [ "[" "$" ident { "," "$" ident } "]" ] "=" NL
+              INDENT ("discard" NL | { fieldDecl }) DEDENT
 fieldDecl   = ident { "," ident } ":" type NL
-routineDecl = ("func" | "proc" | "thread" [cap]) ident "(" [params] ")" [":" type] "=" body
-params      = param { "," param }
-param       = ident { "," ident } ":" ["var"] type
+routineDecl = ("func" | "proc" | "thread" [count]) ident "(" [params] ")" [":" type] "=" body
+count       = int | constIdent
+params      = param { "," param } [","]
+param       = ident { "," ident } ":" ["var"] type ["boundedBy" (ident | int)]
+externDecl  = "extern" STRING ":" NL INDENT { externProc } DEDENT
+externProc  = "proc" ident [STRING] "(" [params] ")" [":" type] NL
+whenDecl    = "when" whenCond ":" block { "elif" whenCond ":" block } ["else" ":" block]
+whenCond    = "defined" "(" ident ")" | "true" | "false" | "not" whenCond
+            | whenCond ("and" | "or") whenCond | "(" whenCond ")"
 type        = baseType ["?"]
-baseType    = "int" | "bool" | "Lock"
-            | "array" "[" cap "," type "]"
-            | "seq" "[" cap "," type "]"
-            | "seq" "[" type "]"
-            | "queue" "[" cap "," type "]"
-            | "channel" "[" cap "," type "]"
-            | "string" ["[" cap "]"]
-            | "set" "[" rangeType "]"
-            | "map" "[" rangeType "," type "]"
-            | "map" "[" cap "," type "," type "]"
-            | objectTypeName | rangeType
+baseType    = "int" | "bool" | "char" | "Lock" | "cstring"
+            | "int8" | "uint8" | "int16" | "uint16" | "int32" | "uint32"
+            | "int64" | "uint64" | "float32" | "float64"
+            | "array" "[" size "," type "]"
+            | "seq" "[" [size ","] type "]"
+            | "queue" "[" size "," type "]"
+            | "channel" "[" size "," type "]"
+            | "string" ["[" size "]"]
+            | "set" "[" type "]"
+            | "table" "[" rangeType "," type "]"
+            | "table" "[" size "," type "," type "]"
+            | typeName | genericName "[" (type | size) { "," (type | size) } "]"
+            | rangeType | "(" rangeType ")" | "$" ident
 rangeType   = constExpr (".." | "..<") constExpr
-cap         = int | constIdent
-body        = simpleStmt NL | NL INDENT { stmt } DEDENT
-stmt        = simpleStmt NL | ifStmt | whileStmt | forStmt | loopStmt | withStmt
+size        = constExpr | "$" ident
+body        = simpleStmts NL | NL INDENT { stmt } DEDENT
+stmt        = simpleStmts NL | ifStmt | whileStmt | forStmt | loopStmt
+            | blockStmt | withStmt | whenStmt
+simpleStmts = simpleStmt { ";" simpleStmt } [";"]
+ifStmt      = "if" expr ":" body { "elif" expr ":" body } ["else" ":" body]
 whileStmt   = "while" expr ["max" constExpr] ":" body
-forStmt     = "for" ident ["," ident] "in" (expr (".." | "..<") expr | expr) ":" body
-simpleStmt  = varDecl | assign | callStmt | commandStmt
-            | "return" [expr] | "break"
+forStmt     = "for" ident ["," ident] "in"
+              (expr (".." | "..<" | "downto") expr | expr) ":" body
+loopStmt    = "loop" ":" body
+blockStmt   = "block" ":" body
+withStmt    = "with" ident ":" body
+simpleStmt  = varDecl | constDecl | assign | callStmt | commandStmt
+            | "return" [expr] | "break" | "continue"
             | "echo" expr { "," expr } | "discard" expr
-commandStmt = ident expr { "," expr }   (next token starts an argument)
-expr        = orExpr; standard precedence:
-              or < and < not < (== != < <= > >=) < (+ -) < (* / %) < unary - < postfix
+varDecl     = ("var" | "let") ident [":" type] ["=" expr]
+assign      = expr ("=" | "+=" | "-=" | "*=" | "/=" | "%=") expr
+commandStmt = ident expr { "," expr }   (next token is a name or a literal)
+expr        = orExpr; precedence, loosest first:
+              or, and, not, (== != < <= > >= in notin), bitor, bitxor, bitand,
+              (+ -), (* / % shl shr), unary -, postfix
+              (comparisons do not chain)
 postfix     = atom { "[" expr "]" | "." ident | "." ident "(" [args] ")" | "(" [args] ")" }
-atom        = int | string | "true" | "false" | "none" | ident | "(" expr ")"
+args        = arg { "," arg } [","]
+arg         = [ident ":"] expr          (names only in object constructors)
+atom        = int | float | char | string | "true" | "false" | "none" | ident
+            | "(" expr ")" | "[" expr { "," expr } [","] "]"
+            | genericName "[" (type | size) { "," (type | size) } "]"
+            | "if" expr ":" expr { "elif" expr ":" expr } "else" ":" expr
 ```
 
-Comments run from `#` to end of line. Indentation is spaces only.
+Comments run from `#` to end of line. Indentation is spaces only. A line
+continues inside brackets and behind a binary operator or a comma. See
+[shaders.md](docs/shaders.md) for `shader` and `shaderlib` blocks.
 
 ## v0 implementation status
 
-Implemented: `const`/`var` globals; range, object, and optional types
-with declare-before-use; the containers (`array`, `seq`, `string`,
-`set`, `queue`, dense and sorted-sparse `map`) with their proof
-contracts; `func`/`proc`/`thread` with the full rights table;
+Implemented: `const`/`var` globals; range, object, union, opaque, and
+optional types, which may be used before their declaration; the containers
+(`array`, `seq`, `string`, `set`, `queue`, dense and sorted-sparse `table`)
+with their proof contracts; `func`/`proc`/`thread` with the full rights table;
 no-recursion; `if`/`while max`/`for`/`for-in`/`loop`/`with` (Lock and
-start/end protocol); the five proof-obligation families (division,
+start/end protocol), `break`/`continue`, `if` expressions, and `when`; the five proof-obligation families (division,
 indexing, overflow, termination, containment/presence) on one interval-
 and-predicate engine; thread ownership and lock inference (data-race
 freedom); defined left-to-right evaluation with effects; accumulator
 induction; per-thread arenas for big locals; whole-array/container
-copies of non-owning values with element-range fit proofs; strategic
-`var`/`let` (unmodified `var` is an error); any-size non-owning returns via
-destination passing; generics via `$` substitution variables
+copies of non-owning values with element-range fit proofs; ownership
+transfer by return, and owned values inside optionals, objects, and unions; strategic
+`var`/`let` (unmodified `var` is an error); any-size returns via
+destination passing; generic routines and objects via `$` substitution variables
 (splice-per-instantiation, proven per binding, `$T.lo`/`$T.hi`, computed
 return ranges);
 smallest-scope enforcement (unused/one-thread/scratch globals,
@@ -1318,17 +1445,19 @@ C output with check-free proven indexing and arithmetic; growable `string`
 and `seq[T]` with checked allocation, caller-owned growth, exclusive mutable
 borrowing, and recursive scope cleanup; generated `main` with thread
 spawn/join and global owner cleanup;
-`nifty report` (globals / stack / arena / ops / dynamic heap); splice-once
-imports with cycle rejection and file-tagged errors; gold-master test suite.
+`nifty report` (globals / stack / arena / ops / dynamic heap); imports with
+per-file namespaces and cycle rejection; several errors per compilation, each
+with its file, line, and column; native ARM64, AMD64, and WASM64 backends and
+an IR interpreter; embedding in Nim; gold-master test suite.
 
-Not yet implemented: `$T` for scalar (non-container) parameters,
-generic `set`/`map` patterns, `index` types, absence reasons
-(`T ? codeRange` with a provable `.error` — `none` is deliberately mute),
-a `Result`-returning `map.get` (needs absence reasons; `get(k, fallback)`
-and proven `m[k]` cover today), tail-call recursion, automatic int width from
-ranges (named hardware types size storage today; bare ranges are still
-8 bytes), float transcendentals (no libm; base ops only, contraction
-off), `fixed[lo .. hi, step]`,
-volatile registers and interrupt handlers,
-optional niche packing, ownership moves/returns, shared ownership, and
-owned values inside optionals, queues, maps, or channels.
+Not yet implemented: generic `set`/`table` patterns, `index` types, absence
+reasons (`T ? codeRange` with a provable `.error` — `none` is deliberately
+mute), a `Result`-returning `table.get` (needs absence reasons;
+`get(k, fallback)` and proven `m[k]` cover today), tail-call recursion,
+automatic int width from ranges (named hardware types size storage today; bare
+ranges are still 8 bytes), float, bool, and string constants, built-in float
+functions (`sqrt`, `sin`, and others are ordinary C library functions:
+declare them in an `extern "m"` block; the names are built in only inside
+shaders), `fixed[lo .. hi, step]`, volatile registers and interrupt handlers,
+optional niche packing, shared ownership, and owned values inside queues,
+tables, or channels.
