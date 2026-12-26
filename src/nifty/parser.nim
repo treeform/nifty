@@ -22,6 +22,7 @@ type
     predeclared: bool
     aliases: Table[string, Typ]
     allowTypeVar: bool           # $names legal (generic parameter lists only)
+    instance: bool               # Parsing one instance with its $names bound.
     symbolicExpr: bool           # Scan clause boundaries in deferred generic bodies.
     depth: int                   # Current recursive parse nesting.
     scope: SymbolScope           # Names shared with generic routines.
@@ -211,16 +212,35 @@ proc argIsSizeExpr(p: Parser, paramIsSize: bool): bool =
 
 proc parseType(p: var Parser): Typ
 
+proc sameArguments(a, b: seq[GenericArg]): bool =
+  for i, arg in a:
+    if arg.isSize != b[i].isSize or arg.sizeVal != b[i].sizeVal or
+        (not arg.isSize and typeIdentity(arg.typ) != typeIdentity(b[i].typ)):
+      return false
+  true
+
 proc instantiateGenericObject(p: var Parser, def: GenericObjDef,
     args: seq[GenericArg], line: int): Typ =
+  var args = args
   var parts: seq[string]
-  for a in args:
+  for a in args.mitems:
+    # Pool[4, Score] and Pool[4, 0 .. 9] are one type if Score = 0 .. 9.
+    for hop in 0 ..< p.aliases.len:
+      if a.isSize or a.typ.opt or a.typ.name notin p.aliases: break
+      a.typ = p.aliases[a.typ.name]
     parts.add mangleGenArg(a)
-  let mangled = def.name & "__" & parts.join("_")
-  if mangled in p.genericInsts:
-    return p.genericInsts[mangled]
-  if mangled in p.types:
-    return p.types[mangled]
+  var mangled = def.name & "__" & parts.join("_")
+  while true:
+    let known = p.genericInsts.getOrDefault(mangled, p.types.getOrDefault(mangled))
+    if known.isNil: break
+    if known.genericName == def.name and sameArguments(known.genericArgs, args):
+      return known
+    mangled.add "_"
+  if p.instance:
+    # An alias declared after its first use kept its own spelling.
+    for known in p.genericInsts.values:
+      if known.genericName == def.name and sameArguments(known.genericArgs, args):
+        return known
   var paramMap: Table[string, GenericArg]
   for i, nm in def.params:
     paramMap[nm] = args[i]
@@ -249,7 +269,8 @@ proc instantiateGenericObject(p: var Parser, def: GenericObjDef,
     consts: p.consts,
     types: p.types,
     genericObjects: p.genericObjects,
-    genericInsts: p.genericInsts
+    genericInsts: p.genericInsts,
+    predeclared: p.predeclared
   )
   let typ = Typ(kind: ObjectType, name: mangled, genericName: def.name,
     genericArgs: args)
@@ -280,6 +301,9 @@ proc instantiateGenericObject(p: var Parser, def: GenericObjDef,
   for k, v in sub.genericInsts:
     p.genericInsts[k] = v
     p.types[k] = v
+  # Types declared later are still empty here; finish these with the module.
+  p.optionals.add sub.optionals
+  p.pendingSizes.add sub.pendingSizes
   for td in sub.instTypeDefs:
     p.instTypeDefs.add td
   p.instTypeDefs.add TypeDef(name: mangled, typ: typ, line: line)
@@ -1105,6 +1129,8 @@ proc evalConst(p: Parser, e: Expr): int64 =
   else:
     err(e.line, "constant expression expected")
 
+include parser_parameters
+
 proc parseModule(p: var Parser): Module =
   result = Module()
   while p.peek.kind != EofToken:
@@ -1170,20 +1196,8 @@ proc parseModule(p: var Parser): Module =
             elif tk.kind == DedentToken:
               dec depth
               if depth == 0: break
-        var paramIsSize = newSeq[bool](params.len)
-        for pi, pn in params:
-          for k in 0 ..< fieldToks.len - 1:
-            if fieldToks[k].kind == OpToken and fieldToks[k].text == "$" and
-                fieldToks[k + 1].kind == IdentToken and fieldToks[k + 1].text == pn:
-              # Size if preceded by '[', '..', '..<', '+', '-', '*', '/' or followed by '..'/'..<'/','
-              let prevTok = if k > 0: fieldToks[k - 1] else: Token(kind: EofToken)
-              let nextTok = if k + 2 < fieldToks.len: fieldToks[k + 2] else: Token(kind: EofToken)
-              if (prevTok.kind == OpToken and prevTok.text in ["[", "..", "..<", "+", "-", "*", "/"]) or
-                  (nextTok.kind == OpToken and nextTok.text in ["..", "..<", "+", "-", "*", "/"]):
-                paramIsSize[pi] = true
-                break
         let def = GenericObjDef(name: name, params: params,
-          paramIsSize: paramIsSize, toks: fieldToks, line: t.line,
+          paramIsSize: p.sizeParameters(params, fieldToks), toks: fieldToks, line: t.line,
           constCount: p.consts.len)
         p.genericObjects[name] = def
         if p.scope != nil:
@@ -1693,7 +1707,7 @@ proc parseInstance*(toks: seq[Token], consts: Table[string, int64],
   ## Parse one substituted generic instantiation, with the consts and
   ## object types that were visible where the generic was declared.
   var p = Parser(toks: toks, consts: consts, types: otypes,
-    genericObjects: genObjs, genericInsts: genInsts)
+    genericObjects: genObjs, genericInsts: genInsts, instance: true)
   let m = p.parseModule()
   for k, v in p.genericInsts:
     genInsts[k] = v
