@@ -1,0 +1,101 @@
+# min, max, clamp, abs, wrap, RangeType(x) and `in lo .. hi` carry ranges.
+import _clamplib
+
+type Slot = 0 .. 9
+type Seat = Slot
+type Around = -5 .. 5
+const LAST = Slot.hi
+const SEATS = Seat.hi - Seat.lo + 1
+
+var timer: 0 .. 6000
+var calls: 0 .. 1100
+
+func fit(n: int): Slot =
+  return max(0, min(n, 9))
+
+func digit(n: int): 0 .. 9 =
+  return clamp(n, 0, 9)
+
+func cell(n: int): 0 .. 31 =
+  return wrap(n, 32)
+
+func gap(a: 0 .. 1000, b: 0 .. 1000): 0 .. 1000 =
+  return abs(a - b)
+
+func below(n: int): 0 ..< 32 =
+  return clamp(n, 0 ..< 32)
+
+func pick(n: int): int =
+  if n in Slot:
+    let s: Slot = n
+    return s
+  if n notin -5 .. 5:
+    return -100
+  let a: Around = n
+  return a
+
+func strictly(n: int): int =
+  if n in 0 ..< 10 and n in 3 .. 20:
+    let s: 3 .. 9 = n
+    return s
+  return -1
+
+proc next(step: 0 .. 100): int =
+  if calls in 0 .. 1000:
+    calls += step
+  return calls
+
+proc countdown1(dt: 0 .. 100) =
+  timer = max(timer - dt, 0)
+
+thread main() =
+  echo fit(-3), " ", fit(4), " ", fit(99)
+  echo digit(-3), " ", digit(4), " ", digit(99)
+  echo cell(-1), " ", cell(-32), " ", cell(-33), " ", cell(31), " ", cell(32)
+  echo gap(3, 10), " ", gap(10, 3), " ", gap(4, 4)
+  echo below(-1), " ", below(40)
+  echo pick(7), " ", pick(-4), " ", pick(12), " ", pick(-6)
+  echo strictly(2), " ", strictly(3), " ", strictly(9), " ", strictly(10)
+  # Range conversions give a value of the named type.
+  var slot = clamp(next(50), Slot)
+  echo slot
+  let turn = cell(-27)
+  if turn in Slot:
+    slot = Slot(turn)
+  let seat = Seat(slot)
+  var table1: array[Slot.hi + 1, int]
+  table1[seat] = 5
+  echo slot, " ", seat, " ", table1[5], " ", Slot.lo, " ", Slot.hi, " ", LAST, " ", SEATS
+  let small: uint8 = clamp(max(next(1), 0) % 100 + 300, uint8)
+  echo small, " ", uint8(7), " ", uint8.hi, " ", int16.lo
+  # Methods read left to right and work on the same builtins.
+  echo next(0).clamp(0, 9), " ", (-4).abs()
+  timer = 25
+  countdown1(10)
+  echo timer
+  countdown1(100)
+  echo timer
+  # Every argument runs once, left to right.
+  calls = 0
+  echo min(next(5), next(1)), " ", max(next(1), next(1)), " ", clamp(next(1), next(1), next(1))
+  echo next(1) in 0 .. next(1), " ", calls
+  # A minimum also bounds an index by the length it was built from.
+  var xs: seq[8, int]
+  for i in 0 ..< 5:
+    discard xs.push(i * 10)
+  if xs.len > 0:
+    echo xs[clamp(next(1), 0, xs.len - 1)], " ", xs[max(0, min(next(1), xs.len - 1))]
+    let last = min(next(1), xs.len - 1)
+    if last >= 0:
+      echo xs[last]
+  # Extreme ints, and reversed runtime bounds: the high bound wins.
+  let low = -9223372036854775807 - 1
+  echo min(low, 9223372036854775807), " ", max(low, -1), " ", wrap(low, 10), " ", abs(low + 1)
+  echo clamp(3, next(0), 2)
+  echo shade(300), " ", shade(-1), " ", limit(9, 4)
+  # Loop accumulators use the range of each step.
+  var sum = 0
+  for i in 0 ..< 10:
+    sum += clamp(i, Slot) + max(i, 3) + wrap(-i, 4) + Slot(3)
+  let known: 0 .. 1000 = sum
+  echo known

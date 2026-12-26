@@ -1,0 +1,38 @@
+# Float min, max, clamp and abs: NaN loses, ties keep the first, abs clears -0.0.
+func sign(x: float64): int =
+  # Distinguishes -0.0 from 0.0 without printing it.
+  if 1.0 / x < 0.0:
+    return -1
+  return 1
+
+func sign32(x: float32): int =
+  if 1.0 / x < 0.0:
+    return -1
+  return 1
+
+func isNaN(x: float64): bool =
+  return not (x == x)
+
+func unit(x: float32): float32 =
+  return clamp(x, 0.0, 1.0)
+
+proc report(zero: float64, one: float64, zero32: float32, one32: float32) =
+  let nan = zero / zero
+  let nan32 = zero32 / zero32
+  let negZero = -zero
+  let negZero32 = -zero32
+  let inf = one / zero
+  echo min(one, 2.5), " ", max(one, 2.5), " ", min(2.5, one), " ", max(2.5, one)
+  echo min(nan, one), " ", min(one, nan), " ", max(nan, one), " ", max(one, nan)
+  echo isNaN(min(nan, nan)), " ", isNaN(max(nan, nan)), " ", isNaN(abs(nan)), " ", isNaN(clamp(nan, zero, one))
+  echo clamp(nan, zero, one), " ", clamp(5.0, zero, one), " ", clamp(-5.0, zero, one), " ", clamp(0.25, zero, one)
+  echo clamp(5.0, nan, one), " ", clamp(5.0, zero, nan), " ", clamp(0.5, one, zero)
+  echo sign(min(negZero, zero)), " ", sign(min(zero, negZero)), " ", sign(max(negZero, zero)), " ", sign(max(zero, negZero))
+  echo sign(abs(negZero)), " ", sign(abs(zero)), " ", sign(clamp(negZero, zero, one)), " ", sign(negZero)
+  echo abs(-inf) == inf, " ", abs(-2.5), " ", abs(2.5)
+  echo unit(0.5), " ", unit(-3.0), " ", unit(9.0), " ", unit(nan32), " ", max(one32, nan32), " ", min(nan32, one32)
+  echo sign32(abs(negZero32)), " ", sign32(min(negZero32, zero32)), " ", sign32(max(zero32, negZero32))
+  echo 0.5 in 0.0 .. 1.0, " ", one in 0.0 ..< 1.0, " ", nan in 0.0 .. 1.0, " ", one32 in 0.0 .. 1.0, " ", nan notin 0.0 .. 1.0
+
+thread main() =
+  report(0.0, 1.0, 0.0, 1.0)

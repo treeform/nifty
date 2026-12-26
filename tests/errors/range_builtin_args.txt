@@ -1,0 +1,1 @@
+range_builtin_args.nifty:2: clamp takes (x, lo, hi) or (x, RangeType)

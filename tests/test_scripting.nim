@@ -35,6 +35,18 @@ thread main() =
     discard second.run()
     check second.getGlobal("answer").asInt() == 6
 
+  test "host functions replace range builtins of the same name":
+    var host = initHost()
+    host.addFunction("clamp", 1, proc(args: openArray[int64]): int64 = args[0] + 100)
+    let program = compile("""
+thread main() =
+  echo clamp(7), " ", min(7, 3)
+""", host)
+    var output = ""
+    discard initRuntime(program).run(proc(text: string) = output.add text)
+    check output == "107 3
+"
+
   test "prebound input IDs retain typed values through reset with reordered hosts":
     var first = initHost()
     first.addData("delta", 3)

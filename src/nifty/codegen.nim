@@ -165,6 +165,15 @@ proc integerLiteral(value: int64): string =
   ## Emitting it as unary minus followed by an LL literal requires an extension.
   if value == low(int64): "INT64_MIN" else: $value & "LL"
 
+proc rangeCall(e: Expr, args: seq[string]): string =
+  ## A range builtin over arguments that were already generated in order.
+  if e.sval == "@as":
+    return args[0]
+  let t = e.kids[0].typ
+  let suffix = if t.kind != FloatType: "i" elif t.width == 4: "f" else: "d"
+  let name = if e.sval == "@in<": "within" else: e.sval[1 .. ^1]
+  "ni_" & name & "_" & suffix & "(" & args.join(", ") & ")"
+
 proc genExpr(g: var Gen, e: Expr): string =
   if e.wrapOpt and typeSize(e.typ) > arenaThreshold:
     return g.genOrdered(e)
@@ -324,6 +333,10 @@ proc genExpr(g: var Gen, e: Expr): string =
       return "((float)(" & g.genExpr(e.kids[0]) & "))"
     if e.sval == "float64":
       return "((double)(" & g.genExpr(e.kids[0]) & "))"
+    if e.sval.startsWith("@"):
+      var args: seq[string]
+      for k in e.kids: args.add g.genExpr(k)
+      return rangeCall(e, args)
     let r = g.routines[e.sval]
     var parts: seq[string]
     for i, a in e.kids:
@@ -798,6 +811,10 @@ proc genOrdered(g: var Gen, e: Expr): string =
       return "((float)(" & g.genOrdered(e.kids[0]) & "))"
     if e.sval == "float64":
       return "((double)(" & g.genOrdered(e.kids[0]) & "))"
+    if e.sval.startsWith("@"):
+      var args: seq[string]
+      for k in e.kids: args.add g.genOrdered(k)
+      return g.tempFor(e, rangeCall(e, args))
     if e.sval == "swap" and e.sval notin g.routines:
       let
         lhs = g.genPathOrdered(e.kids[0])
@@ -1762,6 +1779,24 @@ static inline int64_t ni_ftoi(double f) {
   if (f >= 9223372036854775807.0) return INT64_MAX;
   if (f <= -9223372036854775808.0) return INT64_MIN;
   return (int64_t)f;
+}
+
+// Range builtins. A NaN argument loses to the other one; ties keep the first.
+// abs subtracts from zero so that -0.0 becomes 0.0.
+#define NI_RANGES(T, S) \
+static inline T ni_min_##S(T a, T b) { return b < a || a != a ? b : a; } \
+static inline T ni_max_##S(T a, T b) { return b > a || a != a ? b : a; } \
+static inline T ni_clamp_##S(T x, T lo, T hi) { \
+  return ni_min_##S(ni_max_##S(x, lo), hi); } \
+static inline T ni_abs_##S(T x) { return x <= 0 ? 0 - x : x; } \
+static inline bool ni_in_##S(T x, T lo, T hi) { return x >= lo && x <= hi; } \
+static inline bool ni_within_##S(T x, T lo, T hi) { return x >= lo && x < hi; }
+NI_RANGES(int64_t, i)
+NI_RANGES(float, f)
+NI_RANGES(double, d)
+static inline int64_t ni_wrap_i(int64_t x, int64_t size) {
+  int64_t r = x % size;
+  return r < 0 ? r + size : r;
 }
 """
 

@@ -1,0 +1,12 @@
+# Imported declarations win too, and core/math leaves the builtins alone.
+import math
+import _ownclamp
+
+func clamp2(n: int): 0 .. 9 =
+  return min(wrap(n, 100), 9)
+
+func own(n: int): 0 .. 9 =
+  return clamp2(max(n, 0))
+
+thread main() =
+  echo clamp(5, 1, 3), " ", max(4, 2), " ", own(3), " ", math.sign(-4)

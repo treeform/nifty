@@ -788,7 +788,12 @@ proc rewrite(ld: Loader, module: SourceModule): seq[Token] =
         let afterDot = position > index and tokens[position - 1].text == "."
         let methodCall = afterDot and tokens.at(position + 1, "(") and name notin builtinMethods
         let parameterCount = position > index and tokens[position - 1].text == "boundedBy"
-        if (not afterDot and position notin typePositions and isLocal(name)) or
+        if name in rangeBuiltins and tokens.at(position + 1, "(") and
+            position notin typePositions and ld.lookup(module, name) == nil:
+          token.text = "@" & name
+          token.sourceName = name
+          result.add token
+        elif (not afterDot and position notin typePositions and isLocal(name)) or
             (parameterCount and name in pending):
           token.text = localName(name)
           token.sourceName = name
@@ -809,7 +814,7 @@ proc rewrite(ld: Loader, module: SourceModule): seq[Token] =
                 if prefix == "get": token.dotHooks.getter = hook.internal
                 else: token.dotHooks.setter = hook.internal
           result.add token
-        elif name in builtins: result.add token
+        elif name in builtins and name notin rangeBuiltins: result.add token
         else:
           var symbol = ld.lookup(module, name)
           var next = position + 1

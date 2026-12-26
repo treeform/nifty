@@ -31,6 +31,13 @@ type
     genericInsts: Table[string, Typ]
     instTypeDefs: seq[TypeDef]
 
+const rangeBuiltins* = ["min", "max", "clamp", "abs", "wrap"]
+  ## The loader spells a call "@name" when no declaration of it is visible,
+  ## so a resolved builtin can never collide with a routine.
+
+const hardwareInts* = ["int8", "uint8", "char", "int16", "uint16", "int32",
+  "uint32", "int64", "uint64"]
+
 proc peek(p: Parser): Token =
   p.toks[p.pos]
 
@@ -575,6 +582,23 @@ proc parseType(p: var Parser): Typ =
   else:
     discard typeSize(result, line)
 
+proc hardwareInt*(name: string): Typ =
+  ## The type behind one of the `hardwareInts` names.
+  var p = Parser(toks: @[Token(kind: IdentToken, text: name),
+    Token(kind: EofToken)])
+  p.parseTypeCore()
+
+proc addArgument(p: var Parser, call: Expr) =
+  ## Parses one argument. `clamp(x, lo .. hi)` means `clamp(x, lo, hi)`.
+  call.kids.add p.parseExpr()
+  if call.sval == "@clamp" and call.kids.len == 2 and
+      (p.atOp("..") or p.atOp("..<")):
+    let op = p.next
+    let hi = p.parseExpr()
+    call.kids.add(if op.text == "..": hi
+      else: Expr(kind: BinExpr, line: op.line, sval: "-",
+        kids: @[hi, Expr(kind: IntExpr, line: op.line, ival: 1)]))
+
 proc parseAtom(p: var Parser): Expr =
   let t = p.peek
   if p.symbolicExpr and p.atOp("$"):
@@ -665,12 +689,12 @@ proc parsePostfix(p: var Parser): Expr =
         var m = Expr(kind: MethodExpr, line: result.line, sval: fname, dotHooks: hooks,
           kids: @[result])
         if not p.atOp(")"):
-          m.kids.add p.parseExpr()
+          p.addArgument(m)
           while p.atOp(","):
             discard p.next
             if p.atOp(")"):
               break
-            m.kids.add p.parseExpr()
+            p.addArgument(m)
         p.expectOp(")")
         result = m
       else:
@@ -680,26 +704,26 @@ proc parsePostfix(p: var Parser): Expr =
       if result.kind != IdentExpr:
         err(result.line, "only a named func or proc can be called")
       discard p.next
-      var args: seq[Expr]
+      let call = Expr(kind: CallExpr, line: result.line, sval: result.sval)
       var names: seq[string]
       if not p.atOp(")"):
         while true:
           let named = p.peek.kind == IdentToken and p.pos + 1 < p.toks.len and
             p.toks[p.pos + 1].text == ":"
-          if args.len > 0 and named != (names.len > 0):
+          if call.kids.len > 0 and named != (names.len > 0):
             err(p.peek.line, "cannot mix named and positional constructor values")
           if named:
             names.add p.next.text
             p.expectOp(":")
-          args.add p.parseExpr()
+          p.addArgument(call)
           if not p.atOp(","):
             break
           discard p.next
           if p.atOp(")"):
             break
       p.expectOp(")")
-      result = Expr(kind: CallExpr, line: result.line, sval: result.sval,
-        kids: args, argNames: names)
+      call.argNames = names
+      result = call
     else:
       break
 
@@ -748,6 +772,17 @@ proc parseBitOr(p: var Parser): Expr =
     result = Expr(kind: BinExpr, line: result.line, sval: "bitor",
       kids: @[result, p.parseBitXor()])
 
+proc parseMembership(p: var Parser, item: Expr): Expr =
+  ## `x in container`, `x in RangeType`, or the range test `x in lo .. hi`.
+  let line = p.next.line
+  let rhs = p.parseBitOr()
+  if p.atOp("..") or p.atOp("..<"):
+    let test = if p.next.text == "..": "@in" else: "@in<"
+    Expr(kind: CallExpr, line: line, sval: test,
+      kids: @[item, rhs, p.parseBitOr()])
+  else:
+    Expr(kind: MethodExpr, line: line, sval: "contains", kids: @[rhs, item])
+
 proc parseCmp(p: var Parser): Expr =
   result = p.parseBitOr()
   if p.peek.kind == OpToken and p.peek.text in ["==", "!=", "<", "<=", ">", ">="]:
@@ -755,16 +790,10 @@ proc parseCmp(p: var Parser): Expr =
     result = Expr(kind: BinExpr, line: result.line, sval: op,
       kids: @[result, p.parseBitOr()])
   elif p.atIdent("in"):
-    let line = p.next.line
-    let rhs = p.parseBitOr()
-    result = Expr(kind: MethodExpr, line: line, sval: "contains",
-      kids: @[rhs, result])
+    result = p.parseMembership(result)
   elif p.atIdent("notin"):
-    let line = p.next.line
-    let rhs = p.parseBitOr()
-    result = Expr(kind: NotExpr, line: line,
-      kids: @[Expr(kind: MethodExpr, line: line, sval: "contains",
-        kids: @[rhs, result])])
+    let test = p.parseMembership(result)
+    result = Expr(kind: NotExpr, line: test.line, kids: @[test])
 
 proc parseNot(p: var Parser): Expr =
   if p.atIdent("not"):
@@ -1042,6 +1071,19 @@ proc evalConst(p: Parser, e: Expr): int64 =
       p.consts[e.sval]
     else:
       err(e.line, "unknown const: '" & e.sval & "'")
+  of FieldExpr:
+    # RangeType.lo and RangeType.hi, following aliases not yet resolved.
+    let base = e.kids[0]
+    var t: Typ
+    if base.kind == IdentExpr and e.sval in ["lo", "hi"]:
+      t = if base.sval in hardwareInts: hardwareInt(base.sval)
+        else: p.aliases.getOrDefault(base.sval, p.types.getOrDefault(base.sval))
+      for _ in 0 ..< p.aliases.len:
+        if t != nil and t.kind == ObjectType and t.name in p.aliases:
+          t = p.aliases[t.name]
+    if t == nil or t.kind != IntType or t.opt:
+      err(e.line, "constant expression expected")
+    if e.sval == "lo": t.rlo else: t.rhi
   of NegExpr:
     let v = p.evalConst(e.kids[0])
     if v == low(int64):

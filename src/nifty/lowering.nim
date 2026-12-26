@@ -356,6 +356,7 @@ proc branch(g: var Lower, cond: ValueId, yes, no: int) =
       edges: Span(first: int32(first), count: 2))
 
 proc expression(g: var Lower, e: Expr): ValueId
+proc rangeCall(g: var Lower, e: Expr): ValueId
 proc path(g: var Lower, e: Expr): ValueId
 proc assignExpression(g: var Lower, dest: ValueId, e: Expr, t: Typ)
 
@@ -603,7 +604,7 @@ proc canInlineRoutine(g: Lower, r: Routine): bool =
       checkExpr(ex.kids[0])
       checkExpr(ex.kids[1])
     of CallExpr:
-      if ex.sval notin g.routines:
+      if ex.sval notin g.routines and ex.sval[0] != '@':
         ok = false
         return
       for ch in ex.kids:
@@ -1284,6 +1285,8 @@ proc expression(g: var Lower, e: Expr): ValueId =
   of CallExpr:
     if e.sval in ["float32", "float64"]:
       result = g.convert(g.expression(e.kids[0]), scalar(e.typ))
+    elif e.sval[0] == '@':
+      result = g.rangeCall(e)
     elif e.sval == "swap" and e.sval notin g.routines:
       let
         left = g.path(e.kids[0])
@@ -1356,6 +1359,8 @@ proc expression(g: var Lower, e: Expr): ValueId =
     if bt.kind == FloatType:
       return g.floatInt(g.expression(e.kids[0]))
     result = g.methodCall(e)
+
+include lowering_ranges
 
 proc cleanup(g: var Lower, drops: seq[BindingId]) =
   ## Emits the destruction order already established by semantic analysis.

@@ -1,0 +1,5 @@
+func turn(n: int, size: int): int =
+  return wrap(n, size)
+
+thread main() =
+  echo turn(3, 4)
