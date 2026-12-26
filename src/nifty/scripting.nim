@@ -405,6 +405,12 @@ proc prepareScriptModule*(m: Module, host: Host, limits: Limits,
     skipChecked: HashSet[string] = initHashSet[string]()): Table[string, string] =
   ## Validates script limits, tags host/FFI bindings, adds observer, and runs checker.
   if not host.allowExterns and m.externLibs.len > 0:
+    # This is the only gate between a script and foreign code. It covers the
+    # script, its modules and the standard library alike.
+    for r in m.routines:
+      if r.externLib != "":
+        err(r.line, "externs are disabled for scripts: '" &
+          m.sourceNames.getOrDefault(r.name, r.name) & "' calls " & r.externLib)
     fail("externs are disabled for scripts: " & m.externLibs[0])
   proc fromHost(line: int): bool =
     line.fileIndex < m.files.len and
@@ -490,8 +496,9 @@ proc compileSource(source: string, host: Host,
     var path = modulePath(parent, request, bare)
     if path == "host.nifty": return ImportSource(identity: path, source: hostSource)
     if not host.allowImports: fail("imports are disabled for scripts: " & request)
-    if parent.isLibraryPath and path.isLibraryPath:
-      # The library's own imports never reach a module supplied by a game.
+    if parent.isLibraryPath:
+      path = libraryImport(path, request, bare)
+      if path.len == 0: return
       return ImportSource(identity: path, source: librarySource(path))
     if bare and path notin host.modules: path = modulePath("", request, true)
     if path notin host.modules:

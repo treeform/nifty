@@ -225,7 +225,10 @@ thread main() =
           "import " & request & "\nthread main() =\n  echo amount\n", host)
         fail()
       except NiftyError as error:
-        check "not provided by the host" in error.msg
+        # The embedded library answers for io and console, never the planted file.
+        let reason = if request in ["io", "console"]: "externs are disabled"
+          else: "not provided by the host"
+        check reason in error.msg
     # Supplied modules cannot reach past the host either.
     host.addModule("relay", "import evil\n")
     expect NiftyError:

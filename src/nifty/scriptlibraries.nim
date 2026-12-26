@@ -1,30 +1,23 @@
-## Standard library modules that sandboxed scripts may import.
-## Each one is plain checked Nifty: no extern, file, network, clock or process
-## access. Embedding the sources keeps imports away from the disk.
-import std/[strutils, tables]
+## The standard library for sandboxed scripts, embedded in the host program so
+## that imports never touch the disk.
+##
+## Nothing here decides what is safe. A module that reaches foreign code is
+## rejected where its extern block is found, exactly like an extern block that
+## the script wrote itself; see prepareScriptModule.
+import std/[os, strutils, tables]
 
 const
   LibraryRoot = "nifty/"
-  ## Library paths live under one root, apart from the modules of a host.
-
-template library(path: string): (string, string) =
-  (LibraryRoot & path, staticRead("../../" & path).replace("\r\n", "\n"))
-
-const Libraries = [
-  # Add a module here only if it and its imports have no extern block.
-  # tests/test_scriptlibraries.nim checks that rule for every entry.
-  library("core/algo.nifty"), library("core/bits.nifty"),
-  library("core/bytes.nifty"), library("core/hash.nifty"),
-  library("core/json.nifty"), library("core/math.nifty"),
-  library("core/parse.nifty"), library("core/paths.nifty"),
-  library("core/random.nifty"), library("core/strings.nifty"),
-  library("core/unicode.nifty"),
-  library("lib/json.nifty"), library("lib/jsoncommon.nifty"),
-  library("lib/jsondoc.nifty"), library("lib/jsonnumbers.nifty"),
-  library("lib/jsonstrings.nifty"), library("lib/jsontypes.nifty"),
-  library("lib/snappy.nifty"), library("lib/snappycompress.nifty"),
-  library("lib/snappydecompress.nifty"), library("lib/snappytypes.nifty")
-].toTable()
+    ## Library paths live under one root, apart from the modules of a host.
+  Libraries = block:
+    var found: Table[string, string]
+    let root = currentSourcePath().parentDir.parentDir.parentDir
+    for folder in ["core", "lib"]:
+      for kind, path in walkDir(root / folder):
+        if kind == pcFile and path.endsWith(".nifty"):
+          found[LibraryRoot & folder & "/" & path.extractFilename] =
+            staticRead(path).replace("\r\n", "\n")
+    found
 
 proc isLibraryPath*(path: string): bool =
   ## Reports whether a resolved module path belongs to the script library.
@@ -35,12 +28,22 @@ proc librarySource*(path: string): string =
   Libraries[path]
 
 proc libraryPath*(request: string): string =
-  ## Resolves `import math`, `import core/math` or `import lib/snappy`.
-  ## Returns an empty string for anything scripts must not reach.
-  let folders = if '/' in request: @[""] else: @["core/", "lib/"]
+  ## Resolves `import math`, `import core/math` or `import lib/snappy`, or
+  ## returns an empty string when the library has no such module.
+  let name = if request != "_io_platform": request
+    elif defined(windows): "_io_windows"
+    else: "_io_posix"
+  let folders = if '/' in name: @[""] else: @["core/", "lib/"]
   for folder in folders:
-    let path = LibraryRoot & folder & request & ".nifty"
+    let path = LibraryRoot & folder & name & ".nifty"
     if path in Libraries: return path
+
+proc libraryImport*(path, request: string, bare: bool): string =
+  ## Resolves an import made by a library module. Only the library itself can
+  ## answer, so a module supplied by a game never replaces its internals.
+  if path.isLibraryPath: path
+  elif bare: libraryPath(request)
+  else: ""
 
 iterator libraryModules*(): tuple[path, source: string] =
   ## Lists every module for the sandbox audit.

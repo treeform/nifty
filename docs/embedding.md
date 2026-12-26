@@ -104,14 +104,13 @@ and aliases apply. Bare imports prefer a supplied module beside the importing
 module, then a supplied module at the virtual root. The `host.nifty` identity is
 reserved for the host prelude.
 
-Scripts with imports enabled can also use the parts of the standard library
-that need no system access: `algo`, `bits`, `bytes`, `hash`, `json`, `math`,
-`parse`, `paths`, `random`, `strings`, `unicode`, `lib/jsondoc` and
-`lib/snappy`. Write `import math` or `import core/math`. A supplied module with
-the same bare name wins. The sources are embedded in the host application, and
-`src/nifty/scriptlibraries.nim` holds the list. Modules that use files, sockets,
-clocks or processes (`io`, `os`, `net`, `http`, `request`, `time`, `console`)
-are not provided; the host offers such services as callbacks if it wants to.
+Scripts with imports enabled can also import the standard library: write
+`import math` or `import core/math`. A supplied module with the same bare name
+wins. The sources are embedded in the host application. No list says which
+modules are safe. A module that contains an `extern` block, or imports one that
+does, is rejected at that block like an `extern` in the script itself. So
+`math`, `strings` or `json` work, while `io`, `net` or `time` do not. A host
+that wants such services offers callbacks.
 
 ## Programs and persistent state
 

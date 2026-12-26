@@ -13,38 +13,61 @@ proc output(source: string, host: Host, backend: ScriptBackend): string =
     proc(part: string) = text.add part)
   text
 
-suite "Sandboxed standard library":
-  test "no module can reach foreign code or a module outside the list":
-    for path, source in libraryModules():
-      let tokens = tokenize(source)
-      for i, token in tokens:
-        checkpoint path
-        check token.kind != IdentToken or token.text != "extern"
-        if token.kind == IdentToken and token.text == "import" and
-            (i == 0 or tokens[i - 1].kind == NewlineToken):
-          let request = tokens[i + 1].text
-          let folder = path[0 .. path.rfind('/')]
-          let target = normalizedPath(folder & request.changeFileExt("nifty"))
-            .replace(DirSep, '/')
-          check target.isLibraryPath
+proc needsForeignCode(path: string): bool =
+  ## Reads the sources: does this module, or anything it imports, use extern?
+  var tokens: seq[Token]
+  for name, source in libraryModules():
+    if name == path: tokens = tokenize(source)
+  doAssert tokens.len > 0, path
+  for i, token in tokens:
+    if token.kind != IdentToken: continue
+    if token.text == "extern": return true
+    if token.text == "import" and (i == 0 or tokens[i - 1].kind == NewlineToken):
+      var request = tokens[i + 1].text
+      if tokens[i + 1].kind == IdentToken:
+        if tokens[i + 2].text == "/": request.add "/" & tokens[i + 3].text
+        if needsForeignCode(libraryPath(request)): return true
+      else:
+        let target = normalizedPath(path[0 .. path.rfind('/')] & request)
+        if needsForeignCode(target.replace(DirSep, '/')): return true
 
-  test "every module compiles and runs on each backend":
+suite "Sandboxed standard library":
+  test "foreign code decides what a script may import, not a list of names":
     let host = initHost(allowImports = true)
+    var allowed, blocked = 0
     for path, _ in libraryModules():
       let name = path.changeFileExt("")["nifty/".len .. ^1]
       let source = "import " & name & " as tested\nthread main() =\n  echo 1\n"
       for backend in Backends:
         checkpoint name
-        check output(source, host, backend) == "1\n"
+        if path.needsForeignCode:
+          inc blocked
+          try:
+            discard compile(source, host, backend = backend)
+            fail()
+          except ScriptError as error:
+            check "externs are disabled for scripts" in error.msg
+            check "nifty/core/" in error.msg # Names the library source line.
+        else:
+          inc allowed
+          check output(source, host, backend) == "1\n"
+    check allowed > 0 and blocked > 0
 
-  test "modules with system access stay unavailable":
+  test "a host must allow each foreign routine, also inside the library":
+    # Enabling externs grants nothing by itself.
+    let host = initHost(allowImports = true, allowExterns = true)
+    for name in ["io", "net", "time"]:
+      try:
+        discard compile("import " & name & "\nthread main() =\n  echo 1\n", host)
+        fail()
+      except ScriptError as error:
+        check "FFI is disabled for scripts" in error.msg
+
+  test "imports never reach the disk":
     let host = initHost(allowImports = true)
-    for request in ["io", "os", "net", "http", "request", "time", "console",
-        "_console", "_echo", "_io_platform", "_io_windows", "_io_posix",
-        "core/io", "core/os", "core/net", "core/time", "core/_console",
-        "core/../core/io", "nifty/core/os",
-        "\"core/io.nifty\"", "\"../core/io.nifty\"", "\"nifty/core/os.nifty\"",
-        "\"nifty/core/math.nifty\"", "\"C:/p/nifty/core/io.nifty\""]:
+    for request in ["core/../core/math", "nifty/core/math", "missing",
+        "\"core/math.nifty\"", "\"../core/math.nifty\"",
+        "\"nifty/core/math.nifty\"", "\"C:/p/nifty/core/math.nifty\""]:
       checkpoint request
       expect NiftyError:
         discard compile("import " & request & " as tested\nthread main() =\n  echo 1\n", host)

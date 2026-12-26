@@ -443,7 +443,9 @@ proc fullCompile(hot: HotProgram, existingSources: Table[string, string]): int =
       return ImportSource(identity: path, source: hostSource)
     if not hostAllowImports(hot.host):
       raise newException(ScriptError, "imports are disabled for scripts: " & request)
-    if parent.isLibraryPath and path.isLibraryPath:
+    if parent.isLibraryPath:
+      path = libraryImport(path, request, bare)
+      if path.len == 0: return
       return ImportSource(identity: path, source: librarySource(path))
     var src = ""
     var fromProvider = false
