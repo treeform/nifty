@@ -245,7 +245,7 @@ close clientSocket         # command: parens optional as a statement
   recursion, declare-before-use) runs on that routine. The ownership
   pre-pass, which runs before types are known, soundly
   over-approximates an overloaded call as "any of them". `start`,
-  `end`, threads, and generics cannot be overloaded.
+  `end`, and threads cannot be overloaded.
 
 The point is names: without this, every routine drags its type into
 its name (`closeSocket`, `closeFile`); with it, the type stays in the
@@ -276,6 +276,31 @@ effect. Operands keep their order: `2 * v` calls `mul(2, v)` and needs its
 own overload. The big-return rule above applies: a result over 256 bytes
 cannot be an operand of another operator. `a = a + b` is an error; write
 `a += b`.
+## Default and named arguments
+
+```nim
+proc button(label: string, x: int, y: int,
+    wide: 1 .. 900 = 120, active: bool = true) =
+
+button("Play", 10, 20)
+button("Play", 10, 20, active: false)
+"Play".button(y: 20, x: 10)
+```
+
+- Only trailing parameters may have a default. It is a constant: a number,
+  bool, string, `none`, named constants and arithmetic on them, or an object
+  or array of these. It is proven once against the parameter's type, where it
+  is declared. A `var` parameter cannot have one.
+- `name: value` names a parameter, as in object constructors. No positional
+  argument may follow a named one. Unknown, repeated and missing names are
+  errors.
+- Arguments run left to right as written, whatever order the parameters have.
+- An overloaded call passes its first argument by position, because that
+  argument picks the overload. A call dispatched on a union value passes every
+  argument.
+- Extern parameters may be named but have no defaults. Builtin methods and
+  conversions take no names. The command form without parentheses is
+  positional.
 
 ## Object properties
 
@@ -443,15 +468,55 @@ the binding: `... while instantiating 'sum' with $N = 4, $T = int
 at main.nifty:10`.
 
 Each instance monomorphizes to one C function and one report entry
-(`sort__5_0_9`). Restrictions: threads cannot be generic; a generic may
-not call itself (no recursion through other bindings); and a generic
-routine may not touch globals, directly or through callees — the
-thread-ownership and lock proofs run before any instantiation exists,
-so a generic's global footprint must be empty. Pass values through
-parameters — which is what a reusable routine should do anyway.
-The restriction includes global locks and the implicit `start`/`end`
-calls of a custom `with` block. Hooks that only operate on the resource
-passed to them remain valid in generic routines.
+(`sort__5_0_9`). Threads cannot be generic, and a generic may not call
+itself, even at another binding. A program may hold 1,024 instances, nested
+at most 64 deep, made from at most 4,000,000 copied tokens.
+
+**Globals.** A generic may use globals and locks like any routine. The
+ownership and lock proofs run before types are known, so they read the
+generic's unbound body and count every overload it might pick, just as they do
+for an overloaded call. Every caller inherits that footprint, and all rules
+apply to it: common locks, lock order, no blocking under a lock, and no `var`
+argument that aliases a global the routine also touches. For the smallest-scope
+rules, all instances of one generic count as one routine.
+
+**Routine arguments.** A parameter may ask for a routine by its shape:
+
+```nim
+proc each(items: var seq[$N, $T], act: proc(item: var $T)) =
+  for i in 0 ..< items.len:
+    act(items[i])
+
+each(units, heal)
+```
+
+This is a compile-time argument, not a value. Each distinct routine makes its
+own instance with a direct call, so nothing is called through a pointer and
+the call graph stays free of cycles. The argument must be the name of a
+concrete routine that is already declared. There are no anonymous functions,
+and inside the generic the name can only be called or passed on. Parameter and
+return types must match exactly, and an overloaded name must have exactly one
+match. `func` parameters accept only funcs; `proc` parameters accept both. A
+routine can bind new names, as `$U` in `change: func(item: $T): $U`.
+
+**Generic objects** use the same variables and must be declared before use:
+
+```nim
+object Pool[$N, $T] =
+  items: seq[$N, $T]
+
+var shots: Pool[64, Shot]
+
+proc spawn(pool: var Pool[$N, $T], item: $T): bool =
+  if pool.items.len >= $N:
+    return false
+  pool.items.add(item)
+  return true
+```
+
+A `$name` used as a capacity, range bound or in arithmetic is a size, and
+otherwise a type. Declare a type alias before using it as an argument, so that
+`Pool[4, Score]` and `Pool[4, 0 .. 9]` are the same type.
 
 ## Types
 
@@ -541,8 +606,8 @@ passed to them remain valid in generic routines.
   including calls and ownership transfers. Omitted fields use the same
   defaults as `Vec2()`; fields without a valid default must be supplied.
   Unknown or duplicate names and mixing named with positional values are
-  errors. Names are supported only for object constructors, not routine
-  arguments. Parenthesized calls and constructors may span multiple lines
+  errors. Routine calls follow similar rules, see
+  [default and named arguments](#default-and-named-arguments). Parenthesized calls and constructors may span multiple lines
   and allow a trailing comma:
 
   ```nim

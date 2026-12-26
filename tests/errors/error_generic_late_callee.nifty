@@ -1,0 +1,13 @@
+# The callee is declared after the generic that calls it.
+var total: 0 .. 100
+proc add(value: $T) =
+  touch(value)
+proc touch(value: $T) =
+  if value > 0:
+    store()
+proc store() =
+  total = 3
+thread worker() =
+  add(1)
+thread main() =
+  echo total

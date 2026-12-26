@@ -1,0 +1,1 @@
+error_argument_twice.nifty:4: argument 'a' of 'f' is given twice

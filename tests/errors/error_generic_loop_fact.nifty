@@ -1,0 +1,9 @@
+# A loop forgets what a generic call in its body may change.
+proc clear(items: var seq[$N, $T]) =
+  items.clear()
+thread main() =
+  var items: seq[4, int]
+  items.add(5)
+  for i in 0 ..< 2:
+    echo i, items[0]
+    clear(items)

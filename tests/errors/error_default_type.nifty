@@ -1,0 +1,4 @@
+proc button(label: int, active: bool = 1) =
+  echo label, active
+thread main() =
+  button(1, true)

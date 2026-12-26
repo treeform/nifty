@@ -1,0 +1,101 @@
+# A routine named at compile time specializes the generic it is passed to.
+object Unit =
+  hp: 0 .. 100
+object Pool[$N, $T] =
+  items: seq[$N, $T]
+
+var healed: 0 .. 1000
+var units: seq[4, Unit]
+
+proc heal(unit: var Unit) =
+  unit.hp = 100
+  if healed < 1000:
+    healed += 1
+proc hurt(unit: var Unit) =
+  if unit.hp >= 30:
+    unit.hp -= 30
+func weak(unit: Unit): bool =
+  return unit.hp < 50
+func health(unit: Unit): 0 .. 100 =
+  return unit.hp
+func points(unit: Unit): int =
+  return unit.hp
+func below(a: 0 .. 100, b: 0 .. 100): bool =
+  return a < b
+func above(a: 0 .. 100, b: 0 .. 100): bool =
+  return a > b
+# Overloaded: the signature picks the routine.
+func double(x: 0 .. 100): int =
+  return x * 2
+func double(x: float64): int =
+  return 0
+
+proc each(items: var seq[$N, $T], act: proc(item: var $T)) =
+  for i in 0 ..< items.len:
+    act(items[i])
+proc each(pool: var Pool[$N, $T], act: proc(item: var $T)) =
+  each(pool.items, act)
+proc eachWhere(items: var seq[$N, $T], test: func(item: $T): bool,
+    act: proc(item: var $T)) =
+  for i in 0 ..< items.len:
+    if items[i].test():
+      items[i].act()
+func count(items: seq[$N, $T], test: func(item: $T): bool): 0 .. $N =
+  var found: 0 .. $N = 0
+  for item in items:
+    if test(item) and found < $N:
+      found += 1
+  return found
+# $U is bound by the routine itself.
+proc collect(items: seq[$N, $T], change: func(item: $T): $U): seq[$N, $U] =
+  var made: seq[$N, $U]
+  for item in items:
+    if made.len < $N:
+      made.add(change(item))
+  return made
+proc sort(items: var seq[$N, $T], before: func(a: $T, b: $T): bool) =
+  for i in 0 ..< items.len:
+    for j in 0 ..< items.len:
+      if before(items[i], items[j]):
+        swap(items[i], items[j])
+proc show(items: seq[$N, $T], text: func(item: $T): int) =
+  for item in items:
+    echo text(item)
+proc twice(act: proc()) =
+  act()
+  act()
+proc tick() =
+  echo "tick ", healed
+proc reset() =
+  healed = 0
+
+proc setup() =
+  if units.len == 0:
+    units.add(Unit(10))
+    units.add(Unit(80))
+    units.add(Unit(40))
+
+thread main() =
+  setup()
+  each(units, hurt)
+  echo count(units, weak)
+  show(units, points)
+  eachWhere(units, weak, act: heal)
+  units.each(heal)
+  echo healed
+  var pool: Pool[3, Unit]
+  if pool.items.len < 3:
+    pool.items.add(Unit(5))
+  pool.each(hurt)
+  pool.each(act: heal)
+  show(pool.items, points)
+  if units.len > 1:
+    units[1].hp = 3
+  var levels = collect(units, health)
+  sort(levels, below)
+  show(levels, double)
+  sort(levels, above)
+  show(levels, double)
+  twice(tick)
+  twice(reset)
+  tick()

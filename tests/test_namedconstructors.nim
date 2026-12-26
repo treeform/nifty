@@ -21,10 +21,10 @@ for item in [
     ("Point(1)", "object constructor needs one value per field")]:
   rejects(Point & "thread main() =\n  let p = " & item[0] & "\n  echo p.x\n", item[1])
 
-rejects("func id(x: int): int =\n  return x\nthread main() =\n  echo id(x: 1)\n",
-  "named values are only supported in object constructors")
+rejects("func id(x: int): int =\n  return x\nthread main() =\n  echo id(y: 1)\n",
+  "'id' has no parameter named 'y'")
 rejects("thread main() =\n  echo float64(x: 1)\n",
-  "named values are only supported in object constructors")
+  "'float64' takes no named arguments")
 rejects("""
 object Bag =
   first: string

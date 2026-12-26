@@ -224,7 +224,8 @@ proc splitTopDefs(source: string): tuple[importsHash: uint64, defs: seq[DefUnit]
         if namePos + 1 < firstLineEnd and toks[namePos + 1].text == "[":
           unit.isGeneric = true
         for j in namePos + 1 ..< firstLineEnd:
-          if toks[j].text == "$": unit.isGeneric = true
+          if toks[j].text == "$" or (toks[j].kind == IdentToken and
+              toks[j].text in ["proc", "func"]): unit.isGeneric = true
       else:
         valid = false
     else:
@@ -590,7 +591,10 @@ proc incrementalRecompile(hot: HotProgram,
       for i in 0 ..< committed.defs.len:
         committed.defs[i].internalName = hot.loaded.internalName(lookupPath, committed.defs[i].name)
       hot.files[path] = committed
-    hot.updateDepsFor(dirtyRoutines)
+    var updated = dirtyRoutines
+    for r in hot.module.routines:
+      if r.instanceKey.len > 0 and r.name notin hot.deps: updated.incl r.name
+    hot.updateDepsFor(updated)
     result = changedConsts.len + dirtyRoutines.len
   except CatchableError:
     hot.module.consts = backupConsts
@@ -723,6 +727,10 @@ proc checkForChanges*(hot: HotProgram): ReloadStats =
               else:
                 needsFull = true
                 break
+            else:
+              # An instance or a union dispatcher keeps the old signature.
+              needsFull = true
+              break
       # Const changes invalidate direct dependents; only propagate past a dependent
       # routine if the const appears in that routine's signature (header tokens).
       if not needsFull and dirtyConsts.len > 0:

@@ -1,0 +1,4 @@
+func f(a: int, b: int): int =
+  return a * 0 + b * 0
+thread main() =
+  echo f(b: 1, 2)

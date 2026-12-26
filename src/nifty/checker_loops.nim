@@ -116,10 +116,11 @@ proc valueChange(c: Ctx, e: Expr, term: LoopTerm): Fact =
   if not ownMethod and not storedRead:
     for call in e.possibleCalls:
       for name in c.overloads.getOrDefault(call, @[call]):
-        let routine = c.routineNamed(name)
+        let routine = c.declaration(name)
         if routine != nil:
           for i, argument in e.kids:
-            if i < routine.params.len and routine.params[i].isVar and
+            let at = routine.parameterIndex(e, i)
+            if at >= 0 and routine.params[at].isVar and
                 overwrites(placeSteps(argument), term.place):
               return fullFact()
         if name in c.routineWrites and
@@ -413,7 +414,7 @@ proc dependsOn(c: Ctx, e: Expr, changed: HashSet[string]): bool =
   of IdentExpr:
     if e.sval in changed: return true
   of CallExpr:
-    let routine = c.routineNamed(e.sval)
+    let routine = c.declaration(e.sval)
     if routine == nil or routine.kind != FuncRoutine or
         routine.externLib != "" or routine.hostBinding:
       return true

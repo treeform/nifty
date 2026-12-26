@@ -1,0 +1,12 @@
+var total: 0 .. 100
+proc twice(act: proc()) =
+  act()
+  act()
+proc nested(act: proc()) =
+  twice(act)
+proc bump() =
+  total = 7
+thread worker() =
+  nested(bump)
+thread main() =
+  echo total

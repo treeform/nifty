@@ -13,7 +13,7 @@
 
 import std/[algorithm, strutils, tables, sets]
 import common, lexer, types, parser, semantics, progress, assignmentupdates,
-  packing, mathbuiltins
+  packing, mathbuiltins, callarguments, threadstacks
 
 type
   Fact = object
@@ -58,6 +58,8 @@ type
     instCache: Table[string, string]    # binding key -> instance name
     instances: Table[string, seq[Routine]] # generic name -> its instances
     instStack: seq[string]              # generics being instantiated (recursion)
+    stackFloor: uint                    # Lowest stack address checking may reach.
+    instanceTokens: int                 # source tokens copied into instances
     lockOrder: Table[string, int]       # lock name -> declaration position
     routineLocks: Table[string, HashSet[string]] # routine -> locks it may take
     overloads: Table[string, seq[string]] # shared name -> unique routine names
@@ -70,6 +72,12 @@ type
 const
   MaxInstances* = 1024
     ## Generic instances per program; nested generics can double per level.
+  MaxInstanceDepth = 32
+    ## Generics being instantiated inside each other; bounds host stack use.
+  MaxInstanceTokens = 4_000_000
+    ## Source copied into all instances together.
+  MaxTemplateScans = 200_000
+    ## Generic bodies read while finding which globals they reach.
   IntLow = low(int64)
   IntHigh = high(int64)
 
@@ -1364,6 +1372,8 @@ proc joinFacts(c: Ctx, tabs: seq[Table[string, Fact]]): Table[string, Fact] =
       f.notZero = f.notZero and g.notZero
     result[n] = f
 
+include checker_arguments
+
 iterator possibleCalls(e: Expr): string =
   ## Before type checking, include potential property calls just like
   ## overloaded calls. Only a component update needs both accessors.
@@ -1376,10 +1386,6 @@ iterator possibleCalls(e: Expr): string =
       yield e.dotHooks.getter
     if e.propertyUse != ReadProperty and e.dotHooks.setter != "":
       yield e.dotHooks.setter
-
-proc routineNamed(c: Ctx, name: string): Routine =
-  ## Includes generics that no call has instantiated yet.
-  c.routineTab.getOrDefault(name, c.generics.getOrDefault(name))
 
 proc collectAssignedExpr(c: Ctx, e: Expr, s: var HashSet[string]) =
   if e.isNil:
@@ -1400,16 +1406,18 @@ proc collectAssignedExpr(c: Ctx, e: Expr, s: var HashSet[string]) =
   for call in e.possibleCalls:
     let callees = c.overloads.getOrDefault(call, @[call])
     for name in callees:
-      let r = c.routineNamed(name)
+      let r = c.declaration(name)
       if r != nil:
         for i, arg in e.kids:
-          if i < r.params.len and r.params[i].isVar:
+          let at = r.parameterIndex(e, i)
+          if at >= 0 and r.params[at].isVar:
             let root = arg.rootIdent
             if root.kind == IdentExpr:
               s.incl root.sval
       if name in c.routineWrites:
         for g in c.routineWrites[name]:
           s.incl g
+      if name in c.generics: c.collectPassedWrites(e, s)
   for k in e.kids:
     c.collectAssignedExpr(k, s)
 
@@ -1756,16 +1764,18 @@ proc collectLenAssignedExpr(c: Ctx, e: Expr, s: var HashSet[string]) =
   for call in e.possibleCalls:
     let callees = c.overloads.getOrDefault(call, @[call])
     for name in callees:
-      let r = c.routineNamed(name)
+      let r = c.declaration(name)
       if r != nil:
         for i, arg in e.kids:
-          if i < r.params.len and r.params[i].isVar and not hasIndexStep(arg):
+          let at = r.parameterIndex(e, i)
+          if at >= 0 and r.params[at].isVar and not hasIndexStep(arg):
             let root = arg.rootIdent
             if root.kind == IdentExpr:
               s.incl root.sval
       if name in c.routineWrites:
         for g in c.routineWrites[name]:
           s.incl g
+      if name in c.generics: c.collectPassedWrites(e, s)
   for k in e.kids:
     c.collectLenAssignedExpr(k, s)
 
@@ -2513,6 +2523,7 @@ proc resolveOverload(c: Ctx, name: string, first: Typ, line: int,
   if found == "":
     for cn in c.overloads[name]:
       if cn in c.generics and c.generics[cn].params.len > 0 and
+          c.generics[cn].params[0].signature.isNil and
           c.generics[cn].params[0].typ.kind == TypeVarType:
         if found.len > 0:
           if name in c.moduleViews: ambiguousImport()
@@ -2525,7 +2536,17 @@ proc resolveOverload(c: Ctx, name: string, first: Typ, line: int,
       " as its first argument")
   found
 
+include checker_routineargs
+
+proc guardStack(c: Ctx, line: int) {.inline.} =
+  ## Untrusted source can nest expressions inside nested generics. Report that
+  ## before it exhausts the stack of the program that embeds the compiler.
+  var marker {.volatile.}: byte
+  if cast[uint](addr marker) < c.stackFloor:
+    err(line, "this code is nested too deeply to check on this thread's stack")
+
 proc checkExpr(c: var Ctx, e: Expr): Typ =
+  c.guardStack(e.line)
   let transferHere = c.inReturnTransfer
   c.inReturnTransfer = false
   case e.kind
@@ -2540,6 +2561,8 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
       var supplied = initHashSet[int]()
       e.fieldIndices = @[]
       for i, name in e.argNames:
+        if name == "":
+          err(e.kids[i].line, "cannot mix named and positional constructor values")
         var index = -1
         for j, field in target.fields:
           if field.name == name:
@@ -3220,6 +3243,8 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
         c.allowBigRet = bigOk
         c.inReturnTransfer = transferHere
         return c.checkExpr(e)
+    if e.argNames.len > 0:
+      err(e.line, "'" & e.sval & "' takes no named arguments")
     let nArgs = e.kids.len - 1
     if e.sval == "or":
       # Total read of an optional: the value, or the fallback.
@@ -3919,8 +3944,9 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
       e.typ = c.namedTypes[name]
       c.inReturnTransfer = transferHere
       return c.checkExpr(e)
-    if e.argNames.len > 0:
-      err(e.line, "named values are only supported in object constructors")
+    if e.argNames.len > 0 and name notin c.allRoutines and
+        name in ["type", "swap", "float32", "float64"]:
+      err(e.line, "'" & name & "' takes no named arguments")
     if name == "type":
       if e.kids.len != 1:
         err(e.line, "type expects one value")
@@ -4021,14 +4047,22 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
     # Every argument is typed exactly once, in source order, up front:
     # a generic callee needs the types to bind its $names.
     var ats = newSeq[Typ](e.kids.len)
+    let takesRoutines = c.takesRoutines(name)
     for i, arg in e.kids:
-      if arg.kind != NoneExpr:
+      if arg.kind != NoneExpr and
+          not (takesRoutines and c.routineCandidates(arg).len > 0):
         ats[i] = c.expectVal(arg)
     if name in c.overloads and not e.directCall:
       # Overload resolution: the kinds of the first two arguments pick
       # the routine, and from here on the call is the plain one.
+      if e.argNames.len > 0 and e.argNames[0] != "":
+        err(e.line, "'" & name & "' is overloaded; pass its first argument " &
+          "by position, since that argument picks the overload")
+      # A named second argument may belong to any parameter, so it cannot pick.
+      let deciding = if e.argNames.len > 1 and e.argNames[1] != "": e.kids[0 .. 0]
+        else: e.kids
       name = c.resolveOverload(name, if ats.len > 0: ats[0] else: nil, e.line,
-        e.kids)
+        deciding)
       e.sval = name
       if name == c.cur.name:
         err(e.line, "recursion is not allowed: '" & name & "' calls itself")
@@ -4036,16 +4070,17 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
         err(e.line, "'" & name & "' is called before its declaration " &
           "(declare-before-use keeps the call graph recursion-free)")
     if name in c.generics:
+      let generic = c.generics[name]
+      c.arrange(e, generic, name, ats)
       name = c.instantiate(e, ats)
+      e.dropRoutineArguments(generic)
     let r = c.routineTab[name]
     if r.kind == ThreadRoutine:
       err(e.line, "threads start at program start; they cannot be called")
     if c.cur.kind == FuncRoutine and r.kind != FuncRoutine:
       err(e.line, "func '" & c.cur.name & "' can only call other funcs; '" &
         name & "' is a " & $r.kind)
-    if e.kids.len != r.params.len:
-      err(e.line, "'" & name & "' expects " & $r.params.len &
-        " argument(s), got " & $e.kids.len)
+    c.arrange(e, r, name, ats)
     if e.propertyUse == WriteProperty and r.params.len == 2 and r.params[1].isVar:
       err(e.line, "a property setter must take its new value by value")
     if r.externLib != "":
@@ -4184,7 +4219,10 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
         elif not borrowedView and not typeRangeFits(at, pt.typ):
           err(arg.line, "argument " & $(i + 1) & " of '" & name &
             "': element ranges of " & $at & " do not fit " & $pt.typ)
-    for i, arg in e.kids:
+    var order: seq[int]
+    for i in e.argumentOrder: order.add i
+    for position, i in order:
+      let arg = e.kids[i]
       let parameter = r.params[i]
       let borrowed = parameter.isVar or hasOwned(parameter.typ) or
         parameter.typ.kind == ArrayType
@@ -4193,7 +4231,7 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
       let root = arg.rootIdent
       if root.kind != IdentExpr:
         continue
-      for j in i + 1 ..< e.kids.len:
+      for j in order[position + 1 .. ^1]:
         c.rejectOwnerEffects(arg, e.kids[j],
           borrowedView = hasOwned(parameter.typ) or
             parameter.typ.kind == ArrayType)
@@ -4254,8 +4292,6 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
 
 ## Statement Checking
 
-proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool)
-
 include checker_properties
 
 proc checkBody(c: var Ctx, body: seq[Stmt]) =
@@ -4270,6 +4306,7 @@ proc checkBody(c: var Ctx, body: seq[Stmt]) =
 
 proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
   watchCompile()
+  c.guardStack(s.line)
   case s.kind
   of VarStmt, LetStmt:
     validateOwnedType(s.typ, s.line)
@@ -5312,6 +5349,7 @@ proc checkRoutine(c: var Ctx, r: Routine) =
       err(r.line, "func must have a return type (use proc for side effects)")
   of ProcRoutine:
     discard
+  c.checkDefaults(r)
   var paramScope = initTable[string, Sym]()
   for pm in r.params:
     validateOwnedType(pm.typ, r.line)
@@ -5498,56 +5536,6 @@ proc typToToks(t: Typ, line: int, gname: string): seq[Token] =
   if t.opt:
     result.add op("?")
 
-proc scanNoGlobals(c: Ctx, gname: string, body: seq[Stmt]) =
-  ## Generic bodies may not reach globals: the thread-ownership and lock
-  ## proofs run before any instantiation exists, so a generic's global
-  ## footprint must be empty for them to stay sound.
-  proc scanCall(c: Ctx, name: string, line: int) =
-    ## Checks explicit calls and implicit resource hooks alike.
-    for callee in c.overloads.getOrDefault(name, @[name]):
-      if callee in c.routineAccess and c.routineAccess[callee].len > 0:
-        err(line, "generic '" & gname & "' calls '" & name &
-          "', which touches globals; generic routines cannot access " &
-          "globals - pass values through parameters")
-      if callee in c.routineLocks and c.routineLocks[callee].len > 0:
-        err(line, "generic '" & gname & "' calls '" & name &
-          "', which acquires global locks; generic routines cannot " &
-          "access globals")
-  proc scanE(c: Ctx, e: Expr) =
-    ## Rejects global references and effects in an expression.
-    if e.isNil:
-      return
-    if e.kind == IdentExpr and e.sval in c.globals:
-      err(e.line, "generic '" & gname & "' touches global '" & e.sval &
-        "'; generic routines cannot access globals - pass values " &
-        "through parameters")
-    for call in e.possibleCalls:
-      c.scanCall(call, e.line)
-    for k in e.kids:
-      scanE(c, k)
-  proc scanS(c: Ctx, s: Stmt) =
-    ## Includes the calls introduced by a resource block.
-    if s.kind == WithStmt:
-      if s.name in c.globals:
-        err(s.line, "generic '" & gname & "' locks global '" & s.name &
-          "'; generic routines cannot access globals")
-      for name in s.resourceHooks:
-        c.scanCall(name, s.line)
-    for e in [s.init, s.lhs, s.rhs, s.cond, s.lo, s.hi, s.value]:
-      scanE(c, e)
-    for a in s.args:
-      scanE(c, a)
-    for st in s.body:
-      scanS(c, st)
-    for br in s.elifs:
-      scanE(c, br.cond)
-      for st in br.body:
-        scanS(c, st)
-    for st in s.elseBody:
-      scanS(c, st)
-  for s in body:
-    scanS(c, s)
-
 proc directExpr(e: Expr, globals: Table[string, Typ], rname: string,
     direct: var Table[string, HashSet[string]]) =
   if e.isNil:
@@ -5583,20 +5571,31 @@ proc instantiate(c: var Ctx, e: Expr, ats: seq[Typ]): string =
   if gname in c.instStack:
     err(e.line, "recursion is not allowed: generic '" & gname &
       "' calls itself (even at another binding)")
-  if e.kids.len != gr.params.len:
-    err(e.line, "'" & gname & "' expects " & $gr.params.len &
-      " argument(s), got " & $e.kids.len)
+  if c.instStack.len >= MaxInstanceDepth:
+    err(e.line, "generic instances are nested too deeply (limit " &
+      $MaxInstanceDepth & ")")
   var sizes: Table[string, int64]
   var typs: Table[string, Typ]
   var order: seq[string]
+  var targets: Table[string, string]
+  # Parameters without $names need no binding; the instance checks them.
   for i, pm in gr.params:
+    if pm.signature != nil or not hasTypeVar(pm.typ): continue
     if ats[i] == nil:
       err(e.kids[i].line, "cannot infer generic $names from none; " &
         "pass a typed value")
     if not isNumericLiteral(e.kids[i]):
       c.unifyPat(pm.typ, ats[i], sizes, typs, order, e.kids[i].line, gname, e.kids[i])
   for i, pm in gr.params:
-    if isNumericLiteral(e.kids[i]):
+    if pm.signature != nil:
+      if pm.name in c.usedNames:
+        err(gr.line, "duplicate or shadowing parameter name: '" & pm.name & "'")
+      for other in 0 ..< i:
+        if gr.params[other].name == pm.name:
+          err(gr.line, "duplicate or shadowing parameter name: '" & pm.name & "'")
+      targets[pm.name] = c.bindRoutine(gname, pm, e.kids[i], sizes, typs, order)
+  for i, pm in gr.params:
+    if pm.signature.isNil and hasTypeVar(pm.typ) and isNumericLiteral(e.kids[i]):
       c.unifyPat(pm.typ, ats[i], sizes, typs, order, e.kids[i].line, gname, e.kids[i])
   var parts: seq[string]
   var keys: seq[string]
@@ -5610,6 +5609,11 @@ proc instantiate(c: var Ctx, e: Expr, ats: seq[Typ]): string =
       parts.add mangleTyp(typs[nm])
       keys.add bindingKey(typs[nm])
       binds.add "$" & nm & " = " & $typs[nm]
+  for pm in gr.params:
+    if pm.signature != nil:
+      parts.add targets[pm.name]
+      keys.add "routine:" & targets[pm.name]
+      binds.add pm.label & " = " & targets[pm.name]
   let key = gname & "|" & keys.join("|")
   if key in c.instCache:
     e.sval = c.instCache[key]
@@ -5621,6 +5625,10 @@ proc instantiate(c: var Ctx, e: Expr, ats: seq[Typ]): string =
   # written in the generic body must never bind to a caller's declaration.
   if c.instCache.len >= MaxInstances:
     err(e.line, "too many generic instances (limit " & $MaxInstances & ")")
+  c.instanceTokens += gr.toks.len
+  if c.instanceTokens > MaxInstanceTokens:
+    err(e.line, "generic instances are too large together (limit " &
+      $MaxInstanceTokens & " tokens)")
   # Copy only the names this generic's own tokens use, so the cost of an
   # instance follows its size, not the size of the whole module.
   var
@@ -5713,10 +5721,26 @@ proc instantiate(c: var Ctx, e: Expr, ats: seq[Typ]): string =
       c.namedTypes[td.name] = td.typ
       c.module.types.add td
       discard c.module.ensureTypeId(td.typ)
+  var parameters: seq[Param]
+  for i, pm in inst.params:
+    if pm.signature != nil: continue
+    parameters.add pm
+    parameters[^1].label = gr.params[i].label
+  inst.params = parameters
+  if targets.len > 0: bindCalls(inst.body, targets)
   c.allRoutines.incl mangled
   c.routineTab[mangled] = inst
-  c.routineAccess[mangled] = initHashSet[string]()
-  c.routineWrites[mangled] = initHashSet[string]()
+  if gname notin c.routineAccess:
+    err(e.line, "generic '" & gname & "' was not analyzed before this call")
+  # The generic's footprint was found before any type was known. It covers
+  # every overload its body might pick; the routines it was given add theirs.
+  proc footprint(table: var Table[string, HashSet[string]]) =
+    var names = table.getOrDefault(gname)
+    for target in targets.values: names.incl table.getOrDefault(target)
+    table[mangled] = names
+  footprint(c.routineAccess)
+  footprint(c.routineWrites)
+  footprint(c.routineLocks)
   # Check the instance re-entrantly, with the caller's state parked.
   let savedCur = c.cur
   let savedScopes = c.scopes
@@ -5734,7 +5758,6 @@ proc instantiate(c: var Ctx, e: Expr, ats: seq[Typ]): string =
   let savedNoInit = c.noInitOwnedVars
   c.instStack.add gname
   try:
-    c.scanNoGlobals(gname, inst.body)
     c.checkRoutine(inst)
   except NiftyError as ex:
     ex.msg.add "\n  while instantiating '" & gname & "' with " &
@@ -5822,6 +5845,11 @@ proc check*(m: Module, skipChecked: HashSet[string] = initHashSet[string]()) =
   m.semantics = nil
   var lockReport: seq[LockProof]
   var c = Ctx(module: m)
+  let remaining = remainingStack()
+  if remaining > 0:
+    # Leave room for helpers that walk an expression without this check.
+    let reserve = min(256 * 1024, remaining div 2)
+    c.stackFloor = cast[uint](addr remaining) - uint(remaining - reserve)
   m.assignTypeIds()
   c.namedTypes["int"] = intType()
   c.namedTypes["bool"] = Typ(kind: BoolType)
@@ -5874,7 +5902,8 @@ proc check*(m: Module, skipChecked: HashSet[string] = initHashSet[string]()) =
       if r.params.len == 0:
         err(r.line, "cannot overload '" & src & "': an overload needs a " &
           "first parameter to be picked by")
-      let key = dispatchKey(r.params[0].typ)
+      let key = if r.params[0].signature != nil: ""
+        else: dispatchKey(r.params[0].typ)
       if key == "":
         err(r.line, "cannot overload '" & src & "' on a first parameter " &
           "of type " & $r.params[0].typ)
@@ -5984,6 +6013,20 @@ proc check*(m: Module, skipChecked: HashSet[string] = initHashSet[string]()) =
   var curLocks: HashSet[string]
   var curSends: HashSet[string]
   var curRecvs: HashSet[string]
+  # A generic has no types yet, so its body is scanned with placeholders.
+  # Every overload it might pick counts, which is the sound direction.
+  # Calls of its routine parameters are kept apart: `all` holds the locks
+  # taken around every such call, `any` those around at least one.
+  type ParameterCalls = Table[string, tuple[all, any: HashSet[string]]]
+  var parameterCalls: Table[string, ParameterCalls]
+  var curCalls: ParameterCalls
+  var curSignatures: Table[string, Routine]
+  var templateBodies: Table[string, seq[Stmt]]
+  var templatePosition: Table[string, int] # caller a scan was made for
+  var finalTemplates: HashSet[string]      # every callee was declared by then
+  var reached: seq[string]
+  var position, templateScans: int
+  var scanningTemplates, changed, missing: bool
 
   proc note(g: string, held: HashSet[string]) =
     ## Keeps the locks held at every access to a global.
@@ -6020,7 +6063,8 @@ proc check*(m: Module, skipChecked: HashSet[string] = initHashSet[string]()) =
     else:
       curRecvs.incl ch
 
-  proc mergeCallee(callee: string, held: HashSet[string], line: int) =
+  proc mergeCallee(callee: string, held, mayHold: HashSet[string], line: int) =
+    ## `held` is certain at this call; `mayHold` adds locks held on some paths.
     if callee in access:
       for g, ls in access[callee]:
         if held.len == 0:
@@ -6030,23 +6074,55 @@ proc check*(m: Module, skipChecked: HashSet[string] = initHashSet[string]()) =
       for g in writes.getOrDefault(callee):
         wr.incl g
     if routineEcho.getOrDefault(callee, false):
-      noteEcho(held)
+      noteEcho(mayHold)
     for lk in routineLocks.getOrDefault(callee):
       curLocks.incl lk
     for ch in routineSends.getOrDefault(callee):
-      if held.len > 0:
-        for hl in held:
+      if mayHold.len > 0:
+        for hl in mayHold:
           err(line, "'" & callee & "' may block sending on channel '" &
             ch & "' and lock '" & hl & "' is held here; blocking while " &
             "holding a lock can deadlock")
       curSends.incl ch
     for ch in routineRecvs.getOrDefault(callee):
-      if held.len > 0:
-        for hl in held:
+      if mayHold.len > 0:
+        for hl in mayHold:
           err(line, "'" & callee & "' may block receiving on channel '" &
             ch & "' and lock '" & hl & "' is held here; blocking while " &
             "holding a lock can deadlock")
       curRecvs.incl ch
+
+  proc noteParameterCall(name: string, held, mayHold: HashSet[string]) =
+    if name in curCalls:
+      curCalls[name].all = curCalls[name].all * held
+      curCalls[name].any.incl mayHold
+    else:
+      curCalls[name] = (held, mayHold)
+
+  proc noteVarArguments(r: Routine, e: Expr, held: HashSet[string]) =
+    for i, arg in e.kids:
+      let at = r.parameterIndex(e, i)
+      if at >= 0 and r.params[at].isVar:
+        let root = arg.rootIdent
+        if root.kind == IdentExpr and isPlainGlobal(root.sval):
+          note(root.sval, held)
+          wr.incl root.sval
+
+  proc scanTemplate(name: string, line: int)
+
+  proc mergeArguments(callee: Routine, e: Expr, held: HashSet[string]) =
+    ## Runs the routines given to a generic where that generic calls them.
+    let calls = parameterCalls.getOrDefault(callee.name)
+    for i, arg in e.kids:
+      let at = callee.parameterIndex(e, i)
+      if at < 0 or callee.params[at].name notin calls: continue
+      let (all, any) = calls[callee.params[at].name]
+      if arg.kind == IdentExpr and arg.sval in curSignatures:
+        noteParameterCall(arg.sval, held + all, held + any)
+      else:
+        for name in c.routineCandidates(arg):
+          if name notin access: missing = true
+          mergeCallee(name, held + all, held + any, e.line)
 
   proc scanE(e: Expr, held: HashSet[string]) =
     if e.isNil:
@@ -6073,7 +6149,12 @@ proc check*(m: Module, skipChecked: HashSet[string] = initHashSet[string]()) =
         note(root.sval, held)
         wr.incl root.sval
     for call in e.possibleCalls:
-      if c.routineNamed(call) == nil and call notin c.overloads: continue
+      if call in curSignatures:
+        noteParameterCall(call, held, held)
+        noteVarArguments(curSignatures[call], e, held)
+        continue
+      if call notin c.routineTab and call notin c.overloads and
+          call notin c.generics: continue
       # This pass runs before types are known, so an overloaded call
       # merges every candidate - an over-approximation, which is the
       # sound direction for ownership, locks, and blocking.
@@ -6081,16 +6162,14 @@ proc check*(m: Module, skipChecked: HashSet[string] = initHashSet[string]()) =
       if call in c.overloads:
         callees = c.overloads[call]
       for callee in callees:
-        let r2 = c.routineNamed(callee)
-        if r2 == nil:
+        let r2 = c.declaration(callee)
+        if r2.isNil:
           continue
-        mergeCallee(callee, held, e.line)
-        for i, arg in e.kids:
-          if i < r2.params.len and r2.params[i].isVar:
-            let root = arg.rootIdent
-            if root.kind == IdentExpr and isPlainGlobal(root.sval):
-              note(root.sval, held)
-              wr.incl root.sval
+        if r2.generic: scanTemplate(callee, e.line)
+        elif callee notin access: missing = true
+        mergeCallee(callee, held, held, e.line)
+        noteVarArguments(r2, e, held)
+        if r2.generic: mergeArguments(r2, e, held)
     for k in e.kids:
       scanE(k, held)
 
@@ -6118,7 +6197,8 @@ proc check*(m: Module, skipChecked: HashSet[string] = initHashSet[string]()) =
           wr.incl s.name
         for hook in s.resourceHooks:
           for name in c.overloads.getOrDefault(hook, @[hook]):
-            mergeCallee(name, held, s.line)
+            if name in c.routineTab and name notin access: missing = true
+            mergeCallee(name, held, held, s.line)
     else:
       discard
     for st in s.body:
@@ -6130,7 +6210,74 @@ proc check*(m: Module, skipChecked: HashSet[string] = initHashSet[string]()) =
     for st in s.elseBody:
       scanS(st, held)
 
+  proc scanTemplate(name: string, line: int) =
+    ## Finds the footprints of a generic and of all generics it may call.
+    ## They may call each other through overloads, so repeat until stable.
+    ## A callee declared after this caller is unknown; later callers rescan.
+    if name in finalTemplates: return
+    if templatePosition.getOrDefault(name, -1) == position:
+      missing = true
+      return
+    if scanningTemplates:
+      if name notin reached:
+        reached.add name
+        changed = true
+      return
+    let saved = (acc, wr, curEcho, curLocks, curSends, curRecvs, missing)
+    scanningTemplates = true
+    reached = @[name]
+    missing = false
+    changed = true
+    while changed:
+      changed = false
+      var next = 0
+      while next < reached.len:
+        let generic = c.generics[reached[next]]
+        inc next
+        inc templateScans
+        if templateScans > MaxTemplateScans:
+          err(line, "generic routines depend on each other in too many ways")
+        watchCompile()
+        if generic.name notin templateBodies:
+          templateBodies[generic.name] = parseTemplateBody(generic)
+        acc = initTable[string, HashSet[string]]()
+        wr = default(HashSet[string])
+        curEcho = false
+        curLocks = default(HashSet[string])
+        curSends = default(HashSet[string])
+        curRecvs = default(HashSet[string])
+        curCalls = default(ParameterCalls)
+        curSignatures.clear()
+        for parameter in generic.params:
+          if parameter.signature != nil:
+            curSignatures[parameter.name] = parameter.signature
+        for st in templateBodies[generic.name]:
+          scanS(st, default(HashSet[string]))
+        if generic.name notin access or access[generic.name] != acc or
+            writes[generic.name] != wr or
+            routineEcho[generic.name] != curEcho or
+            routineLocks[generic.name] != curLocks or
+            routineSends[generic.name] != curSends or
+            routineRecvs[generic.name] != curRecvs or
+            parameterCalls[generic.name] != curCalls:
+          changed = true
+          access[generic.name] = acc
+          writes[generic.name] = wr
+          routineEcho[generic.name] = curEcho
+          routineLocks[generic.name] = curLocks
+          routineSends[generic.name] = curSends
+          routineRecvs[generic.name] = curRecvs
+          parameterCalls[generic.name] = curCalls
+    for item in reached:
+      templatePosition[item] = position
+      if not missing: finalTemplates.incl item
+    curSignatures.clear()
+    scanningTemplates = false
+    (acc, wr, curEcho, curLocks, curSends, curRecvs, missing) = saved
+
   for r in m.routines:
+    inc position
+    if r.generic: continue # scanned when first called
     acc = initTable[string, HashSet[string]]()
     wr = default(HashSet[string])
     curEcho = false
@@ -6306,10 +6453,14 @@ proc check*(m: Module, skipChecked: HashSet[string] = initHashSet[string]()) =
   # Smallest scope for globals (Power of 10, rule 6): a global is only
   # honest if its width is needed - by several routines, or by state
   # that must survive between calls.
+  # Instances of one generic are one routine here: they share its source.
   var direct: Table[string, HashSet[string]]
+  var firstInstance: Table[string, string]
   for r in m.routines:
+    let user = if r.instanceKey.len == 0: r.name
+      else: firstInstance.mgetOrPut(r.instanceKey.split('|')[0], r.name)
     for s in r.body:
-      directStmt(s, c.globals, r.name, direct)
+      directStmt(s, c.globals, user, direct)
   for gd in m.globals:
     let users = direct.getOrDefault(gd.name)
     if users.len == 0:

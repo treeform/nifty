@@ -1,0 +1,7 @@
+proc twice(act: proc()) =
+  let saved = act
+  act()
+proc tick() =
+  echo 1
+thread main() =
+  twice(tick)

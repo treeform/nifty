@@ -1,0 +1,6 @@
+func one(): int =
+  return 1
+proc button(label: int = one()) =
+  echo label
+thread main() =
+  button()

@@ -1,0 +1,10 @@
+# A named argument reaches a var parameter in another position.
+proc rewind(amount: int, index: var 0 .. 9) =
+  if amount > 0:
+    index = 0
+
+thread main() =
+  var i: 0 .. 9 = 0
+  while i < 9:
+    i += 1
+    rewind(index: i, amount: 1)

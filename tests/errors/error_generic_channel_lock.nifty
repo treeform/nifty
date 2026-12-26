@@ -1,0 +1,13 @@
+var gate: Lock
+var line: channel[2, int]
+var count: int
+proc report(value: $T) =
+  line.send(value)
+thread worker() =
+  with gate:
+    count = 1
+    report(count)
+thread main() =
+  echo line.recv()
+  with gate:
+    echo count

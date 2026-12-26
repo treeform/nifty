@@ -699,7 +699,8 @@ proc routineCall(g: var Lower, e: Expr, dest = NoValue): ValueId =
   # Embedded scripts keep calls separate for per-function code reuse.
   if g.optSpeed and g.canInlineRoutine(r):
     var paramBindings = newSeq[Binding](r.params.len)
-    for i, a in e.kids:
+    for i in e.argumentOrder:
+      let a = e.kids[i]
       let p = r.params[i]
       if g.addressParam(p):
         let source = g.path(a)
@@ -783,7 +784,8 @@ proc routineCall(g: var Lower, e: Expr, dest = NoValue): ValueId =
   let args = if bytes == 0: g.allocate(0)
     else: g.allocate(int(argumentLayout.byteCount),
       int(argumentLayout.alignment), argumentType)
-  for i, a in e.kids:
+  for i in e.argumentOrder:
+    let a = e.kids[i]
     let p = r.params[i]
     let destination = g.fieldAddress(args, p.name, offsets[i])
     if g.addressParam(p):

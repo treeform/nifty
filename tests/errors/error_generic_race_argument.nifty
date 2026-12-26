@@ -1,0 +1,9 @@
+# A global passed as var through a generic is a write by this thread.
+var total: seq[4, int]
+proc put(items: var seq[$N, $T], value: $T) =
+  if items.len < $N:
+    items.add(value)
+thread worker() =
+  put(total, 1)
+thread main() =
+  echo total.len

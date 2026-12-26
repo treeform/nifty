@@ -1,0 +1,1 @@
+error_generic_local_only.nifty:1: global 'last' is only used by 'note__int', which always overwrites it before reading; declare it as a local there

@@ -1,0 +1,1 @@
+error_default_borrow.nifty:10: cannot modify 'items' while an argument or element of its allocation is borrowed

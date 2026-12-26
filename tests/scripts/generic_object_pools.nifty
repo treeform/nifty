@@ -1,0 +1,67 @@
+# Generic objects of growable, nested and later declared types.
+object Pair[$A, $B] =
+  first: $A
+  second: $B
+object Bag[$T] =
+  items: seq[$T]
+  best: $T?
+object Grid[$W, $H, $T] =
+  cells: array[$W * $H, $T]
+object Board[$N, $T] =
+  bag: Bag[$T]
+  grid: Grid[$N, 2, $T]
+  flags: set[0 ..< $N]
+object Pool[$N, $T] =
+  items: seq[$N, $T]
+
+var bag: Bag[Shot]
+var board: Board[3, Score]
+var shots: Pool[64, Shot]
+# Joined names of different types stay apart.
+var left: Pair[A_B, C]
+var right: Pair[A, B_C]
+
+type Score = 0 .. 9
+object A =
+  a: int
+object B_C =
+  bc: bool
+object A_B =
+  ab: 0 .. 9
+object C =
+  c: int
+object Shot =
+  x: 0 .. 100
+
+proc spawn(pool: var Pool[$N, $T], item: $T): bool =
+  if pool.items.len >= $N:
+    return false
+  pool.items.add(item)
+  return true
+proc put(target: var Bag[$T], item: $T): bool =
+  if not target.best.ok:
+    target.best = item
+  return target.items.add(item)
+func width(it: Board[$N, $T]): int =
+  return $N
+proc tick() =
+  left.first.ab = 3
+  right.second.bc = true
+  board.flags.incl(2)
+  for i in 0 ..< 70:
+    if not shots.spawn(Shot(i)):
+      echo "full at ", i
+      break
+  if not put(bag, Shot(3)):
+    echo "no memory"
+
+thread main() =
+  tick()
+  echo left.first.ab, " ", right.second.bc
+  echo shots.items.len, " ", bag.items.len
+  if bag.best.ok:
+    echo bag.best.x
+  board.grid.cells[1] = 4
+  echo width(board), " ", board.grid.cells[1], " ", board.flags.len
+  if board.bag.put(5):
+    echo board.bag.items.len

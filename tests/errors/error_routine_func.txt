@@ -1,0 +1,1 @@
+error_routine_func.nifty:7: argument 'change' of 'apply' must be func(x: $T): int; 'noisy' is proc(x: int): int

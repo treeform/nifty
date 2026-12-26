@@ -1,0 +1,95 @@
+# Trailing parameters may have constant defaults. Arguments may be named.
+const Wide = 120
+object Color =
+  red, green, blue: 0 .. 255
+object Point =
+  x: int
+  y: int
+object Circle =
+  radius: int
+object Square =
+  side: int
+type Shape = Circle or Square
+
+proc button(label: string, x: int, y: int, wide: 1 .. 900 = Wide,
+    active: bool = true, color: Color = Color(green: 128, red: 255)): int =
+  echo label, " ", x, " ", y, " ", wide, " ", active, " ", color.green
+  return wide
+
+func pick(a: int, b: int = -2, scale: float64 = 0.5, note: string[8] = "a)b,c",
+    limit: int? = none): int =
+  if limit.ok:
+    return limit
+  if scale > 0.4 and note.len == 5 and a > -100 and a < 100 and b == -2:
+    return a * 100 + b
+  return b
+
+func total(values: array[3, 0 .. 9] = [1, 2, 3], more: 0 .. 9 = 4): int =
+  return values[0] + values[1] + values[2] + more
+
+func moved(p: Point, x: int = 1, y: int = 2): Point =
+  if p.x > 1000 or p.x < -1000 or p.y > 1000 or p.y < -1000:
+    return p
+  if x > 1000 or x < -1000 or y > 1000 or y < -1000:
+    return p
+  return Point(p.x + x, p.y + y)
+
+# Overloads and unions: the first argument picks, names place the rest.
+func size(c: Circle, scale: 1 .. 9): int =
+  if c.radius > 1000 or c.radius < 0:
+    return 0
+  return c.radius * scale
+func size(s: Square, scale: 1 .. 9): int =
+  if s.side > 1000 or s.side < 0:
+    return 0
+  return s.side * scale + 1
+
+proc step(name: string, value: int): int =
+  echo "eval ", name
+  return value
+proc three(a: int, b: int, c: int = 7) =
+  echo a, " ", b, " ", c
+proc bump(count: var int): int =
+  if count < 100:
+    count += 1
+  return count
+proc show(before: int, after: int) =
+  echo before, " ", after
+
+object Big =
+  cells: array[100, int]
+func fill(value: int, extra: int = 5): Big =
+  var big: Big
+  for i in 0 ..< 100:
+    big.cells[i] = value
+  big.cells[0] = extra
+  return big
+
+proc repeat(item: $T, times: 0 .. 9 = 2, gap: string = "-") =
+  for i in 0 ..< times:
+    echo i, gap, item
+
+thread main() =
+  discard button("one", 10, 20)
+  discard button("two", 10, 20, active: false)
+  discard button("three", y: 20, x: 10, wide: 7)
+  discard button(y: 1, x: 2, label: "four", color: Color(1, 2, 3))
+  let wide = "five".button(1, 2, active: false)
+  echo wide
+  echo pick(1), " ", pick(1, scale: 0.1), " ", pick(1, limit: 9)
+  echo total(), " ", total(more: 0), " ", total([9, 9, 9])
+  let p = Point(1, 1).moved(y: 5).moved()
+  echo p.x, " ", p.y
+  let shape: Shape = Square(4)
+  echo size(shape, scale: 2), " ", Circle(3).size(scale: 3)
+  # Written order decides evaluation; the parameter decides the place.
+  three(c: step("c", 3), a: step("a", 1), b: step("b", 2))
+  three(step("a", 1), c: step("c", 3), b: 2)
+  three(b: step("b", 2), a: step("a", 1))
+  var count = 0
+  show(after: bump(count), before: bump(count))
+  show(after: count, before: bump(count))
+  let big = fill(extra: step("extra", 8), value: step("value", 6))
+  echo big.cells[0], " ", big.cells[99]
+  repeat(3)
+  repeat(true, gap: "=", times: 1)

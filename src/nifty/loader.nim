@@ -723,12 +723,15 @@ proc rewrite(ld: Loader, module: SourceModule): seq[Token] =
       var p = opening + 1
       var inType = false
       var brackets = 0
-      while p < finish and not (tokens[p].text == ")" and brackets == 0):
+      while p < finish and not (brackets == 0 and tokens[p].kind == OpToken and
+          tokens[p].text == ")"):
         let token = tokens[p]
-        if token.text == "[": inc brackets
-        elif token.text == "]": dec brackets
-        elif token.text == ":" and brackets == 0: inType = true
-        elif token.text == "," and brackets == 0 and inType: inType = false
+        # A type or default value may hold its own parentheses.
+        let mark = if token.kind == OpToken: token.text else: ""
+        if mark == "[" or (inType and mark == "("): inc brackets
+        elif mark in ["]", ")"]: dec brackets
+        elif mark == ":" and brackets == 0: inType = true
+        elif mark == "," and brackets == 0 and inType: inType = false
         elif not inType and token.kind == IdentToken:
           checkLocal(token.text, token.line)
           pending.incl token.text
@@ -800,7 +803,8 @@ proc rewrite(ld: Loader, module: SourceModule): seq[Token] =
             "countdown", "bitand", "bitor", "bitxor", "bitnot", "shl", "shr",
             "if", "elif", "else", "continue", "break", "return", "discard",
             "true", "false", "none"] or
-          (position in typePositions and token.text in ["var", "boundedBy"]) or
+          (position in typePositions and token.text in
+            ["var", "boundedBy", "proc", "func"]) or
           (depth == 0 and word == "type" and token.text == "opaque"):
         if token.kind == OpToken: token.dotHooks = operator(token.text)
         result.add token

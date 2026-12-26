@@ -95,7 +95,8 @@ type
     sval*: string   # StrExpr text, IdentExpr name, BinExpr operator, CallExpr name,
                     # FieldExpr field name
     kids*: seq[Expr]
-    argNames*: seq[string] # Named constructor labels, parallel to kids.
+    argNames*: seq[string] # Labels parallel to kids; "" marks a positional value.
+    evalOrder*: seq[int] # Call arguments written out of parameter order.
     fieldIndices*: seq[int] # Checked named constructor destinations, parallel to kids.
     dotHooks*: DotHooks # Candidates on an unchecked dotted name.
     propertyUse*: PropertyUse
@@ -167,6 +168,9 @@ type
     name*: string
     typ*: Typ
     isVar*: bool
+    label*: string     # The source spelling that named arguments use.
+    default*: Expr     # Unchecked constant that each call copies when omitted.
+    signature*: Routine # A compile-time routine argument: its required shape.
     boundedBy*: string # Foreign buffer's named element or byte count.
     binding*: BindingId
   SymbolScope* = ref object
@@ -197,6 +201,7 @@ type
     generic*: bool             # has $ variables; body kept as tokens
     instanceKey*: string       # binding key for an already checked specialization
     toks*: seq[Token]          # generic only: the whole declaration
+    bodyStart*: int            # generic only: first token after the header
     scope*: SymbolScope        # generic only: module names, shared
     constCount*: int           # generic only: consts declared before it
 
@@ -238,6 +243,11 @@ const builtinMethods* = @mutMethods & @["or", "get", "contains",
 proc constructorField*(e: Expr, child: int): int =
   ## Maps source-order constructor values to declaration-order storage.
   if e.fieldIndices.len == 0: child else: e.fieldIndices[child]
+
+iterator argumentOrder*(e: Expr): int =
+  ## Child positions of a call in the order the source wrote them.
+  for i in 0 ..< e.kids.len:
+    yield (if e.evalOrder.len == 0: i else: e.evalOrder[i])
 
 proc instances*(r: Routine): int =
   ## How many OS threads a thread declaration starts (thread 4 w()).

@@ -1,0 +1,7 @@
+proc twice(act: proc()) =
+  act()
+  act()
+proc tick() =
+  twice(tick)
+thread main() =
+  tick()

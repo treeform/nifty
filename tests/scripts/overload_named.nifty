@@ -1,0 +1,26 @@
+# Overloads may differ in the second argument, and later ones may be named.
+object Vec =
+  x: float64
+  y: float64
+
+func mul(a: Vec, b: Vec): Vec =
+  return Vec(a.x * b.x, a.y * b.y)
+
+func mul(a: Vec, scale: float64): Vec =
+  return Vec(a.x * scale, a.y * scale)
+
+func stretch(a: Vec, wide: float64 = 2.0, tall: float64 = 3.0): Vec =
+  return Vec(a.x * wide, a.y * tall)
+
+func stretch(n: int, wide: float64 = 1.5): float64 =
+  return float64(n) * wide
+
+thread main() =
+  let v = Vec(1.5, 2)
+  let a = v * v
+  let b = v * 2
+  let c = v.stretch(tall: 10.0)
+  let d = stretch(v, tall: 1.0, wide: sqrt(4.0))
+  echo a.x, " ", a.y, " ", b.x, " ", b.y
+  echo c.x, " ", c.y, " ", d.x, " ", d.y
+  echo stretch(4), " ", stretch(4, wide: 0.5)

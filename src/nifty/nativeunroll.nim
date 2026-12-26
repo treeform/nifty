@@ -532,7 +532,8 @@ proc unrollNative*(source: Module,
     else:
       for child in value.kids:
         result.kids.add(expression(child, name, literal))
-      if foldProven and result.kind == CallExpr and not result.wrapOpt and
+      if foldProven and result.kind == CallExpr and
+          result.evalOrder.len == 0 and not result.wrapOpt and
           not result.unwrapOpt and result.typ != nil and not result.typ.opt and
           result.sval in inlineFuncs and
           result.kids.len == inlineFuncs[result.sval].params.len:

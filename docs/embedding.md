@@ -195,7 +195,9 @@ count. Token, global, routine, type and const counts are checked before the
 checker runs, so an oversized script is rejected before it can use much
 compiler time or memory. They cover the script and its imported modules.
 Functions and data added by the host do not count against them. The routine
-count is checked again after generic instances are made. Each of these may be
+count is checked again after generic instances are made. The compiler itself
+stops at 1,024 instances, 64 nested ones, or 4,000,000 tokens copied into
+them. Each of these may be
 raised up to 100,000 (tokens up to 4,000,000). Work counts IR instructions and terminators, byte operations, bridge
 string copies, allocations, the bytes that each container operation touches, and each
 callback's declared `workUnits`. Callback work is charged before entering Nim.

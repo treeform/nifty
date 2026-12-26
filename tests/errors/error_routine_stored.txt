@@ -1,0 +1,2 @@
+error_routine_stored.nifty:2: 'tick' is a routine, not a value (call it with parentheses)
+  while instantiating 'twice' with act = tick at error_routine_stored.nifty:7

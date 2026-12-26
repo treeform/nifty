@@ -1,0 +1,13 @@
+var first: Lock
+var second: Lock
+var count: int
+var other: int
+proc locked(act: proc()) =
+  with second:
+    other = 2
+    act()
+proc bump() =
+  with first:
+    count = 1
+thread 2 worker() =
+  locked(bump)

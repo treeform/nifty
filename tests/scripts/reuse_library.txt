@@ -1,0 +1,15 @@
+default paint 4
+default paint 5
+lines 4 1
+game paint 4 1
+game paint 5 2
+lines 6 1
+game value 4 7
+game value 5 7
+lines 8 3
+default paint 4
+default paint 5
+lines 12 1
+(,)1 42
+)3 7
+game paint 0 3
