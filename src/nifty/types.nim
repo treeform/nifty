@@ -28,6 +28,16 @@ type
     toks*: seq[Token]
     line*: int
     constCount*: int
+  EnumDef* = ref object
+    names*: seq[string]  # Members as written, by ordinal.
+    keys*: seq[string]   # Module-unique spellings of the same members.
+  CaseRange* = tuple[lo, hi: int64]
+  CaseFacts* = ref object
+    ## What one arm of a case proves about its subject.
+    path*: string        # "" when no fact can attach.
+    hit*, rest*: CaseRange # Hull of the arm's values, and of what follows it.
+    hitNz*, restNz*: bool
+    hitKeys*, restKeys*: seq[string] # Union members each side rules out.
   Typ* = ref object
     kind*: TypKind
     len*: int64          # ArrayType/SeqType/StringType: capacity
@@ -47,6 +57,8 @@ type
     genericArgs*: seq[GenericArg] # Generic object concrete or pattern args
     width*: int          # storage bytes for hardware types (0 = natural 8)
     dname*: string       # display name for named hardware types
+    enums*: EnumDef      # IntType: a nominal enum, called `name`
+    index*: Typ          # ArrayType: the enum that indexes it, or nil
 
   SymKind* = enum
     ConstSym, GlobalSym, LocalSym, ParamSym
@@ -122,6 +134,10 @@ type
     wrapOpt*: bool    # codegen: wrap this value into an optional
     wrapSource*: Typ  # Original value type before optional coercion.
     unwrapOpt*: bool  # codegen: read .m_val (ident proven ok)
+    enumCast*: bool   # Checked int(side) or Side(n), stored as `kid + 0`.
+    isCase*: bool     # Unchecked case: kids = subject, labels, value, ...
+                      # and a final else value when bval is set.
+    caseFacts*: CaseFacts # Generated case condition.
     isOptOk*: bool    # codegen: this FieldExpr reads the optional's ok flag
 
   StmtKind* = enum
@@ -133,6 +149,7 @@ type
     cond*: Expr
     body*: seq[Stmt]
     scope*: int
+  CaseSegment* = tuple[lo, hi: int64, arm: int] # arm == elifs.len is the else
   Stmt* = ref object
     kind*: StmtKind
     line*: int
@@ -155,6 +172,9 @@ type
     body*: seq[Stmt]
     elifs*: seq[Elif]  # if: all condition branches, first is the `if`
     elseBody*: seq[Stmt]
+    isCase*: bool      # if/block: written as a case. An unchecked case holds
+                       # its subject in `value` and its labels in elifs.cond.
+    caseSegments*: seq[CaseSegment] # Sorted values of a checked long case.
     bodyScope*, elseScope*: int
     nonowningTemp*: bool # Compiler-generated readonly descriptor snapshot.
     syntheticBlock*: bool # An expansion of one source statement.
@@ -262,7 +282,8 @@ proc deOpt*(t: Typ): Typ =
     rlo: t.rlo, rhi: t.rhi, opt: false,
     width: t.width, dname: t.dname, dynamic: t.dynamic,
     gname: t.gname, lenVar: t.lenVar, genericRange: t.genericRange,
-    genericName: t.genericName, genericArgs: t.genericArgs)
+    genericName: t.genericName, genericArgs: t.genericArgs,
+    enums: t.enums, index: t.index)
 
 proc optOf*(t: Typ): Typ =
   ## The optional flavor of a type (a copy with the flag set).
@@ -271,7 +292,8 @@ proc optOf*(t: Typ): Typ =
     rlo: t.rlo, rhi: t.rhi, opt: true,
     width: t.width, dname: t.dname, dynamic: t.dynamic,
     gname: t.gname, lenVar: t.lenVar, genericRange: t.genericRange,
-    genericName: t.genericName, genericArgs: t.genericArgs)
+    genericName: t.genericName, genericArgs: t.genericArgs,
+    enums: t.enums, index: t.index)
 
 proc hasOwned*(t: Typ): bool =
   ## Whether a value owns heap storage directly or through its contents.
@@ -328,6 +350,23 @@ proc intType*(lo = low(int64), hi = high(int64)): Typ =
 proc sizedInt*(lo, hi: int64, width: int, dname: string): Typ =
   ## A hardware integer: an ordinary range with a storage width.
   Typ(kind: IntType, rlo: lo, rhi: hi, width: width, dname: dname)
+
+proc enumType*(name: string, members: EnumDef): Typ =
+  ## A nominal range 0 ..< members in the smallest unsigned storage.
+  Typ(kind: IntType, name: name, dname: name, enums: members,
+    rhi: int64(members.names.len - 1),
+    width: (if members.names.len <= 256: 1 else: 2))
+
+proc isEnum*(t: Typ): bool =
+  t != nil and t.enums != nil
+
+proc enumSignature*(t: Typ): string =
+  ## Identifies an enum by its members, so stored ordinals keep their meaning.
+  if not t.isEnum: return ""
+  result = t.name & "{"
+  for name in t.enums.names:
+    result.add name & ","
+  result.add "}"
 
 proc floatType*(width: int, dname: string): Typ =
   ## float32 or float64: IEEE data values, no ranges, no proofs.
@@ -496,6 +535,8 @@ proc typeEq*(a, b: Typ): bool =
     return false
   if a.kind != b.kind or a.dynamic != b.dynamic:
     return false
+  if a.isEnum or b.isEnum:
+    return a.isEnum and b.isEnum and a.name == b.name
   if a.opt and a.kind == IntType:
     # Optional payloads are copied as aggregates without scalar conversion.
     return sameStorage(a, b)
@@ -504,10 +545,16 @@ proc typeEq*(a, b: Typ): bool =
   if a.kind in {ArrayType, SeqType, QueueType}:
     # Elements must also match in storage width: the memory layouts of
     # array[4, uint8] and array[4, 0 .. 255] are different things.
+    if a.index != nil or b.index != nil:
+      if a.index == nil or b.index == nil or not typeEq(a.index, b.index):
+        return false
     return a.len == b.len and typeEq(a.elem, b.elem) and
       sameStorage(a.elem, b.elem)
   if a.kind == StringType:
     return a.len == b.len
+  if a.kind in {SetType, DenseMapType} and
+      (a.elem.isEnum or b.elem.isEnum) and not typeEq(a.elem, b.elem):
+    return false
   if a.kind == SetType:
     return a.elem.rlo == b.elem.rlo and a.elem.rhi == b.elem.rhi
   if a.kind == DenseMapType:
@@ -524,7 +571,9 @@ proc typeEq*(a, b: Typ): bool =
   true
 
 proc sizeStr(t: Typ): string =
-  if t.lenVar != "": "$" & t.lenVar else: $t.len
+  if t.index != nil: t.index.dname
+  elif t.lenVar != "": "$" & t.lenVar
+  else: $t.len
 
 proc `$`*(t: Typ): string =
   if t.isNil:
@@ -603,7 +652,8 @@ proc typeIdentity*(t: Typ): string =
   of UnionType:
     "union:" & t.name
   of IntType:
-    "int[" & $(if t.width == 0: 8 else: t.width) & "," &
+    if t.isEnum: "enum:" & t.name
+    else: "int[" & $(if t.width == 0: 8 else: t.width) & "," &
       $t.rlo & "," & $t.rhi & "]"
   of FloatType:
     "float[" & $t.width & "]"
@@ -612,7 +662,8 @@ proc typeIdentity*(t: Typ): string =
   of ArrayType, SeqType, StringType, SetType, QueueType, ChannelType,
       DenseMapType, SparseMapType:
     $t.kind & "[" & $t.dynamic & "," & $t.len & "," & t.lenVar &
-      "," & typeIdentity(t.elem) & "," & typeIdentity(t.val) & "]"
+      "," & typeIdentity(t.elem) & "," & typeIdentity(t.val) &
+      (if t.index != nil: "," & typeIdentity(t.index) else: "") & "]"
   else:
     $t.kind
 

@@ -1,0 +1,1 @@
+case_scope.nifty:11: 'x' is only used inside one arm of the case at line 12; declare it in that arm

@@ -490,3 +490,44 @@ thread main() =
       main.edit("main.nifty", "proc drop(item: 0 .. 100) =\n  sum = (sum + item * 2)",
         "proc drop(other: 0 .. 100) =\n  sum = (sum + other * 3)", 18 * 9 + 12)
       library.edit("library.nifty", "  act()\n  act()\n", "  act()\n", 18 * 3 + 12)
+  test "an edited enum is a tracked definition and never reinterprets live ordinals":
+    const Units = "enum Side =\n  Neutral\n  French\n\n" &
+      "object Unit =\n  side: Side\n\n" &
+      "func next(side: Side): Side =\n  case side\n" &
+      "  of Neutral: return French\n  of French: return Neutral\n"
+    let store = newMemoryFileStore()
+    store.setFile("units.nifty", Units)
+    store.setFile("main.nifty", "import units\n\nvar unit: Unit\n\n" &
+      "thread main() =\n  unit.side = units.next(unit.side)\n  echo unit.side\n")
+    let hot = initHotProgram("main.nifty", store.provider(),
+      host = initHost(allowImports = true), backend = AutoScript)
+    let rt = initRuntime(hot.program)
+    var output = ""
+    proc capture(text: string) = output.add text
+    discard rt.run(capture)
+    check output == "French\n"
+
+    # A body edit keeps the live unit, and re-checks only that body.
+    store.setFile("main.nifty", "import units\n\nvar unit: Unit\n\n" &
+      "thread main() =\n  unit.side = units.next(unit.side)\n" &
+      "  case unit.side\n  of Neutral: echo \"none\"\n  of French: echo 1\n")
+    check hot.checkForChanges().recompiledDefs == 1
+    check hot.syncRuntime(rt)
+    output = ""
+    discard rt.run(capture)
+    check output == "none\n"
+
+    # Reordered members have the same storage but another meaning.
+    store.setFile("units.nifty", Units.replace("  Neutral\n  French\n\n",
+      "  French\n  Neutral\n\n"))
+    let st = hot.checkForChanges()
+    check st.fullRecompile
+    check st.recompiledDefs >= 3 # Side, next and main
+    check not hot.syncRuntime(rt)
+    output = ""
+    discard rt.run(capture)
+    check output == "none\n"
+
+    # The last good program survives an edit that breaks a case.
+    store.setFile("units.nifty", Units.replace("  French\n\n", "  French\n  Russian\n\n"))
+    expect ScriptError: discard hot.checkForChanges()

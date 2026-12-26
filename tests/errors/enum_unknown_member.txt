@@ -1,0 +1,1 @@
+enum_unknown_member.nifty:11: enum Side has no member 'Prussian'

@@ -25,8 +25,25 @@ proc parseSignature(p: var Parser): Routine =
     discard p.next
     result.ret = p.parseType()
 
-proc constantValue(p: Parser, e: Expr): Expr =
+proc enumConstant(p: Parser, e: Expr, target: Typ): Expr =
+  ## Resolves French or Side.French, preferring the parameter's own enum.
+  proc member(typ: Typ, at: int): Expr =
+    if at >= 0: result = Expr(kind: IntExpr, line: e.line, ival: at, typ: typ)
+  if e.kind == FieldExpr:
+    if e.kids[0].kind == IdentExpr:
+      let typ = p.types.getOrDefault(e.kids[0].sval)
+      if typ.isEnum: return member(typ, typ.enums.names.find(e.sval))
+  elif e.kind == IdentExpr:
+    if target.isEnum and e.sval in target.enums.keys:
+      return member(target, target.enums.keys.find(e.sval))
+    for typ in p.types.values:
+      if typ.isEnum and e.sval in typ.enums.keys:
+        return member(typ, typ.enums.keys.find(e.sval))
+
+proc constantValue(p: Parser, e: Expr, target: Typ = nil): Expr =
   ## Folds named constants, so a default means the same thing in every caller.
+  result = p.enumConstant(e, target)
+  if result != nil: return
   case e.kind
   of IntExpr, FloatExpr, BoolExpr, StrExpr, NoneExpr:
     return e
@@ -62,7 +79,7 @@ proc addParameters(p: var Parser, r: Routine, names: seq[string], isVar: bool) =
     if isVar: err(line, "a var parameter cannot have a default value")
     if signature != nil: err(line, "a routine parameter cannot have a default value")
     discard p.next
-    value = p.constantValue(p.parseExpr())
+    value = p.constantValue(p.parseExpr(), typ)
   elif r.params.len > 0 and r.params[^1].default != nil:
     err(line, "parameter '" & names[0] & "' needs a default value, because '" &
       r.params[^1].name & "' before it has one")

@@ -1,0 +1,1 @@
+enum_arith.nifty:12: '+' needs int operands, got Side and int; convert an enum with int(x)

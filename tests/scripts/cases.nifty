@@ -1,0 +1,255 @@
+# case: exhaustive arms, narrowing, joins, unions and long dispatch.
+import _enum_units as units
+
+enum Side =
+  Neutral
+  French
+  Russian
+
+enum Op =
+  Op0
+  Op1
+  Op2
+  Op3
+  Op4
+  Op5
+  Op6
+  Op7
+  Op8
+  Op9
+  Op10
+  Op11
+  Op12
+  Op13
+  Op14
+  Op15
+  Op16
+  Op17
+  Op18
+  Op19
+  Op20
+  Op21
+  Op22
+  Op23
+  Op24
+  Op25
+  Op26
+  Op27
+  Op28
+  Op29
+  Op30
+  Op31
+  Op32
+  Op33
+  Op34
+  Op35
+  Op36
+  Op37
+  Op38
+  Op39
+
+object NumNode =
+  value: int
+
+object AddNode =
+  left, right: 0 .. 100
+
+object NegNode =
+  value: 0 .. 100
+
+type Node = NumNode or AddNode or NegNode
+
+object Unit =
+  side: Side
+  slot: 0 .. 9
+  node: Node
+
+var calls: 0 .. 1000
+
+proc next(): 0 .. 5 =
+  if calls < 1000:
+    calls += 1
+  return calls % 6
+
+func score(side: Side): int =
+  case side
+  of French: return 10
+  of Russian, Neutral:
+    let base = int(side)
+    return base * 2
+
+func digit(c: char): 0 .. 16 =
+  # The arm narrows c, so the subtraction is proven to fit.
+  case c
+  of '0' .. '9': return c - '0'
+  of 'a' .. 'f', 'A' .. 'F':
+    if c >= 'a':
+      return c - 'a' + 10
+    return 0
+  else: return 16
+
+func eval(node: Node): int =
+  case node
+  of NumNode: return node.value
+  of AddNode: return node.left + node.right
+  of NegNode: return -node.value
+
+func half(node: Node): 0 .. 200 =
+  case node
+  of AddNode, NegNode:
+    # Two members remain here, so one more test proves the rest.
+    if type(node) == NegNode:
+      return node.value
+    return node.left + node.right
+  else: return 0
+
+func dense(op: Op): 0 .. 2000 =
+  case op
+  of Op39: return 35
+  of Op38: return 32
+  of Op37: return 29
+  of Op36: return 26
+  of Op35: return 23
+  of Op34: return 20
+  of Op33: return 17
+  of Op32: return 14
+  of Op31: return 11
+  of Op30: return 8
+  of Op29: return 5
+  of Op28: return 2
+  of Op27: return 40
+  of Op26: return 37
+  of Op25: return 34
+  of Op24: return 31
+  of Op23: return 28
+  of Op22: return 25
+  of Op19: return 16
+  of Op18: return 13
+  of Op17: return 10
+  of Op16: return 7
+  of Op15: return 4
+  of Op14: return 1
+  of Op13: return 39
+  of Op12: return 36
+  of Op11: return 33
+  of Op10: return 30
+  of Op9: return 27
+  of Op8: return 24
+  of Op6: return 18
+  of Op5: return 15
+  of Op4: return 12
+  of Op3: return 9
+  of Op2: return 6
+  of Op1: return 3
+  of Op0: return 0
+  of Op7: return 700
+  of Op20 .. Op21: return 2000
+
+func sparse(n: int): int =
+  case n
+  of 1, 100: return 1
+  of 2 .. 9: return n * 1000
+  of -5: return 3
+  of 40, 42, 44: return 4
+  of 41: return 5
+  of 50 ..< 60: return 6
+  of 1000: return 7
+  of 2000: return 8
+  of 3000, -7000: return 9
+  else: return 0
+
+func inverse(n: int): int =
+  # Skipping 0 proves the divisor, and the range proves the index below.
+  case n
+  of 0: return 0
+  else: return 1000 / n
+
+func after(n: 0 .. 9): 0 .. 4 =
+  var x = n
+  case n
+  of 0 .. 4: x = n
+  of 5 .. 9: x = n - 5
+  # Both arms leave x in 0 .. 4.
+  return x
+
+func onlyLate(n: 0 .. 9): int =
+  if n < 8:
+    return 0
+  # Facts from the guard count: only 8 and 9 remain.
+  case n
+  of 8: return 80
+  of 9: return 90
+
+proc loops() =
+  var steps = 0
+  for i in 0 .. 9:
+    case i % 4
+    of 0: continue
+    of 1, 2:
+      steps += 1
+    of 3:
+      if i > 6:
+        break
+      steps += 10
+  echo "steps ", steps
+
+thread main() =
+  for side in Side:
+    echo side, " ", score(side), " ",
+      (case side of French: 1 of Neutral, Russian: 0)
+  echo digit('7'), " ", digit('c'), " ", digit('C'), " ", digit('z')
+  let sum: Node = AddNode(3, 4)
+  echo eval(sum), " ", eval(NumNode(5)), " ", eval(NegNode(6)), " ",
+    half(sum), " ", half(NumNode(5)), " ", half(NegNode(6))
+
+  var total = 0
+  for op in Op:
+    total += dense(op)
+  echo total, " ", dense(Op0), " ", dense(Op39), " ", dense(Op7), " ", dense(Op21)
+  for n in [1, 100, 2, 9, 10, -5, 0, 40, 41, 42, 43, 44, 45, 49, 50, 59, 60,
+      999, 1000, 2000, 3000, -7000, -7001]:
+    echo n, ":", sparse(n)
+  echo inverse(0), " ", inverse(8), " ", after(3), " ", after(9), " ",
+    onlyLate(1), " ", onlyLate(9)
+  loops()
+
+  # The subject of a statement is evaluated once.
+  case next()
+  of 0: echo "zero"
+  of 1: echo "one"
+  of 2 .. 5: echo "many"
+  echo next()
+
+  # A field path keeps its facts, and the arm may change it.
+  var unit = Unit(French, 4, sum)
+  let table = [5, 6, 7]
+  case unit.slot
+  of 0 .. 2: echo table[unit.slot]
+  of 3 .. 5:
+    echo table[unit.slot - 3]
+    unit.slot = 0
+  else: echo "far"
+  case unit.node
+  of AddNode:
+    echo unit.node.right
+    unit.node = NumNode(12)
+  else: echo "not an add"
+  echo eval(unit.node), " ", unit.slot
+
+  let flag = unit.side == French
+  case flag
+  of true: echo "french"
+  of false: echo "not french"
+  let small = (case unit.slot of 0: table[unit.slot] of 1 .. 2: 1 else: 2)
+  echo small, " ", (case flag of false: 1 of true: 2), " ",
+    (case unit.node of NumNode: unit.node.value of AddNode, NegNode: 0)
+  let target: Side? = (case small of 5: French else: none)
+  if target.ok:
+    case target
+    of French: echo "target ", target
+    of Neutral, Russian: echo "wrong"
+  for kind in units.Kind:
+    echo kind, " ", units.speed(kind), " ", units.weight(kind)
+    case kind
+    of units.Infantry: echo "walks"
+    of units.Kind.Cavalry, Artillery: echo "rides"

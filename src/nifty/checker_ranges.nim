@@ -163,6 +163,11 @@ proc checkRangeCall(c: var Ctx, e: Expr): Typ =
       break
   let label = if name in ["in", "in<"]: "in" else: name
   for k in e.kids:
+    if k.typ.isEnum and (label != "in" or not typeEq(k.typ, e.kids[0].typ)) or
+        label == "in" and e.kids[0].typ.isEnum and not k.typ.isEnum:
+      err(e.line, "'" & label & "' cannot take " & $e.kids[0].typ &
+        (if typeEq(k.typ, e.kids[0].typ): "" else: " with " & $k.typ) &
+        "; enums only belong to their own type, so convert with int(x)")
     if k.typ.kind notin {IntType, FloatType}:
       err(e.line, "'" & label & "' needs int or float operands, got " & $k.typ)
     let mixed = k.typ.kind != want.kind or

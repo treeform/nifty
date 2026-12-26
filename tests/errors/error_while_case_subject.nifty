@@ -1,0 +1,17 @@
+enum Side =
+  Red
+  Blue
+  Green
+enum Arm =
+  Foot
+  Horse
+proc step(i: var 0 .. 9): Side =
+  i = 0
+  return Red
+thread main() =
+  var i: 0 .. 9 = 0
+  while i < 9:
+    i += 1
+    case step(i)
+    of Red: echo 1
+    of Blue, Green: echo 2

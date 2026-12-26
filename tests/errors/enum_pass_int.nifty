@@ -1,0 +1,14 @@
+enum Side =
+  Neutral
+  French
+  Russian
+
+enum Arm =
+  Cavalry
+  Guns
+
+func f(side: Side): int =
+  return int(side)
+
+thread main() =
+  echo f(2)

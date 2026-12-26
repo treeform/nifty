@@ -173,7 +173,8 @@ proc validName(name: string) =
     fail("invalid host name: " & name)
   for c in name:
     if not (c.isAlphaNumeric or c == '_'): fail("invalid host name: " & name)
-  if name in ["const", "var", "let", "type", "opaque", "object", "extern",
+  if name in ["const", "var", "let", "type", "opaque", "object", "enum", "case", "of",
+      "extern",
       "func", "proc", "thread", "return", "break", "echo", "discard", "if",
       "elif", "else", "while", "for", "in", "loop", "block", "with", "and",
       "or", "not", "true", "false", "none", "host", "import", "as", "int",
@@ -996,6 +997,27 @@ proc initRuntime*(program: Program): Runtime =
   if program == nil: fail("nil scripting program")
   initRuntimeWithHost(program, program.host)
 
+proc sameValues(a, b: NativePlan, x, y: int, seen: var HashSet[(int, int)]): bool =
+  ## Old values are only valid in new code when every nested range and enum
+  ## still means the same thing.
+  if x < 0 or y < 0: return x < 0 and y < 0
+  if seen.containsOrIncl((x, y)): return true
+  let
+    la = a.layouts[x]
+    lb = b.layouts[y]
+  if la.kind != lb.kind or la.bytes != lb.bytes or la.lower != lb.lower or
+      la.upper != lb.upper or la.display != lb.display or
+      la.fields.len != lb.fields.len or la.members.len != lb.members.len:
+    return false
+  for (p, q) in [(la.elem, lb.elem), (la.key, lb.key), (la.val, lb.val)]:
+    if not sameValues(a, b, p, q, seen): return false
+  for i, field in la.fields:
+    if field.offset != lb.fields[i].offset or
+        not sameValues(a, b, field.typ, lb.fields[i].typ, seen): return false
+  for i, member in la.members:
+    if not sameValues(a, b, member, lb.members[i], seen): return false
+  true
+
 proc layoutsCompatible(a, b: Program): bool =
   if a.plan.globalBytes != b.plan.globalBytes: return false
   if a.globals.len != b.globals.len or a.inputs.len != b.inputs.len: return false
@@ -1009,6 +1031,8 @@ proc layoutsCompatible(a, b: Program): bool =
         la.capacity != lb.capacity or la.optional != lb.optional or
         la.lower != lb.lower or la.upper != lb.upper:
       return false
+    var seen: HashSet[(int, int)]
+    if not sameValues(a.plan, b.plan, ga.layout, gb.layout, seen): return false
   for name, idxA in a.inputs:
     if name notin b.inputs: return false
     let idxB = b.inputs[name]

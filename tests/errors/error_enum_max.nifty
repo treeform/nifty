@@ -1,0 +1,9 @@
+enum Side =
+  Red
+  Blue
+  Green
+enum Arm =
+  Foot
+  Horse
+thread main() =
+  echo max(Red, Horse)

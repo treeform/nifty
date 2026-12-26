@@ -1,0 +1,1 @@
+case_label_const.nifty:3: case label must be a constant

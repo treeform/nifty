@@ -1,0 +1,13 @@
+enum Side =
+  Red
+  Blue
+  Green
+enum Arm =
+  Foot
+  Horse
+enum Swapped =
+  Blue2
+  Red2
+  Green2
+thread main() =
+  echo typeHash(Side) != typeHash(Swapped), " ", packedSize(array[Side, Arm])

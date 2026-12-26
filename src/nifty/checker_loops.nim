@@ -307,6 +307,8 @@ proc runBody(c: Ctx, p: var LoopProof, path: var LoopPath, body: seq[Stmt]) =
     of AssignStmt:
       c.runAssign(p, path, s)
     of IfStmt:
+      # The subject of a case runs once, before any arm.
+      c.runExprs(p, path, s.line, [s.value])
       let before = path
       var
         open = path # No condition has held yet.
@@ -317,12 +319,13 @@ proc runBody(c: Ctx, p: var LoopProof, path: var LoopPath, body: seq[Stmt]) =
         ends.add open
         c.runBody(p, ends[^1], branch.body)
         notes.add " when the branch" & atLine(branch.cond.line) & " runs"
-      ends.add open
+      if s.elseBody.len > 0 or not s.isCase:
+        ends.add open
       if s.elseBody.len > 0:
         c.runBody(p, ends[^1], s.elseBody)
         notes.add " when the 'else' branch" & atLine(s.elseBody[0].line) &
           " runs"
-      else:
+      elif not s.isCase: # A case without 'else' must cover every value.
         notes.add " when the 'if'" & atLine(s.line) & " is not taken"
       # Name the branch that lacks a step only when another one has it.
       var stepped = false

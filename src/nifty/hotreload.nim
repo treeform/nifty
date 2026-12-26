@@ -205,7 +205,7 @@ proc splitTopDefs(source: string): tuple[importsHash: uint64, defs: seq[DefUnit]
     if kw == "const" and start + 1 < firstLineEnd and toks[start + 1].kind == IdentToken:
       unit.kind = DefConst
       unit.name = toks[start + 1].text
-    elif kw in ["type", "object"] and start + 1 < firstLineEnd and toks[start + 1].kind == IdentToken:
+    elif kw in ["type", "object", "enum"] and start + 1 < firstLineEnd and toks[start + 1].kind == IdentToken:
       unit.kind = DefType
       unit.name = toks[start + 1].text
     elif kw == "var" and start + 1 < firstLineEnd and toks[start + 1].kind == IdentToken:
@@ -255,6 +255,7 @@ proc collectTypeDeps(t: Typ, known: HashSet[string], dst: var HashSet[string],
     dst.incl t.name
   collectTypeDeps(t.elem, known, dst, visited)
   collectTypeDeps(t.val, known, dst, visited)
+  collectTypeDeps(t.index, known, dst, visited)
   for f in t.fields:
     collectTypeDeps(f.typ, known, dst, visited)
   for m in t.members:

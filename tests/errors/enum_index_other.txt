@@ -1,0 +1,1 @@
+enum_index_other.nifty:12: index must be Side, got Arm

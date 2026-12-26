@@ -1,0 +1,1 @@
+case_missing_int.nifty:2: case does not handle 1 .. 3, 5, 10 .. 20; add an arm or else

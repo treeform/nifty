@@ -1,0 +1,5 @@
+thread main() =
+  let s: string[4] = "ab"
+  case s
+  of "ab": echo 1
+  else: echo 2

@@ -1,0 +1,1 @@
+enum_compare_int.nifty:11: cannot compare Side with int

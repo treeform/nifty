@@ -43,6 +43,10 @@ proc spell(p: var PackSource, t: Typ): string =
   p.types[result] = base
   if t.opt: result.add "?"
 
+proc ordinal(p: var PackSource, t: Typ, value: string): string =
+  ## Converts a proven ordinal to the enum it stands for.
+  if t.isEnum: p.spell(t) & "(" & value & ")" else: value
+
 proc shifted(value: string, by: int64, back = false): string =
   ## Moves between a value and its distance from the low bound.
   if by == 0: value
@@ -178,7 +182,9 @@ proc writeValue(c: var Ctx, p: var PackSource, buffer, t: Typ, line,
     of IntType:
       let width = packWidth(t)
       c.writeWord(p, buffer, width, line, depth,
-        if width == 8: value else: value.shifted(t.rlo))
+        if width == 8: value
+        elif t.isEnum: "int(" & value & ")"
+        else: value.shifted(t.rlo))
       return
     of BoolType:
       c.writeWord(p, buffer, 1, line, depth, "if " & value & ": 1 else: 0")
@@ -219,7 +225,8 @@ proc packValue(c: var Ctx, buffer, t: Typ, line: int): string =
       of ArrayType, SeqType:
         p.line 1, "for __i in 0 ..< " &
           (if t.kind == ArrayType: $t.len else: "__value.len") & ":"
-        c.writeValue(p, buffer, t.elem, line, 2, "__value[__i]")
+        c.writeValue(p, buffer, t.elem, line, 2, "__value[" &
+          (if t.index.isEnum: p.ordinal(t.index, "__i") else: "__i") & "]")
       of QueueType:
         c.writeWord(p, buffer, packCountWidth(t), line, 1, "__value.len")
         p.line 1, "for __item in __value:"
@@ -233,16 +240,29 @@ proc packValue(c: var Ctx, buffer, t: Typ, line: int): string =
         p.line 1, "for __group in 0 ..< " & $((t.setSize + 7) div 8) & ":"
         p.line 2, "var __bits: 0 .. 255 = 0"
         p.line 2, "for __bit in 0 ..< 8:"
-        p.line 3, "if __value.contains(" &
-          shifted("__group * 8 + __bit", t.elem.rlo, back = true) & "):"
-        p.line 4, "__bits = __bits bitor (1 shl __bit)"
+        if t.elem.isEnum:
+          p.line 3, "let __n = __group * 8 + __bit"
+          p.line 3, "if __n <= " & $t.elem.rhi & ":"
+          p.line 4, "if __value.contains(" & p.ordinal(t.elem, "__n") & "):"
+          p.line 5, "__bits = __bits bitor (1 shl __bit)"
+        else:
+          p.line 3, "if __value.contains(" &
+            shifted("__group * 8 + __bit", t.elem.rlo, back = true) & "):"
+          p.line 4, "__bits = __bits bitor (1 shl __bit)"
         c.writeWord(p, buffer, 1, line, 2, "__bits")
         if t.kind == DenseMapType:
           p.line 2, "for __bit in 0 ..< 8:"
-          p.line 3, "let __key = " &
-            shifted("__group * 8 + __bit", t.elem.rlo, back = true)
-          p.line 3, "if __value.contains(__key):"
-          c.writeValue(p, buffer, t.val, line, 4, "__value[__key]")
+          if t.elem.isEnum:
+            p.line 3, "let __n = __group * 8 + __bit"
+            p.line 3, "if __n <= " & $t.elem.rhi & ":"
+            p.line 4, "let __key = " & p.ordinal(t.elem, "__n")
+            p.line 4, "if __value.contains(__key):"
+            c.writeValue(p, buffer, t.val, line, 5, "__value[__key]")
+          else:
+            p.line 3, "let __key = " &
+              shifted("__group * 8 + __bit", t.elem.rlo, back = true)
+            p.line 3, "if __value.contains(__key):"
+            c.writeValue(p, buffer, t.val, line, 4, "__value[__key]")
       of ObjectType:
         var i = 0
         while i < t.fields.len:
@@ -341,7 +361,8 @@ proc readValue(c: var Ctx, p: var PackSource, t: Typ, line, depth: int,
       if width < 8:
         let word = c.readWord(p, width,
           cast[int64](cast[uint64](t.rhi) - cast[uint64](t.rlo)), line, depth)
-        p.line depth, target & " = " & word.shifted(t.rlo, back = true)
+        p.line depth, target & " = " &
+          p.ordinal(t, word.shifted(t.rlo, back = true))
       else:
         let word = p.local("word")
         p.line depth, "let " & word & " = " & c.unpackWord(8, line) &
@@ -438,7 +459,8 @@ proc unpackValue(c: var Ctx, t: Typ, line: int): string =
       case t.kind
       of ArrayType:
         p.line 1, "for __i in 0 ..< " & $t.len & ":"
-        c.readValue(p, t.elem, line, 2, "__value[__i]")
+        c.readValue(p, t.elem, line, 2, "__value[" &
+          (if t.index.isEnum: p.ordinal(t.index, "__i") else: "__i") & "]")
       of SeqType, QueueType:
         let count = c.readWord(p, packCountWidth(t),
           (if t.dynamic: PackLengthLimit else: t.len), line, 1)
@@ -475,10 +497,11 @@ proc unpackValue(c: var Ctx, t: Typ, line: int): string =
         let bits = c.readWord(p, 1, 255, line, 2)
         p.line 2, "for __bit in 0 ..< 8:"
         p.line 3, "if (" & bits & " shr __bit) bitand 1 == 1:"
-        p.line 4, "let __key = " &
+        p.line 4, "let __n = " &
           shifted("__group * 8 + __bit", t.elem.rlo, back = true)
-        p.line 4, "if __key > " & $t.elem.rhi & ":"
+        p.line 4, "if __n > " & $t.elem.rhi & ":"
         p.line 5, "return false"
+        p.line 4, "let __key = " & p.ordinal(t.elem, "__n")
         if t.kind == SetType:
           p.line 4, "__value.incl(__key)"
         else:

@@ -1,0 +1,2 @@
+error_enum_default.nifty:8: type mismatch: declared Side, initializer is Arm
+  in the default value of 'side'

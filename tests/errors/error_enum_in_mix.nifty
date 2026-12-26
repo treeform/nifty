@@ -1,0 +1,10 @@
+enum Side =
+  Red
+  Blue
+  Green
+enum Arm =
+  Foot
+  Horse
+thread main() =
+  let s = Blue
+  if s in Foot .. Horse: echo "bad"

@@ -1,0 +1,6 @@
+func f(b: bool): int =
+  case b
+  of true: return 1
+
+thread main() =
+  echo f(true)

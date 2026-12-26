@@ -1,0 +1,4 @@
+enum A =
+
+thread main() =
+  echo 1

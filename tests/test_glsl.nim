@@ -345,3 +345,27 @@ shader work:
     expect NiftyError: discard compileShaders(src, defines = @["NIFTY_COMPUTE"])
     rejects(src & "  proc vertex() =\n    gl_Position = vec4(1)\n", "mix")
     check compileShaders(Tint.replace("tintColor", "compute"))[0].stage == shaderFragment
+
+  test "case lowers to an if chain and enums are refused":
+    const source = """
+shader cases:
+  const Soft = 2
+  func pick(kind: int): float32 =
+    case kind
+    of 0, Soft: return 0.5
+    of 4 .. 6: return 1.0
+    else: return 0.0
+  proc fragment(color: var Vec4, mode: Uniform[int]) =
+    let shade = (case mode of 1: 0.25 of 2 ..< 5: 0.75 else: pick(mode))
+    color = vec4(shade)
+"""
+    let emitted = compileShaders(source)[0].source
+    check "int nifty_vniftyCase1 = nifty_vkind;" in emitted
+    check "if (((nifty_vniftyCase1 == 0) || (nifty_vniftyCase1 == 2))) {" in emitted
+    check "((nifty_vniftyCase1 >= 4) && (nifty_vniftyCase1 <= 6))" in emitted
+    check "(mode == 1) ? 0.25" in emitted
+    rejects(source.replace("of 4 .. 6", "of 2 .. 6"), "duplicate shader case label")
+    rejects(source.replace("    else: return 0.0\n", ""), "a shader case needs else")
+    rejects("shader bad:\n  enum Mode =\n    Hard\n" &
+      "  proc fragment(color: var Vec4) =\n    color = vec4(1.0)\n",
+      "enums are not supported in shaders")

@@ -1,0 +1,11 @@
+enum Side =
+  Neutral
+  French
+  Russian
+
+enum Arm =
+  Cavalry
+  Guns
+
+thread main() =
+  echo Side.Prussian

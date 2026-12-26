@@ -136,7 +136,11 @@ proc packedHash*(root: Typ): int64 =
       result.mix "optional " & $visit(deOpt(t))
       return
     case t.kind
-    of IntType: result.mix "int " & $t.rlo & " " & $t.rhi
+    of IntType:
+      result.mix "int " & $t.rlo & " " & $t.rhi
+      if t.isEnum:
+        # Reordered members keep the range but change every meaning.
+        for member in t.enums.names: result.mix member
     of BoolType: result.mix "bool"
     of FloatType: result.mix "float " & $t.width
     of ObjectType, UnionType:

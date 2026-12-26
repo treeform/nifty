@@ -1,0 +1,14 @@
+# Helper module for case_flow.nifty: Phase and Idle also exist there.
+
+enum Phase =
+  Busy
+  Idle
+
+enum Hand =
+  Left
+  Right
+
+type Palm = Hand
+
+func opposite(hand: Palm): Hand =
+  return (case hand of Left: Right of Palm.Right: Left)

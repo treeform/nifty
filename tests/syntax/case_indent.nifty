@@ -1,0 +1,5 @@
+thread main() =
+  let x = 1
+  case x
+    of 1: echo 1
+    else: echo 2

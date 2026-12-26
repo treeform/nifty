@@ -1,0 +1,10 @@
+enum Side =
+  Red
+  Blue
+  Green
+enum Arm =
+  Foot
+  Horse
+proc go(n: int, side: Side = Horse) =
+  echo n, side
+thread main() = go(1)

@@ -1,0 +1,1 @@
+enum_shared_member.nifty:10: 'One' is a member of both A and B; write A.One

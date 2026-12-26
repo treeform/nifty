@@ -148,7 +148,7 @@ proc mangleGenArg(arg: GenericArg): string =
         (if t.dynamic: "seq_" else: "seq" & $t.len & "_") &
           mangleGenArg(GenericArg(isSize: false, typ: t.elem))
       of ArrayType:
-        "arr" & $t.len & "_" &
+        "arr" & (if t.index != nil: t.index.name else: $t.len) & "_" &
           mangleGenArg(GenericArg(isSize: false, typ: t.elem))
       of ObjectType, UnionType, OpaqueType: t.name
       else: "t"
@@ -182,7 +182,8 @@ proc genTypToToks(t: Typ, line: int): seq[Token] =
     result = @[idt(t.name)]
   of ArrayType:
     result = @[idt("array"), op("["),
-      Token(kind: IntToken, text: $t.len, line: line), op(",")] &
+      (if t.index != nil: idt(t.index.name)
+       else: Token(kind: IntToken, text: $t.len, line: line)), op(",")] &
       genTypToToks(t.elem, line) & @[op("]")]
   else:
     err(line, "cannot substitute " & $t & " into generic object")
@@ -342,7 +343,10 @@ proc seqHasCapacity(p: Parser): bool =
   false
 
 proc parseExpr(p: var Parser): Expr
+proc parseBody(p: var Parser): seq[Stmt]
 proc evalConst(p: Parser, e: Expr): int64
+
+include parser_cases
 
 proc parenWrapsRangeType(p: Parser): bool =
   ## True when '(' at p.pos directly wraps a range type `(lo .. hi)` rather
@@ -453,6 +457,7 @@ proc parseTypeCore(p: var Parser): Typ =
       p.expectOp("[")
       var n: int64 = 0
       var lv = ""
+      var index: Typ
       let dynamic = t.text == "seq" and not p.seqHasCapacity()
       if dynamic:
         discard
@@ -462,6 +467,9 @@ proc parseTypeCore(p: var Parser): Typ =
             "parameter lists")
         discard p.next
         lv = p.expectIdent()
+      elif t.text == "array" and p.atEnumType():
+        index = p.types[p.next.text]
+        n = index.rhi + 1
       else:
         let line = p.peek.line
         n = p.evalConst(p.parseExpr())
@@ -484,10 +492,21 @@ proc parseTypeCore(p: var Parser): Typ =
         of "seq": SeqType
         of "queue": QueueType
         of "channel": ChannelType
-        else: ArrayType), len: n, lenVar: lv, elem: e, dynamic: dynamic)
+        else: ArrayType), len: n, lenVar: lv, elem: e, dynamic: dynamic,
+        index: index)
     of "table":
       # table[lo .. hi, V] (dense) or table[N, K, V] (sorted sparse)
       p.expectOp("[")
+      if p.atEnumType():
+        # An enum is a small range too: table[Side, V] is dense.
+        let key = p.types[p.next.text]
+        p.expectOp(",")
+        let v = p.parseType()
+        if not p.predeclared and v.kind in {LockType, ChannelType, ArrayType}:
+          err(t.line, "a map value cannot be a " & $v &
+            "; wrap arrays in an object")
+        p.expectOp("]")
+        return Typ(kind: DenseMapType, elem: key, val: v)
       let n = p.evalConst(p.parseExpr())
       if p.atOp("..") or p.atOp("..<"):
         let inclusive = p.peek.text == ".."
@@ -729,6 +748,8 @@ proc parseAtom(p: var Parser): Expr =
       for i in countdown(branches.high, 0):
         result = Expr(kind: IfExpr, line: branches[i].line,
           kids: @[branches[i].cond, branches[i].val, result])
+    elif t.text == "case":
+      result = p.parseCaseExpr(t.line)
     elif t.text == "true":
       result = Expr(kind: BoolExpr, line: t.line, bval: true)
     elif t.text == "false":
@@ -751,7 +772,10 @@ proc parseAtom(p: var Parser): Expr =
     elif t.text in ["packedSize", "typeHash"] and p.atTypeArgument():
       result = p.parseTypeConstant(t)
     else:
-      result = Expr(kind: IdentExpr, line: t.line, sval: t.text)
+      # A substituted $T names an enum by a private alias; use its own name.
+      let named = p.types.getOrDefault(t.text)
+      result = Expr(kind: IdentExpr, line: t.line,
+        sval: (if named.isEnum: named.name else: t.text))
   else:
     if p.atOp("("):
       discard p.next
@@ -932,7 +956,6 @@ proc parseExpr(p: var Parser): Expr =
     err(line, "expression is too deep (limit " & $MaxNesting & ")")
 
 proc parseStmt(p: var Parser): Stmt
-proc parseBody(p: var Parser): seq[Stmt]
 
 proc parseSimpleStmt(p: var Parser): Stmt =
   ## One statement that fits on a line. Does not consume the newline.
@@ -1054,7 +1077,7 @@ proc parseStmtInto(p: var Parser, dst: var seq[Stmt]) =
   let t = p.peek
   if t.kind != IdentToken:
     err(t.line, "statement expected")
-  if t.text notin ["if", "while", "for", "loop", "block", "with"]:
+  if t.text notin ["if", "case", "while", "for", "loop", "block", "with"]:
     p.enter()
     defer: p.leave()
     for s in p.parseSimpleStmts():
@@ -1095,6 +1118,9 @@ proc parseStmt(p: var Parser): Stmt =
       discard p.next
       p.expectOp(":")
       result.elseBody = p.parseBody()
+  of "case":
+    discard p.next
+    result = p.parseCaseStmt(t.line)
   of "while":
     discard p.next
     result = Stmt(kind: WhileStmt, line: t.line, cond: p.parseExpr())
@@ -1382,6 +1408,8 @@ proc parseModule(p: var Parser): Module =
       p.types[name] = typ
       p.unfinished.excl name
       result.types.add TypeDef(name: name, typ: typ, line: t.line)
+    of "enum":
+      result.types.add p.parseEnum()
     of "type":
       discard p.next
       let name = p.expectIdent()
@@ -1572,7 +1600,7 @@ proc parseModule(p: var Parser): Module =
       result.routines.add r
     else:
       err(t.line, "unknown declaration: '" & t.text &
-        "' (expected const, var, type, object, func, proc, thread, or extern; " &
+        "' (expected const, var, type, enum, object, func, proc, thread, or extern; " &
         "import must be at the top of the file)")
 
 proc predeclare(p: var Parser) =
@@ -1584,7 +1612,7 @@ proc predeclare(p: var Parser) =
     of DedentToken: dec depth
     else: discard
     if depth != 0 or token.kind != IdentToken or
-        token.text notin ["object", "type"]:
+        token.text notin ["object", "type", "enum"]:
       continue
     if i > 0 and p.toks[i - 1].kind notin {NewlineToken, DedentToken}:
       continue
@@ -1599,8 +1627,11 @@ proc predeclare(p: var Parser) =
         "char", "int16", "uint16", "int32", "uint32", "int64",
         "uint64", "float32", "float64", "opaque", "cstring"]:
       err(token.line, "duplicate or reserved type name: '" & name & "'")
-    p.types[name] = Typ(kind: ObjectType, name: name)
-    p.unfinished.incl name
+    # Members size arrays and tables, so an enum is complete from the start.
+    if token.text == "enum": p.types[name] = p.enumAt(i)
+    else:
+      p.types[name] = Typ(kind: ObjectType, name: name)
+      p.unfinished.incl name
   p.predeclared = true
 
 proc aliasDependencies(aliases: Table[string, Typ], t: Typ,

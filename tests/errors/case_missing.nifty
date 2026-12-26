@@ -1,0 +1,15 @@
+enum Side =
+  Neutral
+  French
+  Russian
+
+enum Arm =
+  Cavalry
+  Guns
+
+func f(side: Side): int =
+  case side
+  of French: return 1
+
+thread main() =
+  echo f(French)

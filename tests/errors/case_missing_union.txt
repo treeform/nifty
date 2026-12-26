@@ -1,0 +1,1 @@
+case_missing_union.nifty:8: case does not handle B; add an arm or else

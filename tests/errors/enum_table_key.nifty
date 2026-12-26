@@ -1,0 +1,13 @@
+enum Side =
+  Neutral
+  French
+  Russian
+
+enum Arm =
+  Cavalry
+  Guns
+
+thread main() =
+  var t: table[Side, int]
+  t[1] = 4
+  echo t.len

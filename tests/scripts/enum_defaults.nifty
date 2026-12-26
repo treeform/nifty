@@ -1,0 +1,12 @@
+enum Side =
+  Red
+  Blue
+  Green
+enum Arm =
+  Foot
+  Horse
+proc go(n: int, side: Side = Blue, arm: Arm = Arm.Horse) =
+  echo n, side, arm
+thread main() =
+  go(1)
+  go(2, arm: Foot, side: Green)

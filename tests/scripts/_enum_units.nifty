@@ -1,0 +1,14 @@
+# Helper module for enums.nifty and cases.nifty.
+
+enum Kind =
+  Infantry
+  Cavalry
+  Artillery
+
+func speed(kind: Kind): 1 .. 9 =
+  case kind
+  of Infantry, Artillery: return 2
+  of Cavalry: return 9
+
+func weight(kind: Kind): int =
+  return (case kind of Cavalry, Artillery: 5 of Infantry: 1)

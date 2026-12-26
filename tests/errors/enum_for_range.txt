@@ -1,0 +1,1 @@
+enum_for_range.nifty:11: for loop bounds must be ints; use 'for x in Side:' to visit every member

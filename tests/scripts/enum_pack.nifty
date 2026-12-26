@@ -1,0 +1,34 @@
+enum Side =
+  Red
+  Blue
+  Green
+enum Arm =
+  Foot
+  Horse
+object U =
+  side: Side
+  arms: array[Side, Arm]
+  seen: set[Side]
+  best: Arm?
+  hits: table[Side, 0 .. 9]
+thread main() =
+  var u: U
+  u.side = Green
+  u.arms[Blue] = Horse
+  u.seen.incl(Green)
+  u.best = Horse
+  u.hits.put(Blue, 7)
+  var data: string[64]
+  var v: U
+  var at = 0
+  if pack(data, u) and unpack(data, at, v):
+    echo v.side, " ", v.arms[Blue], " ", v.arms[Red], " ", v.seen.contains(Green), " ", v.hits.get(Blue, 0), " ", data.len
+  var accepted: 0 .. 100000 = 0
+  for i in 0 ..< data.len:
+    for value in 0 .. 255:
+      var broken: string[64]
+      for j in 0 ..< data.len:
+        if broken.len < 64: broken.addByte((if i == j: value else: data[j]))
+      at = 0
+      if unpack(broken, at, v) and accepted < 100000: accepted += 1
+  echo accepted
