@@ -5,7 +5,7 @@ import ../src/nifty/scripting
 proc routines(count: int): string =
   for i in 0 ..< count:
     result.add "proc f$1(a: int): int =\n  var t: 0 .. 100000 = 0\n" % $i
-    result.add "  for i in 0 ..< 50:\n    if a > i and t < 90000: t = t + 3\n  return t\n"
+    result.add "  for i in 0 ..< 50:\n    if a > i and t < 90000: t += 3\n  return t\n"
   result.add "var sum: int\nthread main() =\n  sum = f1(3)\n"
 
 proc oneRoutine(count: int): string =
@@ -57,16 +57,16 @@ suite "Compile limits":
 
   test "shader steps multiply through loops and helper calls":
     check shaderSteps("x = 1.0") == @[0'i64]
-    check shaderSteps("for i in 0 ..< 10:\n  x = x + 1.0") == @[10'i64]
-    check shaderSteps("for i in 1 .. 10:\n  for j in 0 ..< 5:\n    x = x + 1.0") == @[60'i64]
-    check shaderSteps("for i in 0 ..< 10:\n  x = x + 1.0\nfor i in 0 ..< 7:\n  x = x + 1.0") == @[17'i64]
-    const Helper = "func sum(n: float32): float32 =\n  var t = n\n  for i in 0 ..< 8:\n    t = t + 1.0\n  return t\n"
+    check shaderSteps("for i in 0 ..< 10:\n  x += 1.0") == @[10'i64]
+    check shaderSteps("for i in 1 .. 10:\n  for j in 0 ..< 5:\n    x += 1.0") == @[60'i64]
+    check shaderSteps("for i in 0 ..< 10:\n  x += 1.0\nfor i in 0 ..< 7:\n  x += 1.0") == @[17'i64]
+    const Helper = "func sum(n: float32): float32 =\n  var t = n\n  for i in 0 ..< 8:\n    t += 1.0\n  return t\n"
     check shaderSteps("x = sum(x) + sum(x)", Helper) == @[16'i64]
     check shaderSteps("for i in 0 ..< 3:\n  x = sum(x)", Helper) == @[27'i64]
     let stages = compile("shader s:\n  proc fragment(color: var Vec4) =\n    var x = 0.0\n    for i in 0 ..< 3:\n" &
-      "      for j in 0 ..< 40:\n        x = x + 1.0\n    color = vec4(x)\nthread main() =\n  discard 0\n").shaders
+      "      for j in 0 ..< 40:\n        x += 1.0\n    color = vec4(x)\nthread main() =\n  discard 0\n").shaders
     check stages[0].longestLoop == 40 and stages[0].loopSteps == 123
 
   test "huge shader loops saturate instead of overflowing":
     let loop = "for $1 in 0 ..< 2000000000:\n"
-    check shaderSteps(loop % "i" & "  " & loop % "j" & "    " & loop % "k" & "      x = x + 1.0") == @[high(int64)]
+    check shaderSteps(loop % "i" & "  " & loop % "j" & "    " & loop % "k" & "      x += 1.0") == @[high(int64)]

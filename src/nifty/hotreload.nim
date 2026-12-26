@@ -517,7 +517,7 @@ proc initHotProgram*(entryPath: string, provider: ScriptFileProvider,
   except ScriptError:
     raise
   except NiftyError as error:
-    raise newException(ScriptError, error.msg)
+    raise scriptError(error)
 
 proc incrementalRecompile(hot: HotProgram,
     newSnaps: Table[string, FileSnapshot],
@@ -782,7 +782,13 @@ proc checkForChanges*(hot: HotProgram): ReloadStats =
   except ScriptError:
     raise
   except NiftyError as error:
-    raise newException(ScriptError, error.msg)
+    # Only a full compilation loads every text that describe() shows.
+    srcTexts.clear()
+    let mainName = if hot.entryPath == "host.nifty": "script.nifty" else: hot.entryPath
+    for path, snap in hot.files:
+      srcTexts[if path == hot.entryPath: mainName else: path] =
+        newSources.getOrDefault(path, snap.source)
+    raise scriptError(error)
 
 proc syncRuntime*(hot: HotProgram, runtime: Runtime): bool =
   ## Syncs a live Runtime to the latest compiled Program, preserving globals when compatible.

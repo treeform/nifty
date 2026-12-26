@@ -168,7 +168,7 @@ proc main() =
           var actual = normalized(built.output)
             .replace(expandFilename(path.parentDir) & DirSep, "")
             .replace(path.parentDir & DirSep, "")
-          actual.removePrefix("nifty: ")
+          actual = actual.withoutExcerpts
           if built.code notin [0, -1] and actual == expected:
             inc passed
           else:

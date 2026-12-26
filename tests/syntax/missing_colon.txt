@@ -1,1 +1,1 @@
-missing_colon.nifty:2: expected ':'
+missing_colon.nifty:2:10: expected ':'

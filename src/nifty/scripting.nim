@@ -1,7 +1,7 @@
 ## Capability-based embedding of checked Nifty source in a Nim application.
 ## No filesystem, network, native library loading, or OS workers are implicit.
 import std/[algorithm, tables, sets, strutils]
-import common, lexer, loader, parser, checker, types, lowering, nativefiles,
+import common, diagnostics, lexer, loader, parser, checker, types, lowering, nativefiles,
   nativecontainers, containercosts, nativeplans, interpreterffi
 import backend/[irs, context, irinterpreters, memories]
 
@@ -11,7 +11,7 @@ when NativeSupported:
   export ircache
 
 export ExecutionLimitError, IrType
-export ShaderSource, ShaderStage, stopCompiling
+export ShaderSource, ShaderStage, stopCompiling, Diagnostic, describe
 
 type
   ScriptError* = object of NiftyError
@@ -398,8 +398,8 @@ proc prepareScriptModule*(m: Module, host: Host, limits: Limits,
   if not host.allowExterns and m.externLibs.len > 0:
     fail("externs are disabled for scripts: " & m.externLibs[0])
   proc fromHost(line: int): bool =
-    line div fileLineBase < m.files.len and
-      m.files[line div fileLineBase] == "host.nifty"
+    line.fileIndex < m.files.len and
+      m.files[line.fileIndex] == "host.nifty"
   var globals, routines, types, consts: int
   for g in m.globals:
     if not fromHost(g.line): inc globals
@@ -680,6 +680,11 @@ proc finishScriptProgram*(m: Module, dataNames: Table[string, string],
     else:
       if backend != AutoScript: fail("native scripting is unavailable on this platform")
 
+proc scriptError*(error: ref NiftyError): ref ScriptError =
+  ## Keeps the message and the structured errors of a failed compilation.
+  result = newException(ScriptError, error.msg)
+  result.diagnostics = error.diagnostics
+
 proc compile*(source: string, host: Host = initHost(),
     limits = defaultLimits(), filename = "script.nifty",
     backend = InterpretScript): Program =
@@ -688,7 +693,7 @@ proc compile*(source: string, host: Host = initHost(),
   except ScriptError:
     raise
   except NiftyError as error:
-    raise newException(ScriptError, error.msg)
+    raise scriptError(error)
 
 proc cRealloc(address: pointer, bytes: csize_t): pointer
     {.importc: "realloc", header: "<stdlib.h>", raises: [].}

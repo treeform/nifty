@@ -1,1 +1,1 @@
-error_discard_value.nifty:5: return value of 'f' is discarded (use discard or assign it)
+error_discard_value.nifty:5:3: return value of 'f' is discarded (use discard or assign it)

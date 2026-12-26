@@ -1,1 +1,1 @@
-error_const_multiply_min.nifty:1: constant expression overflows int64
+error_const_multiply_min.nifty:1:40: constant expression overflows int64

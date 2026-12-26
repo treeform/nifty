@@ -1,1 +1,1 @@
-error_array_read_mutable_alias.nifty:7: overlapping borrows of 'items': a mutable borrow must be exclusive
+error_array_read_mutable_alias.nifty:7:3: overlapping borrows of 'items': a mutable borrow must be exclusive

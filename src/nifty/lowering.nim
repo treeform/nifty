@@ -187,8 +187,8 @@ proc emit(g: var Lower, instruction: IrInstruction,
   var ins = instruction
   ins.arguments = g.operands(values)
   ins.location = LocationId(g.plan.module.locations.len)
-  g.plan.module.locations.add(IrSource(file: int32(g.line div fileLineBase),
-    line: int32(g.line mod fileLineBase)))
+  g.plan.module.locations.add(IrSource(file: int32(g.line.fileIndex),
+    line: int32(g.line.lineNumber)))
   if ins.op notin {StoreOp, ClearBytesOp, MoveBytesOp, CallOp,
       HostCallOp} or ins.results.count > 0:
     result = ValueId(g.plan.module.functions[g.fn].values.len)

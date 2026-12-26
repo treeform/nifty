@@ -373,6 +373,11 @@ proc load(ld: Loader, source, path: string, main: bool,
     elif ld.resolver != nil: ld.supplied[path]
     elif result.remote: ld.cache.readRemote(path, line)
     else: readFile(path)
+  # Errors never point into the lines that an embedding host puts in front.
+  var shown = 0
+  if main:
+    for _ in ld.mainLineOffset ..< 0: shown = text.find('\n', shown) + 1
+  srcTexts[path] = text[shown .. ^1]
   let rawTokens = tokenize(text, result.index * fileLineBase +
     (if main: ld.mainLineOffset else: 0))
   let tokens = expandWhen(rawTokens, buildDefines(ld.portableIo, ld.extraDefines), ld, result)
@@ -394,24 +399,24 @@ proc load(ld: Loader, source, path: string, main: bool,
     if tokens.at(index, "as"):
       inc index
       if index >= tokens.len or tokens[index].kind != IdentToken:
-        err(tokens[start].line, "import alias needs an identifier")
+        err(tokens[start + 1].line, "import alias needs an identifier")
       alias = tokens[index].text
       inc index
     if index >= tokens.len or tokens[index].kind notin {NewlineToken, EofToken}:
       err(tokens[index].line, "one import is allowed per line")
     if tokens[index].kind == NewlineToken: inc index
-    let path = ld.importPath(result, request, bare, tokens[start].line)
-    let child = ld.load("", path, false, tokens[start].line)
+    let path = ld.importPath(result, request, bare, tokens[start + 1].line)
+    let child = ld.load("", path, false, tokens[start + 1].line)
     if alias.len == 0:
       alias = if bare and not request.contains('/'): request else: moduleName(path)
     if alias.len == 0:
-      err(tokens[start].line, "module filename needs an explicit 'as name' alias")
+      err(tokens[start + 1].line, "module filename needs an explicit 'as name' alias")
     if alias in keywords or alias in builtins or alias in ["import", "as"]:
-      err(tokens[start].line, "module name '" & alias & "' is reserved; use 'as' to rename the import")
+      err(tokens[start + 1].line, "module name '" & alias & "' is reserved; use 'as' to rename the import")
     if alias in result.locals or (alias in result.direct and result.direct[alias].namespace != child):
-      err(tokens[start].line, "module name '" & alias & "' is already bound; use 'as' to rename an import")
+      err(tokens[start + 1].line, "module name '" & alias & "' is already bound; use 'as' to rename an import")
     result.direct[alias] = Symbol(kind: NamespaceSymbol, name: alias,
-      namespace: child, owner: result, line: tokens[start].line)
+      namespace: child, owner: result, line: tokens[start + 1].line)
     if child notin result.dependencies: result.dependencies.add child
   result.tokens = tokens[index .. ^1]
   var depth = 0
@@ -483,13 +488,13 @@ proc load(ld: Loader, source, path: string, main: bool,
       if declaration and nameIndex < finish and result.tokens[nameIndex].kind == IdentToken:
         let name = result.tokens[nameIndex].text
         if name in result.direct:
-          err(token.line, "module name '" & name & "' is reserved by an import; rename the import with 'as'")
+          err(result.tokens[nameIndex].line, "module name '" & name & "' is reserved by an import; rename the import with 'as'")
         if name in result.locals and
             not (kind == RoutineSymbol and result.locals[name].kind == RoutineSymbol and
               name notin ["start", "end"]):
-          err(token.line, "duplicate name: '" & name & "'")
+          err(result.tokens[nameIndex].line, "duplicate name: '" & name & "'")
         let symbol = if name in result.locals: result.locals[name]
-          else: Symbol(kind: kind, name: name, owner: result, line: token.line)
+          else: Symbol(kind: kind, name: name, owner: result, line: result.tokens[nameIndex].line)
         result.locals[name] = symbol
         result.declarations[nameIndex] = symbol
         if alias:
@@ -906,6 +911,7 @@ proc loadProject*(mainSrc, mainName, dir: string, portableIo = false,
     resolver: ImportResolver = nil, mainLineOffset = 0,
     defines: seq[string] = @[]): tuple[tokens: seq[Token], project: LoadedProject] =
   srcFiles = @[]
+  srcTexts.clear()
   symbolNames.clear()
   let root = if resolver != nil: ""
     elif dir.len > 0: dir else: getCurrentDir()
@@ -941,7 +947,8 @@ proc rewriteDefTokens*(lp: LoadedProject, filePath, defName: string,
   var toks = rawTokens
   let base = orig.index * fileLineBase
   for t in toks.mitems:
-    t.line = base + max(1, t.line + lineOffset)
+    t.line = withColumn(base + max(1, t.line.lineNumber + lineOffset),
+      t.line.columnNumber)
   if toks.len == 0 or toks[^1].kind != EofToken:
     toks.add Token(kind: EofToken, line: base + 1)
   # Replay the original feature selection for edited routines too.

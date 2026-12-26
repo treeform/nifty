@@ -113,7 +113,7 @@ thread main() =
         if group in ["errors", "syntax"]:
           actual = actual.replace(expandFilename(path.parentDir) & DirSep, "")
             .replace(path.parentDir & DirSep, "")
-          actual.removePrefix("nifty: ")
+          actual = actual.withoutExcerpts
         let matches = if group in ["errors", "syntax"]:
             executed.code notin [0, -1] and actual == expected
           elif group == "runtime":

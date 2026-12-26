@@ -1,1 +1,1 @@
-error_func_with.nifty:4: with is not allowed in func (start/end are side effects)
+error_func_with.nifty:4:3: with is not allowed in func (start/end are side effects)

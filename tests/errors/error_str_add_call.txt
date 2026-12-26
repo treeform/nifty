@@ -1,1 +1,1 @@
-error_str_add_call.nifty:8: put the appended string in a variable first
+error_str_add_call.nifty:8:11: put the appended string in a variable first

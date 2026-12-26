@@ -1,1 +1,1 @@
-global_initializer.nifty:1: globals are zero-initialized; initializers are not allowed
+global_initializer.nifty:1:5: globals are zero-initialized; initializers are not allowed

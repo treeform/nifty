@@ -1,1 +1,1 @@
-error_float_mod.nifty:2: '%' is not defined for floats
+error_float_mod.nifty:2:12: '%' is not defined for floats

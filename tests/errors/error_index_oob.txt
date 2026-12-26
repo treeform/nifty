@@ -1,1 +1,1 @@
-error_index_oob.nifty:4: index 6 is always out of bounds for array[5, int]
+error_index_oob.nifty:4:5: index 6 is always out of bounds for array[5, int]

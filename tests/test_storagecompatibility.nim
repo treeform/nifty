@@ -58,7 +58,7 @@ thread main() =
 thread main() =
   var values: table[2, int, int?]
   discard values.put(1, narrow(true))
-""", "map value must be"),
+""", "table value must be"),
   ("""
 thread main() =
   var values: table[2, int, int?]

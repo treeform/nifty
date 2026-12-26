@@ -1,1 +1,1 @@
-error_map_stale_after_remove.nifty:7: cannot prove the key is present; test with 'if m.contains(k):' first, or use .get(k, fallback)
+error_map_stale_after_remove.nifty:7:12: cannot prove the key is present; test with 'if m.contains(k):' first, or use .get(k, fallback)

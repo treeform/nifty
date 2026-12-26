@@ -1,1 +1,1 @@
-const_overflow.nifty:1: constant expression overflows int64
+const_overflow.nifty:1:31: constant expression overflows int64

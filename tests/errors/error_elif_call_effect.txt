@@ -1,1 +1,1 @@
-error_elif_call_effect.nifty:14: cannot prove 'g' is not zero here; guard the division with 'if g != 0:'
+error_elif_call_effect.nifty:14:15: cannot prove 'g' is not zero here; guard the division with 'if g != 0:'

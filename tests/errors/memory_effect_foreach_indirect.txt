@@ -1,1 +1,1 @@
-memory_effect_foreach_indirect.nifty:7: cannot modify 'values' while iterating it
+memory_effect_foreach_indirect.nifty:7:3: cannot modify 'values' while iterating it

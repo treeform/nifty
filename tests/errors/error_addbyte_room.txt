@@ -1,1 +1,1 @@
-error_addbyte_room.nifty:4: cannot prove 's' has room for one more byte (length is up to 4 of 4); test .len first
+error_addbyte_room.nifty:4:5: cannot prove 's' has room for one more byte (length is up to 4 of 4); test .len first

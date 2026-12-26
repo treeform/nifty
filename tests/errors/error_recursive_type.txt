@@ -1,1 +1,1 @@
-error_recursive_type.nifty:1: recursive type requires a growable seq indirection
+error_recursive_type.nifty:1:8: recursive type requires a growable seq indirection

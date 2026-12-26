@@ -1,1 +1,1 @@
-error_constructor_unknown_field.nifty:4: unknown constructor field 'y' for Point
+error_constructor_unknown_field.nifty:4:24: unknown constructor field 'y' for Point

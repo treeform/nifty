@@ -1,1 +1,1 @@
-error_opt_init_unproven.nifty:4: cannot use 'a' before proving it has a value; test with '.ok' first (or use .or(fallback))
+error_opt_init_unproven.nifty:4:8: cannot use 'a' before proving it has a value; test with '.ok' first (or use .or(fallback))

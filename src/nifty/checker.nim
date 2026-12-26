@@ -12,7 +12,7 @@
 ## parameters require an exclusive borrow before facts can attach.
 
 import std/[algorithm, strutils, tables, sets]
-import common, lexer, types, parser, semantics, progress, assignmentupdates
+import common, diagnostics, lexer, types, parser, semantics, progress, assignmentupdates
 
 type
   Fact = object
@@ -237,7 +237,7 @@ proc coerceOpt(c: var Ctx, e: Expr, target: Typ): bool =
     return true
   if e.typ != nil and not e.typ.opt and typeEq(e.typ, deOpt(target)):
     if e.typ.kind == IntType and not exprFact(e).fits(deOpt(target)):
-      err(e.line, "cannot prove value (" & rangeStr(exprFact(e)) &
+      err(e.sourceStart, "cannot prove value (" & rangeStr(exprFact(e)) &
         ") fits " & $deOpt(target) & "; guard or clamp first")
     e.wrapOpt = true
     e.wrapSource = e.typ
@@ -249,7 +249,7 @@ proc coerceStrLit(c: Ctx, e: Expr, target: Typ): bool =
   ## A string literal fits a string[N] destination if its bytes fit.
   if target != nil and target.kind == StringType and e != nil and e.kind == StrExpr:
     if not target.dynamic and e.sval.len > target.len:
-      err(e.line, "string literal (" & $e.sval.len & " bytes) does not fit " &
+      err(e.sourceStart, "string literal (" & $e.sval.len & " bytes) does not fit " &
         $target)
     if target.opt:
       e.wrapOpt = true
@@ -415,7 +415,7 @@ proc validateOwnedType(t: Typ, line: int) =
     if t.kind in {QueueType, ChannelType, DenseMapType, SparseMapType} and
         hasOwned(t):
       err(line, "owning strings and seqs cannot be stored in queues, channels, " &
-        "or maps; pass caller-owned storage instead")
+        "or tables; pass caller-owned storage instead")
     if (t.elem != nil and t.elem.kind == CStringType) or
         (t.val != nil and t.val.kind == CStringType):
       err(line, "cstring cannot be stored inside a container; keep a scoped local")
@@ -1857,7 +1857,7 @@ proc dispatchKey(t: Typ): string =
   of SeqType: "a seq"
   of QueueType: "a queue"
   of SetType: "a set"
-  of DenseMapType, SparseMapType: "a map"
+  of DenseMapType, SparseMapType: "a table"
   of ObjectType, UnionType, OpaqueType:
     if t.genericName != "": t.genericName else: t.name
   of TypeVarType: "$T"
@@ -2225,7 +2225,7 @@ proc checkCopyRange(e: Expr, target: Typ) =
   ## Copied payloads must preserve ranges; plain ints use flow facts instead.
   if (target.opt or target.kind != IntType) and
       not typeRangeFits(e.typ, target):
-    err(e.line, "cannot copy: ranges of " & $e.typ &
+    err(e.sourceStart, "cannot copy: ranges of " & $e.typ &
       " do not fit " & $target)
 
 proc zeroOk(t: Typ): bool =
@@ -2501,7 +2501,7 @@ proc checkArrayLit(c: var Ctx, e: Expr, target: Typ): Typ =
   for i, child in e.kids:
     if child.kind == NoneExpr:
       if not elemT.opt:
-        err(child.line, "none needs an optional element type")
+        err(child.sourceStart, "none needs an optional element type")
       child.typ = elemT
     elif child.kind == ArrayExpr and elemT.kind == ArrayType:
       discard c.checkArrayLit(child, elemT)
@@ -2512,17 +2512,17 @@ proc checkArrayLit(c: var Ctx, e: Expr, target: Typ): Typ =
           coerceFloatLit(child, elemT):
         actual = elemT
       if not typeEq(actual, elemT):
-        err(child.line, "array element " & $i & " expects " & $elemT &
+        err(child.sourceStart, "array element " & $i & " expects " & $elemT &
           ", got " & $actual)
       if elemT.kind == IntType and not elemT.opt and
           not exprFact(child).fits(elemT):
-        err(child.line, "cannot prove array element (" &
+        err(child.sourceStart, "cannot prove array element (" &
           rangeStr(exprFact(child)) & ") fits " & $elemT &
           "; guard or clamp first")
       checkCopyRange(child, elemT)
       if hasOwned(elemT):
         if not freshOwnedValue(child):
-          err(child.line, "cannot copy owning element into array literal")
+          err(child.sourceStart, "cannot copy owning element into array literal")
         markConsumedOwner(child)
   e.typ = target
   target
@@ -2628,21 +2628,21 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
           coerceFloatLit(e.kids[i], field.typ):
         actual = field.typ
       if not typeEq(actual, field.typ):
-        err(e.line, "field '" & field.name & "' expects " & $field.typ)
+        err(e.kids[i].sourceStart, "field '" & field.name & "' expects " & $field.typ)
       if field.typ.kind == IntType and
           not exprFact(e.kids[i]).fits(field.typ):
-        err(e.line, "cannot prove constructor value fits field '" & field.name & "'")
+        err(e.kids[i].sourceStart, "cannot prove constructor value fits field '" & field.name & "'")
       checkCopyRange(e.kids[i], field.typ)
       if hasOwned(field.typ):
         if not freshOwnedValue(e.kids[i]):
-          err(e.line, "cannot copy owning field '" & field.name & "'")
+          err(e.kids[i].sourceStart, "cannot copy owning field '" & field.name & "'")
         markConsumedOwner(e.kids[i])
   of ArrayExpr:
     if e.kids.len == 0:
       err(e.line, "array literal cannot be empty")
     for child in e.kids:
       if child.kind == NoneExpr:
-        err(child.line, "none needs an explicit array element type")
+        err(child.sourceStart, "none needs an explicit array element type")
       discard c.expectVal(child)
     var elemT = e.kids[0].typ
     if elemT.kind == IntType and not elemT.opt:
@@ -2667,7 +2667,7 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
       var maxLen = 1
       for child in e.kids:
         if child.typ.kind != StringLitType:
-          err(child.line, "array literal elements must have the same type")
+          err(child.sourceStart, "array literal elements must have the same type")
         if child.sval.len > maxLen:
           maxLen = child.sval.len
       elemT = Typ(kind: StringType, len: int64(maxLen))
@@ -2687,7 +2687,7 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
       if hasOwned(elemT):
         for child in e.kids:
           if not freshOwnedValue(child):
-            err(child.line, "cannot copy owning element into array literal")
+            err(child.sourceStart, "cannot copy owning element into array literal")
           markConsumedOwner(child)
     e.typ = Typ(kind: ArrayType, len: int64(e.kids.len), elem: elemT)
   of IfExpr:
@@ -2966,13 +2966,13 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
           let word = if e.sval == "/": "division" else: "modulo"
           if not (bf.notZero or bf.lo > 0 or bf.hi < 0):
             if bf.lo == 0 and bf.hi == 0:
-              err(e.line, word & " by zero")
+              err(e.kids[1].sourceStart, word & " by zero")
             elif d.kind == IdentExpr and c.factName(d) != "":
-              err(e.line, "cannot prove '" & d.sval &
+              err(e.kids[1].sourceStart, "cannot prove '" & d.sval &
                 "' is not zero here; guard the division with 'if " & d.sval &
                 " != 0:'")
             else:
-              err(e.line, "cannot prove the divisor is not zero; put it in a " &
+              err(e.kids[1].sourceStart, "cannot prove the divisor is not zero; put it in a " &
                 "local first and guard with 'if x != 0:'")
           if af.lo == IntLow and bf.lo <= -1 and bf.hi >= -1:
             err(e.line, "cannot prove '" & e.sval & "' does not overflow: " &
@@ -3011,7 +3011,7 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
           e.setFact Fact(lo: 0, hi: hi)
         of "shr":
           if bf.hi > 63:
-            err(e.line, "cannot prove 'shr' shift amount (" & rangeStr(bf) &
+            err(e.kids[1].sourceStart, "cannot prove 'shr' shift amount (" & rangeStr(bf) &
               ") fits 0 .. 63; narrow or guard first")
           let lo = af.lo shr bf.hi
           let hi = af.hi shr bf.lo
@@ -3021,7 +3021,7 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
             err(e.line, "cannot prove 'shl' does not overflow: " & rangeStr(af) &
               " shl " & rangeStr(bf) & "; narrow the ranges or guard first")
           if bf.hi > 63:
-            err(e.line, "cannot prove 'shl' shift amount (" & rangeStr(bf) &
+            err(e.kids[1].sourceStart, "cannot prove 'shl' shift amount (" & rangeStr(bf) &
               ") fits 0 .. 62; narrow or guard first")
           if af.hi > 0 and af.hi > (IntHigh shr bf.hi):
             err(e.line, "cannot prove 'shl' does not overflow: " & rangeStr(af) &
@@ -3075,28 +3075,28 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
         kt = base.elem
       if (base.kind == DenseMapType and kt.kind != IntType) or
           (base.kind == SparseMapType and not typeEq(kt, base.elem)):
-        err(e.kids[1].line, "map key must be " & $base.elem & ", got " & $kt)
+        err(e.kids[1].line, "table key must be " & $base.elem & ", got " & $kt)
       let key = c.mapFactKey(e.kids[0], e.kids[1])
       if key == "" or key notin c.facts:
-        err(e.line, "cannot prove the key is present; test with 'if " &
+        err(e.kids[1].sourceStart, "cannot prove the key is present; test with 'if " &
           (if e.kids[0].kind == IdentExpr: e.kids[0].sval else: "m") &
           ".contains(k):' first, or use .get(k, fallback)")
       e.typ = base.val
       e.setFact typeFact(base.val)
       return e.typ
     if base.kind notin {ArrayType, SeqType, StringType}:
-      err(e.line, "'[]' needs an array, seq, string, or map, got " & $base)
+      err(e.line, "'[]' needs an array, seq, string, or table, got " & $base)
     if c.expectVal(e.kids[1]).kind != IntType:
-      err(e.line, "index must be an int")
+      err(e.kids[1].sourceStart, "index must be an int")
     c.rejectOwnerEffects(e.kids[0], e.kids[1])
     let f = exprFact(e.kids[1])
     if (not base.dynamic and f.lo > base.len - 1) or f.hi < 0:
-      err(e.line, "index " & rangeStr(f) & " is always out of bounds for " &
+      err(e.kids[1].sourceStart, "index " & rangeStr(f) & " is always out of bounds for " &
         $base)
     if base.kind == ArrayType:
       # The index proof: the index interval must fit inside 0 ..< len.
       if f.lo < 0 or f.hi > base.len - 1:
-        err(e.line, "cannot prove index is inside 0 ..< " & $base.len &
+        err(e.kids[1].sourceStart, "cannot prove index is inside 0 ..< " & $base.len &
           " (index is " & rangeStr(f) & "); test it first")
       e.typ = base.elem
     else:
@@ -3107,7 +3107,7 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
         lf = c.facts.getOrDefault(path & ".len", lf)
       if f.lo < 0 or (f.hi > lf.lo - 1 and
           not c.hasIndexFact(e.kids[0], e.kids[1])):
-        err(e.line, "cannot prove index is below the length (index is " &
+        err(e.kids[1].sourceStart, "cannot prove index is below the length (index is " &
           rangeStr(f) & ", length is at least " & $lf.lo &
           "); test .len first")
       e.typ = if base.kind == SeqType: base.elem else: intType(0, 255)
@@ -3801,14 +3801,14 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
           kt = bt.elem
         if dense:
           if kt.kind != IntType:
-            err(e.kids[1].line, "map key must be an int")
+            err(e.kids[1].line, "table key must be an int")
           if not exprFact(e.kids[1]).fits(bt.elem):
             err(e.kids[1].line, "cannot prove key (" &
               rangeStr(exprFact(e.kids[1])) & ") is inside " & $bt.elem &
               "; guard or clamp first")
         else:
           if not typeEq(kt, bt.elem):
-            err(e.kids[1].line, "map key must be " & $bt.elem & ", got " & $kt)
+            err(e.kids[1].line, "table key must be " & $bt.elem & ", got " & $kt)
           if bt.elem.kind == IntType and
               not exprFact(e.kids[1]).fits(bt.elem):
             err(e.kids[1].line, "cannot prove key fits " & $bt.elem)
@@ -3827,7 +3827,7 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
           elif coerceFloatLit(e.kids[2], bt.val):
             vt = bt.val
         if not typeEq(vt, bt.val):
-          err(e.kids[2].line, "map value must be " & $bt.val & ", got " & $vt)
+          err(e.kids[2].line, "table value must be " & $bt.val & ", got " & $vt)
         if bt.val.kind == IntType and not exprFact(e.kids[2]).fits(bt.val):
           err(e.kids[2].line, "cannot prove value (" &
             rangeStr(exprFact(e.kids[2])) & ") fits " & $bt.val)
@@ -3851,7 +3851,7 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
           kt = bt.elem
         if (dense and kt.kind != IntType) or
             (not dense and not typeEq(kt, bt.elem)):
-          err(e.kids[1].line, "map key must be " & $bt.elem & ", got " & $kt)
+          err(e.kids[1].line, "table key must be " & $bt.elem & ", got " & $kt)
         var ft: Typ = nil
         if e.kids[2].kind == NoneExpr:
           if not bt.val.opt:
@@ -3877,13 +3877,13 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
         if nArgs != 1:
           err(e.line, "contains takes one argument")
         if e.kids[0].kind notin {IdentExpr, FieldExpr, IndexExpr}:
-          err(e.line, "put the map in a variable first")
+          err(e.line, "put the table in a variable first")
         var kt = c.expectVal(e.kids[1])
         if not dense and c.coerceStrLit(e.kids[1], bt.elem):
           kt = bt.elem
         if (dense and kt.kind != IntType) or
             (not dense and not typeEq(kt, bt.elem)):
-          err(e.kids[1].line, "map key must be " & $bt.elem & ", got " & $kt)
+          err(e.kids[1].line, "table key must be " & $bt.elem & ", got " & $kt)
         e.typ = Typ(kind: BoolType)
       of "remove":
         if nArgs != 1:
@@ -3893,7 +3893,7 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
           kt = bt.elem
         if (dense and kt.kind != IntType) or
             (not dense and not typeEq(kt, bt.elem)):
-          err(e.kids[1].line, "map key must be " & $bt.elem & ", got " & $kt)
+          err(e.kids[1].line, "table key must be " & $bt.elem & ", got " & $kt)
         if key != "":
           c.facts[key] = Fact(lo: max(lf.lo - 1, 0'i64), hi: lf.hi)
         # Any containment could be gone now.
@@ -3920,7 +3920,7 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
         err(e.line, $bt & " has no method '" & e.sval & "'")
     else:
       err(e.line, "'." & e.sval &
-        "()' needs a seq, string, set, queue, or map, got " & $bt)
+        "()' needs a seq, string, set, queue, or table, got " & $bt)
   of CallExpr:
     let bigOk = c.allowBigRet
     c.allowBigRet = false # arguments are not store targets
@@ -3994,14 +3994,14 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
         let arg = e.kids[idx]
         if arg.kind == IndexExpr and arg.kids[0].typ != nil and
             arg.kids[0].typ.kind in {DenseMapType, SparseMapType}:
-          err(arg.line, "cannot swap map entries directly")
+          err(arg.sourceStart, "cannot swap table entries directly")
         if arg.pathHasProperty:
-          err(arg.line, "cannot swap a read-only property")
+          err(arg.sourceStart, "cannot swap a read-only property")
         let root = arg.rootIdent
         if root.kind != IdentExpr or not root.mut:
-          err(arg.line, "cannot swap immutable '" & root.sval & "'; declare it with var")
+          err(arg.sourceStart, "cannot swap immutable '" & root.sval & "'; declare it with var")
         if c.cur.kind == FuncRoutine and root.symKind != LocalSym:
-          err(arg.line, "func cannot mutate '" & root.sval & "' via swap")
+          err(arg.sourceStart, "func cannot mutate '" & root.sval & "' via swap")
         c.markModified(root.sval)
       if t0.kind in {LockType, ChannelType}:
         err(e.line, "cannot swap a " & $t0)
@@ -4127,12 +4127,12 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
       var at: Typ = arg.typ
       if arg.kind == NoneExpr:
         if not pt.typ.opt:
-          err(arg.line, "none needs an optional parameter")
+          err(arg.sourceStart, "none needs an optional parameter")
         arg.typ = pt.typ
         at = pt.typ
       elif pt.typ.kind == CStringType and not pt.typ.opt and arg.kind == StrExpr:
         if '\0' in arg.sval:
-          err(arg.line, "cstring literal cannot contain an embedded NUL byte")
+          err(arg.sourceStart, "cstring literal cannot contain an embedded NUL byte")
         arg.typ = pt.typ
         at = pt.typ
       else:
@@ -4150,37 +4150,37 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
           typeRangeFits(at.elem, pt.typ.elem)))
       arg.borrowedView = borrowedView
       if not typeEq(at, pt.typ) and not borrowedView:
-        err(arg.line, "argument " & $(i + 1) & " of '" & name & "': expected " &
+        err(arg.sourceStart, "argument " & $(i + 1) & " of '" & name & "': expected " &
           $pt.typ & ", got " & $at)
       if pt.isVar:
         if arg.kind notin {IdentExpr, IndexExpr, FieldExpr, UnionProjectExpr}:
-          err(arg.line, "argument for var parameter '" & pt.name &
+          err(arg.sourceStart, "argument for var parameter '" & pt.name &
             "' must be a variable")
         if pathHasMapIndex(arg):
-          err(arg.line, "a map element cannot be passed as var; copy it " &
+          err(arg.sourceStart, "a table element cannot be passed as var; copy it " &
             "out, change it, and put it back")
         if pathHasProperty(arg):
-          err(arg.line, "container properties are read-only; " &
+          err(arg.sourceStart, "container properties are read-only; " &
             "use container methods")
         let root = arg.rootIdent
         if root.kind == IdentExpr:
           c.markModified(root.sval)
         if root.kind != IdentExpr or not root.mut:
-          err(arg.line, "argument for var parameter '" & pt.name &
+          err(arg.sourceStart, "argument for var parameter '" & pt.name &
             "' must be mutable")
         if not typeRangeEq(at, pt.typ):
-          err(arg.line, "argument for var parameter '" & pt.name &
+          err(arg.sourceStart, "argument for var parameter '" & pt.name &
             "' must have exactly the range " & $pt.typ & " (got " & $at & ")")
         if name in c.routineAccess:
           if root.symKind == GlobalSym and root.sval in c.routineAccess[name]:
-            err(arg.line, "cannot pass global '" & root.sval &
+            err(arg.sourceStart, "cannot pass global '" & root.sval &
               "' as a var argument to '" & name & "': it also accesses '" &
               root.sval & "' directly, and writes through the parameter " &
               "would make its facts lie (aliasing)")
           if root.symKind == ParamSym and root.isVarParam:
             for gname in c.routineAccess[name]:
               if gname in c.globals and typeEq(c.globals[gname], root.typ):
-                err(arg.line, "cannot forward var parameter '" & root.sval &
+                err(arg.sourceStart, "cannot forward var parameter '" & root.sval &
                   "' to '" & name & "': it accesses global '" & gname &
                   "' of the same type, which '" & root.sval &
                   "' might alias")
@@ -4192,15 +4192,15 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
       else:
         if pt.typ.opt and at != nil and at.opt and
             not typeRangeFits(at, pt.typ):
-          err(arg.line, "argument " & $(i + 1) & " of '" & name & "': " &
+          err(arg.sourceStart, "argument " & $(i + 1) & " of '" & name & "': " &
             $at & " does not fit " & $pt.typ)
         if pt.typ.kind == IntType and not pt.typ.opt:
           if not exprFact(arg).fits(pt.typ):
-            err(arg.line, "cannot prove argument " & $(i + 1) & " of '" &
+            err(arg.sourceStart, "cannot prove argument " & $(i + 1) & " of '" &
               name & "' (" & rangeStr(exprFact(arg)) & ") fits parameter '" &
               pt.name & "' (" & $pt.typ & "); guard or clamp first")
         elif not borrowedView and not typeRangeFits(at, pt.typ):
-          err(arg.line, "argument " & $(i + 1) & " of '" & name &
+          err(arg.sourceStart, "argument " & $(i + 1) & " of '" & name &
             "': element ranges of " & $at & " do not fit " & $pt.typ)
     for i, arg in e.kids:
       let parameter = r.params[i]
@@ -4298,7 +4298,7 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
     var initFact = Fact(lo: 0, hi: 0, notZero: false)
     if s.init != nil and s.init.kind == NoneExpr:
       if t == nil or not t.opt:
-        err(s.line, "none needs an optional destination " &
+        err(s.init.line, "none needs an optional destination " &
           "(e.g. var x: int? = none)")
       s.init.typ = t
     elif s.init != nil and s.init.kind == ArrayExpr and t != nil and
@@ -4317,19 +4317,19 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
       elif coerceFloatLit(s.init, t):
         it = t
       elif it.kind == StringLitType:
-        err(s.line, "string literals need a string[N] destination " &
+        err(s.init.sourceStart, "string literals need a string[N] destination " &
           "(e.g. var s: string[20] = \"hi\")")
       if t == nil:
         t = it
       elif not typeEq(t, it):
-        err(s.line, "type mismatch: declared " & $t & ", initializer is " & $it)
+        err(s.init.sourceStart, "type mismatch: declared " & $t & ", initializer is " & $it)
       if t.kind in {ArrayType, SeqType, QueueType, DenseMapType,
           SparseMapType} and not typeRangeFits(it, t):
-        err(s.line, "cannot copy: element ranges of " & $it &
+        err(s.init.sourceStart, "cannot copy: element ranges of " & $it &
           " do not fit " & $t)
       initFact = exprFact(s.init)
       if t.kind == IntType and not initFact.fits(t):
-        err(s.line, "cannot prove initializer (" & rangeStr(initFact) &
+        err(s.init.sourceStart, "cannot prove initializer (" & rangeStr(initFact) &
           ") fits '" & s.name & "' (" & $t & "); guard or clamp first")
       checkCopyRange(s.init, t)
     else:
@@ -4346,7 +4346,7 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
     validateOwnedType(t, s.line)
     if hasOwned(t) and s.init != nil:
       if not freshOwnedValue(s.init):
-        err(s.line, "owning strings and seqs cannot be copied or initialized " &
+        err(s.init.sourceStart, "owning strings and seqs cannot be copied or initialized " &
           "from a value; declare empty storage and use copyFrom")
       markConsumedOwner(s.init)
     if t.kind == UnionType and (not t.opt or
@@ -4406,7 +4406,7 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
         # (update) or room (insert). Either way the key is present after.
         let mapRoot = s.lhs.kids[0].rootIdent
         if s.lhs.kids[0].kind notin {IdentExpr, FieldExpr} or mapRoot.kind != IdentExpr:
-          err(s.lhs.line, "write a map through a variable or field path")
+          err(s.lhs.line, "write a table through a variable or field path")
         if not mapRoot.mut:
           err(s.lhs.line, "cannot mutate immutable '" & mapRoot.sval & "'")
         var kt = c.expectVal(s.lhs.kids[1])
@@ -4414,14 +4414,14 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
           kt = bt.elem
         if bt.kind == DenseMapType:
           if kt.kind != IntType:
-            err(s.lhs.kids[1].line, "map key must be an int")
+            err(s.lhs.kids[1].line, "table key must be an int")
           if not exprFact(s.lhs.kids[1]).fits(bt.elem):
             err(s.lhs.kids[1].line, "cannot prove key (" &
               rangeStr(exprFact(s.lhs.kids[1])) & ") is inside " &
               $bt.elem & "; guard or clamp first")
         else:
           if not typeEq(kt, bt.elem):
-            err(s.lhs.kids[1].line, "map key must be " & $bt.elem &
+            err(s.lhs.kids[1].line, "table key must be " & $bt.elem &
               ", got " & $kt)
           if bt.elem.kind == IntType and
               not exprFact(s.lhs.kids[1]).fits(bt.elem):
@@ -4429,7 +4429,7 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
         var vt: Typ = nil
         if s.rhs.kind == NoneExpr:
           if not bt.val.opt:
-            err(s.line, "none needs an optional destination")
+            err(s.rhs.line, "none needs an optional destination")
           s.rhs.typ = bt.val
           vt = bt.val
         else:
@@ -4441,9 +4441,9 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
           elif coerceFloatLit(s.rhs, bt.val):
             vt = bt.val
         if not typeEq(vt, bt.val):
-          err(s.line, "map value must be " & $bt.val & ", got " & $vt)
+          err(s.rhs.sourceStart, "table value must be " & $bt.val & ", got " & $vt)
         if bt.val.kind == IntType and not exprFact(s.rhs).fits(bt.val):
-          err(s.line, "cannot prove value (" & rangeStr(exprFact(s.rhs)) &
+          err(s.rhs.sourceStart, "cannot prove value (" & rangeStr(exprFact(s.rhs)) &
             ") fits " & $bt.val)
         checkCopyRange(s.rhs, bt.val)
         let mname = s.lhs.kids[0].sval
@@ -4459,7 +4459,7 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
           lf = c.curFact(lkey)
         if bt.kind == SparseMapType:
           if not ((pk != "" and pk in c.facts) or lf.hi < bt.len):
-            err(s.line, "cannot prove this write fits: prove '" & mname &
+            err(s.lhs.sourceStart, "cannot prove this write fits: prove '" & mname &
               ".contains(k)' (update) or '" & mname & ".len < " & $bt.len &
               "' (insert) first, or use put (returns false when full)")
         if lkey != "":
@@ -4478,7 +4478,7 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
         else: optOf(s.lhs.typ)
     let lt = s.lhs.typ
     if pathHasProperty(s.lhs):
-      err(s.line, "container properties are read-only; use container methods")
+      err(s.lhs.line, "container properties are read-only; use container methods")
     # A fresh constructor replaces storage after the old owner is dropped.
     # Descriptor copies still require an explicit copyFrom operation.
 
@@ -4501,7 +4501,7 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
     var rt: Typ = nil
     if s.rhs.kind == NoneExpr:
       if lt == nil or not lt.opt:
-        err(s.line, "none needs an optional destination")
+        err(s.rhs.line, "none needs an optional destination")
       s.rhs.typ = lt
       rt = lt
     elif s.rhs.kind == ArrayExpr and lt != nil and lt.kind == ArrayType:
@@ -4524,33 +4524,33 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
       let callee = s.rhs.sval
       if callee in c.routineAccess:
         if root.symKind == GlobalSym and root.sval in c.routineAccess[callee]:
-          err(s.line, "cannot assign '" & callee & "(...)' straight into " &
+          err(s.rhs.sourceStart, "cannot assign '" & callee & "(...)' straight into " &
             "global '" & root.sval & "': '" & callee & "' also accesses '" &
             root.sval & "'; store to a local first")
         if root.symKind == ParamSym and root.isVarParam:
           for gname in c.routineAccess[callee]:
             if gname in c.globals and typeEq(c.globals[gname], root.typ):
-              err(s.line, "cannot assign '" & callee & "(...)' straight " &
+              err(s.rhs.sourceStart, "cannot assign '" & callee & "(...)' straight " &
                 "into var parameter '" & root.sval & "': '" & callee &
                 "' accesses global '" & gname & "' of the same type, " &
                 "which '" & root.sval & "' might alias; store to a local first")
     if hasOwned(lt):
       if not freshOwnedValue(s.rhs):
-        err(s.line, "owning strings and seqs cannot be assigned; use copyFrom")
+        err(s.rhs.sourceStart, "owning strings and seqs cannot be assigned; use copyFrom")
       markConsumedOwner(s.rhs)
     if not typeEq(lt, rt):
-      err(s.line, "type mismatch: cannot assign " & $rt & " to " & $lt)
+      err(s.rhs.sourceStart, "type mismatch: cannot assign " & $rt & " to " & $lt)
     if lt.kind in {ArrayType, SeqType, QueueType, DenseMapType,
         SparseMapType} and not typeRangeFits(rt, lt):
-      err(s.line, "cannot copy: element ranges of " & $rt &
+      err(s.rhs.sourceStart, "cannot copy: element ranges of " & $rt &
         " do not fit " & $lt)
     if lt.opt and rt != nil and rt.opt and not typeRangeFits(rt, lt):
-      err(s.line, "cannot assign: " & $rt & " does not fit " & $lt)
+      err(s.rhs.sourceStart, "cannot assign: " & $rt & " does not fit " & $lt)
     # The store proof: the value must fit the declared range invariant.
     if lt.kind == IntType:
       let rf = exprFact(s.rhs)
       if not rf.fits(lt):
-        err(s.line, "cannot prove value (" & rangeStr(rf) & ") fits " & $lt &
+        err(s.rhs.sourceStart, "cannot prove value (" & rangeStr(rf) & ") fits " & $lt &
           "; guard or clamp first")
     c.markModified(root.sval)
     if s.lhs.kind == IdentExpr:
@@ -4695,7 +4695,7 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
     rejectOpt(loT, s.lo)
     rejectOpt(hiT, s.hi)
     if loT.kind != IntType or hiT.kind != IntType:
-      err(s.line, "for loop bounds must be ints")
+      err((if loT.kind != IntType: s.lo else: s.hi).sourceStart, "for loop bounds must be ints")
     if c.isDeclared(s.name):
       err(s.line, "'" & s.name & "' is already declared (shadowing is not allowed)")
     let lof = exprFact(s.lo)
@@ -4703,11 +4703,11 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
     var iHi = hif.hi
     if s.descending:
       if lof.lo == IntLow:
-        err(s.line, "cannot prove the descending loop bound stays above " &
+        err(s.lo.sourceStart, "cannot prove the descending loop bound stays above " &
           "int64.min; use a ranged lower bound")
     elif s.inclusive:
       if iHi == IntHigh:
-        err(s.line, "cannot prove the inclusive loop bound stays below " &
+        err(s.hi.sourceStart, "cannot prove the inclusive loop bound stays below " &
           "int64.max; use ..< or a ranged bound")
     else:
       iHi = satSub(iHi, 1).v
@@ -4809,15 +4809,15 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
   of ForEachStmt:
     let t = c.expectVal(s.value)
     if t.kind notin {ArrayType, SeqType, StringType, SetType, QueueType, DenseMapType, SparseMapType}:
-      err(s.line, "for-in needs an array, seq, string, set, queue, or map to " &
+      err(s.value.sourceStart, "for-in needs an array, seq, string, set, queue, or table to " &
         "iterate, got " & $t)
     if s.name2.len > 0 and t.kind notin {DenseMapType, SparseMapType}:
-      err(s.line, "only maps iterate with two variables (for k, v in m:)")
+      err(s.line, "only tables iterate with two variables (for k, v in m:)")
     let root = s.value.rootIdent
     if root.kind != IdentExpr:
-      err(s.line, "iterate a container through a variable path")
+      err(s.value.sourceStart, "iterate a container through a variable path")
     if pathHasMapIndex(s.value):
-      err(s.line, "a map element cannot be iterated in place; copy it out")
+      err(s.value.sourceStart, "a table element cannot be iterated in place; copy it out")
     if c.isDeclared(s.name):
       err(s.line, "'" & s.name & "' is already declared (shadowing is not allowed)")
     var assigned: HashSet[string]
@@ -4987,14 +4987,14 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
       err(s.line, "threads do not return; let the body end instead")
     if c.cur.ret.isNil:
       if s.value != nil:
-        err(s.line, "'" & c.cur.name & "' has no return type")
+        err(s.value.sourceStart, "'" & c.cur.name & "' has no return type")
     else:
       if s.value == nil:
         err(s.line, "return needs a value of type " & $c.cur.ret)
       var t: Typ = nil
       if s.value.kind == NoneExpr:
         if not c.cur.ret.opt:
-          err(s.line, "none needs an optional return type")
+          err(s.value.sourceStart, "none needs an optional return type")
         s.value.typ = c.cur.ret
         t = c.cur.ret
       elif s.value.kind == ArrayExpr and c.cur.ret.kind == ArrayType:
@@ -5014,11 +5014,11 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
         elif coerceFloatLit(s.value, c.cur.ret):
           t = c.cur.ret
       if not typeEq(t, c.cur.ret):
-        err(s.line, "return type mismatch: got " & $t & ", expected " & $c.cur.ret)
+        err(s.value.sourceStart, "return type mismatch: got " & $t & ", expected " & $c.cur.ret)
       if c.cur.ret.kind == IntType:
         let rf = exprFact(s.value)
         if not rf.fits(c.cur.ret):
-          err(s.line, "cannot prove return value (" & rangeStr(rf) &
+          err(s.value.sourceStart, "cannot prove return value (" & rangeStr(rf) &
             ") fits " & $c.cur.ret & "; guard or clamp first")
       checkCopyRange(s.value, c.cur.ret)
       if hasOwned(c.cur.ret):
@@ -5030,24 +5030,24 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
           if target.kind == IdentExpr:
             case target.symKind
             of ParamSym:
-              err(s.line, "borrowed parameter '" & target.sval &
+              err(s.value.sourceStart, "borrowed parameter '" & target.sval &
                 "' cannot be returned")
             of GlobalSym:
-              err(s.line, "global owner '" & target.sval &
+              err(s.value.sourceStart, "global owner '" & target.sval &
                 "' cannot be moved or returned")
             else:
-              err(s.line, "borrowed value '" & target.sval &
+              err(s.value.sourceStart, "borrowed value '" & target.sval &
                 "' cannot be returned")
           if target.kind == StrExpr:
-            err(s.line, "cannot return a string literal as an owning string; " &
+            err(s.value.sourceStart, "cannot return a string literal as an owning string; " &
               "allocate into a local string first")
           if target.kind in {FieldExpr, IndexExpr}:
             let root = target.rootIdent
             let owner = if root.kind == IdentExpr: "'" & root.sval & "'"
               else: "an owner"
-            err(s.line, "cannot move a field or element out of " & owner &
+            err(s.value.sourceStart, "cannot move a field or element out of " & owner &
               "; return the whole owner or copy with copyFrom")
-          err(s.line, "cannot copy owning value on return; " &
+          err(s.value.sourceStart, "cannot copy owning value on return; " &
             "return a local owner or fresh value")
         markConsumedOwner(s.value)
   of BreakStmt:
@@ -5193,12 +5193,12 @@ proc narrowTarget(u: Stmt, name: string): string =
   of BlockStmt:
     if u.syntheticBlock: return ""
     "'" & name & "' is only used inside the block at line " &
-      $(u.line mod fileLineBase) & "; declare it inside the block"
+      $u.line.lineNumber & "; declare it inside the block"
   of WithStmt:
     if u.name == name or containsIdent(u.lhs, name):
       return ""
     "'" & name & "' is only used inside the with block at line " &
-      $(u.line mod fileLineBase) & "; declare it there"
+      $u.line.lineNumber & "; declare it there"
   of IfStmt:
     var inBranches = 0
     for br in u.elifs:
@@ -5219,7 +5219,7 @@ proc narrowTarget(u: Stmt, name: string): string =
     if inBranches != 1:
       return ""
     "'" & name & "' is only used inside one branch of the if at line " &
-      $(u.line mod fileLineBase) & "; declare it in that branch"
+      $u.line.lineNumber & "; declare it in that branch"
   of WhileStmt, ForStmt, ForEachStmt, LoopStmt:
     for e in [u.cond, u.lo, u.hi, u.value]:
       if containsIdent(e, name):
@@ -5228,7 +5228,7 @@ proc narrowTarget(u: Stmt, name: string): string =
     if mayReadFirst(u.body, name, w):
       return "" # carries a value across iterations; must stay outside
     "'" & name & "' is only used inside the loop at line " &
-      $(u.line mod fileLineBase) & " and never carries a value across " &
+      $u.line.lineNumber & " and never carries a value across " &
       "iterations; declare it inside the loop"
   else:
     ""
@@ -5284,16 +5284,17 @@ proc checkRoutine(c: var Ctx, r: Routine) =
     discard
   var paramScope = initTable[string, Sym]()
   for pm in r.params:
-    validateOwnedType(pm.typ, r.line)
+    let place = if pm.line > 0: pm.line else: r.line
+    validateOwnedType(pm.typ, place)
     if pm.typ.kind in {LockType, ChannelType}:
-      err(r.line, "a " & (if pm.typ.kind == LockType: "Lock" else: "channel") &
+      err(place, "a " & (if pm.typ.kind == LockType: "Lock" else: "channel") &
         " cannot be a parameter; name the global directly")
     if pm.isVar and r.kind == FuncRoutine:
-      err(r.line, "func parameters are read-only; var parameters are not allowed")
+      err(place, "func parameters are read-only; var parameters are not allowed")
     if pm.name in paramScope or pm.name in c.usedNames:
-      err(r.line, "duplicate or shadowing parameter name: '" & pm.name & "'")
+      err(place, "duplicate or shadowing parameter name: '" & pm.name & "'")
     if pm.isVar:
-      c.varDecls[pm.name] = r.line
+      c.varDecls[pm.name] = place
     paramScope[pm.name] = Sym(kind: ParamSym, typ: pm.typ,
       mutable: pm.isVar, isVarParam: pm.isVar)
   c.scopes = @[paramScope, initTable[string, Sym]()]
@@ -5586,6 +5587,7 @@ proc instantiate(c: var Ctx, e: Expr, ats: seq[Typ]): string =
   var mangled = gname & "__" & parts.join("_")
   while mangled in c.usedNames or mangled in c.allRoutines:
     mangled.add "_"
+  symbolNames[mangled] = symbolNames.getOrDefault(gname, gname) # For messages.
   # Only substituted type tokens see these fresh aliases. An undefined type
   # written in the generic body must never bind to a caller's declaration.
   if c.instCache.len >= MaxInstances:
@@ -5706,8 +5708,8 @@ proc instantiate(c: var Ctx, e: Expr, ats: seq[Typ]): string =
     c.scanNoGlobals(gname, inst.body)
     c.checkRoutine(inst)
   except NiftyError as ex:
-    ex.msg.add "\n  while instantiating '" & gname & "' with " &
-      binds.join(", ") & " at " & locOf(e.line)
+    ex.addNote("  while instantiating '" & gname & "' with " &
+      binds.join(", ") & " at " & locOf(e.line))
     raise ex
   finally:
     discard c.instStack.pop
@@ -5849,10 +5851,10 @@ proc check*(m: Module, skipChecked: HashSet[string] = initHashSet[string]()) =
         let other = if cn in c.routineTab: c.routineTab[cn] else: c.generics[cn]
         if other.params.len == 0:
           err(r.line, "cannot overload '" & src & "': the declaration at " &
-            "line " & $other.line & " takes no parameters")
+            "line " & $other.line.lineNumber & " takes no parameters")
         if dispatchKey(other.params[0].typ) == key:
           err(r.line, "ambiguous overload: '" & src & "' declared at " &
-            "line " & $other.line & " also takes " & key & " first")
+            "line " & $other.line.lineNumber & " also takes " & key & " first")
       if r.externLib != "" and r.cname == "":
         r.cname = src # keep linking against the C symbol, not our suffix
       r.name = src & "__" & $(c.overloads[src].len + 1)

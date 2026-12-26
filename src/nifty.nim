@@ -67,6 +67,11 @@ when isMainModule:
   except CatchableError as e:
     quit("nifty: " & e.msg, 1)
 
+  proc fail(error: ref CatchableError) {.noreturn.} =
+    ## Source errors begin with their place, so that terminals can link them.
+    let source = error of NiftyError and (ref NiftyError)(error).diagnostics.len > 0
+    quit((if source: "" else: "nifty: ") & error.describe, 1)
+
   const usage = """
 nifty - a checked language with C, ARM64, AMD64, and WASM64 backends
 
@@ -189,7 +194,7 @@ options:
             optimization = optimization)
           stdout.write nativeReport(program.plan, program.image, modName, checked)
     except CatchableError as e:
-      quit("nifty: " & e.msg, 1)
+      fail(e)
     quit(0)
   let base = srcPath.changeFileExt("")
   let selected = if outPath.len > 0: outPath
@@ -300,4 +305,4 @@ options:
       else:
         quit(execShellCmd(quoteShell(exe)))
   except CatchableError as e:
-    quit("nifty: " & e.msg, 1)
+    fail(e)
