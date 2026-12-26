@@ -1,0 +1,28 @@
+# Generic routines, generic objects, and aliases declared after their use.
+object Ring[$N, $T] =
+  items: array[$N, $T]
+  head: 0 ..< $N
+
+object Report =
+  ring: Ring[4, 0 .. 1000]
+  mood: Mood?
+  marks: Marks
+
+type Mood = 0 .. 3
+type Marks = seq[2, Mood]
+
+const Room = packedSize(Report) * 2
+
+proc post(value: $T): bool =
+  var copy: string[packedSize($T)]
+  var position = 0
+  var again: $T
+  return pack(copy, value) and unpack(copy, position, again) and
+    position == copy.len
+
+thread main() =
+  var report: Report
+  report.ring.items[3] = 1000
+  report.mood = 2
+  discard report.marks.push(3)
+  echo Room, " ", post(report), " ", post(report.ring), " ", post(report.mood)

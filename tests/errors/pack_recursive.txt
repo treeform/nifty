@@ -1,0 +1,1 @@
+pack_recursive.nifty:11: cannot pack Tree: 'Tree' contains itself

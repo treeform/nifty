@@ -12,7 +12,8 @@
 ## parameters require an exclusive borrow before facts can attach.
 
 import std/[algorithm, strutils, tables, sets]
-import common, lexer, types, parser, semantics, progress, assignmentupdates
+import common, lexer, types, parser, semantics, progress, assignmentupdates,
+  packing
 
 type
   Fact = object
@@ -61,6 +62,8 @@ type
     routineLocks: Table[string, HashSet[string]] # routine -> locks it may take
     overloads: Table[string, seq[string]] # shared name -> unique routine names
     moduleViews: Table[string, string] # Scoped overload views -> source spelling.
+    packRoutines: seq[Routine]     # Expansions of builtin pack and unpack calls.
+    expandingPack: bool            # True while checking one of those routines.
 
 const
   MaxInstances* = 1024
@@ -261,6 +264,9 @@ proc coerceStrLit(c: Ctx, e: Expr, target: Typ): bool =
 
 proc checkExpr(c: var Ctx, e: Expr): Typ
 proc instantiate(c: var Ctx, e: Expr, ats: seq[Typ]): string
+proc packTargets(c: Ctx, e: Expr): seq[Expr]
+proc expandPacking(c: var Ctx, e: Expr)
+proc checkFloatBits(c: var Ctx, e: Expr): Typ
 
 proc coerceFloatLit(e: Expr, want: Typ): bool =
   ## A float literal has no width of its own: it takes the width its
@@ -565,7 +571,7 @@ proc tryConstEval(c: Ctx, e: Expr): tuple[known: bool, val: int64] =
         else:
           (true, a.val mod b.val)
       of "bitand":
-        if a.val < 0 or b.val < 0: (false, 0'i64)
+        if a.val < 0 and b.val < 0: (false, 0'i64)
         else: (true, a.val and b.val)
       of "bitor":
         if a.val < 0 or b.val < 0: (false, 0'i64)
@@ -1106,12 +1112,17 @@ proc addCondFacts(c: var Ctx, e: Expr, negated = false) =
         let maxShift = min(-lt.offset, 4'i64)
         for sh in 0'i64 .. maxShift:
           c.recordIndexFact(lt.path, left, sh)
+        # The furthest offset also proves every offset before it.
+        if maxShift == 4:
+          c.recordIndexFact(lt.path, left, -lt.offset)
       elif lt.offset == 0:
         c.recordIndexFact(lt.path, left, -1)
       else:
         let maxShift = min(-lt.offset - 1, 4'i64)
         for sh in 0'i64 .. maxShift:
           c.recordIndexFact(lt.path, left, sh)
+        if maxShift == 4:
+          c.recordIndexFact(lt.path, left, -lt.offset - 1)
   # Record relational difference bounds between two fact-eligible values
   # (e.g., `c >= w` proves `c - w >= 0`).
   let
@@ -1367,6 +1378,10 @@ proc collectAssignedExpr(c: Ctx, e: Expr, s: var HashSet[string]) =
       let root = arg.rootIdent
       if root.kind == IdentExpr:
         s.incl root.sval
+  for target in c.packTargets(e):
+    let root = target.rootIdent
+    if root.kind == IdentExpr:
+      s.incl root.sval
   for call in e.possibleCalls:
     let callees = c.overloads.getOrDefault(call, @[call])
     for name in callees:
@@ -1718,6 +1733,11 @@ proc collectLenAssignedExpr(c: Ctx, e: Expr, s: var HashSet[string]) =
         let root = arg.rootIdent
         if root.kind == IdentExpr:
           s.incl root.sval
+  for target in c.packTargets(e):
+    if not hasIndexStep(target):
+      let root = target.rootIdent
+      if root.kind == IdentExpr:
+        s.incl root.sval
   for call in e.possibleCalls:
     let callees = c.overloads.getOrDefault(call, @[call])
     for name in callees:
@@ -2987,7 +3007,8 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
           err(e.line, "'" & e.sval & "' needs int operands, got " & $a & " and " & $b)
         let af = exprFact(e.kids[0])
         let bf = exprFact(e.kids[1])
-        if af.lo < 0 or bf.lo < 0:
+        if (af.lo < 0 or bf.lo < 0) and
+            (e.sval != "bitand" or (af.lo < 0 and bf.lo < 0)):
           err(e.line, "'" & e.sval & "' requires non-negative operands, got " &
             rangeStr(af) & " and " & rangeStr(bf) & "; guard >= 0 first")
         proc bitMask(v: int64): int64 =
@@ -3001,7 +3022,9 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
           int64(min(m, uint64(IntHigh)))
         case e.sval
         of "bitand":
-          e.setFact Fact(lo: 0, hi: min(af.hi, bf.hi))
+          # A negative mask, such as bitnot 16, only clears bits.
+          e.setFact Fact(lo: 0, hi: if af.lo < 0: bf.hi
+            elif bf.lo < 0: af.hi else: min(af.hi, bf.hi))
         of "bitor":
           let lo = max(af.lo, bf.lo)
           let hi = bitMask(max(af.hi, bf.hi))
@@ -3231,7 +3254,7 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
     # b.a(c, d) already has the argument layout of a(b, c, d).
     if e.sval notin builtinMethods and
         (e.sval in c.routineTab or e.sval in c.generics or
-         e.sval in c.overloads):
+         e.sval in c.overloads or e.sval in PackRoutines):
       e.kind = CallExpr
       return c.checkExpr(e)
     let bigOk = c.allowBigRet
@@ -4030,6 +4053,11 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
             c.delFacts root.sval
       e.typ = nil
       return nil
+    if name in FloatBits:
+      return c.checkFloatBits(e)
+    if name in PackRoutines and name notin c.allRoutines:
+      c.expandPacking(e)
+      name = e.sval
     if name notin c.allRoutines:
       err(e.line, "unknown func or proc: '" & name & "'")
     if name == c.cur.name:
@@ -5323,7 +5351,7 @@ proc checkRoutine(c: var Ctx, r: Routine) =
 ## Generic Instantiation
 
 proc mangleVal(v: int64): string =
-  if v < 0: "m" & $(-v) else: $v
+  if v < 0: "m" & $(0'u64 - cast[uint64](v)) else: $v
 
 proc mangleTyp(t: Typ): string =
   result =
@@ -5731,6 +5759,8 @@ proc instantiate(c: var Ctx, e: Expr, ats: seq[Typ]): string =
   e.sval = mangled
   mangled
 
+include checker_packing
+
 proc orderRoutines(routines: seq[Routine]): seq[Routine] =
   ## Restores callee-first order after deferred generic instantiation.
   var
@@ -6032,6 +6062,11 @@ proc check*(m: Module, skipChecked: HashSet[string] = initHashSet[string]()) =
         if root.kind == IdentExpr and isPlainGlobal(root.sval):
           note(root.sval, held)
           wr.incl root.sval
+    for target in c.packTargets(e):
+      let root = target.rootIdent
+      if root.kind == IdentExpr and isPlainGlobal(root.sval):
+        note(root.sval, held)
+        wr.incl root.sval
     for call in e.possibleCalls:
       if call notin c.routineTab and call notin c.overloads: continue
       # This pass runs before types are known, so an overloaded call
@@ -6258,6 +6293,7 @@ proc check*(m: Module, skipChecked: HashSet[string] = initHashSet[string]()) =
         flat.add inst
     else:
       flat.add r
+  flat.add c.packRoutines
   m.routines = orderRoutines(flat)
 
   # Smallest scope for globals (Power of 10, rule 6): a global is only

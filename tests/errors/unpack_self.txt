@@ -1,0 +1,1 @@
+unpack_self.nifty:4: overlapping borrows of 'data': a mutable borrow must be exclusive

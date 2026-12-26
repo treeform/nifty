@@ -1,0 +1,9 @@
+# Builtin packing works inside imported modules too.
+import "_pack_helper.nifty" as shots
+
+thread main() =
+  var data: string[20]
+  let shot = shots.Shot(power: 9, hot: true)
+  echo shots.encode(data, shot), " ", data.len, " ", shots.ShotSize
+  var copy: shots.Shot
+  echo shots.decode(data, copy), " ", copy.power, " ", copy.hot

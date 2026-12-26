@@ -1,0 +1,1 @@
+unpack_loop_fact.nifty:9: cannot prove index is inside 0 ..< 4 (index is 0 .. 255); test it first

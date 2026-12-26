@@ -2,7 +2,7 @@
 ## Named type shapes support forward references; routines retain source order.
 
 import std/[strutils, tables, sequtils, sets]
-import common, lexer, types, assignmentupdates
+import common, lexer, types, assignmentupdates, packing
 
 const
   MaxNesting* = 128
@@ -30,6 +30,7 @@ type
     genericObjects: Table[string, GenericObjDef]
     genericInsts: Table[string, Typ]
     instTypeDefs: seq[TypeDef]
+    unfinished: HashSet[string]  # Reserved type names not parsed yet.
 
 proc peek(p: Parser): Token =
   p.toks[p.pos]
@@ -575,6 +576,58 @@ proc parseType(p: var Parser): Typ =
   else:
     discard typeSize(result, line)
 
+proc atTypeArgument(p: var Parser): bool =
+  ## True at "(" followed by a type, which no ordinary call can take.
+  if not p.atOp("("): return false
+  inc p.pos
+  let t = p.peek
+  result = t.kind == IdentToken and (t.text in p.types or
+    t.text in p.genericObjects or t.text in ["int", "bool", "array", "seq",
+    "string", "set", "queue", "table", "int8", "uint8", "char", "int16",
+    "uint16", "int32", "uint32", "int64", "uint64", "float32", "float64"]) or
+    p.argHasRangeOp()
+  dec p.pos
+
+proc finishedType(p: Parser, root: Typ, line: int): Typ =
+  ## Sees through aliases that finishTypes has not resolved yet.
+  var known: Table[string, Typ]
+  proc visit(t: Typ): Typ =
+    if t == nil: return nil
+    let named = t.name.len > 0
+    if named and t.name in p.unfinished:
+      err(line, "'" & t.name & "' must be declared above this constant")
+    if named and t.name in known:
+      result = known[t.name]
+    elif named and t.name in p.aliases:
+      # Marks the alias busy, so a cycle ends at its unresolved name.
+      known[t.name] = p.types[t.name]
+      result = visit(p.aliases[t.name])
+      known[t.name] = result
+    else:
+      let source = if named: p.types.getOrDefault(t.name, t) else: t
+      new(result)
+      result[] = source[]
+      result.opt = false
+      if named: known[t.name] = result
+      result.elem = visit(source.elem)
+      result.val = visit(source.val)
+      for field in result.fields.mitems: field.typ = visit(field.typ)
+      for member in result.members.mitems: member = visit(member)
+    if t.opt and not result.opt: result = optOf(result)
+  visit(root)
+
+proc parseTypeConstant(p: var Parser, name: Token): Expr =
+  ## packedSize(T) and typeHash(T) are plain integer literals.
+  p.expectOp("(")
+  let t = p.finishedType(p.parseType(), name.line)
+  p.expectOp(")")
+  let problem = packProblem(t)
+  if problem.len > 0:
+    err(name.line, "cannot pack " & $t & ": " & problem)
+  Expr(kind: IntExpr, line: name.line, ival:
+    if name.text == "typeHash": packedHash(t)
+    else: packedBytes(t, largest = true, name.line))
+
 proc parseAtom(p: var Parser): Expr =
   let t = p.peek
   if p.symbolicExpr and p.atOp("$"):
@@ -625,6 +678,8 @@ proc parseAtom(p: var Parser): Expr =
       dec p.pos
       let instTyp = p.parseTypeCore()
       result = Expr(kind: IdentExpr, line: t.line, sval: instTyp.name)
+    elif t.text in ["packedSize", "typeHash"] and p.atTypeArgument():
+      result = p.parseTypeConstant(t)
     else:
       result = Expr(kind: IdentExpr, line: t.line, sval: t.text)
   else:
@@ -708,6 +763,15 @@ proc parseUnary(p: var Parser): Expr =
     let line = p.next.line
     p.enter()
     result = Expr(kind: NegExpr, line: line, kids: @[p.parseUnary()])
+    p.leave()
+  elif p.atIdent("bitnot"):
+    # Two's complement: flipping every bit of x gives -1 - x.
+    let line = p.next.line
+    p.enter()
+    result = Expr(kind: BinExpr, line: line, sval: "-", kids: @[
+      Expr(kind: NegExpr, line: line, kids: @[
+        Expr(kind: IntExpr, line: line, ival: 1)]),
+      p.parseUnary()])
     p.leave()
   else:
     result = p.parsePostfix()
@@ -1078,7 +1142,7 @@ proc evalConst(p: Parser, e: Expr): int64 =
         err(e.line, "constant expression overflows int64")
       a div b
     of "bitand":
-      if a < 0 or b < 0: err(e.line, "'bitand' requires non-negative operands")
+      if a < 0 and b < 0: err(e.line, "'bitand' requires non-negative operands")
       a and b
     of "bitor":
       if a < 0 or b < 0: err(e.line, "'bitor' requires non-negative operands")
@@ -1221,6 +1285,7 @@ proc parseModule(p: var Parser): Module =
       if hasFields and p.peek.kind == DedentToken:
         discard p.next
       p.types[name] = typ
+      p.unfinished.excl name
       result.types.add TypeDef(name: name, typ: typ, line: t.line)
     of "type":
       discard p.next
@@ -1232,6 +1297,7 @@ proc parseModule(p: var Parser): Module =
       if p.atIdent("opaque"):
         discard p.next
         typ.kind = OpaqueType
+        p.unfinished.excl name
         result.types.add TypeDef(name: name, typ: typ, line: t.line)
         p.expectNewline()
         continue
@@ -1244,6 +1310,7 @@ proc parseModule(p: var Parser): Module =
           typ.members.add p.parseType()
       else:
         p.aliases[name] = first
+      p.unfinished.excl name
       result.types.add TypeDef(name: name, typ: typ, line: t.line)
       p.expectNewline()
     of "extern":
@@ -1439,6 +1506,7 @@ proc predeclare(p: var Parser) =
         "uint64", "float32", "float64", "opaque", "cstring"]:
       err(token.line, "duplicate or reserved type name: '" & name & "'")
     p.types[name] = Typ(kind: ObjectType, name: name)
+    p.unfinished.incl name
   p.predeclared = true
 
 proc aliasDependencies(aliases: Table[string, Typ], t: Typ,

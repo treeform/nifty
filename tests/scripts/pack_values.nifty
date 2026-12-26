@@ -1,0 +1,141 @@
+# Every packable shape crosses a buffer and comes back unchanged.
+object Point =
+  x: -1000 .. 1000
+  y: 0 .. 2499000
+
+object Flags =
+  alive: bool
+  armed: bool
+  level: 1 .. 5
+  hidden: bool
+
+object Nothing =
+  discard
+
+object Move =
+  unit: 0 .. 499
+  to: Point
+
+object Say =
+  text: string[12]
+
+type Command = Nothing or Move or Say
+
+object Update =
+  tick: int
+  serial: uint32
+  letter: char
+  offset: -5000000000 .. 5000000000
+  near: 100 .. 100
+  flags: Flags
+  speed: float32
+  time: float64
+  corners: array[2, Point]
+  path: seq[4, Point]
+  name: string[8]
+  target: Point?
+  score: (3 .. 9)?
+  seen: set[-3 .. 12]
+  recent: queue[3, 0 .. 300]
+  prices: table[1 .. 9, Point]
+  owners: table[4, string[4], 0 .. 70000]
+  command: Command
+  empty: Nothing
+
+const Room = packedSize(Update)
+
+proc sample(update: var Update) =
+  update.tick = -9000000000000000000
+  update.serial = 4000000000
+  update.letter = 'Q'
+  update.offset = -4999999999
+  update.flags = Flags(alive: true, armed: false, level: 4, hidden: true)
+  update.speed = 1.5f
+  update.time = -0.1
+  update.corners[0] = Point(x: -1000, y: 0)
+  update.corners[1] = Point(x: 1000, y: 2499000)
+  discard update.path.push(Point(x: 7, y: 8))
+  discard update.path.push(Point(x: -7, y: 800))
+  update.name = "tank"
+  update.target = Point(x: 1, y: 2)
+  update.score = 7
+  update.seen.incl(-3)
+  update.seen.incl(12)
+  update.seen.incl(5)
+  discard update.recent.push(300)
+  discard update.recent.push(1)
+  update.prices.put(1, Point(x: 11, y: 12))
+  update.prices.put(9, Point(x: 91, y: 92))
+  discard update.owners.put("b", 70000)
+  discard update.owners.put("ab", 3)
+  update.command = Move(unit: 77, to: Point(x: 5, y: 6))
+
+proc show(update: Update) =
+  echo update.tick, " ", update.serial, " ", update.letter, " ", update.offset
+  echo update.near, " ", update.flags.alive, " ", update.flags.armed, " ",
+    update.flags.level, " ", update.flags.hidden
+  echo update.speed == 1.5f, " ", update.time == -0.1
+  for i in 0 ..< 2:
+    echo update.corners[i].x, " ", update.corners[i].y
+  for step in update.path:
+    echo step.x, " ", step.y
+  echo update.name
+  if update.target.ok:
+    echo "target ", update.target.x, " ", update.target.y
+  echo "score ", update.score.or(3)
+  for item in update.seen:
+    echo "seen ", item
+  for item in update.recent:
+    echo "recent ", item
+  for key, item in update.prices:
+    echo "price ", key, " ", item.x, " ", item.y
+  for key, item in update.owners:
+    echo "owner ", key, " ", item
+  let command = update.command
+  if type(command) == Move:
+    echo "move ", command.unit, " ", command.to.x, " ", command.to.y
+  elif type(command) == Say:
+    echo "say ", command.text
+  else:
+    echo "nothing"
+
+proc hex(buffer: string) =
+  let digits: string[16] = "0123456789abcdef"
+  var text: string[400]
+  for item in buffer:
+    if text.len < 398:
+      text.addByte(digits[item shr 4])
+      text.addByte(digits[item bitand 15])
+  echo text
+
+thread main() =
+  var buffer: string[Room]
+  var update: Update
+  sample(update)
+  echo pack(buffer, update), " ", buffer.len, " of ", Room
+  hex(buffer)
+  var position = 0
+  var copy: Update
+  echo unpack(buffer, position, copy), " ", position == buffer.len
+  show(copy)
+
+  # Method calls, growable buffers and several values in one message.
+  var stream: string
+  update.command = Say(text: "hello")
+  update.target = none
+  update.score = none
+  var extra: seq[3, bool]
+  extra.add(true)
+  extra.add(false)
+  echo stream.pack(update.command), " ", stream.pack(update.target), " ",
+    stream.pack(extra)
+  hex(stream)
+  position = 0
+  var command: Command
+  var target: Point? = Point(x: 1, y: 1)
+  var flags: seq[3, bool]
+  echo stream.unpack(position, command), " ", stream.unpack(position, target),
+    " ", stream.unpack(position, flags), " ", position
+  if type(command) == Say:
+    echo command.text
+  echo target.ok, " ", flags.len, " ", flags == extra

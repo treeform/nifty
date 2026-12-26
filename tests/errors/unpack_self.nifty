@@ -1,0 +1,4 @@
+thread main() =
+  var data: string
+  var position = 0
+  discard unpack(data, position, data)

@@ -2,6 +2,7 @@
 import std/[os, sets, tables, strutils, uri, hashes]
 import common, lexer, importcache, parser, glsl
 from types import builtinMethods
+from packing import PackNames
 export ShaderSource, ShaderStage
 
 type
@@ -59,7 +60,7 @@ const keywords = ["const", "var", "let", "type", "opaque", "object",
   "extern", "export", "func", "proc", "thread", "return", "break", "continue", "echo",
   "discard", "if", "elif", "else", "when", "while", "max", "for", "in", "notin",
   "downto", "countdown", "loop", "block", "with", "and", "or", "not", "is",
-  "bitand", "bitor", "bitxor", "shl", "shr", "swap", "true", "false", "none",
+  "bitand", "bitor", "bitxor", "bitnot", "shl", "shr", "swap", "true", "false", "none",
   "boundedBy"]
 const builtins = ["type", "int", "bool", "Lock", "array", "seq", "string", "cstring",
   "set", "queue", "channel", "table", "int8", "uint8", "char", "int16",
@@ -777,7 +778,7 @@ proc rewrite(ld: Loader, module: SourceModule): seq[Token] =
           position in grammar or
           (position > 0 and tokens[position - 1].text == "$") or
           token.text in ["and", "or", "not", "is", "in", "notin", "downto",
-            "countdown", "bitand", "bitor", "bitxor", "shl", "shr",
+            "countdown", "bitand", "bitor", "bitxor", "bitnot", "shl", "shr",
             "if", "elif", "else", "continue", "break", "return", "discard",
             "true", "false", "none"] or
           (position in typePositions and token.text in ["var", "boundedBy"]) or
@@ -852,7 +853,7 @@ proc rewrite(ld: Loader, module: SourceModule): seq[Token] =
             result.add token
             if qualified: position = next - 1
           else:
-            if not module.main and symbol == nil:
+            if not module.main and symbol == nil and name notin PackNames:
               token.text = localName(name)
               token.sourceName = name
             result.add token

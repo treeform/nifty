@@ -1,0 +1,4 @@
+thread main() =
+  var buffer: string
+  let level: 0 .. 9 = 3
+  discard pack(buffer, level + 1)

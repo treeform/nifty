@@ -1,0 +1,11 @@
+object Leaf =
+  value: int
+object Branch =
+  children: seq[Tree]
+type Tree = Leaf or Branch
+
+thread main() =
+  var buffer: string
+  var tree: Tree
+  tree = Leaf(value: 1)
+  discard pack(buffer, tree)
