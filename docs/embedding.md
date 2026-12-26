@@ -117,19 +117,23 @@ interpreter does: `seq`, `queue`, `set`, `table`, fixed and growable strings,
 objects, optionals and unions. Text inputs, text callbacks and `echo` work too.
 Scalar `float32` and `float64` operations are supported. The host's
 `FloatValue` parameters and results use `float64`. Check finiteness and range
-before narrowing a callback value for a device interface. `AutoScript` uses the
-interpreter for a script that calls an enabled `extern` routine or may exceed
-the call-depth or memory limit, and in builds without a supported native backend.
+before narrowing a callback value for a device interface. Enabled `extern`
+routines are called directly, without libffi. `AutoScript` uses the interpreter
+only in builds without a supported native backend, or for a run whose thread
+lacks the stack that a very large script needs.
 `InterpretScript` is the default.
 Request `Arm64Script` or `Amd64Script` explicitly to require that backend and
-receive a compile error if the host or script cannot use it. The error names
-the script line that calls an `extern` routine. `backend()` on a
+receive a compile error if the host or script cannot use it. An explicit
+native backend raises `ExecutionLimitError` when the thread's stack is too small. `backend()` on a
 program or runtime reports the selected backend.
 
 Native scripts run on the calling thread and charge the same logical work at
 callback boundaries. When work runs out or a callback raises, generated code
-returns through its call frames before the runtime raises in Nim. Native peak
-memory statistics include a conservative bound on the script's call frames.
+returns through its call frames before the runtime raises in Nim. A script whose
+deepest calls could exceed the call-depth or memory limit checks both as it
+enters each routine, and stops where the interpreter would. Other scripts
+reserve their deepest call chain up front, so their peak memory statistics
+include a conservative bound on call frames.
 
 `initRuntime(program)` creates independent globals and owned allocations.
 `initRuntime(program, otherHost)` permits different callbacks and input defaults
@@ -215,7 +219,8 @@ host supplies a non-null resolved address and its exact IR ABI, for example
 and ABI must match. This does not let a script choose arbitrary DLL paths or
 resolve additional symbols. The host must keep the address/library alive.
 
-This escape hatch uses libffi and grants the native target the embedding
+This escape hatch calls the address through its C ABI, using libffi in the
+interpreter. It grants the native target the embedding
 process's powers; it can defeat the VM's safety and resource guarantees. Prefer
 copied-value callbacks for application scripting. The normal command-line
 compiler/interpreter retains its existing unrestricted systems-programming FFI.

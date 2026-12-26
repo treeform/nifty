@@ -1,6 +1,6 @@
 ## Differential tests for the bounded, in-process scripting backends.
 import std/[strutils, unittest]
-import ../src/nifty/[scripting, hotreload]
+import ../src/nifty/[scripting, hotreload, interpreterffi, threadstacks]
 import ../src/nifty/backend/[irs, memories]
 
 when NativeSupported:
@@ -420,34 +420,196 @@ thread main() =
       discard runtime.run(print)
       check output == "1 1\n2 3\n"
 
-    test "rejected facilities name the script line that needs them":
-      var host = initHost(allowExterns = true)
-      proc twice(x: int64): int64 {.cdecl.} = x * 2
-      host.allowUnsafeFfi("app", "twice", cast[pointer](twice),
-        [Int64Type], [Int64Type])
-      const Source = "extern \"app\":\n  proc twice(x: int): int\n" &
-        "thread main() =\n  discard 0\n  discard twice(21)\n"
-      check compile(Source, host, backend = AutoScript).backend() == InterpretScript
-      try:
-        discard compile(Source, host, backend = HostScript)
-        fail()
-      except ScriptError as error:
-        check "script.nifty:5: " in error.msg
-        check "'twice'" in error.msg
+    test "native scripts call enabled extern routines directly":
+      const Source = """
+extern "app":
+  proc blend(a: int, b: float64, c: float32, d: int8, e: int32, f: int64, g: float64, h: uint8): float64
+  proc bump(value: var int32)
+  proc measure(text: string boundedBy count, count: int64): int64
+  proc negative(x: int32): int32
 
-    test "auto uses the interpreter under tight limits":
+var total: float64
+var count: int32
+var length: int64
+thread main() =
+  total = blend(1, 2.5, 0.5, 1, -7, 100, 0.25, 200)
+  bump(count)
+  bump(count)
+  let text: string[8] = "hello"
+  length = measure(text, 5)
+  echo negative(5), " ", count
+"""
+      proc blend(a: int64, b: float64, c: float32, d: int8, e: int32,
+          f: int64, g: float64, h: uint8): float64 {.cdecl.} =
+        float64(a) + b + float64(c) + float64(d) + float64(e) +
+          float64(f) + g + float64(h)
+      proc bump(value: ptr int32) {.cdecl.} = value[] += 21
+      proc measure(text: pointer, count: int64): int64 {.cdecl.} =
+        for i in 0 ..< count:
+          result += int64(cast[ptr UncheckedArray[byte]](text)[i])
+      proc negative(x: int32): int32 {.cdecl.} = -x
+      proc positive(x: int32): int32 {.cdecl.} = x
+      proc host(sign: pointer): Host =
+        result = initHost(allowExterns = true)
+        result.allowUnsafeFfi("app", "blend", cast[pointer](blend),
+          [Int64Type, Float64Type, Float32Type, Int8Type, Int32Type, Int64Type,
+            Float64Type, UInt8Type], [Float64Type])
+        result.allowUnsafeFfi("app", "bump", cast[pointer](bump), [AddressType], [])
+        result.allowUnsafeFfi("app", "measure", cast[pointer](measure),
+          [AddressType, Int64Type], [Int64Type])
+        result.allowUnsafeFfi("app", "negative", sign, [Int32Type], [Int32Type])
+      proc exercise(mode: ScriptBackend): tuple[output: string, work: int64] =
+        let program = compile(Source, host(cast[pointer](negative)), backend = mode)
+        check program.backend() == (if mode == AutoScript: HostScript else: mode)
+        let runtime = initRuntime(program)
+        var output = ""
+        let print = proc(text: string) = output.add text
+        result.work = runtime.run(print).work
+        check runtime.getGlobal("total").asFloat() == 298.25
+        check runtime.getGlobal("length").asInt() == 532
+        check runtime.getGlobal("count").asInt() == 42
+        # Another runtime may grant a different address for the same routine.
+        let other = initRuntime(program, host(cast[pointer](positive)))
+        discard other.run(print)
+        result.output = output
+      let native = exercise(HostScript)
+      check native.output == "-5 42\n5 42\n"
+      check exercise(AutoScript) == native
+      if foreignAvailable(): check exercise(InterpretScript) == native
+      expect ScriptError:
+        let revoked = compile(Source, host(cast[pointer](negative)), backend = HostScript)
+        discard initRuntime(revoked, initHost(allowExterns = true))
+
+    test "limits stop native scripts exactly where they stop the interpreter":
+      const Source = """
+var path: 0 .. 3
+var trail: array[8, int]
+
+proc leaf(x: int): int =
+  var scratch: array[64, int]
+  scratch[3] = x
+  note(1)
+  return scratch[3]
+
+proc middle(x: int): int =
+  note(2)
+  let first = leaf(x)
+  return first % 100 + leaf(first) % 100
+
+proc deep(x: int): int =
+  let half = middle(x)
+  trail[1] = half
+  return half
+
+thread main() =
+  note(0)
+  if path == 1:
+    trail[0] = leaf(4)
+  if path == 2:
+    trail[0] = deep(5)
+  note(9)
+  echo trail[0], " ", trail[1]
+"""
+      type Result = tuple[log, error: string, work, peak: int64]
+      proc exercise(mode: ScriptBackend, limits: Limits, path: int): Result =
+        var log = ""
+        var host = initHost()
+        host.addFunction("note", [IntValue], VoidValue,
+          proc(args: openArray[Value]): Value =
+            log.add $args[0].asInt()
+            Value())
+        let program = compile(Source, host, limits, backend = mode)
+        check program.backend() == mode
+        var runtime: Runtime
+        try: runtime = initRuntime(program)
+        except ExecutionLimitError as error: return (log, error.msg, 0'i64, 0'i64)
+        proc attempt(path: int): Result =
+          log = ""
+          runtime.setGlobal("path", path)
+          try:
+            let stats = runtime.run(proc(text: string) = log.add text)
+            result.peak = stats.peakMemoryBytes
+          except ExecutionLimitError as error: result.error = error.msg
+          result.log = log
+          result.work = runtime.workUsed()
+        result = attempt(path)
+        # A refused call returns all of its logical memory and depth.
+        for i in 0 ..< 3:
+          runtime.reset()
+          let again = attempt(path)
+          check again == result
+      var stopped, finished = 0
+      template compare(limits: Limits, samePeak: bool) =
+        for path in 0 .. 2:
+          var expected = exercise(InterpretScript, limits, path)
+          var actual = exercise(HostScript, limits, path)
+          if not samePeak:
+            expected.peak = 0
+            actual.peak = 0
+          check actual == expected
+          if expected.error.len > 0: inc stopped else: inc finished
+      for depth in 1 .. 6:
+        var limits = defaultLimits()
+        limits.maxCallDepth = depth
+        # Unguarded programs reserve their deepest call chain up front.
+        compare(limits, samePeak = depth < 4)
+      for memory in countup(1000, 9000, 40):
+        var limits = defaultLimits()
+        limits.maxAllocations = 8
+        limits.maxMemoryBytes = memory
+        compare(limits, samePeak = false)
+      for work in countup(1, 700, 7):
+        var limits = defaultLimits()
+        limits.maxCallDepth = 3
+        limits.maxWork = work
+        compare(limits, samePeak = true)
+      check stopped > 100
+      check finished > 100
+
+    test "large native frames run when the thread has room":
+      var source = ""
+      const Count = 2500
+      for i in 0 ..< Count: source.add "var g" & $i & ": 0 .. 9\n"
+      source.add "proc fill() =\n"
+      for i in 0 ..< Count: source.add "  g" & $i & " = 3\n"
+      source.add "proc tally() =\n  var sum: 0 .. 1000000\n"
+      for i in 0 ..< Count:
+        source.add "  if g" & $i & " > 2 and sum < 1000000: sum += 1\n"
+      source.add "  echo sum\nthread main() =\n  fill()\n  tally()\n"
+      let strict = compile(source, backend = HostScript)
+      let relaxed = compile(source, backend = AutoScript)
+      proc output(program: Program): string =
+        var text = ""
+        discard initRuntime(program).run(proc(part: string) = text.add part)
+        text
+      check output(strict) == "2500\n"
+      # A cramped thread reports the shortage, or interprets under AutoScript.
+      proc consume(depth: int, program: Program): string =
+        var padding {.volatile.}: array[4096, byte]
+        padding[depth mod 4096] = 1
+        if remainingStack() < 200 * 1024: return output(program)
+        result = consume(depth + 1, program)
+        padding[0] = byte(result.len and 1)
+      check consume(0, relaxed) == "2500\n"
+      try:
+        discard consume(0, strict)
+        fail()
+      except ExecutionLimitError as error:
+        check "KB of stack" in error.msg
+
+    test "auto keeps the native backend under tight limits":
       var limits = defaultLimits()
       limits.maxCallDepth = 1
       const Nested = "proc helper() =\n  discard 0\nthread main() =\n  helper()\n"
       let deep = initRuntime(compile(Nested, limits = limits, backend = AutoScript))
-      check deep.backend() == InterpretScript
+      check deep.backend() == HostScript
       expect ExecutionLimitError: discard deep.run()
       limits = defaultLimits()
       limits.maxAllocations = 1
       limits.maxMemoryBytes = 1152
       let shallow = initRuntime(compile("thread main() =\n  discard 0\n",
         limits = limits, backend = AutoScript))
-      check shallow.backend() == InterpretScript
+      check shallow.backend() == HostScript
       expect ExecutionLimitError: discard shallow.run()
 else:
   test "auto uses the interpreter without a local native backend":

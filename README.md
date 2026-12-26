@@ -184,8 +184,8 @@ or native-library access. Imports and externs are disabled by default;
 enabled imports resolve only host-supplied virtual modules.
 
 The default is `InterpretScript`. `AutoScript` selects in-memory ARM64 or
-AMD64 execution for supported numeric scripts with fixed storage and scalar
-callbacks, and otherwise uses the interpreter. Each runtime has configurable
+AMD64 execution, which runs the same language as the interpreter. Builds
+without a native backend use the interpreter. Each runtime has configurable
 work, logical-memory, output, call-depth, and allocation budgets. These
 budgets do not preempt arbitrary host callbacks, which remain trusted.
 

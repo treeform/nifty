@@ -9,8 +9,19 @@ type
     prefix*: RuntimeContext
     work*: ptr int64
     maxWork*: int64
-    failure*: int64 ## 0 succeeds, 1 exhausts work, 2 propagates a callback error.
+    failure*: int64
+    ## 0 succeeds, 1 exhausts work, 2 propagates a callback error, 3 exceeds the
+    ## call depth and 4 exceeds the memory limit.
+    depth*, maxDepth*: int64
+    memory*, peakMemory*: ptr int64
+    maxMemory*: int64
     user*: pointer
+
+  ScriptMetering* = object
+    ## Facts about the plan that the shared IR does not record.
+    externs*: seq[bool] ## Host targets that call foreign code directly.
+    frameCharges*: seq[int64] ## Logical memory of each routine's activation.
+    guarded*: bool ## Checks depth and memory on entry to every routine.
 
   Meter = object
     fn: IrFunction
@@ -85,7 +96,61 @@ proc charge(meter: var Meter, cost: int64, failed: BlockId) =
   let charged = meter.define(IrInstruction(op: AddOp), [spent, amount], Int64Type)
   meter.store(meter.work, charged)
 
-proc meterFunction(source: IrFunction): IrFunction {.raises: [BackendError].} =
+proc account(meter: var Meter, field: int): tuple[address, value: ValueId] =
+  ## Reads a budget counter that native code shares with the runtime.
+  result.address = meter.load(meter.context, field, AddressType, volatile = false)
+  result.value = meter.load(result.address)
+
+proc enter(meter: var Meter, charge: int64, refused: BlockId) =
+  ## Charges one activation exactly as the interpreter pushes a frame.
+  let tooDeep = meter.newBlock()
+  let tooLarge = meter.newBlock()
+  let depth = meter.load(meter.context, offsetOf(ScriptNativeContext, depth))
+  let maxDepth = meter.load(meter.context,
+    offsetOf(ScriptNativeContext, maxDepth), volatile = false)
+  meter.guard(meter.compare(depth, maxDepth, LessComparison), tooDeep)
+  let memory = meter.account(offsetOf(ScriptNativeContext, memory))
+  let maxMemory = meter.load(meter.context,
+    offsetOf(ScriptNativeContext, maxMemory), volatile = false)
+  let available = meter.define(IrInstruction(op: SubtractOp),
+    [maxMemory, memory.value], Int64Type)
+  let bytes = meter.constant(charge)
+  meter.guard(meter.compare(available, bytes, GreaterEqualComparison), tooLarge)
+  let one = meter.constant(1)
+  meter.store(meter.context,
+    meter.define(IrInstruction(op: AddOp), [depth, one], Int64Type),
+    offsetOf(ScriptNativeContext, depth))
+  let used = meter.define(IrInstruction(op: AddOp), [memory.value, bytes], Int64Type)
+  meter.store(memory.address, used)
+  let peak = meter.account(offsetOf(ScriptNativeContext, peakMemory))
+  let raisePeak = meter.newBlock()
+  let entered = meter.newBlock()
+  meter.terminate(BranchTerminator,
+    [meter.compare(peak.value, used, LessComparison)], [raisePeak, entered])
+  meter.current = int32(raisePeak)
+  meter.store(peak.address, used)
+  meter.terminate(JumpTerminator, [], [entered])
+  for (failed, code) in [(tooDeep, 3'i64), (tooLarge, 4'i64)]:
+    meter.current = int32(failed)
+    let failure = meter.constant(code)
+    meter.store(meter.context, failure, offsetOf(ScriptNativeContext, failure))
+    meter.terminate(JumpTerminator, [], [refused])
+  meter.current = int32(entered)
+
+proc leave(meter: var Meter, charge: int64) =
+  ## Returns the activation's logical memory on every exit path.
+  let one = meter.constant(1)
+  let depth = meter.load(meter.context, offsetOf(ScriptNativeContext, depth))
+  meter.store(meter.context,
+    meter.define(IrInstruction(op: SubtractOp), [depth, one], Int64Type),
+    offsetOf(ScriptNativeContext, depth))
+  let memory = meter.account(offsetOf(ScriptNativeContext, memory))
+  let bytes = meter.constant(charge)
+  meter.store(memory.address, meter.define(IrInstruction(op: SubtractOp),
+    [memory.value, bytes], Int64Type))
+
+proc meterFunction(source: IrFunction, metering: ScriptMetering,
+    frameCharge: int64): IrFunction {.raises: [BackendError].} =
   var meter = Meter(fn: source)
   meter.fn.instructions = @[]
   for i, blk in source.blocks:
@@ -103,12 +168,15 @@ proc meterFunction(source: IrFunction): IrFunction {.raises: [BackendError].} =
   meter.exhausted = meter.newBlock()
   meter.saturated = meter.newBlock()
   meter.stopped = meter.newBlock()
+  let refused = meter.newBlock()
+  if metering.guarded: meter.enter(frameCharge, refused)
+  let body = meter.current
   const
     Calls = {CallOp, HostCallOp, IndirectCallOp}
     ByteOperations = {MoveBytesOp, ClearBytesOp}
     Effects = Calls + ByteOperations + {StoreOp}
   for i, blk in source.blocks:
-    meter.current = int32(i)
+    meter.current = if i == 0: body else: int32(i)
     var start = int(blk.instructions.first)
     let finish = start + int(blk.instructions.count)
     for index in start ..< finish:
@@ -116,7 +184,10 @@ proc meterFunction(source: IrFunction): IrFunction {.raises: [BackendError].} =
       if item.op notin Effects and not item.volatile: continue
       # Meter a pure span together with the fee for the effect immediately
       # after it, before that effect or callback can change script state.
-      meter.charge(int64(index - start + 1), meter.saturated)
+      # A foreign call costs one more unit, as in the interpreter.
+      let foreign = item.op == HostCallOp and item.target < metering.externs.len and
+        metering.externs[item.target]
+      meter.charge(int64(index - start + 1 + ord(foreign)), meter.saturated)
       for pure in start ..< index: meter.append(source.instructions[pure])
       if item.op in ByteOperations and item.byteCount > 0:
         # The interpreter charges the instruction first, then its bytes.
@@ -130,6 +201,8 @@ proc meterFunction(source: IrFunction): IrFunction {.raises: [BackendError].} =
     # Each original terminator is one work unit, like every ordinary opcode.
     meter.charge(int64(finish - start + 1), meter.saturated)
     for index in start ..< finish: meter.append(source.instructions[index])
+    if metering.guarded and blk.terminator.kind == ReturnTerminator:
+      meter.leave(frameCharge)
     meter.fn.blocks[meter.current].terminator = blk.terminator
 
   meter.current = int32(meter.saturated)
@@ -142,6 +215,9 @@ proc meterFunction(source: IrFunction): IrFunction {.raises: [BackendError].} =
   meter.store(meter.context, failure, offsetOf(ScriptNativeContext, failure))
   meter.terminate(JumpTerminator, [], [meter.stopped])
   meter.current = int32(meter.stopped)
+  if metering.guarded: meter.leave(frameCharge)
+  meter.terminate(JumpTerminator, [], [refused])
+  meter.current = int32(refused)
   var returns: seq[ValueId]
   for i, kind in source.signature.returns:
     let storage = if source.signature.returnStorage.len == 0: 0'i32
@@ -150,7 +226,17 @@ proc meterFunction(source: IrFunction): IrFunction {.raises: [BackendError].} =
   meter.terminate(ReturnTerminator, returns, [])
   move meter.fn
 
-proc meterScriptModule*(input: IrModule,
+proc meteringKey(module: IrModule, index: int, metering: ScriptMetering): uint64 =
+  ## Separates cached routines whose accounting differs for the same IR.
+  result = hashIrFunction(module, index)
+  template mix(value: uint64) = result = (result xor value) * 0x100000001b3'u64
+  if metering.guarded: mix(1'u64 + uint64(metering.frameCharges[index]))
+  for item in module.functions[index].instructions:
+    if item.op == HostCallOp and item.target < metering.externs.len and
+        metering.externs[item.target]:
+      mix(uint64(item.target) + 1)
+
+proc meterScriptModule*(input: IrModule, metering: ScriptMetering,
     cache: ptr Table[uint64, IrFunction] = nil): IrModule {.raises: [BackendError].} =
   ## Preserves the original module's function identities and logical work rules.
   when not defined(release) or defined(niftyVerifyIrPasses):
@@ -159,14 +245,14 @@ proc meterScriptModule*(input: IrModule,
   result = input
   if cache == nil:
     for i, fn in input.functions:
-      result.functions[i] = meterFunction(fn)
+      result.functions[i] = meterFunction(fn, metering, metering.frameCharges[i])
   else:
     for i, fn in input.functions:
-      let h = hashIrFunction(input, i)
+      let h = input.meteringKey(i, metering)
       if h in cache[]:
         result.functions[i] = cache[].getOrDefault(h)
       else:
-        let mfn = meterFunction(fn)
+        let mfn = meterFunction(fn, metering, metering.frameCharges[i])
         cache[][h] = mfn
         result.functions[i] = mfn
   when not defined(release) or defined(niftyVerifyIrPasses):

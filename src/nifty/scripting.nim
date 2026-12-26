@@ -7,7 +7,7 @@ import backend/[irs, context, irinterpreters, memories]
 
 when NativeSupported:
   import backend/[engine, ircache]
-  import scriptnativeir, scriptnativechecks
+  import scriptnativeir, scriptnativechecks, threadstacks
   export ircache
 
 export ExecutionLimitError, IrType
@@ -81,8 +81,10 @@ type
     when NativeSupported:
       nativeCode: CodeBuffer
       nativeEntry: proc(context, arguments, output, arena: pointer) {.cdecl.}
-      nativeHosts: seq[pointer]
-      nativeFrameBytes: int64
+      nativeFrameBytes: int64 ## Logical memory of the deepest call chain.
+      nativeStackBytes: int64 ## Machine stack of the deepest call chain.
+      nativeGuarded: bool ## Routines check the call-depth and memory limits.
+      requiresNative: bool
   Allocation = object
     address: pointer
     bytes: int64
@@ -109,6 +111,7 @@ type
     print: PrintProc
     when NativeSupported:
       nativeContext: ScriptNativeContext
+      nativeHosts: seq[pointer]
       nativeError: ref Exception
 
 proc backend*(program: Program): ScriptBackend =
@@ -640,17 +643,24 @@ when NativeSupported:
       return
     try:
       const target = when Arm64Supported: Arm64Target else: Amd64Target
-      let metered = meterScriptModule(program.plan.module, cache = meterCache)
+      var metering = ScriptMetering(guarded: bounds.guarded)
+      for host in program.plan.module.hosts:
+        metering.externs.add(
+          program.plan.hosts[host.binding].kind == ExternHost)
+      for i in 0 ..< program.plan.module.functions.len:
+        metering.frameCharges.add(program.interpreter.frameCharge(i))
+      let metered = meterScriptModule(program.plan.module, metering,
+        cache = meterCache)
       let image = emitNative(metered, target, cache = codeCache)
-      if not scriptNativeStackFits(program.plan, image):
-        fail("native script stack exceeds limits")
+      program.nativeStackBytes = scriptNativeStack(program.plan, image)
+      if program.nativeStackBytes < 0: fail("invalid native script stack")
       let entryOffset = image.offsets[program.plan.threads[0].functionIndex]
-      program.nativeHosts = newSeq[pointer](program.plan.hosts.len)
-      for address in program.nativeHosts.mitems: address = cast[pointer](scriptHost)
       program.nativeCode = initCodeBuffer(image.bytes)
       program.nativeEntry = cast[typeof(program.nativeEntry)](
         cast[uint](program.nativeCode.entry) + entryOffset.uint)
       program.nativeFrameBytes = bounds.frameBytes
+      program.nativeGuarded = bounds.guarded
+      program.requiresNative = requested != AutoScript
       program.executionBackend = local
     except NiftyError:
       if requested != AutoScript: raise
@@ -751,6 +761,11 @@ proc trackedRelease(address: pointer) {.cdecl, raises: [].} =
       allocation = Allocation()
       return
 {.pop.}
+
+when NativeSupported:
+  const
+    SmallScriptStack = 64 * 1024 ## Every supported thread has this much room.
+    HostStackReserve = 128 * 1024 ## Left free for callbacks into the host.
 
 const scriptMemory = NativeMemory(reallocate: trackedReallocate, release: trackedRelease)
 
@@ -896,6 +911,52 @@ proc restart*(runtime: Runtime) =
 proc alignedAddress(bytes: var seq[byte]): pointer =
   cast[pointer]((cast[uint](addr bytes[0]) + 15'u) and not 15'u)
 
+proc foreignAddress(runtime: Runtime, irHost: IrHost, host: NativeHost): pointer =
+  ## Finds the address that this runtime's host granted for an extern routine.
+  for permission in runtime.host.foreign:
+    if permission.library == host.library and permission.symbol == host.symbol and
+        permission.parameters == irHost.signature.parameters and
+        permission.returns == irHost.signature.returns:
+      return permission.address
+  fail("FFI signature is not enabled by the host: " & host.library & "." & host.symbol)
+
+proc bindForeign(runtime: Runtime) =
+  ## Prepares libffi calls, which only the interpreter needs.
+  let program = runtime.program
+  runtime.foreign.setLen(0)
+  for i, irHost in program.plan.module.hosts:
+    let host = addr program.plan.hosts[int(irHost.binding)]
+    if host.kind == ExternHost:
+      if runtime.foreign.len == 0:
+        runtime.foreign = newSeq[ForeignCall](program.plan.module.hosts.len)
+      runtime.foreign[i] = prepareForeign(irHost.signature,
+        runtime.foreignAddress(irHost, host[]))
+
+proc bindProgram(runtime: Runtime) =
+  ## Connects compiled code to this runtime's storage and host services.
+  let program = runtime.program
+  when NativeSupported:
+    if program.nativeEntry != nil:
+      runtime.foreign.setLen(0)
+      runtime.nativeHosts = newSeq[pointer](program.plan.hosts.len)
+      for address in runtime.nativeHosts.mitems: address = cast[pointer](scriptHost)
+      for irHost in program.plan.module.hosts:
+        let host = addr program.plan.hosts[int(irHost.binding)]
+        if host.kind == ExternHost:
+          # Native code calls the routine directly through its C signature.
+          runtime.nativeHosts[irHost.binding] = runtime.foreignAddress(irHost, host[])
+      runtime.nativeContext = ScriptNativeContext(
+        prefix: RuntimeContext(globals: runtime.prefix.globals,
+          hosts: if runtime.nativeHosts.len > 0: addr runtime.nativeHosts[0] else: nil),
+        work: addr runtime.budget.work, maxWork: program.limits.maxWork,
+        maxDepth: program.limits.maxCallDepth,
+        memory: addr runtime.budget.memory,
+        peakMemory: addr runtime.budget.peakMemory,
+        maxMemory: program.limits.maxMemoryBytes,
+        user: cast[pointer](runtime))
+      return
+  runtime.bindForeign()
+
 proc initRuntimeWithHost(program: Program, host: Host): Runtime =
   if program == nil: fail("nil scripting program")
   new(result)
@@ -911,13 +972,6 @@ proc initRuntimeWithHost(program: Program, host: Host): Runtime =
   result.arena = newSeq[byte](program.plan.threads[0].arenaBytes + 16)
   result.pool.allocations = newSeq[Allocation](limits.maxAllocations)
   result.prefix.globals = alignedAddress(result.globals)
-  when NativeSupported:
-    if program.nativeEntry != nil:
-      result.nativeContext = ScriptNativeContext(
-        prefix: RuntimeContext(globals: result.prefix.globals,
-          hosts: if program.nativeHosts.len > 0: unsafeAddr program.nativeHosts[0] else: nil),
-        work: addr result.budget.work, maxWork: limits.maxWork,
-        user: cast[pointer](result))
   result.inputStrings = newSeq[string](program.stringInputs.len)
   for data in host.data:
     let slot = program.inputSlots[program.inputId(data.name)]
@@ -926,19 +980,7 @@ proc initRuntimeWithHost(program: Program, host: Host): Runtime =
     else:
       let g = slot.storage
       result.writeValue(at(result.prefix.globals, g.offset), program.plan.layouts[g.layout], data.value)
-  for i, irHost in program.plan.module.hosts:
-    let host = addr program.plan.hosts[int(irHost.binding)]
-    if host.kind == ExternHost:
-      if result.foreign.len == 0:
-        result.foreign = newSeq[ForeignCall](program.plan.module.hosts.len)
-      var allowed = false
-      for permission in result.host.foreign:
-        if permission.library == host.library and permission.symbol == host.symbol and
-            permission.parameters == irHost.signature.parameters and
-            permission.returns == irHost.signature.returns:
-          result.foreign[i] = prepareForeign(irHost.signature, permission.address)
-          allowed = true
-      if not allowed: fail("FFI signature is not enabled by the host: " & host.library & "." & host.symbol)
+  result.bindProgram()
   result.reset()
 
 proc initRuntime*(program: Program): Runtime =
@@ -992,27 +1034,7 @@ proc swapProgram*(runtime: Runtime, program: Program): bool =
   if not preserve:
     runtime.globals = newSeq[byte](program.plan.globalBytes + 16)
     runtime.prefix.globals = alignedAddress(runtime.globals)
-  when NativeSupported:
-    if program.nativeEntry != nil:
-      runtime.nativeContext = ScriptNativeContext(
-        prefix: RuntimeContext(globals: runtime.prefix.globals,
-          hosts: if program.nativeHosts.len > 0: unsafeAddr program.nativeHosts[0] else: nil),
-        work: addr runtime.budget.work, maxWork: limits.maxWork,
-        user: cast[pointer](runtime))
-  runtime.foreign.setLen(0)
-  for i, irHost in program.plan.module.hosts:
-    let h = addr program.plan.hosts[int(irHost.binding)]
-    if h.kind == ExternHost:
-      if runtime.foreign.len == 0:
-        runtime.foreign = newSeq[ForeignCall](program.plan.module.hosts.len)
-      var allowed = false
-      for permission in runtime.host.foreign:
-        if permission.library == h.library and permission.symbol == h.symbol and
-            permission.parameters == irHost.signature.parameters and
-            permission.returns == irHost.signature.returns:
-          runtime.foreign[i] = prepareForeign(irHost.signature, permission.address)
-          allowed = true
-      if not allowed: fail("FFI signature is not enabled by the host: " & h.library & "." & h.symbol)
+  runtime.bindProgram()
   if preserve:
     runtime.budget.work = 0
     runtime.budget.peakMemory = runtime.budget.memory
@@ -1209,17 +1231,34 @@ when NativeSupported:
 
   proc runNativeScript(runtime: Runtime) =
     let program = runtime.program
-    (addr runtime.budget).acquire(program.nativeFrameBytes)
-    defer: (addr runtime.budget).release(program.nativeFrameBytes)
+    # Guarded routines charge their own frames, like the interpreter does.
+    let frames = if program.nativeGuarded: 0'i64 else: program.nativeFrameBytes
+    (addr runtime.budget).acquire(frames)
+    defer: (addr runtime.budget).release(frames)
     runtime.nativeContext.failure = 0
+    runtime.nativeContext.depth = 0
     program.nativeEntry(addr runtime.nativeContext, nil, nil, alignedAddress(runtime.arena))
     if runtime.nativeError != nil:
       let error = move(runtime.nativeError)
       raise error
-    if runtime.nativeContext.failure != 0:
-      raise newException(ExecutionLimitError, "script work limit exceeded")
+    case runtime.nativeContext.failure
+    of 0: discard
+    of 3: raise newException(ExecutionLimitError, "script call depth limit exceeded")
+    of 4: raise newException(ExecutionLimitError, "script memory limit exceeded")
+    else: raise newException(ExecutionLimitError, "script work limit exceeded")
+
+  proc nativeStackFits(program: Program): bool =
+    ## Small programs fit any thread. Others depend on the calling thread.
+    if program.nativeStackBytes <= SmallScriptStack: return true
+    let remaining = remainingStack()
+    if program.nativeStackBytes + HostStackReserve <= remaining: return true
+    if program.requiresNative:
+      raise newException(ExecutionLimitError, "native script needs " &
+        $((program.nativeStackBytes + HostStackReserve) div 1024) &
+        " KB of stack but this thread has " & $(remaining div 1024) & " KB left")
 
 proc runInterpreter(runtime: Runtime) =
+  if runtime.foreign.len == 0: runtime.bindForeign()
   discard interpret(addr runtime.program.interpreter,
     runtime.program.plan.threads[0].functionIndex,
     [cast[uint64](addr runtime.prefix), 0'u64, 0'u64,
@@ -1243,7 +1282,8 @@ proc run*(runtime: Runtime, print: PrintProc = nil): RunStats =
     runtime.print = nil
   try:
     when NativeSupported:
-      if runtime.program.nativeEntry != nil: runtime.runNativeScript()
+      if runtime.program.nativeEntry != nil and runtime.program.nativeStackFits():
+        runtime.runNativeScript()
       else: runtime.runInterpreter()
     else:
       runtime.runInterpreter()
