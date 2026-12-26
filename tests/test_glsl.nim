@@ -232,6 +232,10 @@ thread main() =
     rejects(Tint.replace("p.length", "unknown(p)"), "unknown")
     rejects(Tint.replace("p.length", "gl_Position.x"), "gl_Position")
     rejects(Tint.replace("rgb.z = p.length", "echo p"), "EchoStmt")
+    rejects(Tint.replace("rgb.z = p.length",
+      "while p.x > 0.0 max 4:\n      rgb.z += p.length"), "no while loops; use 'for")
+    rejects(Tint.replace("rgb.z = p.length", "while p.x > 0.0 max 4:\n" &
+      "      rgb.z += p.length\n    else:\n      rgb.z = 0.0"), "no loop 'else:'")
     rejects(Tint.replace("p.length", "p[2]"), "index")
     rejects(Tint.replace("p.length", "score"), "score")
     rejects(Ripple.replace("texCoord: Vec2, time", "texCoord: Vec3, time")

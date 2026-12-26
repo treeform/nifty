@@ -1355,6 +1355,10 @@ iterator possibleCalls(e: Expr): string =
     if e.propertyUse != ReadProperty and e.dotHooks.setter != "":
       yield e.dotHooks.setter
 
+proc routineNamed(c: Ctx, name: string): Routine =
+  ## Includes generics that no call has instantiated yet.
+  c.routineTab.getOrDefault(name, c.generics.getOrDefault(name))
+
 proc collectAssignedExpr(c: Ctx, e: Expr, s: var HashSet[string]) =
   if e.isNil:
     return
@@ -1370,8 +1374,8 @@ proc collectAssignedExpr(c: Ctx, e: Expr, s: var HashSet[string]) =
   for call in e.possibleCalls:
     let callees = c.overloads.getOrDefault(call, @[call])
     for name in callees:
-      if name in c.routineTab:
-        let r = c.routineTab[name]
+      let r = c.routineNamed(name)
+      if r != nil:
         for i, arg in e.kids:
           if i < r.params.len and r.params[i].isVar:
             let root = arg.rootIdent
@@ -1721,8 +1725,8 @@ proc collectLenAssignedExpr(c: Ctx, e: Expr, s: var HashSet[string]) =
   for call in e.possibleCalls:
     let callees = c.overloads.getOrDefault(call, @[call])
     for name in callees:
-      if name in c.routineTab:
-        let r = c.routineTab[name]
+      let r = c.routineNamed(name)
+      if r != nil:
         for i, arg in e.kids:
           if i < r.params.len and r.params[i].isVar and not hasIndexStep(arg):
             let root = arg.rootIdent
@@ -1796,7 +1800,9 @@ proc hasLoopBreak(body: seq[Stmt]): bool =
     of BreakStmt:
       return true
     of WhileStmt, ForStmt, LoopStmt, ForEachStmt:
-      discard # a break in there targets the inner loop
+      # A break in there targets the inner loop, but not in a while's else.
+      if hasLoopBreak(st.elseBody):
+        return true
     of IfStmt:
       for br in st.elifs:
         if hasLoopBreak(br.body):
@@ -1805,26 +1811,6 @@ proc hasLoopBreak(body: seq[Stmt]): bool =
         return true
     of WithStmt, BlockStmt:
       if hasLoopBreak(st.body):
-        return true
-    else:
-      discard
-
-proc hasLoopContinue(body: seq[Stmt]): bool =
-  ## Is there a continue that targets the enclosing loop (not a nested one)?
-  for st in body:
-    case st.kind
-    of ContinueStmt:
-      return true
-    of WhileStmt, ForStmt, LoopStmt, ForEachStmt:
-      discard # a continue in there targets the inner loop
-    of IfStmt:
-      for br in st.elifs:
-        if hasLoopContinue(br.body):
-          return true
-      if hasLoopContinue(st.elseBody):
-        return true
-    of WithStmt, BlockStmt:
-      if hasLoopContinue(st.body):
         return true
     else:
       discard
@@ -1939,7 +1925,7 @@ proc declFact(c: Ctx, e: Expr, loopVar: string, loopFact: Fact):
     if t != nil and t.kind == IntType:
       result = (true, typeFact(t))
   of CallExpr:
-    if e.sval in c.routineTab:
+    if e.sval in c.routineTab and e.sval notin c.overloads:
       let rt = c.routineTab[e.sval].ret
       if rt != nil and rt.kind == IntType:
         result = (true, typeFact(rt))
@@ -1955,6 +1941,7 @@ proc accumWiden(c: Ctx, s: Stmt, assigned: HashSet[string],
   ## its entry value plus trips * the per-iteration delta. Inside the
   ## body at most trips - 1 additions have run, so callers pass a
   ## smaller bound for the in-body fact than for the after-loop fact.
+  ## Negative trips mean a finite count that may not fit an int64.
   for candidate in assigned:
     let v = candidate
     var declTyp: Typ = nil
@@ -2035,126 +2022,18 @@ proc accumWiden(c: Ctx, s: Stmt, assigned: HashSet[string],
     let v0 = entry.getOrDefault(v, c.declFactByName(v))
     let dt = typeFact(declTyp)
     let
-      lowerDelta = satMul(trips, dLo)
-      upperDelta = satMul(trips, dHi)
-      lower = if (trips > 0 and dLoOverflow) or lowerDelta.ov: IntLow
+      known = max(trips, 0)
+      lowerDelta = satMul(known, dLo)
+      upperDelta = satMul(known, dHi)
+      lower = if (trips > 0 and dLoOverflow) or lowerDelta.ov or
+          (trips < 0 and dLo < 0): IntLow
         else: satAdd(v0.lo, lowerDelta.v).v
-      upper = if (trips > 0 and dHiOverflow) or upperDelta.ov: IntHigh
+      upper = if (trips > 0 and dHiOverflow) or upperDelta.ov or
+          (trips < 0 and dHi > 0): IntHigh
         else: satAdd(v0.hi, upperDelta.v).v
     result[v] = Fact(lo: max(lower, dt.lo), hi: min(upper, dt.hi))
 
-## Termination Proof
-
-proc condZeroExit(c: Ctx, cond: Expr, v: string): bool =
-  ## Does the condition guarantee |v| >= 1 while the loop keeps running?
-  ## (Needed for halving progress: v = v / k stalls at 0.)
-  let f = c.cmpFact(cond)
-  if f.name != v:
-    return false
-  case f.op
-  of "!=": f.k == 0
-  of ">": f.k >= 0
-  of ">=": f.k >= 1
-  of "<": f.k <= 0
-  of "<=": f.k <= -1
-  else: false
-
-proc whileBound(c: Ctx, s: Stmt): int64 =
-  ## The proven worst-case iteration count of a while loop, or 0 if none.
-  ## A loop is bounded if some finite-ranged local makes strict progress
-  ## on every iteration: every assignment to it is v = v + k or v = v - k
-  ## (same direction, const k >= 1), at least one of them at the top
-  ## level of the body — or v = v / k (|k| >= 2) with a condition that
-  ## exits at zero (halving stalls at 0).
-  if hasLoopContinue(s.body):
-    return 0
-  type Cand = object
-    dir: int # +1 inc, -1 dec, 2 halving, 0 none
-    minStep: int64
-    top: bool
-    bad: bool
-  var cands: Table[string, Cand]
-
-  # Pass c along. Capturing it would copy the checker's whole state.
-  proc classify(c: Ctx, st: Stmt, top: bool) =
-    if st.kind == AssignStmt and st.lhs.kind == IdentExpr:
-      let v = st.lhs.sval
-      var cd = cands.getOrDefault(v, Cand())
-      var thisDir = 0
-      var step = 1'i64
-      let r = st.rhs
-      if r.kind == BinExpr and r.kids[0].kind == IdentExpr and r.kids[0].sval == v:
-        let kc = c.tryConstEval(r.kids[1])
-        if kc.known:
-          if r.sval == "+" and kc.val >= 1:
-            thisDir = 1
-            step = kc.val
-          elif r.sval == "-" and kc.val >= 1:
-            thisDir = -1
-            step = kc.val
-          elif r.sval == "/" and (kc.val >= 2 or kc.val <= -2):
-            thisDir = 2
-      if thisDir == 0 or (cd.dir != 0 and cd.dir != thisDir):
-        cd.bad = true
-      else:
-        cd.dir = thisDir
-        cd.minStep = if cd.minStep == 0: step else: min(cd.minStep, step)
-        if top:
-          cd.top = true
-      cands[v] = cd
-    if st.kind == WithStmt:
-      var cd = cands.getOrDefault(st.name, Cand())
-      cd.bad = true
-      cands[st.name] = cd
-    # Anything touched through a var argument makes an unknown change.
-    var touched: HashSet[string]
-    for e in [st.init, st.lhs, st.rhs, st.cond, st.lo, st.hi, st.value]:
-      c.collectAssignedExpr(e, touched)
-    for a in st.args:
-      c.collectAssignedExpr(a, touched)
-    for t in touched:
-      var cd = cands.getOrDefault(t, Cand())
-      cd.bad = true
-      cands[t] = cd
-    for sub in st.body:
-      classify(c, sub, false)
-    for br in st.elifs:
-      for sub in br.body:
-        classify(c, sub, false)
-    for sub in st.elseBody:
-      classify(c, sub, false)
-
-  for st in s.body:
-    classify(c, st, true)
-
-  var conditionWrites: HashSet[string]
-  c.collectAssignedExpr(s.cond, conditionWrites)
-  result = 0
-  for v, cd in cands:
-    if cd.bad or not cd.top or cd.dir == 0 or v in conditionWrites:
-      continue
-    var t: Typ = nil
-    for i in countdown(c.scopes.len - 1, 0):
-      if v in c.scopes[i]:
-        if c.scopes[i][v].kind == LocalSym:
-          t = c.scopes[i][v].typ
-        break
-    if t == nil or t.kind != IntType:
-      continue
-    var bound = 0'i64
-    case cd.dir
-    of 1, -1:
-      if t.rhi < IntHigh and t.rlo > IntLow:
-        let span = satSub(t.rhi, t.rlo)
-        if not span.ov:
-          let count = satAdd(span.v div cd.minStep, 1)
-          if not count.ov:
-            bound = count.v
-    else:
-      if c.condZeroExit(s.cond, v):
-        bound = 64 # |v| at least halves every pass; int64 is 64 bits
-    if bound > 0 and (result == 0 or bound < result):
-      result = bound
+include checker_loops
 
 ## Range Compatibility
 
@@ -4635,6 +4514,21 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
     else:
       c.facts = c.joinFacts(branchFacts)
   of WhileStmt:
+    # A run-time cap is evaluated once, before the first test.
+    if s.hi != nil:
+      inc c.mutBan
+      let capType = c.expectVal(s.hi)
+      dec c.mutBan
+      rejectOpt(capType, s.hi)
+      if capType.kind != IntType:
+        err(s.hi.line, "max bound must be an int, got " & $capType)
+      if s.hi.rhi < 1:
+        err(s.hi.line, "max bound must be at least 1")
+      var written: HashSet[string]
+      c.collectAssignedExpr(s.hi, written)
+      if written.len > 0:
+        err(s.hi.line, "a max bound cannot change variables; it runs " &
+          "before the condition, so compute it in a 'let' first")
     # Facts about anything the body can change do not survive an iteration
     # (except widened accumulators); facts from the condition are
     # re-established on every entry.
@@ -4648,31 +4542,42 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
         c.delFacts n
       else:
         c.delElementFacts n
-    inc c.mutBan # the condition re-runs every iteration
-    if c.expectVal(s.cond).kind != BoolType:
-      err(s.cond.line, "condition must be a bool")
-    dec c.mutBan
     var conditionWrites: HashSet[string]
     c.collectAssignedExpr(s.cond, conditionWrites)
     var widenCandidates: HashSet[string]
     for name in assigned:
       if name notin conditionWrites:
         widenCandidates.incl name
-    # The termination proof: strict induction progress, or an explicit
-    # max N (which bounds the loop by construction - it also stops after
-    # N iterations). Runs after the condition is checked (the halving
-    # rule inspects it); its trip bound feeds accumulator widening.
-    var bound = c.whileBound(s)
-    if s.maxTrips > 0:
-      bound = if bound > 0: min(bound, s.maxTrips) else: s.maxTrips
-    if bound == 0:
-      err(s.line, "cannot prove this while loop terminates: no finite-" &
-        "ranged variable makes strict progress every iteration; add " &
-        "'max N' to bound it (the loop then also stops after N iterations)")
-    s.tripBound = bound
+    # What holds after any number of passes also holds in the condition:
+    # an index that only grows stays at or above its first value.
+    for n, f in c.accumWiden(s, widenCandidates, fullFact(), entry, -1):
+      c.facts[n] = f
+    inc c.mutBan # the condition re-runs every iteration
+    if c.expectVal(s.cond).kind != BoolType:
+      err(s.cond.line, "condition must be a bool")
+    dec c.mutBan
+    # The termination proof: progress on every path back to the condition,
+    # or an explicit cap. Its trip bound feeds accumulator widening. Steps
+    # that need the body's own facts are proven after the body is checked.
+    let capped = s.maxTrips > 0 or s.hi != nil
+    let head = c.facts
+    var proof = c.proveWhile(s, entry, assigned, DeclaredSteps)
+    var pending = false
+    if capped:
+      let cap = if s.hi == nil: s.maxTrips else: s.hi.rhi
+      if not proof.proven or proof.trips < 0 or proof.trips > cap:
+        proof = LoopVerdict(proven: true, trips: cap)
+    elif not proof.proven:
+      pending = c.proveWhile(s, entry, assigned, GuessedSteps).proven
+      if pending:
+        proof.trips = -1
+      else:
+        err(s.line, unprovenWhile(proof.reason))
+    s.tripBound = if proof.trips < 0: IntHigh else: proof.trips
     let widenedIn = c.accumWiden(s, widenCandidates, fullFact(), entry,
-      max(0'i64, bound - 1))
-    let widenedOut = c.accumWiden(s, widenCandidates, fullFact(), entry, bound)
+      (if proof.trips < 0: -1'i64 else: max(0'i64, proof.trips - 1)))
+    let widenedOut = c.accumWiden(s, widenCandidates, fullFact(), entry,
+      proof.trips)
     for n, f in widenedIn:
       c.facts[n] = f
     var dropped = c.facts
@@ -4684,11 +4589,27 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
     c.checkBody(s.body)
     discard c.loopWiths.pop
     c.movedOwners = savedMoved
+    if pending:
+      c.facts = head
+      proof = c.proveWhile(s, entry, assigned, CheckedSteps)
+      if not proof.proven:
+        err(s.line, unprovenWhile(proof.reason))
+      s.tripBound = if proof.trips < 0: IntHigh else: proof.trips
     c.facts = dropped
+    var atCap: Table[string, Fact]
+    if s.elseBody.len > 0:
+      # Only a condition that is still true at the cap leads here.
+      c.addCondFacts(s.cond)
+      c.checkBody(s.elseBody)
+      c.movedOwners = savedMoved
+      atCap = c.facts
+      c.facts = dropped
     # After the loop the condition is false - but only if the loop cannot
-    # leave any other way (break, or the max cap).
-    if s.maxTrips == 0 and not hasLoopBreak(s.body):
+    # leave any other way (break, or a cap without an else).
+    if (not capped or s.elseBody.len > 0) and not hasLoopBreak(s.body):
       c.addCondFacts(s.cond, negated = true)
+    if s.elseBody.len > 0 and not alwaysExits(s.elseBody):
+      c.facts = c.joinFacts(@[c.facts, atCap])
   of ForStmt:
     let loT = c.expectVal(s.lo)
     let hiT = c.expectVal(s.hi)
@@ -5141,11 +5062,14 @@ proc mayReadFirst(body: seq[Stmt], name: string, written: var bool): bool =
       if allWrote:
         written = true
     of WhileStmt:
-      if containsIdent(s.cond, name):
+      if containsIdent(s.cond, name) or containsIdent(s.hi, name):
         return true
       var w = written
       if mayReadFirst(s.body, name, w):
         return true # zero iterations possible: body writes don't count
+      w = written
+      if mayReadFirst(s.elseBody, name, w):
+        return true
     of ForStmt:
       if containsIdent(s.lo, name) or containsIdent(s.hi, name):
         return true
@@ -5224,6 +5148,9 @@ proc narrowTarget(u: Stmt, name: string): string =
     for e in [u.cond, u.lo, u.hi, u.value]:
       if containsIdent(e, name):
         return ""
+    for st in u.elseBody:
+      if stmtUsesName(st, name):
+        return "" # Used at the cap, after the loop.
     var w = false
     if mayReadFirst(u.body, name, w):
       return "" # carries a value across iterations; must stay outside
@@ -5992,7 +5919,7 @@ proc check*(m: Module, skipChecked: HashSet[string] = initHashSet[string]()) =
           note(g, ls)
         else:
           note(g, held + ls)
-      for g in writes[callee]:
+      for g in writes.getOrDefault(callee):
         wr.incl g
     if routineEcho.getOrDefault(callee, false):
       noteEcho(held)
@@ -6033,7 +5960,7 @@ proc check*(m: Module, skipChecked: HashSet[string] = initHashSet[string]()) =
           note(root.sval, held)
           wr.incl root.sval
     for call in e.possibleCalls:
-      if call notin c.routineTab and call notin c.overloads: continue
+      if c.routineNamed(call) == nil and call notin c.overloads: continue
       # This pass runs before types are known, so an overloaded call
       # merges every candidate - an over-approximation, which is the
       # sound direction for ownership, locks, and blocking.
@@ -6041,10 +5968,10 @@ proc check*(m: Module, skipChecked: HashSet[string] = initHashSet[string]()) =
       if call in c.overloads:
         callees = c.overloads[call]
       for callee in callees:
-        if callee notin c.routineTab:
+        let r2 = c.routineNamed(callee)
+        if r2 == nil:
           continue
         mergeCallee(callee, held, e.line)
-        let r2 = c.routineTab[callee]
         for i, arg in e.kids:
           if i < r2.params.len and r2.params[i].isVar:
             let root = arg.rootIdent

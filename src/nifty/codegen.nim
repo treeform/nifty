@@ -1207,8 +1207,46 @@ proc genStmt(g: var Gen, s: Stmt) =
         dec g.ind
         g.put "}"
   of WhileStmt:
+    proc emitCappedWhile(g: var Gen, s: Stmt) =
+      ## A run-time cap, or an else that needs to know why the loop ended.
+      let
+        ctr = "ni_trips" & $g.tmpN
+        cap = "ni_cap" & $g.tmpN
+      inc g.tmpN
+      g.put "{"
+      inc g.ind
+      let capFloor = g.markDropFloor()
+      let bound = if s.hi == nil: $s.maxTrips & "LL"
+        elif g.hasEffects(s.hi): g.genOrdered(s.hi)
+        else: g.genExpr(s.hi)
+      g.put "const int64_t " & cap & " = " & bound & ";"
+      g.flushTempDrops(capFloor)
+      g.put "int64_t " & ctr & " = 0;"
+      g.put "for (;; ++" & ctr & ") {"
+      inc g.ind
+      if s.elseBody.len == 0:
+        g.put "if (" & ctr & " >= " & cap & ") break;"
+      let condFloor = g.markDropFloor()
+      let cnd = if g.hasEffects(s.cond): g.genOrdered(s.cond)
+        else: g.genExpr(s.cond)
+      g.flushTempDrops(condFloor)
+      g.put "if (!(" & cnd & ")) break;"
+      if s.elseBody.len > 0:
+        # The condition is still true at the cap: leave a mark for the else.
+        g.put "if (" & ctr & " >= " & cap & ") { " & ctr & " = -1; break; }"
+      g.genBody(s.body, s.bodyScope)
+      dec g.ind
+      g.put "}"
+      if s.elseBody.len > 0:
+        g.put "if (" & ctr & " < 0) {"
+        g.genBlock(s.elseBody, s.elseScope)
+        g.put "}"
+      dec g.ind
+      g.put "}"
     proc emitScalarWhile(g: var Gen, s: Stmt) =
-      if g.hasEffects(s.cond):
+      if s.hi != nil or s.elseBody.len > 0:
+        g.emitCappedWhile(s)
+      elif g.hasEffects(s.cond):
         # The condition re-runs every iteration with defined order:
         # evaluate it inside the loop, then decide.
         g.put "{"

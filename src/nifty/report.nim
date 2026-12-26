@@ -68,6 +68,8 @@ proc stmtOps(s: Stmt, costs: Table[string, int64]): int64 =
     let once = sadd(bodyOps(s.body, costs), exprOps(s.cond, costs))
     result = sadd(result, sadd(smul(sat(s.tripBound), once),
       exprOps(s.cond, costs)))
+    result = sadd(result, sadd(exprOps(s.hi, costs),
+      bodyOps(s.elseBody, costs)))
   of ForStmt:
     result = sadd(result, sadd(exprOps(s.lo, costs), exprOps(s.hi, costs)))
     result = sadd(result, smul(sat(s.tripBound),
@@ -155,7 +157,8 @@ proc runtimeStmt(s: Stmt, costs: Table[string, bool],
       (runtimeLength(s.lo, lengths) or runtimeLength(s.hi, lengths)):
     return true
   if s.kind == WhileStmt and s.maxTrips == 0 and
-      runtimeLength(s.cond, lengths):
+      (if s.hi != nil: runtimeLength(s.hi, lengths)
+       else: runtimeLength(s.cond, lengths)):
     return true
   for e in [s.init, s.lhs, s.rhs, s.cond, s.lo, s.hi, s.value]:
     if runtimeExpr(e, costs):

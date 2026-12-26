@@ -1,0 +1,1 @@
+error_while_bound_moves.nifty:4: cannot prove this while loop terminates: 'n' does not change by a known step at line 6; add 'max N' to bound it (the loop then also stops after N iterations)

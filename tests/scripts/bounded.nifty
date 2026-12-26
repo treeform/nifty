@@ -12,8 +12,8 @@
 #
 # This does not compile:
 #   while x != y:      error: cannot prove this while loop terminates:
-#     ...                     no finite-ranged variable makes strict
-#                             progress every iteration; add 'max N'
+#     ...                     'x' does not change by a known step at
+#                             line 27; add 'max N'
 #
 # loop: stays the one sanctioned infinite loop, top of a thread only.
 

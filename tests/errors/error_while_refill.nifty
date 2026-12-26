@@ -1,0 +1,17 @@
+var q: seq[8, int]
+proc more(s: var seq[8, $T], x: $T) =
+  if s.len < 8:
+    s.add(x)
+
+proc refill() =
+  more(q, 1)
+
+proc run() =
+  while q.len > 0:
+    let x = q.pop()
+    echo x
+    refill()
+
+thread main() =
+  refill()
+  run()

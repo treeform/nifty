@@ -1,0 +1,16 @@
+# The worst case uses the proven number of passes, not the declared range.
+thread main() =
+  var i = 0
+  while i < 10:
+    i += 3
+  var q: seq[4, int]
+  while q.len < 4:
+    q.add(i)
+  while q.len > 0:
+    i = q.pop()
+  let n = q.len + 2
+  while i > 0 max n:
+    i -= 1
+  else:
+    i = 0
+  echo i

@@ -1,0 +1,1 @@
+error_while_else_break_fact.nifty:12: cannot prove 'd' is not zero here; guard the division with 'if d != 0:'

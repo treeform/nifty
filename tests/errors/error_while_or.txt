@@ -1,0 +1,1 @@
+error_while_or.nifty:3: cannot prove this while loop terminates: an 'or' condition holds while either side does, so no single step ends it; add 'max N' to bound it (the loop then also stops after N iterations)

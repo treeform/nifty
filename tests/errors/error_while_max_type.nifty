@@ -1,0 +1,5 @@
+thread main() =
+  var i = 0
+  let n = true
+  while i < 10 max n:
+    i += 1

@@ -1,0 +1,13 @@
+object R =
+  pos: int
+  other: int
+
+proc clearAll(r: var R) =
+  r.pos = 0
+
+thread main() =
+  var r: R
+  while r.pos < 10:
+    r.pos += 1
+    r.other = r.pos
+    clearAll(r)

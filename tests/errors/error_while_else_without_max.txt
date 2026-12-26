@@ -1,0 +1,1 @@
+error_while_else_without_max.nifty:5: a while loop needs 'max' before it can have an 'else:', which runs when the cap stops the loop

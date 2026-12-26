@@ -1,0 +1,1 @@
+error_while_shared.nifty:12: cannot prove this while loop terminates: nothing in the loop steps toward the end of its condition; add 'max N' to bound it (the loop then also stops after N iterations)

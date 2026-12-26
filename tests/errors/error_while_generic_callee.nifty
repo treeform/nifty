@@ -1,0 +1,9 @@
+proc back(x: var $T) =
+  x = 0
+
+thread main() =
+  var i: 0 .. 20 = 0
+  while i < 20:
+    i += 1
+    back(i)
+  echo i

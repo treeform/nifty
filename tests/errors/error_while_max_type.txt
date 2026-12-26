@@ -1,0 +1,1 @@
+error_while_max_type.nifty:4: max bound must be an int, got bool

@@ -928,6 +928,15 @@ proc parseStmtInto(p: var Parser, dst: var seq[Stmt]) =
     return
   dst.add p.parseStmt()
 
+proc isConstExpr(p: Parser, e: Expr): bool =
+  ## Every name is a constant, so evalConst can judge the rest.
+  case e.kind
+  of IntExpr: true
+  of IdentExpr: e.sval in p.consts
+  of NegExpr: p.isConstExpr(e.kids[0])
+  of BinExpr: p.isConstExpr(e.kids[0]) and p.isConstExpr(e.kids[1])
+  else: false
+
 proc parseStmt(p: var Parser): Stmt =
   watchCompile()
   let t = p.peek
@@ -956,12 +965,23 @@ proc parseStmt(p: var Parser): Stmt =
     result = Stmt(kind: WhileStmt, line: t.line, cond: p.parseExpr())
     if p.atIdent("max"):
       discard p.next
-      let n = p.evalConst(p.parseExpr())
-      if n < 1:
-        err(t.line, "max bound must be at least 1")
-      result.maxTrips = n
+      let bound = p.parseExpr()
+      if p.isConstExpr(bound):
+        let n = p.evalConst(bound)
+        if n < 1:
+          err(t.line, "max bound must be at least 1")
+        result.maxTrips = n
+      else:
+        result.hi = bound # A run-time cap: hi is otherwise unused here.
     p.expectOp(":")
     result.body = p.parseBody()
+    if p.atIdent("else"):
+      if result.maxTrips == 0 and result.hi == nil:
+        err(p.peek.line, "a while loop needs 'max' before it can have an " &
+          "'else:', which runs when the cap stops the loop")
+      discard p.next
+      p.expectOp(":")
+      result.elseBody = p.parseBody()
   of "for":
     discard p.next
     var vname = p.expectIdent()

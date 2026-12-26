@@ -1,0 +1,7 @@
+thread main() =
+  var m: table[0 .. 7, int]
+  m[1] = 2
+  var i: 0 .. 7 = 0
+  while m.len > 0:
+    m.remove(1)
+    m[i] = 3

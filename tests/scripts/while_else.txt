@@ -1,0 +1,25 @@
+stop 0 i 0
+stop 1 i 1
+stop 2 i 0
+stop 3 i 3
+capped at 3 of 4
+stop 4 i 3
+limit 2 calls 3
+limit 3 calls 4
+still true
+limit 4 calls 4
+limit 5 calls 2
+pass 1
+pass 2
+pass 3
+calls 3
+7 57 -1 -1
+2 3 -100
+outer 0 passes 0
+outer 1 passes 3
+outer 2 passes 7
+skip 3
+leave 4
+only two
+item0
+item1
