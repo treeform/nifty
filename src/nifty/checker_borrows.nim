@@ -440,6 +440,10 @@ proc covers(source, place: Place): bool =
       return false
   source.len == place.len
 
+proc shareable(t: Typ): bool =
+  ## Types a var parameter may share with a global its routine also uses.
+  not hasOwned(t) and not t.containsUnion
+
 proc sharesGlobal(c: Ctx, arg: Expr, r: Routine, index: int,
     global: string): bool =
   ## Allows a var argument inside a global that the callee also uses.
@@ -448,8 +452,7 @@ proc sharesGlobal(c: Ctx, arg: Expr, r: Routine, index: int,
   ## callee was checked knowing this alias, so a write through either name
   ## drops the facts of the other, and its native code assumes the overlap.
   let parameter = r.params[index]
-  if r.externLib != "" or r.hostBinding or
-      hasOwned(parameter.typ) or parameter.typ.containsUnion:
+  if r.externLib != "" or r.hostBinding or not parameter.typ.shareable:
     return false
   for place in c.views(c.placeOf(arg, true)):
     if place[0] != global:
@@ -478,10 +481,12 @@ proc recordAliases(c: var Ctx, m: Module) =
     changed = true
   proc note(c: Ctx, owner: Routine, callee: Routine, call: Expr) =
     # An instance of a generic never records an alias, so sharesGlobal keeps
-    # rejecting an element of a global that the instance also uses.
+    # rejecting an element of a global that the instance also uses. Calls that
+    # would share an unshareable type are rejected too.
     for written, arg in call.kids:
       let i = callee.parameterIndex(call, written)
-      if i < 0 or not callee.params[i].isVar or callee.generic:
+      if i < 0 or not callee.params[i].isVar or callee.generic or
+          not callee.params[i].typ.shareable:
         continue
       let place = c.placeOf(arg, true)
       if place.len == 0 or (place.len == 1 and place[0] in c.globals):
