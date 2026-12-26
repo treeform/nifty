@@ -44,8 +44,7 @@ thread main() =
 """, host)
     var output = ""
     discard initRuntime(program).run(proc(text: string) = output.add text)
-    check output == "107 3
-"
+    check output == "107 3\n"
 
   test "prebound input IDs retain typed values through reset with reordered hosts":
     var first = initHost()
