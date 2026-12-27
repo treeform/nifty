@@ -5010,23 +5010,23 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
         c.facts[hiBoundName & "@diff@" & s.name] = Fact(lo: 1, hi: IntHigh, notZero: true)
         c.facts[s.name & "@diff@" & hiBoundName] = Fact(lo: IntLow, hi: -1, notZero: true)
         c.setOptPairDiff(hiBoundName, s.name, lo = 1, hi = IntHigh, nz = true)
-    if not s.descending:
-      let lt = c.resolveLenTarget(s.hi)
-      if lt.ok and lt.offset <= 0:
-        if not c.pathWritten(writes, lt.path):
-          let index = Expr(kind: IdentExpr, sval: s.name, typ: intType(),
-            symKind: LocalSym)
-          if s.inclusive:
-            if lt.offset == 0:
-              c.recordIndexFact(lt.path, index, -1)
-            else:
-              let maxShift = min(-lt.offset - 1, 4'i64)
-              for sh in 0'i64 .. maxShift:
-                c.recordIndexFact(lt.path, index, sh)
+    # Counting down starts at the upper bound, so it holds there too.
+    let lt = c.resolveLenTarget(s.hi)
+    if lt.ok and lt.offset <= 0:
+      if not c.pathWritten(writes, lt.path):
+        let index = Expr(kind: IdentExpr, sval: s.name, typ: intType(),
+          symKind: LocalSym)
+        if s.inclusive:
+          if lt.offset == 0:
+            c.recordIndexFact(lt.path, index, -1)
           else:
-            let maxShift = min(-lt.offset, 4'i64)
+            let maxShift = min(-lt.offset - 1, 4'i64)
             for sh in 0'i64 .. maxShift:
               c.recordIndexFact(lt.path, index, sh)
+        else:
+          let maxShift = min(-lt.offset, 4'i64)
+          for sh in 0'i64 .. maxShift:
+            c.recordIndexFact(lt.path, index, sh)
     let savedMoved = c.movedOwners
     c.loopWiths.add c.withDepth
     c.checkStmts(s.body)

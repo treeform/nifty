@@ -1,0 +1,8 @@
+# An index that counts down from the last element is below the length.
+thread main() =
+  var xs: seq[9, int]
+  for n in 1 .. 4: discard xs.push(n * n)
+  for i in countdown(xs.len - 1, 0): echo xs[i]
+  for i in xs.len - 1 downto 1: echo xs[i], " ", xs[i - 1]
+  let text: string[8] = "abc"
+  for i in text.len - 1 downto 0: echo text[i]

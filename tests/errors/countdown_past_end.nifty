@@ -1,0 +1,4 @@
+thread main() =
+  var xs: seq[9, int]
+  for n in 1 .. 4: discard xs.push(n)
+  for i in xs.len downto 0: echo xs[i]
