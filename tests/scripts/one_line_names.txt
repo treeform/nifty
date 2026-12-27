@@ -1,0 +1,25 @@
+1 23 4
+range 0
+range 1
+value 1
+value 2
+value 3
+indexed 01
+indexed 12
+indexed 23
+index 01
+index 12
+index 23
+enum Red
+enum Blue
+literal 5
+again 5
+literal 6
+again 6
+global 7
+still 7
+one line 2
+after 714
+local 3
+later 3
+outside 7

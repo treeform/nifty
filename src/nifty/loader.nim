@@ -748,6 +748,10 @@ proc rewrite(ld: Loader, module: SourceModule): seq[Token] =
     var typePositions, labels: HashSet[int]
     var grammar: HashSet[int]
     var after: HashSet[string]
+    # A body on the same line sees the names of its header, and each statement
+    # after a ';' sees the names declared before it.
+    var inlineBody = high(int)
+    var inlineNames: Table[string, int]
     var routineHeader = false
     let word = tokens[index].text
     if (bodyDepth >= 0 and word in ["const", "var", "let", "if", "elif", "else",
@@ -789,6 +793,7 @@ proc rewrite(ld: Loader, module: SourceModule): seq[Token] =
           typePositions.incl p
           inc p
       if depth == 0 and tokens.at(p, "="): bodyDepth = depth + 1
+      if tokens.at(p, "="): inlineBody = p
     elif bodyDepth >= 0 and word in ["const", "var", "let"]:
       if index + 1 < finish:
         let name = tokens[index + 1].text
@@ -815,6 +820,13 @@ proc rewrite(ld: Loader, module: SourceModule): seq[Token] =
           pending.incl tokens[p].text
         inc p
       grammar.incl p
+      var brackets = 0
+      while p < finish and not (brackets == 0 and tokens.at(p, ":")):
+        if tokens[p].kind == OpToken:
+          if tokens[p].text in ["(", "["]: inc brackets
+          elif tokens[p].text in [")", "]"]: dec brackets
+        inc p
+      inlineBody = p
     elif (depth == 0 and word == "var") or (inObject and depth == 1):
       var p = index + 1
       if inObject and depth == 1: p = index
@@ -825,6 +837,38 @@ proc rewrite(ld: Loader, module: SourceModule): seq[Token] =
       while p < finish:
         typePositions.incl p
         inc p
+    if bodyDepth >= 0:
+      # let slot = 2; echo slot
+      var brackets = 0
+      for p in index ..< finish:
+        if tokens[p].kind != OpToken: continue
+        case tokens[p].text
+        of "(", "[": inc brackets
+        of ")", "]": dec brackets
+        of ";", ":", "=":
+          if brackets == 0 and p + 2 < finish and
+              tokens[p + 1].text in ["let", "var", "const"] and
+              tokens[p + 2].kind == IdentToken and
+              (tokens[p].text != "=" or p == inlineBody):
+            let name = tokens[p + 2].text
+            checkLocal(name, tokens[p + 2].line)
+            grammar.incl p + 1
+            forced[p + 2] = localName(name)
+            var last = p + 3
+            var typed = tokens.at(last, ":")
+            while last < finish and not tokens.at(last, ";"):
+              if tokens.at(last, "="): typed = false
+              if typed and last > p + 3: typePositions.incl last
+              inc last
+            inlineNames[name] = last
+            if inlineBody >= finish and word notin ["if", "elif", "else", "while",
+                "with", "block", "loop", "of", "case"]:
+              after.incl name
+        else: discard
+      if word in ["let", "var", "const"] and index + 1 < finish:
+        var last = index
+        while last < finish and not tokens.at(last, ";"): inc last
+        inlineNames[tokens[index + 1].text] = last
     var position = index
     while position < finish:
       var token = tokens[position]
@@ -869,7 +913,9 @@ proc rewrite(ld: Loader, module: SourceModule): seq[Token] =
           token.text = "@" & name
           token.sourceName = name
           result.add token
-        elif (not afterDot and position notin typePositions and isLocal(name)) or
+        elif (not afterDot and position notin typePositions and (isLocal(name) or
+              (position > inlineBody and name in pending) or
+              position > inlineNames.getOrDefault(name, high(int)))) or
             (parameterCount and name in pending):
           token.text = localName(name)
           token.sourceName = name
@@ -953,6 +999,9 @@ proc rewrite(ld: Loader, module: SourceModule): seq[Token] =
       inc position
     if scopes.len > 0:
       for name in after: scopes[^1].incl name
+    if inlineBody < finish - 1:
+      if depth == 0: bodyDepth = -1
+      pending = initHashSet[string]()
     if routineHeader and bodyDepth < 0: pending = initHashSet[string]()
     index = finish
 

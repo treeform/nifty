@@ -1,0 +1,9 @@
+var slot: 0 .. 9
+var other: 0 .. 9
+
+proc setSlot(n: 0 .. 9) =
+  slot = n
+  other = n
+
+proc getSlot(): int =
+  return slot + other

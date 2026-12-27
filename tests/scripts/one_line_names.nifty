@@ -1,0 +1,31 @@
+# Names declared on a line hide an imported global on that line, and no further.
+import "_one_line_lib.nifty" as lib
+
+enum Side =
+  Red
+  Blue
+
+func same(slot: int): int = return slot
+func pair(slot: 0 .. 9, other: 0 .. 9): int = return slot * 10 + other
+
+const After = 4
+
+thread main() =
+  setSlot(7)
+  let xs: array[3, 0 .. 99] = [1, 2, 3]
+  echo same(1), " ", pair(2, 3), " ", After
+  for slot in 0 ..< 2: echo "range ", slot
+  for slot in xs: echo "value ", slot
+  for i, slot in xs: echo "indexed ", i, slot
+  for slot, x in xs: echo "index ", slot, x
+  for slot in Side: echo "enum ", slot
+  for slot in [5, 6]: echo "literal ", slot; echo "again ", slot
+  echo "global ", slot
+  if After == 4:
+    echo "still ", slot
+  if After == 4: let slot = 2; echo "one line ", slot
+  echo "after ", slot, getSlot()
+  block:
+    let other = 3; echo "local ", other
+    echo "later ", other
+  echo "outside ", other
