@@ -4927,8 +4927,12 @@ proc checkStmt(c: var Ctx, s: Stmt, topLevel: bool) =
     if s.elseBody.len > 0 and not alwaysExits(s.elseBody):
       c.facts = c.joinFacts(@[c.facts, atCap])
   of ForStmt:
+    # The bound of a generated loop folds to a number, so look at it first.
+    let container = if s.hi.kind == FieldExpr and s.hi.loopLen: s.hi.kids[0] else: nil
     let loT = c.expectVal(s.lo)
     let hiT = c.expectVal(s.hi)
+    if container != nil:
+      c.nameEnumIndex(s, container.typ)
     rejectOpt(loT, s.lo)
     rejectOpt(hiT, s.hi)
     if loT.isEnum or hiT.isEnum:

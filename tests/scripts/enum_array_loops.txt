@@ -1,0 +1,9 @@
+Neutral 40 80
+French 7 14
+Russian 40 80
+Neutral 11 5
+French 12 5
+Russian 13 5
+40
+7
+40

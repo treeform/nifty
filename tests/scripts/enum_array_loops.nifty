@@ -1,0 +1,34 @@
+# Loops over an array indexed by an enum name its members.
+
+enum Side =
+  Neutral
+  French
+  Russian
+
+object Army =
+  men: 0 .. 100
+  lost: 0 .. 100
+
+proc strike(army: var Army) =
+  army.lost = min(army.lost + 5, 100)
+
+thread main() =
+  var armies: array[Side, Army]
+  var hp: array[Side, 0 .. 100]
+  var twice: array[Side, 0 .. 200]
+  for var x in hp:
+    x = 40
+  for side, var x in hp:
+    if side == French: x = 7
+  for side, x in hp:
+    twice[side] = x * 2
+    echo side, " ", x, " ", twice[side]
+  for i, var army in armies:
+    army.men = 10 + int(i)
+    strike(army)
+  for var army in armies:
+    army.men = min(army.men + 1, 100)
+  for i, army in armies:
+    echo i, " ", army.men, " ", army.lost
+  for _, x in hp:
+    echo x

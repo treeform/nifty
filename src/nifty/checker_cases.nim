@@ -283,3 +283,13 @@ proc expandEnumLoop(c: var Ctx, s: Stmt): bool =
     lo: Expr(kind: IntExpr, line: s.line),
     hi: Expr(kind: IntExpr, line: s.line, ival: typ.rhi))[]
   true
+
+proc nameEnumIndex(c: var Ctx, s: Stmt, container: Typ) =
+  ## A loop over array[Side, T] counts with an int, and its index is a Side.
+  if container == nil or container.index == nil:
+    return
+  let name = c.propertyLocal()
+  s.body = @[Stmt(kind: LetStmt, line: s.line, name: s.name,
+    init: Expr(kind: CallExpr, line: s.line, sval: container.index.name,
+      kids: @[propertyIdent(name, s.line)]))] & s.body
+  s.name = name

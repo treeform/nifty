@@ -749,7 +749,8 @@ default value. It is stored in one byte (two above 256 members).
   which is always in bounds. It is a different type from `array[3, T]`.
   `set[Side]`, `table[Side, V]` (dense) and `table[N, Side, V]` work like their
   range forms.
-- `for side in Side:` visits every member. `echo side` prints its name.
+- `for side in Side:` visits every member. `for side, x in hp:`
+  and `for side, var x in hp:` over an `array[Side, T]` give its `Side` index. `echo side` prints its name.
 - For overloading, each enum is its own kind of first parameter.
 - A hot reload that adds, removes, renames or reorders members resets globals
   that hold the enum, because stored ordinals would change meaning.
