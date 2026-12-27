@@ -871,9 +871,10 @@ proc path(g: var Lower, e: Expr): ValueId =
       g.storage(e.typ)
   of IdentExpr:
     if e.symKind == GlobalSym:
-      result = g.emit(IrInstruction(op: GlobalAddressOp,
-        target: int32(g.globals[e.sval])), [], AddressType,
-        g.storage(e.typ))
+      # A proven optional has its base type here, but the global keeps its own.
+      let target = g.globals[e.sval]
+      result = g.emit(IrInstruction(op: GlobalAddressOp, target: int32(target)),
+        [], AddressType, g.plan.module.globals[target].storage)
     else:
       result = g.bindings[e.binding].address
     if e.unwrapOpt:
@@ -1347,8 +1348,9 @@ proc expression(g: var Lower, e: Expr): ValueId =
         let
           lv = g.read(left, t)
           rv = g.read(right, t)
-        g.store(left, rv)
-        g.store(right, lv)
+        # Registers are wider than small elements.
+        g.copy(left, rv, t)
+        g.copy(right, lv, t)
       result = ValueId(-1)
     elif e.sval.mathOperation != "":
       result = g.mathOperation(e.sval.mathOperation, g.expression(e.kids[0]))

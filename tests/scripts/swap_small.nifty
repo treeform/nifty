@@ -1,0 +1,32 @@
+# Swapping elements smaller than a register leaves their neighbours alone.
+enum Kind =
+  A
+  B
+  C
+
+object Cell =
+  kind: Kind
+  lit: bool
+  level: uint8
+
+thread main() =
+  var kinds: array[4, Kind] = [A, B, C, B]
+  swap(kinds[0], kinds[2])
+  for kind in kinds: echo kind
+  var bytes: array[4, uint8] = [1, 2, 3, 4]
+  swap(bytes[0], bytes[3])
+  for byte in bytes: echo byte
+  var shorts: array[3, int16] = [-1, 2, 300]
+  swap(shorts[0], shorts[1])
+  for short in shorts: echo short
+  var flags: array[3, bool] = [true, false, true]
+  swap(flags[1], flags[0])
+  for flag in flags: echo flag
+  var halves: array[3, float32] = [0.5, 1.5, 2.5]
+  swap(halves[0], halves[1])
+  for half in halves: echo half
+  var left = Cell(C, true, 9)
+  var right = Cell(A, false, 7)
+  swap(left.kind, right.kind)
+  swap(left.level, right.level)
+  echo left.kind, left.lit, left.level, right.kind, right.lit, right.level

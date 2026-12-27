@@ -1,0 +1,9 @@
+00 true
+0 true 0 true true
+9 false false
+22 true
+2 true 2 true true
+9 false false
+99 false
+9 false 9 false false
+9 false false

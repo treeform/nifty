@@ -1,0 +1,17 @@
+# A global optional compared in a routine that never needs its fallback.
+var slot: (0 .. 2)?
+
+proc chosen(i: 0 .. 2): bool =
+  return slot.ok and i == slot
+
+proc text(i: 0 .. 2): int =
+  if slot.ok:
+    return slot * 10 + i
+  return -1
+
+thread main() =
+  echo chosen(1), " ", text(1)
+  slot = 1
+  echo chosen(1), " ", chosen(2), " ", text(2)
+  slot = none
+  echo chosen(1)

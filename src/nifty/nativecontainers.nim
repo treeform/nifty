@@ -548,10 +548,11 @@ proc initializeValue*(layouts: seq[NativeLayout], id: int, base: pointer) =
   else:
     discard
 
-proc elemEqual(a, b: pointer, layout: NativeLayout): bool =
+proc elemEqual(a, b: pointer, layout, other: NativeLayout): bool =
+  ## Compare an element with a value that can have another size.
   case layout.kind
   of IntType:
-    integer(a, layout) == integer(b, layout)
+    integer(a, layout) == integer(b, other)
   of BoolType:
     cast[ptr bool](a)[] == cast[ptr bool](b)[]
   of FloatType:
@@ -562,9 +563,12 @@ proc elemEqual(a, b: pointer, layout: NativeLayout): bool =
     let bl = length(b)
     if al != bl: return false
     if al == 0: return true
-    bytesEqual(dataPointer(a, layout), dataPointer(b, layout), al)
+    bytesEqual(dataPointer(a, layout), dataPointer(b, other), al)
   else:
     bytesEqual(a, b, layout.bytes)
+
+template elemEqual(a, b: pointer, layout: NativeLayout): bool =
+  elemEqual(a, b, layout, layout)
 
 proc executeDynamic(host: NativeHost, op: HostOperation,
     layouts: seq[NativeLayout],
@@ -791,7 +795,7 @@ proc executeDynamic(host: NativeHost, op: HostOperation,
       let needle = argument(0)
       var foundIdx = -1'i64
       for i in 0 ..< n:
-        if elemEqual(at(dataSlot(receiver), i * elementBytes), needle, elemL):
+        if elemEqual(at(dataSlot(receiver), i * elementBytes), needle, elemL, argumentLayout(0)):
           foundIdx = i
           break
       if op == FindOperation:
@@ -956,7 +960,7 @@ proc executeContainer*(host: NativeHost, layouts: seq[NativeLayout],
       var foundIdx = -1'i64
       for i in 0 ..< n:
         if elemEqual(at(receiver, int64(layout.dataOffset) + i * elementSize),
-            needle, elemL):
+            needle, elemL, argumentLayout(0)):
           foundIdx = i
           break
       if op == FindOperation:
@@ -1087,7 +1091,7 @@ proc executeContainer*(host: NativeHost, layouts: seq[NativeLayout],
       let needle = argument(0)
       var foundIdx = -1'i64
       for i in 0 ..< layout.capacity:
-        if elemEqual(at(receiver, i * elementSize), needle, elemL):
+        if elemEqual(at(receiver, i * elementSize), needle, elemL, argumentLayout(0)):
           foundIdx = i
           break
       if op == FindOperation:

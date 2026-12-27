@@ -1,0 +1,27 @@
+# find and contains compare values, whatever size the needle is stored in.
+const Limits = [0, 30, 60, 120]
+
+func small(n: int): int32 =
+  return clamp(n, -9, 99)
+
+proc look(n: 0 .. 100) =
+  let v = small(n)
+  let first = Limits.find(v).or(9)
+  let again = Limits.find(v).or(9)
+  echo first, again, " ", v in Limits
+  var bounded: seq[4, int]
+  var bytes: seq[4, 0 .. 255]
+  var grown: seq[int]
+  for x in Limits:
+    discard bounded.push(x)
+    discard bytes.push(x)
+    if not grown.add(x): return
+  echo bounded.find(v).or(9), " ", v in bounded, " ", bytes.find(v).or(9), " ", v in bytes, " ",
+    v in grown
+  echo bytes.find(n + 256).or(9), " ", (n + 256) in bytes, " ", (n - 256) in bytes
+
+thread main() =
+  let text: string[8] = "abc"
+  look(text.len - 3)
+  look(text.len * 20)
+  look(text.len)

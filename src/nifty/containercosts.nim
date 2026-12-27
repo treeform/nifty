@@ -19,6 +19,18 @@ proc contentBytes(layouts: seq[NativeLayout], id: int, address: pointer,
   else:
     layout.bytes + (if layout.owned: liveBytes else: 0)
 
+proc inputBytes(host: NativeHost, layouts: seq[NativeLayout], args: pointer,
+    liveBytes: int64): int64 =
+  ## Not nested in containerCost: a closure would copy every layout per call.
+  result = ServiceCost
+  for i, id in host.paramTypes:
+    let argument = at(args, host.paramOffsets[i])
+    let address = if i < host.paramVars.len and host.paramVars[i]:
+        cast[ptr pointer](argument)[]
+      else: argument
+    result += layouts.contentBytes(id, address, liveBytes)
+  if host.resultType >= 0: result += layouts[host.resultType].bytes
+
 proc containerCost*(host: NativeHost, operation: HostOperation,
     layouts: seq[NativeLayout], receiver, args: pointer,
     liveBytes: int64): int64 =
@@ -26,14 +38,7 @@ proc containerCost*(host: NativeHost, operation: HostOperation,
   ## Allocation requests are charged separately by the script memory pool.
   template layout: untyped = layouts[host.receiverType]
   template argument(index: int): pointer = at(args, host.paramOffsets[index])
-  proc inputs(): int64 =
-    result = ServiceCost
-    for i, id in host.paramTypes:
-      let address = if i < host.paramVars.len and host.paramVars[i]:
-          cast[ptr pointer](argument(i))[]
-        else: argument(i)
-      result += layouts.contentBytes(id, address, liveBytes)
-    if host.resultType >= 0: result += layouts[host.resultType].bytes
+  template inputs(): int64 = inputBytes(host, layouts, args, liveBytes)
   template whole(): int64 =
     inputs() + layouts.contentBytes(host.receiverType, receiver, liveBytes)
   if layout.optional: return whole()
