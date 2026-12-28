@@ -516,7 +516,16 @@ proc recordAliases(c: var Ctx, m: Module) =
   const MaxSources = 8
   var
     found: Table[string, Table[string, seq[Place]]]
-    changed = true
+    changed = false
+  # Value parameters cannot receive storage aliases. Skip the AST walk when
+  # no concrete callee takes var, but still clear old aliases at the end.
+  block needsScan:
+    for routine in c.routineTab.values:
+      if routine.generic: continue
+      for parameter in routine.params:
+        if parameter.isVar:
+          changed = true
+          break needsScan
   proc note(c: Ctx, owner: Routine, callee: Routine, call: Expr) =
     # An instance of a generic never records an alias, so sharesGlobal keeps
     # rejecting an element of a global that the instance also uses. Calls that
