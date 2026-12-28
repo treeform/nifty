@@ -5970,7 +5970,7 @@ proc instantiate(c: var Ctx, e: Expr, ats: seq[Typ]): string =
   var constants: HashSet[string]
   for name in instanceConsts.keys:
     constants.incl name
-  inst.expandBorrows(proc(name: string): bool = name in constants)
+  inst.expandBorrows(constantLookup(constants))
   c.allRoutines.incl mangled
   c.routineTab[mangled] = inst
   if gname notin c.routineAccess:
@@ -6293,7 +6293,7 @@ proc checkModule(m: Module, skipChecked: HashSet[string], errors: ErrorList) =
   var constants: HashSet[string]
   for constant in m.consts:
     constants.incl constant.name
-  let immutable = proc(name: string): bool = name in constants
+  let immutable = constantLookup(constants)
   for r in m.routines:
     if not r.generic and r.name notin skipChecked:
       r.expandBorrows(immutable)

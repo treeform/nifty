@@ -11,7 +11,7 @@ proc indexedBorrow(index: string): Stmt =
 suite "Borrow expansion":
   test "constants and value parameters need no saved index":
     let constants = ["offset"].toHashSet
-    let immutable = proc(name: string): bool = name in constants
+    let immutable = constantLookup(constants)
     for index in ["offset", "position"]:
       let routine = Routine(params: @[Param(name: "position")],
         body: @[indexedBorrow(index)])
@@ -23,7 +23,7 @@ suite "Borrow expansion":
 
   test "value parameters do not make another routine's indices immutable":
     let constants = ["offset"].toHashSet
-    let immutable = proc(name: string): bool = name in constants
+    let immutable = constantLookup(constants)
     let first = Routine(params: @[Param(name: "position")],
       body: @[indexedBorrow("position")])
     first.expandBorrows(immutable)

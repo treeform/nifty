@@ -172,6 +172,11 @@ proc walkBody*(x: var Expander, body: seq[Stmt]): seq[Stmt] =
   discard x.named.pop()
   discard x.fixed.pop()
 
+proc constantLookup*(names: sink HashSet[string]): proc(name: string): bool =
+  ## Capture only the names. A closure created inside the checker shares its
+  ## much larger environment, including the AST, with every borrow expander.
+  result = proc(name: string): bool = name in names
+
 proc expandBorrows*(r: Routine, immutable: proc(name: string): bool) =
   ## Expands every borrow of a routine before any analysis reads its body.
   var serial = 0
