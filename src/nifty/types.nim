@@ -336,10 +336,19 @@ proc hasOwned*(t: Typ): bool =
   var seen: HashSet[pointer]
   proc visit(current: Typ): bool =
     ## Walks recursive type graphs without following a node twice.
-    if current.isNil or cast[pointer](current) in seen:
+    if current.isNil:
+      return false
+    if current.dynamic:
+      return true
+    # Scalars and empty objects have no owned children or cycles to follow.
+    # Most queries end here; do not allocate a visited set for these leaves.
+    if current.elem == nil and current.val == nil and
+        current.fields.len == 0 and current.members.len == 0:
+      return false
+    if cast[pointer](current) in seen:
       return false
     seen.incl(cast[pointer](current))
-    if current.dynamic or visit(current.elem) or visit(current.val):
+    if visit(current.elem) or visit(current.val):
       return true
     for field in current.fields:
       if visit(field.typ):

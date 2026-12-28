@@ -28,6 +28,29 @@ doAssert typeSize(array) == 24
 doAssert hasOwned(value)
 doAssert hasOwned(array)
 
+# Leaves need no graph traversal, but owners reached through a shared or
+# recursive type must still be found. Types can change while being resolved.
+doAssert not hasOwned(nil)
+for kind in [IntType, BoolType, FloatType, StringLitType, OpaqueType,
+    ObjectType, TypeVarType]:
+  let leaf = Typ(kind: kind)
+  doAssert not hasOwned(leaf)
+  doAssert not hasOwned(optOf(leaf))
+for kind in [SeqType, StringType, CStringType]:
+  doAssert hasOwned(Typ(kind: kind, dynamic: true))
+let shared = Typ(kind: ObjectType, name: "Shared")
+let cycle = Typ(kind: ObjectType, name: "Cycle")
+cycle.fields = @[Field(name: "self", typ: cycle),
+  Field(name: "left", typ: shared), Field(name: "right", typ: shared)]
+doAssert not hasOwned(cycle)
+shared.fields.add(Field(name: "owned", typ: children))
+doAssert hasOwned(cycle)
+doAssert hasOwned(Typ(kind: ArrayType, len: 4, elem: cycle))
+doAssert hasOwned(Typ(kind: DenseMapType, elem: intType(), val: cycle))
+shared.fields.setLen(0)
+doAssert not hasOwned(cycle)
+doAssert not hasOwned(Typ(kind: ArrayType, len: 4, elem: cycle))
+
 let module = Module(types: @[
   TypeDef(name: "Value", typ: value),
   TypeDef(name: "Alias", typ: number)])
