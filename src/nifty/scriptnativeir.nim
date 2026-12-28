@@ -91,10 +91,12 @@ proc guard(meter: var Meter, condition: ValueId, failed: BlockId) =
   meter.terminate(BranchTerminator, [condition], [next, failed])
   meter.current = int32(next)
 
-proc charge(meter: var Meter, cost: int64, failed: BlockId) =
+proc charge(meter: var Meter, cost: int64, failed: BlockId,
+    publish = true) =
   # Guest stores cannot alias this private runtime counter. Keep its value
-  # along a block's successful path, but publish every charge before effects.
-  # Calls can spend work themselves; their caller must reload afterwards.
+  # along a block's successful path. Calls and volatile effects can observe or
+  # change the counter; ordinary guest stores cannot. Publish before those
+  # observers, byte-charge refusal, and every original control-flow exit.
   let spent = if meter.hasSpent: meter.spent else:
     meter.load(meter.work, kind =
       (if meter.workLimit > 0: Int64Type else: UInt64Type))
@@ -105,7 +107,7 @@ proc charge(meter: var Meter, cost: int64, failed: BlockId) =
     meter.guard(meter.compare(spent, ceiling, LessEqualComparison), failed)
     let amount = meter.constant(cost)
     let charged = meter.define(IrInstruction(op: AddOp), [spent, amount], Int64Type)
-    meter.store(meter.work, charged)
+    if publish: meter.store(meter.work, charged)
     meter.spent = charged
     meter.hasSpent = true
     return
@@ -115,7 +117,7 @@ proc charge(meter: var Meter, cost: int64, failed: BlockId) =
   let charged = meter.define(IrInstruction(op: AddOp), [spent, amount], UInt64Type)
   let enough = meter.compare(charged, meter.maxWork, LessEqualComparison)
   meter.guard(enough, failed)
-  meter.store(meter.work, charged)
+  if publish: meter.store(meter.work, charged)
   meter.spent = charged
   meter.hasSpent = true
 
@@ -213,11 +215,14 @@ proc meterFunction(source: IrFunction, metering: ScriptMetering,
       # A foreign call costs one more unit, as in the interpreter.
       let foreign = item.op == HostCallOp and item.target < metering.externs.len and
         metering.externs[item.target]
-      meter.charge(int64(index - start + 1 + ord(foreign)), meter.saturated)
+      let byteCharge = item.op in ByteOperations and item.byteCount > 0
+      meter.charge(int64(index - start + 1 + ord(foreign)), meter.saturated,
+        publish = item.op in Calls or item.volatile or byteCharge)
       for pure in start ..< index: meter.append(source.instructions[pure])
-      if item.op in ByteOperations and item.byteCount > 0:
+      if byteCharge:
         # The interpreter charges the instruction first, then its bytes.
-        meter.charge(int64(item.byteCount), meter.exhausted)
+        meter.charge(int64(item.byteCount), meter.exhausted,
+          publish = item.volatile)
       meter.append(item)
       if item.op in Calls or item.volatile: meter.hasSpent = false
       if item.op in Calls:

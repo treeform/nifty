@@ -105,3 +105,48 @@ for limit in [0'i64, 30, int64.high]:
         code.release()
 
 echo "Consecutive effects retain every charge and partial byte refusal"
+
+# A volatile observation must see all earlier charges even when ordinary
+# guest stores have not published their intermediate counter values.
+var observed = function
+observed.values.add(IrValue(valueType: Int64Type))
+observed.operands.add([ValueId(1), ValueId(2), ValueId(5)])
+for offset in [8'i64, 16]:
+  observed.instructions.add(IrInstruction(op: StoreOp, alignment: 8,
+    offset: offset, location: NoLocation, arguments: Span(first: 0, count: 2)))
+observed.instructions.add(IrInstruction(op: LoadOp, alignment: 8,
+  volatile: true, location: NoLocation, arguments: Span(first: 2, count: 1),
+  results: Span(first: 5, count: 1)))
+observed.instructions.add(IrInstruction(op: StoreOp, alignment: 8, offset: 24,
+  location: NoLocation, arguments: Span(first: 3, count: 2)))
+observed.blocks[0].instructions.count = int32(observed.instructions.len)
+let observation = IrModule(pointerBytes: 8, functions: @[observed])
+verifyIr(observation)
+for limit in [0'i64, 30, int64.high]:
+  let metered = meterScriptModule(observation,
+    ScriptMetering(frameCharges: @[0'i64], maxWork: limit))
+  verifyIr(metered)
+  for target in NativeTarget:
+    let image = emitNative(metered, target)
+    when NativeSupported:
+      const local = when Arm64Supported: Arm64Target else: Amd64Target
+      if target == local:
+        var code = initCodeBuffer(image.bytes)
+        type Entry = proc(context, arguments, output, arena: pointer)
+          {.cdecl, raises: [].}
+        let entry = cast[Entry](cast[uint](code.entry()) + uint(image.offsets[0]))
+        let maximum = if limit == 0: 30'i64 else: limit
+        for available in 0'i64 .. 9:
+          let spent = maximum - available
+          var work = spent
+          var output = [99'i64, 99, 99, 99]
+          var context = ScriptNativeContext(work: addr work, maxWork: maximum)
+          entry(addr context, addr work, addr output, nil)
+          for slot in 0 ..< 3:
+            doAssert output[slot] == (if available >= slot + 2: 42'i64 else: 99'i64)
+          doAssert output[3] == (if available >= 6: spent + 5 else: 99'i64)
+          doAssert work == spent + min(available, 7'i64)
+          doAssert context.failure == (if available >= 7: 0 else: 1)
+        code.release()
+
+echo "Volatile observations see deferred work before every budget boundary"
