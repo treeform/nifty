@@ -161,10 +161,9 @@ proc hashTokens(toks: openArray[Token]): uint64 =
     for c in t.text:
       result.mixHash(uint64(ord(c)))
 
-proc splitTopDefs(source: string): tuple[importsHash: uint64, defs: seq[DefUnit],
+proc splitTopDefs(toks: openArray[Token]): tuple[importsHash: uint64, defs: seq[DefUnit],
     defByName: Table[string, int], hasDuplicateNames: bool] =
   ## Splits a file's token stream into top-level directives and definitions.
-  let toks = lexer.tokenize(source)
   var importToks: seq[Token]
   var i = 0
   let n = toks.len
@@ -420,7 +419,11 @@ proc fullCompile(hot: HotProgram, existingSources: Table[string, string]): int =
   let entrySource =
     if entryNorm in existingSources: existingSources[entryNorm]
     else: hot.provider.readFile(entryNorm)
-  var totalTokens = validateScriptSource(entrySource, hot.limits, entryNorm)
+  var totalTokens: int
+  let entrySplit = block:
+    let tokens = validateScriptTokens(entrySource, hot.limits, entryNorm)
+    totalTokens = tokens.len
+    splitTopDefs(tokens)
   var totalSource = int64(entrySource.len)
   let hostSource = scriptPrelude(hot.host)
   discard validateScriptSource(hostSource, hot.limits, "host.nifty")
@@ -429,7 +432,6 @@ proc fullCompile(hot: HotProgram, existingSources: Table[string, string]): int =
     raise newException(ScriptError, "script source limit exceeded")
 
   var newFiles = initOrderedTable[string, FileSnapshot]()
-  let entrySplit = splitTopDefs(entrySource)
   newFiles[entryNorm] = FileSnapshot(
     path: entryNorm, stamp: entryStat.stamp, source: entrySource,
     importsHash: entrySplit.importsHash, defs: entrySplit.defs,
@@ -474,13 +476,14 @@ proc fullCompile(hot: HotProgram, existingSources: Table[string, string]): int =
       totalSource += int64(src.len)
       if totalSource > hot.limits.maxSourceBytes:
         raise newException(ScriptError, "script source limit exceeded")
-      totalTokens += validateScriptSource(src, hot.limits, path)
+      let tokens = validateScriptTokens(src, hot.limits, path)
+      totalTokens += tokens.len
       if totalTokens > hot.limits.maxTokens:
         raise newException(ScriptError, "script token limit exceeded")
       if seen.len > 128:
         raise newException(ScriptError, "script module limit exceeded")
       if fromProvider:
-        let sp = splitTopDefs(src)
+        let sp = splitTopDefs(tokens)
         newFiles[path] = FileSnapshot(
           path: path, stamp: st.stamp, source: src,
           importsHash: sp.importsHash, defs: sp.defs, defByName: sp.defByName)
@@ -679,8 +682,8 @@ proc checkForChanges*(hot: HotProgram): ReloadStats =
 
     for path in changedPaths:
       let src = newSources[path]
-      discard validateScriptSource(src, hot.limits, path)
-      let sp = splitTopDefs(src)
+      let tokens = validateScriptTokens(src, hot.limits, path)
+      let sp = splitTopDefs(tokens)
       let old = hot.files[path]
       var snap = FileSnapshot(
         path: path, stamp: newStamps[path], source: src,

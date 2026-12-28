@@ -326,8 +326,9 @@ proc echoFloat(value: float64) =
   discard 0
 """
 
-proc checkSource(source: string, limits: Limits, filename: string): int =
-  ## Prescans source before parsing and returns its token count.
+proc validateScriptTokens*(source: string, limits: Limits,
+    filename: string): seq[Token] =
+  ## Checks source limits and returns the validated, file-local tokens.
   if int64(source.len) > limits.maxSourceBytes: fail("script source limit exceeded")
   # Source positions encode file identity in the high digits. Do not allow
   # a long file to impersonate the trusted host module's source positions.
@@ -345,7 +346,6 @@ proc checkSource(source: string, limits: Limits, filename: string): int =
   var signature = false
   let tokens = lexer.tokenize(source)
   if tokens.len > limits.maxTokens: fail("script token limit exceeded")
-  result = tokens.len
   for i, token in tokens:
     case token.kind
     of IndentToken:
@@ -377,6 +377,10 @@ proc checkSource(source: string, limits: Limits, filename: string): int =
       elif token.text in [")", "]"]:
         dec expressionDepth
         if literalBrackets.len > 0: discard literalBrackets.pop()
+  result = tokens
+
+proc checkSource(source: string, limits: Limits, filename: string): int =
+  validateScriptTokens(source, limits, filename).len
 
 proc validateLimits*(limits: Limits) = validate(limits)
 proc scriptPrelude*(host: Host): string = host.prelude()

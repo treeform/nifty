@@ -37,6 +37,44 @@ thread main() =
 """
 
 suite "Hot-code reload and incremental script compilation":
+  test "validated multiline tokens survive edits, rejected limits, and table changes":
+    const Data = "const Values = [\r\n  3,\r\n  7,\r\n  11\r\n]\r\n" &
+      "func pick(): int =\r\n  return Values[1]\r\n"
+    let store = newMemoryFileStore()
+    store.setFile("data.nifty", Data)
+    store.setFile("main.nifty", "import data\nvar answer: int\n" &
+      "thread main() =\n  answer = data.pick()\n")
+    var limits = defaultLimits()
+    limits.maxTokens = 1024
+    let hot = initHotProgram("main.nifty", store.provider(),
+      host = initHost(allowImports = true), limits = limits, backend = AutoScript)
+    proc answer(): int64 =
+      let rt = initRuntime(hot.program)
+      discard rt.run()
+      rt.getGlobal("answer").asInt()
+    check answer() == 7
+    let edited = "# new header\r\n\r\n" & Data
+    store.setFile("data.nifty", edited)
+    let comment = hot.checkForChanges()
+    check comment.changedFiles == 1
+    check comment.recompiledDefs == 0
+    check not comment.fullRecompile
+    check answer() == 7
+
+    store.setFile("data.nifty", "const Values = [" & "1,".repeat(1500) & "1]\n")
+    try:
+      discard hot.checkForChanges()
+      check false
+    except ScriptError as error:
+      check "script token limit exceeded" in error.msg
+    check answer() == 7
+    store.setFile("data.nifty", edited)
+    check hot.checkForChanges().recompiledDefs == 0
+
+    store.setFile("data.nifty", edited.replace("  7,", "  8,"))
+    check hot.checkForChanges().fullRecompile
+    check answer() == 8
+
   for backend in [InterpretScript, AutoScript]:
     let label = $backend
 
