@@ -134,6 +134,23 @@ proc spillCosts(function: IrFunction): seq[float64] =
       for j in function.edges[edge].arguments.indices:
         result[int32(function.operands[j])] += weight
 
+proc cheaper(function: IrFunction, ranges: seq[IrLiveRange],
+    costs: var seq[float64], a, b: int): bool =
+  ## Orders eviction candidates: least use first, then the longest range.
+  when not defined(nimkeyNoIrSpillWeights):
+    if costs.len == 0:
+      # Many functions never need to evict a register. Compute loop weights
+      # only when a spill comparison actually needs them.
+      costs = function.spillCosts()
+      # A register is held for a whole range; compare use per position.
+      for value in 0 ..< costs.len:
+        if ranges[value].first >= 0:
+          costs[value] = costs[value] / float64(ranges[value].last -
+            ranges[value].first + 1)
+  if costs.len > 0 and costs[a] != costs[b]:
+    return costs[a] < costs[b]
+  ranges[a].last > ranges[b].last
+
 proc allocateRegisters*(function: IrFunction, analysis: IrLiveness, integers = 6,
     floats = 16, coalesce = false, preservedIntegers = 0'u64,
     preservedFloats = 0'u64,
@@ -151,7 +168,7 @@ proc allocateRegisters*(function: IrFunction, analysis: IrLiveness, integers = 6
   let crossing = liveAcrossCalls(function, analysis, ignoreColdFloatCalls)
   var
     allocation = IrAllocation(ranges: analysis.ranges)
-    order: seq[int]
+    order: seq[tuple[first: int32, value: int]]
     active: seq[int]
   allocation.registers = newSeq[int32](function.values.len)
   for register in allocation.registers.mitems:
@@ -159,12 +176,10 @@ proc allocateRegisters*(function: IrFunction, analysis: IrLiveness, integers = 6
   for value, interval in analysis.ranges:
     if interval.first >= 0 and
         (fixedValues.len == 0 or not fixedValues[value]):
-        order.add(value)
-  order.sort(proc(a, b: int): int =
-    ## Orders definitions deterministically before assigning finite registers.
-    result = cmp(analysis.ranges[a].first, analysis.ranges[b].first)
-    if result == 0:
-      result = cmp(a, b))
+        order.add((interval.first, value))
+  # Store the keys directly: a capturing comparator would copy the function
+  # and its liveness tables into a closure environment.
+  order.sort()
   if coalesce:
     return colorRegisters(function, analysis, crossing, integers, floats,
       preservedIntegers, preservedFloats, fixedValues, preferredRegisters,
@@ -185,29 +200,14 @@ proc allocateRegisters*(function: IrFunction, analysis: IrLiveness, integers = 6
             function.values[item.results.first].valueType.floating():
           preferred[item.results.first] = source
   var costs: seq[float64]
-  proc cheaper(a, b: int): bool =
-    ## Orders eviction candidates: least use first, then the longest range.
-    when not defined(nimkeyNoIrSpillWeights):
-      if costs.len == 0:
-        # Many functions never need to evict a register. Compute loop weights
-        # only when a spill comparison actually needs them.
-        costs = function.spillCosts()
-        # A register is held for a whole range; compare use per position.
-        for value in 0 ..< costs.len:
-          if analysis.ranges[value].first >= 0:
-            costs[value] = costs[value] / float64(analysis.ranges[value].last -
-              analysis.ranges[value].first + 1)
-    if costs.len > 0 and costs[a] != costs[b]:
-      return costs[a] < costs[b]
-    analysis.ranges[a].last > analysis.ranges[b].last
-  proc conflicts(a, b: int): bool =
+  template conflicts(a, b: int): bool =
     ## Falls back to intervals when exact conflicts exceed the memory bound.
     not exact or (graph[a * analysis.words + b div 64] and
       (1'u64 shl (b mod 64))) != 0
   var
     occupied = newSeq[bool](max(0, max(integers, floats)))
     owners = newSeq[int](occupied.len)
-  for value in order:
+  for (_, value) in order:
     let
       interval = analysis.ranges[value]
       isFloat = function.values[value].valueType.floating()
@@ -268,8 +268,8 @@ proc allocateRegisters*(function: IrFunction, analysis: IrLiveness, integers = 6
             owners[allocation.registers[other]] == 1 and
             (not crossesCall or
             preserved(mask, int(allocation.registers[other]))) and
-            cheaper(other, value) and
-            (victim < 0 or cheaper(other, victim)):
+            cheaper(function, analysis.ranges, costs, other, value) and
+            (victim < 0 or cheaper(function, analysis.ranges, costs, other, victim)):
           victim = other
       if victim >= 0:
         allocation.registers[value] = allocation.registers[victim]
@@ -292,10 +292,10 @@ proc allocateRegisters*(function: IrFunction, analysis: IrLiveness, integers = 6
       floatingOnly = true,
       preferredPreservedFloats = preferredPreservedFloats
     )
-    for value in order:
+    for (_, value) in order:
       if function.values[value].valueType.floating():
         allocation.registers[value] = colored.registers[value]
-  for value in order:
+  for (_, value) in order:
     if allocation.registers[value] < 0:
       inc allocation.spills
   result = move(allocation)
