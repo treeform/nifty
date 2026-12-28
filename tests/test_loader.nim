@@ -90,3 +90,39 @@ block:
   for tokens in prepared.values:
     for token in tokens: doAssert token.line.fileIndex == 0
   echo "Prepared import tokens match freshly tokenized modules"
+
+block:
+  # Every spelling has its own cached binding. In particular, '-=' must not
+  # inherit the unary hook attached to '-'. Missing hooks stay missing.
+  const Main = "import arithmetic\nthread main() =\n" &
+    "  var x = 4\n  echo x + 1, x - 1, x * 2, x / 2, -x\n" &
+    "  x += 1\n  x -= 1\n  x *= 2\n  x /= 2\n" &
+    "  echo x + 1, x - 1, x * 2, x / 2, -x\n"
+  for supplied in [false, true]:
+    var arithmetic = ""
+    if supplied:
+      for name in ["add", "sub", "mul", "div"]:
+        arithmetic.add "func " & name & "(a: int, b: int): int =\n  return a\n"
+      arithmetic.add "func neg(a: int): int =\n  return a\n"
+    let provider: ImportResolver = proc(parent, request: string, bare: bool): ImportSource =
+      ImportSource(identity: "arithmetic.nifty", source: arithmetic)
+    let loaded = loadProject(Main, "main.nifty", "", resolver = provider)
+    var seen: seq[string]
+    for token in loaded.tokens:
+      if token.kind != OpToken: continue
+      let name = case token.text
+        of "+", "+=": "add"
+        of "-", "-=": "sub"
+        of "*", "*=": "mul"
+        of "/", "/=": "div"
+        else: ""
+      if not supplied or name.len == 0:
+        doAssert token.dotHooks == nil
+      else:
+        doAssert token.dotHooks != nil
+        doAssert token.dotHooks.routine == loaded.project.internalName("arithmetic.nifty", name)
+        doAssert token.dotHooks.negate ==
+          (if token.text == "-": loaded.project.internalName("arithmetic.nifty", "neg") else: "")
+      if name.len > 0 and token.text notin seen: seen.add token.text
+    doAssert seen.len == 8
+  echo "Arithmetic operator hooks preserve ordinary, compound and unary bindings"

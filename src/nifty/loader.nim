@@ -718,10 +718,22 @@ proc rewrite(ld: Loader, module: SourceModule): seq[Token] =
   var index = 0
   proc localName(name: string): string =
     if module.main: name else: module.prefix & "s_" & name
-  var operators: Table[string, DotHooks]
+  var operators: array[8, tuple[ready: bool, hooks: DotHooks]]
   proc operator(text: string): DotHooks =
-    if text notin operators: operators[text] = ld.operatorHooks(module, text)
-    operators[text]
+    let slot = case text
+      of "+": 0
+      of "-": 1
+      of "*": 2
+      of "/": 3
+      of "+=": 4
+      of "-=": 5
+      of "*=": 6
+      of "/=": 7
+      else: return nil
+    # A missing hook is cached too; '-' and '-=' differ in unary negation.
+    if not operators[slot].ready:
+      operators[slot] = (true, ld.operatorHooks(module, text))
+    operators[slot].hooks
   proc isLocal(name: string): bool =
     for scope in scopes:
       if name in scope: return true
