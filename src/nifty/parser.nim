@@ -53,7 +53,8 @@ proc note(p: var Parser, line: int, message: string) =
   p.errors.note(line, message)
   inc p.doubts
 
-proc peek(p: Parser): Token =
+proc peek(p: Parser): lent Token =
+  ## Lookahead borrows the stream; consuming a token still returns a copy.
   p.toks[p.pos]
 
 proc next(p: var Parser): Token =
