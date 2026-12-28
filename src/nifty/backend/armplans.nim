@@ -98,7 +98,7 @@ proc floatZeroComparisons*(function: IrFunction, enabled = true):
     zeros = newSeq[bool](function.values.len)
     uses = newSeq[int](function.values.len)
     selected = newSeq[int](function.values.len)
-  proc observe(span: Span) =
+  template observe(span: Span) =
     ## Counts all active uses, including terminators and edge arguments.
     for index in span.indices:
       inc uses[int32(function.operands[index])]
@@ -170,7 +170,7 @@ proc integerImmediates*(function: IrFunction): ArmImmediatePlan
       input = -1
     for head in heads.mitems:
       head = -1
-    proc observe(span: Span) =
+    template observe(span: Span) =
       ## Counts only operands reachable through active instruction spans.
       for i in span.indices:
         inc uses[int32(function.operands[i])]
@@ -311,7 +311,7 @@ proc bitBranches*(function: IrFunction, branches: IrBranchPlan): ArmBitPlan
         uses = newSeq[int](function.values.len)
       for definition in definitions.mitems:
         definition = -1
-      proc observe(span: Span) =
+      template observe(span: Span) =
         ## Counts only active instruction, terminator, and edge operands.
         for i in span.indices:
           inc uses[int32(function.operands[i])]

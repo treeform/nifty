@@ -16,7 +16,7 @@ proc selectComparisons*(function: IrFunction,
   for comparison in result.comparisons.mitems:
     comparison = -1
   var uses = newSeq[int](function.values.len)
-  proc observe(span: Span) =
+  template observe(span: Span) =
     ## Counts actual spans so discarded pooled operands do not create users.
     for i in span.indices:
       inc uses[int32(function.operands[i])]
@@ -54,7 +54,7 @@ proc selectBranches(function: IrFunction): IrBranchPlan {.raises: [].} =
   for comparison in result.comparisons.mitems:
     comparison = -1
   var uses = newSeq[int32](function.values.len)
-  proc observe(span: Span) =
+  template observe(span: Span) =
     ## Counts actual operand spans rather than obsolete pooled operands.
     for i in span.indices:
       inc uses[int32(function.operands[i])]

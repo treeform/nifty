@@ -33,7 +33,7 @@ proc integerImmediates*(function: IrFunction): AmdImmediatePlan {.raises: [].} =
     literals = newSeq[uint64](function.values.len)
     uses = newSeq[int](function.values.len)
     selected = newSeq[int](function.values.len)
-  proc observe(span: Span) =
+  template observe(span: Span) =
     ## Includes call arguments, returns, and values transferred between blocks.
     for index in span.indices:
       inc uses[int32(function.operands[index])]
