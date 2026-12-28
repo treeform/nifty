@@ -127,4 +127,39 @@ block:
   function.leave()
   doAssert function.ordered() == @[0, 2, 3, 1]
 
+block:
+  # Both arms enter a join. An edge back into one arm does not make that
+  # arm a natural-loop header, because it does not dominate the join.
+  var function = routine()
+  var c = function.open()         # 0
+  function.branch(c, 1, 2)
+  discard function.open()         # 1
+  function.jump(3)
+  discard function.open()         # 2
+  function.jump(3)
+  c = function.open()             # 3
+  function.branch(c, 1, 4)
+  discard function.open()         # 4
+  function.leave()
+  discard function.open()         # 5: unreachable self-loop
+  function.jump(5)
+  doAssert function.loopDepths() == @[0'i32, 0, 0, 0, 0, 0]
+  discard function.ordered()
+
+block:
+  # Multiple latches belong to one loop; a self-loop adds a nested level.
+  var function = routine()
+  discard function.open()         # 0
+  function.jump(1)
+  var c = function.open()         # 1
+  function.branch(c, 2, 3)
+  discard function.open()         # 2: first latch
+  function.jump(1)
+  c = function.open()             # 3: inner self-loop
+  function.branch(c, 3, 4)
+  discard function.open()         # 4: second latch
+  function.jump(1)
+  doAssert function.loopDepths() == @[0'i32, 1, 1, 2, 1]
+  discard function.ordered()
+
 echo "IR block order tests passed"

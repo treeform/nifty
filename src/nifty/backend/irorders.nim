@@ -20,6 +20,24 @@ proc loopNest(function: IrFunction): LoopNest =
     bodies = newSeq[seq[int]](count)
     marks = newSeq[int32](count)
     pending: seq[int]
+    starts = newSeq[int](count)
+    finishes = newSeq[int](count)
+  # A dominator's descendants occupy one interval in a tree traversal.
+  # Classify every CFG edge without walking a long ancestor chain again.
+  if count > 0:
+    var
+      stack = @[(0, false)]
+      position = 0
+    while stack.len > 0:
+      let (owner, finished) = stack.pop()
+      if finished:
+        finishes[owner] = position
+      else:
+        starts[owner] = position
+        inc position
+        stack.add((owner, true))
+        for child in tree.children[owner]:
+          stack.add((child, false))
   for owner, data in function.blocks:
     result.outer[owner] = -1
     if tree.parents[owner] < 0:
@@ -27,10 +45,7 @@ proc loopNest(function: IrFunction): LoopNest =
     for i in data.terminator.edges.indices:
       let header = int(int32(function.edges[i].target))
       # A back edge targets a block dominating its source.
-      var ancestor = owner
-      while ancestor != header and ancestor != 0:
-        ancestor = tree.parents[ancestor]
-      if ancestor == header:
+      if starts[header] <= starts[owner] and starts[owner] < finishes[header]:
         latches[header].add(owner)
   for header in 0 ..< count:
     if latches[header].len == 0:
