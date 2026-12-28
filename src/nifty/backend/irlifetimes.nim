@@ -245,15 +245,23 @@ proc liveThroughCalls*(function: IrFunction,
             bits = bits and (bits - 1)
       reads(item.arguments)
 
-proc interference*(function: IrFunction, analysis: IrLiveness): seq[uint64] =
-  ## Builds exact SSA conflicts from backwards instruction-level live sets.
+proc interference*(function: IrFunction, analysis: IrLiveness,
+    excluded: openArray[bool] = []): seq[uint64] =
+  ## Builds exact SSA conflicts, optionally omitting values needing no register.
+  doAssert excluded.len == 0 or excluded.len == function.values.len
   let
     count = function.values.len
     words = analysis.words
+  var allowed = newSeq[uint64](words)
+  for word in allowed.mitems: word = not 0'u64
+  for value, skip in excluded:
+    if skip:
+      allowed[value div 64] = allowed[value div 64] and
+        not (1'u64 shl (value mod 64))
   var graph = newSeq[uint64](count * words)
   proc connect(a, b: int) =
     ## Records a symmetric conflict between simultaneously occupied values.
-    if a != b:
+    if a != b and (allowed[b div 64] and (1'u64 shl (b mod 64))) != 0:
       graph[a * words + b div 64] = graph[a * words + b div 64] or
         (1'u64 shl (b mod 64))
       graph[b * words + a div 64] = graph[b * words + a div 64] or
@@ -265,7 +273,7 @@ proc interference*(function: IrFunction, analysis: IrLiveness): seq[uint64] =
   for owner, data in function.blocks:
     active.setLen(0)
     for word in 0 ..< words:
-      live[word] = analysis.liveOut[owner * words + word]
+      live[word] = analysis.liveOut[owner * words + word] and allowed[word]
       if live[word] != 0:
         positions[word] = active.len
         active.add(word)
@@ -274,6 +282,8 @@ proc interference*(function: IrFunction, analysis: IrLiveness): seq[uint64] =
       for i in span.indices:
         let value = int(int32(function.operands[i]))
         let word = value div 64
+        if (allowed[word] and (1'u64 shl (value mod 64))) == 0:
+          continue
         if live[word] == 0:
           positions[word] = active.len
           active.add(word)
@@ -284,6 +294,8 @@ proc interference*(function: IrFunction, analysis: IrLiveness): seq[uint64] =
         let
           valueWord = value div 64
           valueBit = 1'u64 shl (value mod 64)
+        if (allowed[valueWord] and valueBit) == 0:
+          continue
         # Visit only nonempty words and accumulate the definition's row in
         # bulk. Reverse edges still name each live value to keep symmetry.
         for word in active:

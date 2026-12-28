@@ -188,7 +188,11 @@ proc allocateRegisters*(function: IrFunction, analysis: IrLiveness, integers = 6
   let
     exact = holes and function.values.len <=
       MaxConflictBytes div sizeof(uint64) div max(1, analysis.words)
-    graph = if exact: interference(function, analysis) else: @[]
+    # Linear allocation never considers fixed values. Coloring still counts
+    # their edges when ordering nodes, so retain its original graph.
+    graph = if not exact: @[]
+      elif floatColors: interference(function, analysis)
+      else: interference(function, analysis, fixedValues)
   var preferred = newSeq[int](function.values.len)
   for value in preferred.mitems:
     value = -1

@@ -176,4 +176,19 @@ block:
         (1'u64 shl (right mod 64))) != 0
       doAssert actual == expected
 
+  # Fixed values can be omitted even when they share a word or a multi-result
+  # definition with a register value. The remaining conflicts stay exact.
+  for omitted in [@[0], @[65, 127], @[64, 128, 129], @[0, 64, 65, 127, 128, 129]]:
+    var excluded = newSeq[bool](function.values.len)
+    for value in omitted: excluded[value] = true
+    let filtered = function.interference(analysis, excluded)
+    for left in 0 ..< function.values.len:
+      for right in 0 ..< function.values.len:
+        let pair = (min(left, right), max(left, right))
+        let expected = not excluded[left] and not excluded[right] and
+          pair in [(0, 64), (0, 65), (0, 127), (0, 128), (0, 129), (127, 128)]
+        let actual = (filtered[left * analysis.words + right div 64] and
+          (1'u64 shl (right mod 64))) != 0
+        doAssert actual == expected
+
 echo "IR liveness propagation tests passed"
