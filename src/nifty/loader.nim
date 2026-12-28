@@ -712,9 +712,10 @@ proc note(ld: Loader, line: int, message: string) =
   if ld.problems == nil: err(line, message)
   ld.problems.note(line, message)
 
-proc rewrite(ld: Loader, module: SourceModule): seq[Token] =
-  # Rewriting reads the retained stream and builds a separate output.
-  template tokens: untyped = module.tokens
+proc rewrite(ld: Loader, module: SourceModule, tokens: seq[Token],
+    declarations: Table[int, Symbol],
+    aliases, exportLines: HashSet[int] = default(HashSet[int])): seq[Token] =
+  # The namespace is retained; each stream supplies its own token positions.
   var scopes: seq[HashSet[string]]
   var pending: HashSet[string]
   var depth = 0
@@ -747,7 +748,7 @@ proc rewrite(ld: Loader, module: SourceModule): seq[Token] =
     if symbol != nil and symbol.kind == NamespaceSymbol:
       err(line, "module name '" & name & "' is reserved by an import; rename the import with 'as'")
   while index < tokens.len:
-    if index in module.aliases:
+    if index in aliases:
       inc index
       continue
     if tokens[index].kind in {IndentToken, DedentToken}:
@@ -770,7 +771,7 @@ proc rewrite(ld: Loader, module: SourceModule): seq[Token] =
       result.add tokens[index]
       inc index
       continue
-    if index in module.exportLines:
+    if index in exportLines:
       index = tokens.lineEnd(index)
       if index < tokens.len and tokens[index].kind == NewlineToken: inc index
       continue
@@ -907,8 +908,8 @@ proc rewrite(ld: Loader, module: SourceModule): seq[Token] =
         for name in ["start", "end"]:
           let hook = ld.lookup(module, name)
           token.resourceHooks.add(if hook != nil: hook.internal else: localName(name))
-      if position in module.declarations:
-        let symbol = module.declarations[position]
+      if position in declarations:
+        let symbol = declarations[position]
         token.text = symbol.internal
         token.sourceName = symbol.name
         result.add token
@@ -1069,7 +1070,8 @@ proc finish(ld: Loader): seq[Token] =
     var rewritten: seq[Token]
     var readable = false
     errors.attempt:
-      rewritten = ld.rewrite(module)
+      rewritten = ld.rewrite(module, module.tokens, module.declarations,
+        module.aliases, module.exportLines)
       readable = true
     complete = complete and readable
     if rewritten.len > 0 and rewritten[^1].kind == EofToken: rewritten.setLen(rewritten.len - 1)
@@ -1162,27 +1164,9 @@ proc rewriteDefTokens*(lp: LoadedProject, filePath, defName: string,
         if p < toks.len and toks[p].kind == IntToken: inc p
         if p < toks.len and toks[p].kind == IdentToken and toks[p].text == defName:
           decls[p] = sym
-  let tmp = SourceModule(
-    path: orig.path,
-    directory: orig.directory,
-    prefix: orig.prefix,
-    index: orig.index,
-    remote: orig.remote,
-    main: orig.main,
-    namesReady: orig.namesReady,
-    hasExplicitExports: orig.hasExplicitExports,
-    tokens: toks,
-    locals: orig.locals,
-    direct: orig.direct,
-    visible: orig.visible,
-    dependencies: orig.dependencies,
-    exportedModules: orig.exportedModules,
-    exportedSymbols: orig.exportedSymbols,
-    names: orig.names,
-    declarations: decls
-  )
   srcFiles = lp.files
-  result = lp.ld.rewrite(tmp)
+  # Edits retain this namespace; only declaration and directive positions differ.
+  result = lp.ld.rewrite(orig, toks, decls)
   if result.len > 0 and result[^1].kind == EofToken:
     result.setLen(result.len - 1)
   var definitions: seq[ModuleLookup]

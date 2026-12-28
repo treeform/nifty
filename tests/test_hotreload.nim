@@ -37,6 +37,35 @@ thread main() =
 """
 
 suite "Hot-code reload and incremental script compilation":
+  test "definition rewrites reuse namespaces across failed and reverted edits":
+    const Library = "import helper as base\nexport calculate\n" &
+      "forwarded = base.value\nfunc calculate(): int =\n" &
+      "  let scratch = forwarded()\n  return scratch\n"
+    let store = newMemoryFileStore()
+    store.setFile("helper.nifty", "func value(): 0 .. 10 =\n  return 4\n")
+    store.setFile("calc.nifty", Library)
+    store.setFile("main.nifty", "import calc\nvar answer: int\n" &
+      "thread main() =\n  answer = calculate()\n")
+    let hot = initHotProgram("main.nifty", store.provider(), backend = AutoScript)
+    proc answer(): int64 =
+      let rt = initRuntime(hot.program)
+      discard rt.run()
+      rt.getGlobal("answer").asInt()
+    check answer() == 4
+    store.setFile("calc.nifty", Library.replace("return scratch", "return scratch + 5"))
+    check not hot.checkForChanges().fullRecompile
+    check answer() == 9
+    store.setFile("calc.nifty", Library.replace("return scratch", "return missing"))
+    expect ScriptError: discard hot.checkForChanges()
+    check answer() == 9
+    store.setFile("calc.nifty", Library.replace("return scratch",
+      "let missing = 3\n  return scratch + missing"))
+    check not hot.checkForChanges().fullRecompile
+    check answer() == 7
+    store.setFile("calc.nifty", Library)
+    check not hot.checkForChanges().fullRecompile
+    check answer() == 4
+
   test "prepared main tokens survive comment and body edits":
     const Source = "const Values = [\n  3,\n  7\n]\n" &
       "var answer: int\nfunc pick(): int =\n  return Values[1]\n" &
