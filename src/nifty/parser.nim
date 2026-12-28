@@ -54,12 +54,12 @@ proc note(p: var Parser, line: int, message: string) =
   inc p.doubts
 
 proc peek(p: Parser): lent Token =
-  ## Lookahead borrows the stream; consuming a token still returns a copy.
+  ## Token access borrows the immutable stream instead of copying its payload.
   p.toks[p.pos]
 
-proc next(p: var Parser): Token =
-  result = p.toks[p.pos]
+proc next(p: var Parser): lent Token =
   inc p.pos
+  p.toks[p.pos - 1]
 
 proc atOp(p: Parser, s: string): bool =
   p.peek.kind == OpToken and p.peek.text == s
