@@ -621,8 +621,10 @@ proc lookupExported(ld: Loader, module: SourceModule, name: string): Symbol =
   return Symbol(kind: AmbiguousSymbol, name: name, owner: module, candidates: imported)
 
 proc lookup(ld: Loader, module: SourceModule, name: string): Symbol =
-  if name in module.visible: return module.visible[name]
-  if name in module.direct: return module.direct[name]
+  module.visible.withValue(name, found):
+    return found[]
+  module.direct.withValue(name, found):
+    return found[]
   let local = module.locals.getOrDefault(name)
   if local != nil and local.kind == AliasSymbol:
     if local.resolving: err(local.line, "alias cycle involving '" & name & "'")
