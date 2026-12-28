@@ -184,15 +184,19 @@ proc allocateRegisters*(function: IrFunction, analysis: IrLiveness, integers = 6
         if function.values[source].valueType.floating() ==
             function.values[item.results.first].valueType.floating():
           preferred[item.results.first] = source
-  var costs = when defined(nimkeyNoIrSpillWeights): newSeq[float64]()
-    else: function.spillCosts()
-  # A register is held for a value's whole range, so compare use per position.
-  for value in 0 ..< costs.len:
-    if analysis.ranges[value].first >= 0:
-      costs[value] = costs[value] / float64(analysis.ranges[value].last -
-        analysis.ranges[value].first + 1)
+  var costs: seq[float64]
   proc cheaper(a, b: int): bool =
     ## Orders eviction candidates: least use first, then the longest range.
+    when not defined(nimkeyNoIrSpillWeights):
+      if costs.len == 0:
+        # Many functions never need to evict a register. Compute loop weights
+        # only when a spill comparison actually needs them.
+        costs = function.spillCosts()
+        # A register is held for a whole range; compare use per position.
+        for value in 0 ..< costs.len:
+          if analysis.ranges[value].first >= 0:
+            costs[value] = costs[value] / float64(analysis.ranges[value].last -
+              analysis.ranges[value].first + 1)
     if costs.len > 0 and costs[a] != costs[b]:
       return costs[a] < costs[b]
     analysis.ranges[a].last > analysis.ranges[b].last
