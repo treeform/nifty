@@ -48,6 +48,7 @@ type
     withDepth: int
     loopWiths: seq[int]        # withDepth at entry of each enclosing loop
     facts: Table[string, Fact] # names with refined ranges at this point
+    factPaths: Table[string, seq[Place]] # decoded keys, independent of flow facts
     mutBan: int                # >0 where mutating methods may not appear
     routineAccess: Table[string, HashSet[string]] # routine -> globals it touches
     cstringInitializer: Expr # Only a direct local initializer may allocate a cstring.
@@ -5538,6 +5539,7 @@ proc checkRoutine(c: var Ctx, r: Routine) =
   c.withDepth = 0
   c.loopWiths = @[]
   c.facts = initTable[string, Fact]()
+  c.factPaths = default(Table[string, seq[Place]])
   c.heldLocks = @[]
   c.varDecls = initTable[string, int]()
   c.modified = initHashSet[string]()

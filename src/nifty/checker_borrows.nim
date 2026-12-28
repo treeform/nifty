@@ -176,10 +176,16 @@ proc dropFacts(c: var Ctx, writes: openArray[Place],
       continue
     if plainRoots and not mayWriteFactRoot(key, writes):
       continue
+    # The key's paths never change when its range or aliases change. Decode
+    # once per routine, but check every write against the current aliases.
+    if key notin c.factPaths:
+      var paths: seq[Place]
+      for item in factPlaces(key): paths.add item.place
+      c.factPaths[key] = move(paths)
     block search:
-      for item in factPlaces(key):
+      for path in c.factPaths[key]:
         for written in writes:
-          if c.mayReach(written, item.place):
+          if c.mayReach(written, path):
             stale.add key
             break search
   for key in stale:
