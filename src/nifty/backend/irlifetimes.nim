@@ -1,4 +1,4 @@
-import std/[algorithm, bitops, strutils], irs
+import std/[bitops, strutils], irs
 
 type
   IrLiveRange* = object
@@ -31,7 +31,6 @@ proc analyzeLiveness*(function: IrFunction): IrLiveness =
   let size = analysis.words * function.blocks.len
   var
     definitions = newSeq[uint64](size)
-    uses = newSeq[uint64](size)
     position = 0'i32
   analysis.liveIn = newSeq[uint64](size)
   analysis.liveOut = newSeq[uint64](size)
@@ -52,7 +51,7 @@ proc analyzeLiveness*(function: IrFunction): IrLiveness =
         index = owner * analysis.words + value div 64
         bit = 1'u64 shl (value mod 64)
       if (definitions[index] and bit) == 0:
-        uses[index] = uses[index] or bit
+        analysis.liveIn[index] = analysis.liveIn[index] or bit
   for owner, data in function.blocks:
     analysis.starts.add(position)
     define(data.parameters, owner, position)
@@ -72,47 +71,35 @@ proc analyzeLiveness*(function: IrFunction): IrLiveness =
   for owner, data in function.blocks:
     for i in data.terminator.edges.indices:
       predecessors[int32(function.edges[i].target)].add(owner)
-  # Visit successors first. Revisit only predecessors whose successor set
-  # changed, including loop headers and unreachable components.
+  # Seed local uses, then propagate only changed words to predecessors.
+  # Live sets only grow, so each update can accumulate a successor directly;
+  # unchanged words and the other successors need not be scanned again.
   var
-    visited = newSeq[bool](count)
-    queued = newSeq[bool](count)
+    queued = newSeq[bool](size)
     pending: seq[int]
-    stack: seq[tuple[owner: int, finished: bool]]
-  for root in 0 ..< count:
-    if visited[root]: continue
-    stack.add((root, false))
-    while stack.len > 0:
-      let (owner, finished) = stack.pop()
-      if finished:
-        pending.add(owner)
-      elif not visited[owner]:
-        visited[owner] = true
-        stack.add((owner, true))
-        for i in function.blocks[owner].terminator.edges.indices:
-          stack.add((int(int32(function.edges[i].target)), false))
-  pending.reverse()
-  for state in queued.mitems: state = true
+  for index, bits in analysis.liveIn:
+    if bits != 0:
+      pending.add(index)
+      queued[index] = true
   while pending.len > 0:
-    let owner = pending.pop()
-    queued[owner] = false
-    let data = function.blocks[owner]
-    var changed = false
-    for word in 0 ..< analysis.words:
-      let index = owner * analysis.words + word
-      var outgoing = 0'u64
-      for i in data.terminator.edges.indices:
-        outgoing = outgoing or analysis.liveIn[
-          int(int32(function.edges[i].target)) * analysis.words + word]
-      let incoming = uses[index] or (outgoing and not definitions[index])
-      changed = changed or incoming != analysis.liveIn[index]
-      analysis.liveOut[index] = outgoing
-      analysis.liveIn[index] = incoming
-    if changed:
-      for predecessor in predecessors[owner]:
-        if not queued[predecessor]:
-          queued[predecessor] = true
-          pending.add(predecessor)
+    let
+      index = pending.pop()
+      owner = index div analysis.words
+      word = index mod analysis.words
+      incoming = analysis.liveIn[index]
+    queued[index] = false
+    for predecessor in predecessors[owner]:
+      let previous = predecessor * analysis.words + word
+      let outgoing = analysis.liveOut[previous] or incoming
+      if outgoing != analysis.liveOut[previous]:
+        analysis.liveOut[previous] = outgoing
+        let live = analysis.liveIn[previous] or
+          (incoming and not definitions[previous])
+        if live != analysis.liveIn[previous]:
+          analysis.liveIn[previous] = live
+          if not queued[previous]:
+            queued[previous] = true
+            pending.add(previous)
   proc touch(value: int, position: int32) =
     ## Extends a value across every program point where it must survive.
     let old = analysis.ranges[value]
