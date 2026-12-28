@@ -2548,6 +2548,43 @@ proc guardStack(c: Ctx, line: int) {.inline.} =
 
 include checker_constants
 
+proc checkObjectValue(c: var Ctx, e: Expr, target: Typ, i: int) =
+  ## Keep this helper outside checkExpr: capturing its expression there makes
+  ## every expression check allocate a closure environment, even for literals.
+  let field = target.fields[e.constructorField(i)]
+  if field.typ.hasBroken:
+    c.checkBlind(e.kids[i])
+    return
+  c.inReturnTransfer = hasOwned(field.typ)
+  var actual: Typ
+  if e.kids[i].kind == NoneExpr:
+    if not field.typ.opt:
+      err(e.kids[i].line, "none needs an optional destination")
+    e.kids[i].typ = field.typ
+    actual = field.typ
+  elif e.kids[i].kind == ArrayExpr and field.typ.kind == ArrayType:
+    actual = c.checkArrayLit(e.kids[i], field.typ)
+  else:
+    c.hintEnum(e.kids[i], field.typ)
+    actual = c.expectVal(e.kids[i])
+  c.inReturnTransfer = false
+  if c.coerceOpt(e.kids[i], field.typ) or
+      c.coerceStrLit(e.kids[i], field.typ) or
+      coerceFloatLit(e.kids[i], field.typ):
+    actual = field.typ
+  if not typeEq(actual, field.typ):
+    err(e.kids[i].sourceStart, "field '" & field.name & "' expects " & $field.typ)
+  if field.typ.kind == IntType and
+      not exprFact(e.kids[i]).fits(field.typ):
+    c.unproven(e.kids[i].sourceStart,
+      "cannot prove constructor value fits field '" & field.name & "'", e.kids[i])
+    e.kids[i].assumeFits(field.typ)
+  checkCopyRange(e.kids[i], field.typ)
+  if hasOwned(field.typ):
+    if not freshOwnedValue(e.kids[i]):
+      err(e.kids[i].sourceStart, "cannot copy owning field '" & field.name & "'")
+    markConsumedOwner(e.kids[i])
+
 proc checkExpr(c: var Ctx, e: Expr): Typ =
   c.guardStack(e.line)
   if e.borrow != nil and e.borrow.failed: knownProblem()
@@ -2584,43 +2621,9 @@ proc checkExpr(c: var Ctx, e: Expr): Typ =
             "' has no default value; supply it explicitly")
     elif e.kids.len != target.fields.len:
       err(e.line, "object constructor needs one value per field")
-    proc checkValue(c: var Ctx, i: int) =
-      let field = target.fields[e.constructorField(i)]
-      if field.typ.hasBroken:
-        c.checkBlind(e.kids[i])
-        return
-      c.inReturnTransfer = hasOwned(field.typ)
-      var actual: Typ
-      if e.kids[i].kind == NoneExpr:
-        if not field.typ.opt:
-          err(e.kids[i].line, "none needs an optional destination")
-        e.kids[i].typ = field.typ
-        actual = field.typ
-      elif e.kids[i].kind == ArrayExpr and field.typ.kind == ArrayType:
-        actual = c.checkArrayLit(e.kids[i], field.typ)
-      else:
-        c.hintEnum(e.kids[i], field.typ)
-        actual = c.expectVal(e.kids[i])
-      c.inReturnTransfer = false
-      if c.coerceOpt(e.kids[i], field.typ) or
-          c.coerceStrLit(e.kids[i], field.typ) or
-          coerceFloatLit(e.kids[i], field.typ):
-        actual = field.typ
-      if not typeEq(actual, field.typ):
-        err(e.kids[i].sourceStart, "field '" & field.name & "' expects " & $field.typ)
-      if field.typ.kind == IntType and
-          not exprFact(e.kids[i]).fits(field.typ):
-        c.unproven(e.kids[i].sourceStart,
-          "cannot prove constructor value fits field '" & field.name & "'", e.kids[i])
-        e.kids[i].assumeFits(field.typ)
-      checkCopyRange(e.kids[i], field.typ)
-      if hasOwned(field.typ):
-        if not freshOwnedValue(e.kids[i]):
-          err(e.kids[i].sourceStart, "cannot copy owning field '" & field.name & "'")
-        markConsumedOwner(e.kids[i])
     var failed = false
     for i in 0 ..< e.kids.len:
-      if not c.survives(c.checkValue(i)): failed = true
+      if not c.survives(c.checkObjectValue(e, target, i)): failed = true
     if failed: knownProblem()
   of ArrayExpr:
     if e.kids.len == 0:
