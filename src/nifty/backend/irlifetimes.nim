@@ -173,17 +173,17 @@ proc liveAcrossCalls*(function: IrFunction, analysis: IrLiveness,
       continue
     for word in 0 ..< analysis.words:
       live[word] = analysis.liveOut[owner * analysis.words + word]
-    proc reads(span: Span) =
+    template reads(span: Span) =
       ## Adds operands only after recording the values that survive a call.
       for i in span.indices:
         let value = int32(function.operands[i])
         live[value div 64] = live[value div 64] or (1'u64 shl (value mod 64))
-    proc kills(span: Span) =
+    template kills(span: Span) =
       ## Excludes values produced by the current instruction or invoke.
       for value in span.indices:
         live[value div 64] = live[value div 64] and
           not (1'u64 shl (value mod 64))
-    proc record(cold = false) =
+    template record(cold = false) =
       ## Accumulates live-through values across all calls in this function.
       for word, active in live:
         var bits = active
@@ -219,13 +219,13 @@ proc liveThroughCalls*(function: IrFunction,
       continue
     for word in 0 ..< analysis.words:
       live[word] = analysis.liveOut[owner * analysis.words + word]
-    proc reads(span: Span) =
+    template reads(span: Span) =
       ## Adds local reads to the backwards control-flow live set.
       for i in span.indices:
         let value = int32(function.operands[i])
         live[value div 64] = live[value div 64] or
           (1'u64 shl (value mod 64))
-    proc kills(span: Span) =
+    template kills(span: Span) =
       ## Excludes results which do not exist before the current instruction.
       for value in span.indices:
         live[value div 64] = live[value div 64] and
@@ -260,7 +260,7 @@ proc interference*(function: IrFunction, analysis: IrLiveness,
       allowed[value div 64] = allowed[value div 64] and
         not (1'u64 shl (value mod 64))
   var graph = newSeq[uint64](count * words)
-  proc connect(a, b: int) =
+  template connect(a, b: int) =
     ## Records a symmetric conflict between simultaneously occupied values.
     if a != b and (allowed[b div 64] and (1'u64 shl (b mod 64))) != 0:
       graph[a * words + b div 64] = graph[a * words + b div 64] or
@@ -278,7 +278,7 @@ proc interference*(function: IrFunction, analysis: IrLiveness,
       if live[word] != 0:
         positions[word] = active.len
         active.add(word)
-    proc reads(span: Span) =
+    template reads(span: Span) =
       ## Adds reads before the definition that supplies their current payload.
       for i in span.indices:
         let value = int(int32(function.operands[i]))
@@ -289,7 +289,7 @@ proc interference*(function: IrFunction, analysis: IrLiveness,
           positions[word] = active.len
           active.add(word)
         live[word] = live[word] or (1'u64 shl (value mod 64))
-    proc defines(span: Span) =
+    template defines(span: Span) =
       ## Conflicts definitions with live payloads, then kills their old ranges.
       for value in span.indices:
         let
