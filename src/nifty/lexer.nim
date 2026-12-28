@@ -33,6 +33,11 @@ const contOps = [",", "+", "-", "*", "/", "%", "==", "!=", "<=", ">=", "<", ">",
   "+=", "-=", "*=", "/=", "%="]
 const contIdents = ["and", "or", "shl", "shr", "bitand", "bitor", "bitxor"]
 
+proc numberText(line: string, first, last: int): string {.inline.} =
+  result = line[first ..< last]
+  if '_' in result:
+    result = result.replace("_", "")
+
 proc scan(src: string, baseLine: int, unclosed: seq[int],
     opened: var int): seq[Token] =
   ## Reads all tokens. Stops early with the row of a bracket that is never
@@ -171,7 +176,7 @@ proc scan(src: string, baseLine: int, unclosed: seq[int],
                 (p + 1 >= line.len or not (line[p + 1].isAlphaNumeric or line[p + 1] == '_')):
               inc p
             result.add Token(kind: FloatToken,
-              text: line[s ..< p].replace("_", ""), line: lineNo)
+              text: numberText(line, s, p), line: lineNo)
           elif p + 1 < line.len and line[p] in {'e', 'E'} and
               (line[p + 1].isDigit or (p + 2 < line.len and
                 line[p + 1] in {'+', '-'} and line[p + 2].isDigit)):
@@ -184,14 +189,14 @@ proc scan(src: string, baseLine: int, unclosed: seq[int],
                 (p + 1 >= line.len or not (line[p + 1].isAlphaNumeric or line[p + 1] == '_')):
               inc p
             result.add Token(kind: FloatToken,
-              text: line[s ..< p].replace("_", ""), line: lineNo)
+              text: numberText(line, s, p), line: lineNo)
           elif p < line.len and line[p] in {'f', 'F'} and
               (p + 1 >= line.len or not (line[p + 1].isAlphaNumeric or line[p + 1] == '_')):
             inc p
             result.add Token(kind: FloatToken,
-              text: line[s ..< p].replace("_", ""), line: lineNo)
+              text: numberText(line, s, p), line: lineNo)
           else:
-            result.add Token(kind: IntToken, text: line[s ..< p].replace("_", ""), line: lineNo)
+            result.add Token(kind: IntToken, text: numberText(line, s, p), line: lineNo)
       elif c.isAlphaAscii or c == '_':
         let s = p
         while p < line.len and (line[p].isAlphaNumeric or line[p] == '_'):

@@ -91,4 +91,13 @@ block:
     doAssert error.diagnostics[0].line == 2
     doAssert error.diagnostics[0].column == 4
 
+block:
+  let tokens = tokenize("1_234 12_3.4_5 6_7e+8 9_0f 1234 123.45 67e+8 90f")
+  for i, expected in ["1234", "123.45", "67e+8", "90f"]:
+    doAssert tokens[i].text == expected
+    doAssert tokens[i+4].text == expected
+    doAssert tokens[i].kind == tokens[i+4].kind
+  doAssert tokens[0].kind == IntToken
+  for i in 1 .. 3: doAssert tokens[i].kind == FloatToken
+
 echo "Lexer literal and comment tests passed"
