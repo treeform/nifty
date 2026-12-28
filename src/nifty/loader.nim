@@ -1039,9 +1039,11 @@ proc rewrite(ld: Loader, module: SourceModule): seq[Token] =
 proc finish(ld: Loader): seq[Token] =
   ld.prefix = "niftyModule"
   var occupied: HashSet[string]
+  # Numbered candidates all start with this stem; other names cannot collide.
   for module in ld.order:
     for token in module.tokens:
-      if token.kind == IdentToken: occupied.incl token.text
+      if token.kind == IdentToken and token.text.startsWith(ld.prefix):
+        occupied.incl token.text
   var serial = 0
   while true:
     var collision = false

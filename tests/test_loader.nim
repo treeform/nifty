@@ -126,3 +126,25 @@ block:
       if name.len > 0 and token.text notin seen: seen.add token.text
     doAssert seen.len == 8
   echo "Arithmetic operator hooks preserve ordinary, compound and unary bindings"
+
+block:
+  # User identifiers can occupy several generated-name candidates in a row.
+  const Occupied = ["niftyModule1_s_Value", "niftyModule1_1_s_Value",
+    "niftyModule2_1_s_Value"]
+  var main = "import helper\n"
+  for name in Occupied: main.add "const " & name & " = 1\n"
+  main.add "thread main() =\n  echo Value\n"
+  let provider: ImportResolver = proc(parent, request: string, bare: bool): ImportSource =
+    ImportSource(identity: "helper.nifty", source: "const Value = 7\n")
+  let loaded = loadProject(main, "main.nifty", "", resolver = provider)
+  let bound = loaded.project.internalName("helper.nifty", "Value")
+  doAssert bound notin Occupied
+  var references = 0
+  for token in loaded.tokens:
+    if token.sourceName == "Value":
+      doAssert token.text == bound
+      inc references
+    elif token.sourceName in Occupied:
+      doAssert token.text == token.sourceName
+  doAssert references == 2 # Imported declaration and its use in main.
+  echo "Generated module names avoid consecutive user-name collisions"
