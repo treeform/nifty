@@ -32,6 +32,7 @@ proc colorRegisters(function: IrFunction, analysis: IrLiveness,
     degrees = newSeq[int](function.values.len)
     preferences = newSeq[seq[int]](function.values.len)
     order: seq[int]
+    occupied = newSeq[bool](max(0, max(integers, floats)))
   for value in 0 ..< function.values.len:
     allocation.registers[value] = -1
     if analysis.ranges[value].first < 0 or
@@ -66,7 +67,9 @@ proc colorRegisters(function: IrFunction, analysis: IrLiveness,
       mask = if function.values[value].valueType.floating(): preservedFloats
         else: preservedIntegers
       crossesCall = crossing[value]
-    var occupied = newSeq[bool](max(0, count))
+    occupied.setLen(max(0, count))
+    for used in occupied.mitems:
+      used = false
     if crossesCall and mask == 0:
       continue
     if crossesCall:
@@ -199,6 +202,9 @@ proc allocateRegisters*(function: IrFunction, integers = 6,
     ## Falls back to intervals when exact conflicts exceed the memory bound.
     not exact or (graph[a * analysis.words + b div 64] and
       (1'u64 shl (b mod 64))) != 0
+  var
+    occupied = newSeq[bool](max(0, max(integers, floats)))
+    owners = newSeq[int](occupied.len)
   for value in order:
     let
       interval = analysis.ranges[value]
@@ -208,18 +214,23 @@ proc allocateRegisters*(function: IrFunction, integers = 6,
       crossesCall = crossing[value]
     if floatColors and exact and isFloat:
       continue
-    var
-      kept: seq[int]
-      occupied = newSeq[bool](max(0, count))
-      owners = newSeq[int](max(0, count))
+    occupied.setLen(max(0, count))
+    owners.setLen(occupied.len)
+    for register in 0 ..< occupied.len:
+      occupied[register] = false
+      owners[register] = 0
+    # Compact in place, preserving the scan order used to break spill ties.
+    # The scratch arrays and active list retain their storage between values.
+    var kept = 0
     for other in active:
       if analysis.ranges[other].last >= interval.first:
-        kept.add(other)
+        active[kept] = other
+        inc kept
         if function.values[other].valueType.floating() == isFloat and
             conflicts(value, other):
           occupied[allocation.registers[other]] = true
           inc owners[allocation.registers[other]]
-    active = move(kept)
+    active.setLen(kept)
     if crossesCall and mask == 0:
       continue
     if crossesCall:
