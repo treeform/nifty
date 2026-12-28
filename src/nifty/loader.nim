@@ -272,8 +272,16 @@ proc shaderBody(owner: SourceModule, body: seq[Token]): seq[Token] =
       result.add t
       inc i
 
-proc expandWhen(tokens: seq[Token], defines: HashSet[string], ld: Loader = nil,
+proc expandWhen(tokens: sink seq[Token], defines: HashSet[string], ld: Loader = nil,
     owner: SourceModule = nil, nesting = 0): seq[Token] =
+  # Most modules have no compile-time branches or shader declarations.
+  # Transfer their stream instead of rebuilding every unchanged token.
+  var needsExpansion = false
+  for token in tokens:
+    if token.kind == IdentToken and token.text in ["when", "shader", "shaderlib"]:
+      needsExpansion = true
+      break
+  if not needsExpansion: return tokens
   var i = 0
   var depth = nesting
   var atStmtStart = true
