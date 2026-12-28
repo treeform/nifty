@@ -43,6 +43,7 @@ type
     integer: IntHostProc
     integer32: Int32HostProc
     query: bool
+    scalars: bool
     workUnits: int64
   HostData = object
     name: string
@@ -213,7 +214,10 @@ proc addCallable(host: var Host, entry: sink HostFunction) =
     fail("invalid host callback")
   for kind in entry.parameters:
     if kind == VoidValue: fail("host parameters cannot be void")
+  let scalars = entry.returns != StringValue and
+    entry.parameters.allIt(it != StringValue)
   host.functions.add(entry)
+  host.functions[^1].scalars = scalars
 
 proc addFunction*(host: var Host, name: string, parameters: openArray[ValueKind],
     returns: ValueKind, callback: HostProc, workUnits = 1'i64) =
@@ -1238,6 +1242,28 @@ proc callInteger(runtime: Runtime, host: ptr NativeHost, callback: ptr HostFunct
     callback.integer(values.toOpenArray(0, count - 1))
   cast[ptr int64](output)[] = answer
 
+proc callScalars(runtime: Runtime, host: ptr NativeHost, callback: ptr HostFunction,
+    args, output: pointer, values: var openArray[Value]) =
+  ## The host prelude fixes these types to int64, float64 and one-byte bools.
+  ## Copy values out of VM storage without consulting general storage layouts.
+  for i, kind in callback.parameters:
+    let address = at(args, host.paramOffsets[i])
+    case kind
+    of IntValue: values[i] = value(cast[ptr int64](address)[])
+    of FloatValue: values[i] = value(cast[ptr float64](address)[])
+    of BoolValue: values[i] = value(cast[ptr uint8](address)[] != 0)
+    else: fail("invalid scalar callback parameter")
+  (addr runtime.budget).spend(callback.workUnits)
+  let returned = callback.callback(values)
+  if returned.kind != callback.returns:
+    fail("host callback returned the wrong type: " & callback.name)
+  case returned.kind
+  of IntValue: cast[ptr int64](output)[] = returned.integer
+  of FloatValue: cast[ptr float64](output)[] = returned.number
+  of BoolValue: cast[ptr uint8](output)[] = uint8(returned.boolean)
+  of VoidValue: discard
+  of StringValue: fail("invalid scalar callback result")
+
 proc callValues(runtime: Runtime, host: ptr NativeHost, callback: ptr HostFunction,
     args, output: pointer, values: var openArray[Value]) =
   var bridgeBytes = 0'i64
@@ -1275,14 +1301,19 @@ proc callEmbedded(runtime: Runtime, host: ptr NativeHost, binding: int,
   let index = runtime.program.hostCallbacks[binding]
   let callback = if index < 0: nil else: addr runtime.host.functions[index]
   let count = host.paramTypes.len
+  template invoke(values: untyped) =
+    if callback != nil and callback.scalars:
+      runtime.callScalars(host, callback, args, output, values)
+    else:
+      runtime.callValues(host, callback, args, output, values)
   if callback != nil and (callback.integer != nil or callback.integer32 != nil):
     runtime.callInteger(host, callback, args, output)
   elif count <= 8:
     var values: array[8, Value]
-    runtime.callValues(host, callback, args, output, values.toOpenArray(0, count - 1))
+    invoke(values.toOpenArray(0, count - 1))
   else:
     var values = newSeq[Value](count)
-    runtime.callValues(host, callback, args, output, values)
+    invoke(values)
 
 proc callService(runtime: Runtime, binding: int,
     receiver, args, output: pointer) =

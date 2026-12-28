@@ -99,6 +99,68 @@ thread main() =
     expect ScriptError: runtime.setData(-1, 2)
     expect ScriptError: runtime.setData(program.inputId("delta"), false)
 
+  test "scalar callbacks preserve values, limits and recovery across argument counts":
+    # Sixty parameters fit the source validator's per-line token limit.
+    for arity in [0, 1, 8, 9, 60]:
+      var expectedWork = -1'i64
+      for backend in [InterpretScript, AutoScript]:
+        var host = initHost()
+        host.addData("low", int64.low)
+        var kinds: seq[ValueKind]
+        var arguments: seq[string]
+        for i in 0 ..< arity:
+          case i mod 3
+          of 0:
+            kinds.add IntValue
+            arguments.add "low"
+          of 1:
+            kinds.add FloatValue
+            arguments.add "-3.25"
+          else:
+            kinds.add BoolValue
+            arguments.add(if i mod 2 == 0: "true" else: "false")
+        var saved: seq[Value]
+        var wrong = false
+        var notifications = 0
+        host.addFunction("sample", kinds, IntValue,
+          proc(args: openArray[Value]): Value =
+            saved = @args
+            if wrong: return value("wrong result type")
+            value(int64.high), workUnits = 17)
+        host.addQuery("fraction", [], FloatValue,
+          proc(args: openArray[Value]): Value = value(-2.5))
+        host.addQuery("truth", [], BoolValue,
+          proc(args: openArray[Value]): Value = value(true))
+        host.addFunction("notify", [], VoidValue,
+          proc(args: openArray[Value]): Value =
+            inc notifications
+            Value())
+        let source = "var answer: int\nvar number: float64\nvar flag: bool\n" &
+          "thread main() =\n  answer = sample(" & arguments.join(", ") & ")\n" &
+          "  number = fraction()\n  flag = truth()\n  notify()\n"
+        let runtime = initRuntime(compile(source, host, backend = backend))
+        let stats = runtime.run()
+        if expectedWork < 0: expectedWork = stats.work
+        check stats.work == expectedWork
+        check runtime.getGlobal("answer").asInt == int64.high
+        check runtime.getGlobal("number").asFloat == -2.5
+        check runtime.getGlobal("flag").asBool
+        check notifications == 1
+        runtime.reset()
+        check saved.len == arity
+        for i, item in saved:
+          case i mod 3
+          of 0: check item.asInt == int64.low
+          of 1: check item.asFloat == -3.25
+          else: check item.asBool == (i mod 2 == 0)
+        wrong = true
+        expect ScriptError: discard runtime.run()
+        check notifications == 1
+        wrong = false
+        runtime.reset()
+        discard runtime.run()
+        check notifications == 2
+
   test "typed queries and copied string results need no libffi":
     var host = initHost()
     host.addData("greeting", "hello")
