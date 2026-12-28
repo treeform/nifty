@@ -236,6 +236,9 @@ proc emitArm64Ir*(module: ir.IrModule,
     cache: ptr NativeCodeCache = nil): IrMachineImage
     {.raises: [BackendError].} =
   ## Assigns physical locations only after the complete IR module is verified.
+  # Nested emission helpers never escape this call. Borrow the read-only
+  # module so their closure storage does not duplicate all functions.
+  let inputModule = unsafeAddr module
   let
     useAbiFloats = abiFloats and not defined(nimkeyNoArmAbiFloats) and
       not defined(nimkeyNoIrAllocation)
@@ -247,15 +250,15 @@ proc emitArm64Ir*(module: ir.IrModule,
     ordinaryIntegers = if extraIntegers: 9 else: 6
     volatileIntegers = ordinaryIntegers + (if argumentIntegers: 2 else: 0)
   when not defined(release) or defined(niftyVerifyIrPasses):
-    verifyIr(module)
-    verifyReturnAbi(module)
+    verifyIr(inputModule[])
+    verifyReturnAbi(inputModule[])
   else:
     if cache == nil:
-      verifyIr(module)
-      verifyReturnAbi(module)
-  if module.functions.len == 0 or maxBytes < 1:
+      verifyIr(inputModule[])
+      verifyReturnAbi(inputModule[])
+  if inputModule[].functions.len == 0 or maxBytes < 1:
     error("ARM64 IR requires an entry procedure and a positive code limit")
-  for index, function in module.functions:
+  for index, function in inputModule[].functions:
     watchCompile()
     if function.signature.parameters.len == 0 or
         function.signature.parameters[0] != ir.AddressType or
@@ -268,7 +271,7 @@ proc emitArm64Ir*(module: ir.IrModule,
     entries: seq[machine.Label]
   let entryBytes = if globalBindings: 16 else: 32
   result.wrapperFrameBytes = entryBytes
-  result.frameBytes = newSeq[int](module.functions.len)
+  result.frameBytes = newSeq[int](inputModule[].functions.len)
   proc emitWrapper(code: var machine.Assembler, target0: machine.Label,
       callSite: ptr machine.Label = nil) =
     code.storePair(FramePointer, LinkRegister, StackPointer, -entryBytes, true)
@@ -292,7 +295,7 @@ proc emitArm64Ir*(module: ir.IrModule,
     code.returnToCaller()
   proc emitOne(code: var machine.Assembler, index: int, entryLabel: machine.Label,
       callSites: ptr seq[tuple[site: machine.Label, target: int]]): int =
-    let function = module.functions[index]
+    let function = inputModule[].functions[index]
     if function.trapBody():
       code.place(entryLabel)
       code.trap()
@@ -319,7 +322,7 @@ proc emitArm64Ir*(module: ir.IrModule,
       for item in function.instructions:
         needsGlobals = needsGlobals or item.op == ir.GlobalAddressOp
     let
-      contexts = contextAliases(function, module.pointerBytes)
+      contexts = contextAliases(function, inputModule[].pointerBytes)
       branches = branchComparisons(function)
       bits = bitBranches(function, branches)
       selections = selectFlags(function)
@@ -860,7 +863,7 @@ proc emitArm64Ir*(module: ir.IrModule,
           code.address(integerResult, slots[item.target])
         of ir.GlobalAddressOp:
           integerResult = integerDestination(resultId)
-          let offset = module.globals[item.target].offset
+          let offset = inputModule[].globals[item.target].offset
           code.loadImmediate(Word64, X13, offset)
           code.addRegister(Word64, integerResult, X20, X13)
         of ir.OffsetAddressOp, ir.FieldAddressOp:
@@ -868,7 +871,7 @@ proc emitArm64Ir*(module: ir.IrModule,
           var right = X13
           integerResult = integerDestination(resultId)
           if item.op == ir.FieldAddressOp:
-            code.loadImmediate(Word64, X13, module.fields[item.target].offset)
+            code.loadImmediate(Word64, X13, inputModule[].fields[item.target].offset)
           else:
             right = code.integerOperand(operand(1), X13)
           code.addRegister(Word64, integerResult, left, right)
@@ -891,7 +894,7 @@ proc emitArm64Ir*(module: ir.IrModule,
           let kind = if item.op == ir.LoadOp: resultKind else: operandKind(1)
           var displacement = 0
           when not defined(nimkeyNoArmAddresses):
-            let width = byteCount(kind, module.pointerBytes)
+            let width = byteCount(kind, inputModule[].pointerBytes)
             if item.offset >= 0 and item.offset mod width == 0 and
                 item.offset div width <= 4095:
                 displacement = int(item.offset)
@@ -1075,7 +1078,7 @@ proc emitArm64Ir*(module: ir.IrModule,
           of ir.IndirectCallOp: code.callRegister(X16)
           else:
             code.loadDouble(X16, X19, offsetOf(RuntimeContext, hosts))
-            code.loadDouble(X16, X16, module.hosts[item.target].binding * 8)
+            code.loadDouble(X16, X16, inputModule[].hosts[item.target].binding * 8)
             code.callRegister(X16)
           if item.results.count > 1:
             var returned: seq[IrCopy]
@@ -1392,11 +1395,11 @@ proc emitArm64Ir*(module: ir.IrModule,
     if code.position() > maxBytes div 4:
       error("Native code size exceeds limits")
   if cache == nil:
-    for function in module.functions:
+    for function in inputModule[].functions:
       watchCompile()
       entries.add(code.label())
     emitWrapper(code, entries[0])
-    for index in 0 ..< module.functions.len:
+    for index in 0 ..< inputModule[].functions.len:
       watchCompile()
       result.frameBytes[index] = emitOne(code, index, entries[index], nil)
     code.resolve()
@@ -1411,11 +1414,11 @@ proc emitArm64Ir*(module: ir.IrModule,
     emitWrapper(wrapperCode, machine.Label(0), addr wrapperCall)
     wrapperCode.resolve()
     let wrapperCallAt = wrapperCode.offsetOf(wrapperCall)
-    var fnHashes = newSeq[uint64](module.functions.len)
+    var fnHashes = newSeq[uint64](inputModule[].functions.len)
     var totalWords = wrapperCode.code.len
-    for index in 0 ..< module.functions.len:
+    for index in 0 ..< inputModule[].functions.len:
       watchCompile()
-      let h = hashIrFunction(module, index)
+      let h = hashIrFunction(inputModule[], index)
       fnHashes[index] = h
       if h in cache.arm64:
         inc cache.hits
@@ -1439,9 +1442,9 @@ proc emitArm64Ir*(module: ir.IrModule,
         error("Native code size exceeds limits")
     result.words = newSeqOfCap[uint32](totalWords)
     result.words.add(wrapperCode.code)
-    result.offsets = newSeq[int](module.functions.len)
-    var wordBases = newSeq[int](module.functions.len)
-    for index in 0 ..< module.functions.len:
+    result.offsets = newSeq[int](inputModule[].functions.len)
+    var wordBases = newSeq[int](inputModule[].functions.len)
+    for index in 0 ..< inputModule[].functions.len:
       watchCompile()
       let cached = addr cache.arm64.mgetOrPut(fnHashes[index], CachedArm64Function())
       wordBases[index] = result.words.len
@@ -1458,7 +1461,7 @@ proc emitArm64Ir*(module: ir.IrModule,
         error("assembler branch is out of range")
       words[atWord] = 0x94000000'u32 or (uint32(distance) and 0x03FFFFFF'u32)
     patchBl(result.words, wrapperCallAt, wordBases[0])
-    for index in 0 ..< module.functions.len:
+    for index in 0 ..< inputModule[].functions.len:
       watchCompile()
       let base = wordBases[index]
       let cached = addr cache.arm64.mgetOrPut(fnHashes[index], CachedArm64Function())

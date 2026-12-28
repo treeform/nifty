@@ -536,18 +536,21 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
     cache: ptr NativeCodeCache = nil): IrAmd64Image
     {.raises: [BackendError].} =
   ## Allocates and emits the complete module after checking its IR contract.
+  # Nested emission helpers never escape this call. Borrow the read-only
+  # module so their closure storage does not duplicate all functions.
+  let inputModule = unsafeAddr module
   when not defined(release) or defined(niftyVerifyIrPasses):
-    verifyIr(module)
-    verifyReturnAbi(module)
+    verifyIr(inputModule[])
+    verifyReturnAbi(inputModule[])
   else:
     if cache == nil:
-      verifyIr(module)
-      verifyReturnAbi(module)
-  if module.pointerBytes != 8:
+      verifyIr(inputModule[])
+      verifyReturnAbi(inputModule[])
+  if inputModule[].pointerBytes != 8:
     error("AMD64 IR requires 64-bit pointers")
-  if module.functions.len == 0 or maxBytes < 1 or maxBytes > MaxNativeBytes:
+  if inputModule[].functions.len == 0 or maxBytes < 1 or maxBytes > MaxNativeBytes:
     error("AMD64 IR requires an entry procedure and a valid code limit")
-  for index, function in module.functions:
+  for index, function in inputModule[].functions:
     watchCompile()
     if function.signature.parameters.len == 0 or
         function.signature.parameters[0] != ir.AddressType or
@@ -559,13 +562,13 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
     code: XAssembler
     entries: seq[XLabel]
     privateBanks: seq[bool]
-  for index, function in module.functions:
+  for index, function in inputModule[].functions:
     watchCompile()
     privateBanks.add(when defined(windows) and
         not defined(nimkeyNoAmdArgumentBanks):
       index > 0 and function.directOnly
     else: false)
-  result.frameBytes = newSeq[int](module.functions.len)
+  result.frameBytes = newSeq[int](inputModule[].functions.len)
   result.wrapperFrameBytes = when defined(nimkeyNoAmdEntryCopies): 160
     else: 16 + aligned(SavedRegisters.len * 8, 16) + 32
   proc emitWrapper(code: var XAssembler, target0: XLabel,
@@ -585,11 +588,11 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
   proc emitOne(code: var XAssembler, index: int, entryLabel: XLabel,
       callSites: ptr seq[NativeCallSite]): int =
     when defined(nimkeyNoAmdIndexedMemory):
-      let function = module.functions[index]
+      let function = inputModule[].functions[index]
     else:
-      var function = module.functions[index]
+      var function = inputModule[].functions[index]
       function.adjoinAddresses()
-    let contexts = contextAliases(function, module.pointerBytes)
+    let contexts = contextAliases(function, inputModule[].pointerBytes)
     let immediates = integerImmediates(function)
     code.alignCode(CodeAlignment)
     if function.trapBody():
@@ -1005,17 +1008,17 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
           code.putInteger(resultId, target)
           continue
         of ir.GlobalAddressOp:
-          let offset = module.globals[item.target].offset
+          let offset = inputModule[].globals[item.target].offset
           if offset >= int32.low and offset <= int32.high:
             let target = integerResult(resultId)
             code.address(target, R12, int(offset))
             code.putInteger(resultId, target)
             continue
-          code.loadImmediate(Rax, module.globals[item.target].offset)
+          code.loadImmediate(Rax, inputModule[].globals[item.target].offset)
           code.add(Rax, R12)
         of ir.OffsetAddressOp, ir.FieldAddressOp:
           let displacement = if item.op == ir.FieldAddressOp:
-              cast[int64](cast[uint64](module.fields[item.target].offset) +
+              cast[int64](cast[uint64](inputModule[].fields[item.target].offset) +
                 cast[uint64](item.offset))
             else: item.offset
           if displacement >= int32.low and displacement <= int32.high:
@@ -1031,7 +1034,7 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
             continue
           code.integer(operand(0))
           if item.op == ir.FieldAddressOp:
-            code.loadImmediate(Rcx, module.fields[item.target].offset)
+            code.loadImmediate(Rcx, inputModule[].fields[item.target].offset)
           else:
             code.integer(operand(1), Rcx)
           code.add(Rax, Rcx)
@@ -1183,7 +1186,7 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
             code.call(Rax)
           else:
             code.load(Rax, Rbx, offsetOf(RuntimeContext, hosts))
-            code.load(Rax, Rax, module.hosts[item.target].binding * 8)
+            code.load(Rax, Rax, inputModule[].hosts[item.target].binding * 8)
             code.call(Rax)
           if item.results.count > 1:
             var returned: seq[IrCopy]
@@ -1499,11 +1502,11 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
     if code.position() > maxBytes:
       error("Native code size exceeds limits")
   if cache == nil:
-    for function in module.functions:
+    for function in inputModule[].functions:
       watchCompile()
       entries.add(code.label())
     emitWrapper(code, entries[0])
-    for index in 0 ..< module.functions.len:
+    for index in 0 ..< inputModule[].functions.len:
       watchCompile()
       result.frameBytes[index] = emitOne(code, index, entries[index], nil)
     code.resolve()
@@ -1515,11 +1518,11 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
     var wrapperDisp: int
     emitWrapper(wrapperCode, XLabel(0), addr wrapperDisp)
     wrapperCode.resolve()
-    var cachedFns = newSeq[CachedAmd64Function](module.functions.len)
+    var cachedFns = newSeq[CachedAmd64Function](inputModule[].functions.len)
     var totalBytes = wrapperCode.code.len
-    for index in 0 ..< module.functions.len:
+    for index in 0 ..< inputModule[].functions.len:
       watchCompile()
-      let h = hashIrFunction(module, index)
+      let h = hashIrFunction(inputModule[], index)
       if h in cache.amd64:
         inc cache.hits
         cachedFns[index] = cache.amd64.getOrDefault(h)
@@ -1540,8 +1543,8 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
         error("Native code size exceeds limits")
     result.bytes = newSeqOfCap[byte](totalBytes)
     result.bytes.add(wrapperCode.code)
-    result.offsets = newSeq[int](module.functions.len)
-    for index in 0 ..< module.functions.len:
+    result.offsets = newSeq[int](inputModule[].functions.len)
+    for index in 0 ..< inputModule[].functions.len:
       watchCompile()
       while result.bytes.len mod CodeAlignment != 0:
         result.bytes.add(0x90'u8)
@@ -1558,7 +1561,7 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
       bytes[dispAt + 2] = byte((v shr 16) and 0xFF'u32)
       bytes[dispAt + 3] = byte((v shr 24) and 0xFF'u32)
     patchCall32(result.bytes, wrapperDisp, result.offsets[0])
-    for index in 0 ..< module.functions.len:
+    for index in 0 ..< inputModule[].functions.len:
       watchCompile()
       let base = result.offsets[index]
       for s in cachedFns[index].callSites:

@@ -295,8 +295,24 @@ for target in NativeTarget:
   doAssert emitNative(builder.module, target).bytes.len > 0
 
 verifyIr(module)
+let originalModule = dumpModule(module)
 for target in NativeTarget:
   let image = emitNative(module, target)
+  doAssert dumpModule(module) == originalModule
+  # Cached emission must also leave its borrowed input unchanged. Reusing the
+  # cache after the emitter returns must not depend on its local borrow.
+  var cache: NativeCodeCache
+  let cached = emitNative(module, target, addr cache)
+  let previousHits = cache.hits
+  let previousMisses = cache.misses
+  let repeated = emitNative(module, target, addr cache)
+  doAssert cache.misses == previousMisses
+  doAssert cache.hits - previousHits == module.functions.len
+  doAssert repeated.bytes == cached.bytes
+  doAssert repeated.offsets == cached.offsets
+  doAssert repeated.frameBytes == cached.frameBytes
+  doAssert repeated.wrapperFrameBytes == cached.wrapperFrameBytes
+  doAssert dumpModule(module) == originalModule
   doAssert image.target == target
   doAssert image.bytes.len > 0
   doAssert image.offsets.len == module.functions.len
