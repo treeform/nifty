@@ -161,3 +161,71 @@ for limit in [0'i64, 30, int64.high]:
         code.release()
 
 echo "Volatile observations see deferred work before every budget boundary"
+
+# Both arms of a diamond can inherit the entry's counter. Its join must
+# reload, and exhaustion must preserve only the stores reached on that arm.
+var diamond = function
+diamond.values.add(IrValue(valueType: BoolType))
+diamond.operands.add([ValueId(1), ValueId(5)])
+diamond.instructions.add(IrInstruction(op: LoadOp, alignment: 1,
+  location: NoLocation, arguments: Span(first: 2, count: 1),
+  results: Span(first: 5, count: 1)))
+for offset in [8'i64, 16, 24]:
+  diamond.instructions.add(IrInstruction(op: StoreOp, alignment: 8,
+    offset: offset, location: NoLocation, arguments: Span(first: 0, count: 2)))
+diamond.edges = @[IrEdge(target: BlockId(1)), IrEdge(target: BlockId(2)),
+  IrEdge(target: BlockId(3)), IrEdge(target: BlockId(3))]
+diamond.blocks = @[
+  IrBlock(parameters: Span(count: 4), instructions: Span(count: 3),
+    terminator: IrTerminator(kind: BranchTerminator, location: NoLocation,
+      arguments: Span(first: 3, count: 1), edges: Span(count: 2))),
+  IrBlock(instructions: Span(first: 3, count: 1),
+    terminator: IrTerminator(kind: JumpTerminator, location: NoLocation,
+      edges: Span(first: 2, count: 1))),
+  IrBlock(instructions: Span(first: 4, count: 1),
+    terminator: IrTerminator(kind: JumpTerminator, location: NoLocation,
+      edges: Span(first: 3, count: 1))),
+  IrBlock(instructions: Span(first: 5, count: 1),
+    terminator: IrTerminator(kind: ReturnTerminator, location: NoLocation))]
+let branches = IrModule(pointerBytes: 8, functions: @[diamond])
+verifyIr(branches)
+for limit in [0'i64, 30, int64.high]:
+  let metered = meterScriptModule(branches,
+    ScriptMetering(frameCharges: @[0'i64], maxWork: limit))
+  verifyIr(metered)
+  var counterLoads, counterStores = 0
+  for item in metered.functions[0].instructions:
+    if item.op == LoadOp and item.volatile: inc counterLoads
+    if item.op == StoreOp and item.volatile and item.offset == 0:
+      inc counterStores
+  doAssert counterLoads == 2 # Entry and join, neither branch arm.
+  doAssert counterStores == 4 # Both arms, return, and saturation on failure.
+  for target in NativeTarget:
+    let image = emitNative(metered, target)
+    when NativeSupported:
+      const local = when Arm64Supported: Arm64Target else: Amd64Target
+      if target == local:
+        var code = initCodeBuffer(image.bytes)
+        type Entry = proc(context, arguments, output, arena: pointer)
+          {.cdecl, raises: [].}
+        let entry = cast[Entry](cast[uint](code.entry()) + uint(image.offsets[0]))
+        let maximum = if limit == 0: 30'i64 else: limit
+        for path in [false, true]:
+          for available in 0'i64 .. 10:
+            let spent = maximum - available
+            var work = spent
+            var condition = uint8(ord(path))
+            var output = [99'i64, 99, 99, 99]
+            var context = ScriptNativeContext(work: addr work, maxWork: maximum)
+            entry(addr context, addr condition, addr output, nil)
+            doAssert output[0] == (if available >= 2: 42'i64 else: 99'i64)
+            doAssert output[1] ==
+              (if path and available >= 5: 42'i64 else: 99'i64)
+            doAssert output[2] ==
+              (if not path and available >= 5: 42'i64 else: 99'i64)
+            doAssert output[3] == (if available >= 7: 42'i64 else: 99'i64)
+            doAssert work == spent + min(available, 8'i64)
+            doAssert context.failure == (if available >= 8: 0 else: 1)
+        code.release()
+
+echo "Forward branches retain exact partial effects and reload at their join"

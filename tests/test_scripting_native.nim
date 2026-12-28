@@ -151,7 +151,7 @@ thread main() =
           check exercise(source, maximum, AutoScript) ==
             exercise(source, maximum, InterpretScript)
 
-    test "forwarded work reloads after calls and at branch and loop entries":
+    test "forwarded work respects callbacks, branches and loop budgets":
       const Source = """
 type Cell = 0 .. 100
 var path: bool

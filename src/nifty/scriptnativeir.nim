@@ -95,9 +95,9 @@ proc guard(meter: var Meter, condition: ValueId, failed: BlockId) =
 proc charge(meter: var Meter, cost: int64, failed: BlockId,
     publish = true) =
   # Guest stores cannot alias this private runtime counter. Keep its value
-  # along a block's successful path. Calls and volatile effects can observe or
+  # along unambiguous forward paths. Calls and volatile effects can observe or
   # change the counter; ordinary guest stores cannot. Publish before those
-  # observers, byte-charge refusal, and every original control-flow exit.
+  # observers, byte-charge refusal, joins, back edges, and returns.
   let spent = if meter.hasSpent: meter.spent else:
     meter.load(meter.work, kind =
       (if meter.workLimit > 0: Int64Type else: UInt64Type))
@@ -210,10 +210,25 @@ proc meterFunction(source: IrFunction, metering: ScriptMetering,
     Calls = {CallOp, HostCallOp, IndirectCallOp}
     ByteOperations = {MoveBytesOp, ClearBytesOp}
     Effects = Calls + ByteOperations + {StoreOp}
+  var predecessors = newSeq[int](source.blocks.len)
+  for predecessor in predecessors.mitems: predecessor = -1
+  for owner, blk in source.blocks:
+    for edge in blk.terminator.edges.indices:
+      let target = int(source.edges[edge].target)
+      predecessors[target] = if predecessors[target] == -1: owner else: -2
+  var exits = newSeq[tuple[spent: ValueId, pending: int64]](source.blocks.len)
   for i, blk in source.blocks:
     meter.current = if i == 0: body else: int32(i)
-    # Original block entries can have several predecessors, including loops.
-    meter.hasSpent = false
+    # A single earlier predecessor dominates this entry. Joins and back
+    # edges reload instead, so no counter phi or loop-carried fact is needed.
+    let predecessor = predecessors[i]
+    meter.hasSpent = i > 0 and predecessor >= 0 and predecessor < i and
+      source.blocks[predecessor].terminator.kind in
+        {JumpTerminator, BranchTerminator}
+    meter.pendingWork = 0
+    if meter.hasSpent:
+      meter.spent = exits[predecessor].spent
+      meter.pendingWork = exits[predecessor].pending
     var start = int(blk.instructions.first)
     let finish = start + int(blk.instructions.count)
     for index in start ..< finish:
@@ -240,7 +255,17 @@ proc meterFunction(source: IrFunction, metering: ScriptMetering,
         meter.guard(succeeded, meter.stopped)
       start = index + 1
     # Each original terminator is one work unit, like every ordinary opcode.
-    meter.charge(int64(finish - start + 1), meter.saturated)
+    # Defer publication only when every successor inherits this exact value.
+    var publish = true
+    if blk.terminator.kind in {JumpTerminator, BranchTerminator}:
+      publish = false
+      for edge in blk.terminator.edges.indices:
+        let target = int(source.edges[edge].target)
+        if target <= i or predecessors[target] != i:
+          publish = true
+          break
+    meter.charge(int64(finish - start + 1), meter.saturated, publish)
+    exits[i] = (meter.spent, meter.pendingWork)
     for index in start ..< finish: meter.append(source.instructions[index])
     if metering.guarded and blk.terminator.kind == ReturnTerminator:
       meter.leave(frameCharge)
