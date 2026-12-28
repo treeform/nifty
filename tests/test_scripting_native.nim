@@ -129,6 +129,7 @@ thread main() =
         var limits = defaultLimits()
         limits.maxWork = maximum
         runtime = initRuntime(compile(source, host, limits, backend = mode))
+        check runtime.backend() == (if mode == AutoScript: HostScript else: mode)
         for available in [0'i64, 1, 2, 3, 4, 5, 8, 16, 32, 64,
             511, 512, 513, 1023, 1024, 1025, 2048]:
           remaining = available

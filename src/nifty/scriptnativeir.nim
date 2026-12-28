@@ -22,11 +22,14 @@ type
     externs*: seq[bool] ## Host targets that call foreign code directly.
     frameCharges*: seq[int64] ## Logical memory of each routine's activation.
     guarded*: bool ## Checks depth and memory on entry to every routine.
+    maxWork*: int64 ## Zero reads the limit from the runtime context.
+    ## A positive limit must match every ScriptNativeContext using this code.
 
   Meter = object
     fn: IrFunction
     current: int32
     context, work, maxWork, zero: ValueId
+    workLimit: int64
     exhausted, saturated, stopped: BlockId
 
 proc newBlock(meter: var Meter): BlockId =
@@ -87,6 +90,16 @@ proc guard(meter: var Meter, condition: ValueId, failed: BlockId) =
   meter.current = int32(next)
 
 proc charge(meter: var Meter, cost: int64, failed: BlockId) =
+  if meter.workLimit > 0:
+    # A constant ceiling needs no live limit register on the successful path.
+    # Its signed subtraction also handles a cost exceeding the whole budget.
+    let spent = meter.load(meter.work)
+    let ceiling = meter.constant(meter.workLimit - cost)
+    meter.guard(meter.compare(spent, ceiling, LessEqualComparison), failed)
+    let amount = meter.constant(cost)
+    let charged = meter.define(IrInstruction(op: AddOp), [spent, amount], Int64Type)
+    meter.store(meter.work, charged)
+    return
   # Both the spent budget and the cost fit in a nonnegative int64. Their sum
   # fits in uint64 even when it crosses int64.high, where it must be refused.
   let spent = meter.load(meter.work, kind = UInt64Type)
@@ -151,7 +164,7 @@ proc leave(meter: var Meter, charge: int64) =
 
 proc meterFunction(source: IrFunction, metering: ScriptMetering,
     frameCharge: int64): IrFunction {.raises: [BackendError].} =
-  var meter = Meter(fn: source)
+  var meter = Meter(fn: source, workLimit: metering.maxWork)
   meter.fn.instructions = @[]
   for i, blk in source.blocks:
     meter.fn.blocks[i] = IrBlock(parameters: blk.parameters)
@@ -162,8 +175,9 @@ proc meterFunction(source: IrFunction, metering: ScriptMetering,
   meter.context = ValueId(entry.first)
   meter.work = meter.load(meter.context, offsetOf(ScriptNativeContext, work),
     AddressType, volatile = false)
-  meter.maxWork = meter.load(meter.context, offsetOf(ScriptNativeContext, maxWork),
-    kind = UInt64Type, volatile = false)
+  if meter.workLimit <= 0:
+    meter.maxWork = meter.load(meter.context, offsetOf(ScriptNativeContext, maxWork),
+      kind = UInt64Type, volatile = false)
   meter.zero = meter.constant(0)
   meter.exhausted = meter.newBlock()
   meter.saturated = meter.newBlock()
@@ -208,7 +222,9 @@ proc meterFunction(source: IrFunction, metering: ScriptMetering,
   meter.current = int32(meter.saturated)
   # Earlier unit charges in a partially affordable pure span consume the rest
   # of the budget. A rejected byte charge leaves its balance intact.
-  meter.store(meter.work, meter.maxWork)
+  let maximum = if meter.workLimit > 0: meter.constant(meter.workLimit)
+    else: meter.maxWork
+  meter.store(meter.work, maximum)
   meter.terminate(JumpTerminator, [], [meter.exhausted])
   meter.current = int32(meter.exhausted)
   let failure = meter.constant(1)
@@ -230,6 +246,7 @@ proc meteringKey(module: IrModule, index: int, metering: ScriptMetering): uint64
   ## Separates cached routines whose accounting differs for the same IR.
   result = hashIrFunction(module, index)
   template mix(value: uint64) = result = (result xor value) * 0x100000001b3'u64
+  mix(cast[uint64](metering.maxWork))
   if metering.guarded: mix(1'u64 + uint64(metering.frameCharges[index]))
   for item in module.functions[index].instructions:
     if item.op == HostCallOp and item.target < metering.externs.len and

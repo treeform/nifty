@@ -699,7 +699,8 @@ when NativeSupported:
       return
     try:
       const target = when Arm64Supported: Arm64Target else: Amd64Target
-      var metering = ScriptMetering(guarded: bounds.guarded)
+      var metering = ScriptMetering(guarded: bounds.guarded,
+        maxWork: limits.maxWork)
       for host in program.plan.module.hosts:
         metering.externs.add(
           program.plan.hosts[host.binding].kind == ExternHost)
