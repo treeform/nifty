@@ -44,6 +44,7 @@ type
   Loader = ref object
     resolver: ImportResolver
     supplied: Table[string, ImportSource]
+    mainTokens: seq[Token]
     mainLineOffset: int
     standardDirs: seq[string]
     modules: Table[string, SourceModule]
@@ -382,7 +383,9 @@ proc load(ld: Loader, source, path: string, main: bool,
   srcTexts[path] = text[shown .. ^1]
   let base = result.index * fileLineBase + (if main: ld.mainLineOffset else: 0)
   var rawTokens: seq[Token]
-  if not main and ld.resolver != nil:
+  if main:
+    rawTokens = move(ld.mainTokens)
+  elif ld.resolver != nil:
     rawTokens = move(ld.supplied[path].tokens)
   if rawTokens.len == 0:
     rawTokens = tokenize(text, base)
@@ -390,7 +393,7 @@ proc load(ld: Loader, source, path: string, main: bool,
     # Validation used file-local positions. Bind them to this import's file
     # index without changing columns or the snapshots retained for reloads.
     for token in rawTokens.mitems:
-      token.line = withColumn(base + token.line.lineNumber, token.line.columnNumber)
+      token.line += base
   let tokens = expandWhen(rawTokens, buildDefines(ld.portableIo, ld.extraDefines), ld, result)
   var index = 0
   while index < tokens.len and tokens[index].kind == IdentToken and tokens[index].text == "import":
@@ -1070,14 +1073,17 @@ proc shaders*(project: LoadedProject): seq[ShaderSource] =
 
 proc loadProject*(mainSrc, mainName, dir: string, portableIo = false,
     resolver: ImportResolver = nil, mainLineOffset = 0,
-    defines: seq[string] = @[]): tuple[tokens: seq[Token], project: LoadedProject] =
+    defines: seq[string] = @[], mainTokens: sink seq[Token] = @[]):
+    tuple[tokens: seq[Token], project: LoadedProject] =
+  ## mainTokens optionally supplies file-local tokens for all of mainSrc,
+  ## including any host prefix; mainLineOffset is applied during loading.
   srcFiles = @[]
   srcTexts.clear()
   symbolNames.clear()
   let root = if resolver != nil: ""
     elif dir.len > 0: dir else: getCurrentDir()
   let ld = Loader(portableIo: portableIo, extraDefines: defines, root: root,
-    resolver: resolver, mainLineOffset: mainLineOffset)
+    resolver: resolver, mainLineOffset: mainLineOffset, mainTokens: mainTokens)
   if resolver == nil:
     ld.standardDirs = standardLibraryDirs()
     ld.cache = initImportCache(root)
@@ -1165,9 +1171,9 @@ proc rewriteDefTokens*(lp: LoadedProject, filePath, defName: string,
 
 proc loadTokens*(mainSrc, mainName, dir: string, portableIo = false,
     resolver: ImportResolver = nil, mainLineOffset = 0,
-    defines: seq[string] = @[]): seq[Token] =
+    defines: seq[string] = @[], mainTokens: sink seq[Token] = @[]): seq[Token] =
   loadProject(mainSrc, mainName, dir, portableIo, resolver,
-    mainLineOffset, defines).tokens
+    mainLineOffset, defines, mainTokens).tokens
 
 proc loadStandardTokens*(name: string, portableIo = false): seq[Token] =
   let directories = standardLibraryDirs()

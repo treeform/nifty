@@ -419,11 +419,9 @@ proc fullCompile(hot: HotProgram, existingSources: Table[string, string]): int =
   let entrySource =
     if entryNorm in existingSources: existingSources[entryNorm]
     else: hot.provider.readFile(entryNorm)
-  var totalTokens: int
-  let entrySplit = block:
-    let tokens = validateScriptTokens(entrySource, hot.limits, entryNorm)
-    totalTokens = tokens.len
-    splitTopDefs(tokens)
+  var entryTokens = validateScriptTokens(entrySource, hot.limits, entryNorm)
+  var totalTokens = entryTokens.len
+  let entrySplit = splitTopDefs(entryTokens)
   var totalSource = int64(entrySource.len)
   let hostSource = scriptPrelude(hot.host)
   var hostTokens = validateScriptTokens(hostSource, hot.limits, "host.nifty")
@@ -492,7 +490,8 @@ proc fullCompile(hot: HotProgram, existingSources: Table[string, string]): int =
 
   let mainName = if entryNorm == "host.nifty": "script.nifty" else: entryNorm
   let (tokens, loaded) = loadProject("import host\n" & entrySource, mainName, "",
-    resolver = resolver, mainLineOffset = -1, defines = hot.host.hostDefines)
+    resolver = resolver, mainLineOffset = -1, defines = hot.host.hostDefines,
+    mainTokens = scriptEntryTokens(move(entryTokens)))
   let m = parse(tokens, keepGoing = true)
   # Checking replaces generic declarations with their concrete instances.
   # Keep the templates so an edited caller can resolve them again.

@@ -64,14 +64,16 @@ block:
   var prepared: Table[string, seq[Token]]
   for path, source in sources: prepared[path] = tokenize(source)
   var expected: seq[tuple[kind: TokKind, text, sourceName: string, line: int]]
+  const Main = "import left\nimport right\nimport empty\n" &
+    "thread main() =\n  echo first(), last()\n"
   for cached in [false, true]:
     let resolver: ImportResolver = proc(parent, request: string, bare: bool): ImportSource =
       let path = request & ".nifty"
       ImportSource(identity: path, source: sources[path],
         tokens: if cached: prepared[path] else: @[])
-    let loaded = loadTokens("import left\nimport right\nimport empty\n" &
-      "thread main() =\n  echo first(), last()\n", "main.nifty", "",
-      resolver = resolver, defines = @["cachedTest"])
+    let loaded = loadTokens(Main, "main.nifty", "",
+      resolver = resolver, defines = @["cachedTest"], mainLineOffset = -1,
+      mainTokens = if cached: tokenize(Main) else: @[])
     var actual: typeof(expected)
     var positioned = false
     for token in loaded:

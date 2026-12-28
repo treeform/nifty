@@ -2,11 +2,30 @@
 import std/[unittest, strutils, os]
 import ../src/nifty/scripting
 import ../src/nifty/common
+import ../src/nifty/lexer
 import ../src/nifty/interpreterffi
 
 proc foreignDouble(number: int64): int64 {.cdecl.} = number * 2
 
 suite "Nim scripting context":
+  test "prepared entry tokens preserve prefix, multiline and Unicode positions":
+    for source in ["", "# comment\r\n\r\n", "const Text = \"café\"\r\n",
+        "thread main() =\n  echo 1",
+        "const Values = [\r\n  3,\r\n  7\r\n]\r\n",
+        "thread main() =\n  echo 1 +\n    2\n",
+        "thread main() =\n  echo (1\n  echo 2\n"]:
+      let validated = validateScriptTokens(source, defaultLimits(), "entry.nifty")
+      let original = tokenize(source)
+      let prepared = scriptEntryTokens(validated)
+      let expected = tokenize("import host\n" & source)
+      check prepared.len == expected.len
+      for i in 0 ..< min(prepared.len, expected.len):
+        check prepared[i].kind == expected[i].kind
+        check prepared[i].text == expected[i].text
+        check prepared[i].line == expected[i].line
+      # Other users of the validated stream retain their file-local positions.
+      check validated == original
+
   test "Bassy-style host functions, data and persistent globals":
     var host = initHost()
     host.addData("delta", 3)

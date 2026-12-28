@@ -37,6 +37,28 @@ thread main() =
 """
 
 suite "Hot-code reload and incremental script compilation":
+  test "prepared main tokens survive comment and body edits":
+    const Source = "const Values = [\r\n  3,\r\n  7\r\n]\r\n" &
+      "var answer: int\r\nfunc pick(): int =\r\n  return Values[1]\r\n" &
+      "thread main() =\r\n  answer = pick()\r\n"
+    let store = newMemoryFileStore()
+    store.setFile("main.nifty", Source)
+    let hot = initHotProgram("main.nifty", store.provider(), backend = AutoScript)
+    proc answer(): int64 =
+      let rt = initRuntime(hot.program)
+      discard rt.run()
+      rt.getGlobal("answer").asInt()
+    check answer() == 7
+    let commented = "# shifted main definitions\r\n\r\n" & Source
+    store.setFile("main.nifty", commented)
+    check hot.checkForChanges().recompiledDefs == 0
+    check answer() == 7
+    store.setFile("main.nifty", commented.replace("return Values[1]", "return Values[0]"))
+    let edited = hot.checkForChanges()
+    check not edited.fullRecompile
+    check edited.recompiledDefs == 1
+    check answer() == 3
+
   test "validated multiline tokens survive edits, rejected limits, and table changes":
     const Data = "const Values = [\r\n  3,\r\n  7,\r\n  11\r\n]\r\n" &
       "func pick(): int =\r\n  return Values[1]\r\n"

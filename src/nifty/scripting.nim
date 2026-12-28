@@ -382,6 +382,20 @@ proc validateScriptTokens*(source: string, limits: Limits,
 proc checkSource(source: string, limits: Limits, filename: string): int =
   validateScriptTokens(source, limits, filename).len
 
+proc scriptEntryTokens*(tokens: sink seq[Token]): seq[Token] =
+  ## Match the source with its synthetic host import. The loader subtracts
+  ## that prefix line again when binding source positions for diagnostics.
+  var prefix = lexer.tokenize("import host\n")
+  let count = prefix.len - 1 # Discard the prefix's EOF, retaining the script's.
+  result = tokens
+  let originalLen = result.len
+  result.setLen(originalLen + count)
+  for i in countdown(originalLen - 1, 0):
+    result[i + count] = move(result[i])
+    inc result[i + count].line
+  for i in 0 ..< count:
+    result[i] = move(prefix[i])
+
 proc validateLimits*(limits: Limits) = validate(limits)
 proc scriptPrelude*(host: Host): string = host.prelude()
 proc scriptModulePath*(parent, request: string, bare: bool): string =
@@ -491,7 +505,8 @@ proc compileSource(source: string, host: Host,
   ## Compiles checked source using only the modules and capabilities supplied.
   limits.validate()
   # Host prelude tokens are trusted and do not count against the script.
-  var totalTokens = checkSource(source, limits, filename)
+  var entryTokens = validateScriptTokens(source, limits, filename)
+  var totalTokens = entryTokens.len
   var totalSource = int64(source.len)
   let hostSource = host.prelude()
   var hostTokens = validateScriptTokens(hostSource, limits, "host.nifty")
@@ -525,7 +540,8 @@ proc compileSource(source: string, host: Host,
     ImportSource(identity: path, source: host.modules[path], tokens: move(tokens))
   let mainName = if filename == "host.nifty": "script.nifty" else: filename
   let (tokens, loaded) = loadProject("import host\n" & source, mainName, "",
-    resolver = resolver, mainLineOffset = -1, defines = host.defines)
+    resolver = resolver, mainLineOffset = -1, defines = host.defines,
+    mainTokens = scriptEntryTokens(move(entryTokens)))
   let m = parse(tokens, keepGoing = true)
   let dataNames = prepareScriptModule(m, host, limits)
   result = finishScriptProgram(m, dataNames, host, limits, mainName, backend)
