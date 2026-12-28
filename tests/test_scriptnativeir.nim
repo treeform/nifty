@@ -162,19 +162,24 @@ for limit in [0'i64, 30, int64.high]:
 
 echo "Volatile observations see deferred work before every budget boundary"
 
-# Both arms of a diamond can inherit the entry's counter. Its join must
-# reload, and exhaustion must preserve only the stores reached on that arm.
+# Both arms of a diamond inherit the entry's counter, and the join receives
+# it alongside an existing value parameter. Exhaustion preserves only the
+# stores reached on the selected arm.
 var diamond = function
 diamond.values.add(IrValue(valueType: BoolType))
+diamond.values.add(IrValue(valueType: Int64Type))
 diamond.operands.add([ValueId(1), ValueId(5)])
+diamond.operands.add([ValueId(2), ValueId(6), ValueId(4)])
 diamond.instructions.add(IrInstruction(op: LoadOp, alignment: 1,
   location: NoLocation, arguments: Span(first: 2, count: 1),
   results: Span(first: 5, count: 1)))
 for offset in [8'i64, 16, 24]:
   diamond.instructions.add(IrInstruction(op: StoreOp, alignment: 8,
-    offset: offset, location: NoLocation, arguments: Span(first: 0, count: 2)))
+    offset: offset, location: NoLocation,
+    arguments: Span(first: (if offset == 24: 4 else: 0), count: 2)))
 diamond.edges = @[IrEdge(target: BlockId(1)), IrEdge(target: BlockId(2)),
-  IrEdge(target: BlockId(3)), IrEdge(target: BlockId(3))]
+  IrEdge(target: BlockId(3), arguments: Span(first: 6, count: 1)),
+  IrEdge(target: BlockId(3), arguments: Span(first: 6, count: 1))]
 diamond.blocks = @[
   IrBlock(parameters: Span(count: 4), instructions: Span(count: 3),
     terminator: IrTerminator(kind: BranchTerminator, location: NoLocation,
@@ -185,7 +190,8 @@ diamond.blocks = @[
   IrBlock(instructions: Span(first: 4, count: 1),
     terminator: IrTerminator(kind: JumpTerminator, location: NoLocation,
       edges: Span(first: 3, count: 1))),
-  IrBlock(instructions: Span(first: 5, count: 1),
+  IrBlock(parameters: Span(first: 6, count: 1),
+    instructions: Span(first: 5, count: 1),
     terminator: IrTerminator(kind: ReturnTerminator, location: NoLocation))]
 let branches = IrModule(pointerBytes: 8, functions: @[diamond])
 verifyIr(branches)
@@ -198,7 +204,7 @@ for limit in [0'i64, 30, int64.high]:
     if item.op == LoadOp and item.volatile: inc counterLoads
     if item.op == StoreOp and item.volatile and item.offset == 0:
       inc counterStores
-  doAssert counterLoads == 2 # Entry and join, neither branch arm.
+  doAssert counterLoads == 1 # Only entry; the join receives a block argument.
   doAssert counterStores == 4 # Both arms, return, and saturation on failure.
   for target in NativeTarget:
     let image = emitNative(metered, target)
@@ -228,4 +234,72 @@ for limit in [0'i64, 30, int64.high]:
             doAssert context.failure == (if available >= 8: 0 else: 1)
         code.release()
 
-echo "Forward branches retain exact partial effects and reload at their join"
+echo "Forward branches retain exact partial effects and pass work to their join"
+
+# Loop headers already carry an induction value. Append the work parameter
+# without disturbing that value, and check partial stores on every iteration.
+var loop = function
+for i in 5 .. 10:
+  loop.values.add(IrValue(valueType: (if i == 9: BoolType else: Int64Type)))
+loop.operands = @[ValueId(8), ValueId(6), ValueId(9), ValueId(2), ValueId(8),
+  ValueId(8), ValueId(7), ValueId(5), ValueId(10)]
+loop.instructions.setLen(1) # The original constant is one charged pure opcode.
+for (value, bits) in [(5'i32, 0'u64), (6'i32, 3'u64), (7'i32, 1'u64)]:
+  loop.instructions.add(IrInstruction(op: ConstantOp, bits: bits,
+    location: NoLocation, results: Span(first: value, count: 1)))
+loop.instructions.add(IrInstruction(op: CompareOp, comparison: LessComparison,
+  location: NoLocation, arguments: Span(count: 2),
+  results: Span(first: 9, count: 1)))
+loop.instructions.add(IrInstruction(op: StoreOp, alignment: 8,
+  location: NoLocation, arguments: Span(first: 3, count: 2)))
+loop.instructions.add(IrInstruction(op: AddOp, location: NoLocation,
+  arguments: Span(first: 5, count: 2), results: Span(first: 10, count: 1)))
+loop.edges = @[
+  IrEdge(target: BlockId(1), arguments: Span(first: 7, count: 1)),
+  IrEdge(target: BlockId(2)), IrEdge(target: BlockId(3)),
+  IrEdge(target: BlockId(1), arguments: Span(first: 8, count: 1))]
+loop.blocks = @[
+  IrBlock(parameters: Span(count: 4), instructions: Span(count: 4),
+    terminator: IrTerminator(kind: JumpTerminator, location: NoLocation,
+      edges: Span(count: 1))),
+  IrBlock(parameters: Span(first: 8, count: 1),
+    instructions: Span(first: 4, count: 1),
+    terminator: IrTerminator(kind: BranchTerminator, location: NoLocation,
+      arguments: Span(first: 2, count: 1), edges: Span(first: 1, count: 2))),
+  IrBlock(instructions: Span(first: 5, count: 2),
+    terminator: IrTerminator(kind: JumpTerminator, location: NoLocation,
+      edges: Span(first: 3, count: 1))),
+  IrBlock(terminator: IrTerminator(kind: ReturnTerminator, location: NoLocation))]
+let loops = IrModule(pointerBytes: 8, functions: @[loop])
+verifyIr(loops)
+for limit in [0'i64, 30, int64.high]:
+  let metered = meterScriptModule(loops,
+    ScriptMetering(frameCharges: @[0'i64], maxWork: limit))
+  verifyIr(metered)
+  var counterLoads = 0
+  for item in metered.functions[0].instructions:
+    if item.op == LoadOp and item.volatile: inc counterLoads
+  doAssert counterLoads == 1
+  for target in NativeTarget:
+    let image = emitNative(metered, target)
+    when NativeSupported:
+      const local = when Arm64Supported: Arm64Target else: Amd64Target
+      if target == local:
+        var code = initCodeBuffer(image.bytes)
+        type Entry = proc(context, arguments, output, arena: pointer)
+          {.cdecl, raises: [].}
+        let entry = cast[Entry](cast[uint](code.entry()) + uint(image.offsets[0]))
+        let maximum = if limit == 0: 30'i64 else: limit
+        for available in 0'i64 .. 25:
+          let spent = maximum - available
+          var work = spent
+          var output = 99'i64
+          var context = ScriptNativeContext(work: addr work, maxWork: maximum)
+          entry(addr context, nil, addr output, nil)
+          doAssert output == (if available >= 18: 2'i64
+            elif available >= 13: 1'i64 elif available >= 8: 0'i64 else: 99'i64)
+          doAssert work == spent + min(available, 23'i64)
+          doAssert context.failure == (if available >= 23: 0 else: 1)
+        code.release()
+
+echo "Loop work arguments retain induction values and exact exhaustion"

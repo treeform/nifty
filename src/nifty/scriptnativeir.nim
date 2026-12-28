@@ -95,9 +95,10 @@ proc guard(meter: var Meter, condition: ValueId, failed: BlockId) =
 proc charge(meter: var Meter, cost: int64, failed: BlockId,
     publish = true) =
   # Guest stores cannot alias this private runtime counter. Keep its value
-  # along unambiguous forward paths. Calls and volatile effects can observe or
-  # change the counter; ordinary guest stores cannot. Publish before those
-  # observers, byte-charge refusal, joins, back edges, and returns.
+  # across blocks, using arguments at joins and loop headers. Calls and
+  # volatile effects can observe or change the counter; ordinary guest stores
+  # cannot. Publish before observers, byte-charge refusal, joins, back edges,
+  # and returns.
   let spent = if meter.hasSpent: meter.spent else:
     meter.load(meter.work, kind =
       (if meter.workLimit > 0: Int64Type else: UInt64Type))
@@ -216,19 +217,44 @@ proc meterFunction(source: IrFunction, metering: ScriptMetering,
     for edge in blk.terminator.edges.indices:
       let target = int(source.edges[edge].target)
       predecessors[target] = if predecessors[target] == -1: owner else: -2
+  var inherited = newSeq[bool](source.blocks.len)
+  var incomingWork = newSeq[ValueId](source.blocks.len)
+  for value in incomingWork.mitems: value = NoValue
+  var renamed = newSeq[ValueId](source.values.len)
+  for i in 0 ..< renamed.len: renamed[i] = ValueId(i)
+  for i in 1 ..< source.blocks.len:
+    let predecessor = predecessors[i]
+    inherited[i] = predecessor >= 0 and predecessor < i and
+      source.blocks[predecessor].terminator.kind in
+        {JumpTerminator, BranchTerminator}
+    if inherited[i]: continue
+    # Joins and loop headers receive their charged work as an extra block
+    # argument. Relocate existing parameters together to keep their span
+    # contiguous, then redirect the original operand pool to those copies.
+    let first = int32(meter.fn.values.len)
+    for value in source.blocks[i].parameters.indices:
+      renamed[value] = ValueId(meter.fn.values.len)
+      meter.fn.values.add(source.values[value])
+    incomingWork[i] = ValueId(meter.fn.values.len)
+    meter.fn.values.add(IrValue(valueType:
+      (if meter.workLimit > 0: Int64Type else: UInt64Type)))
+    meter.fn.blocks[i].parameters = Span(first: first,
+      count: source.blocks[i].parameters.count + 1)
+  for i in 0 ..< source.operands.len:
+    meter.fn.operands[i] = renamed[int32(source.operands[i])]
   var exits = newSeq[tuple[spent: ValueId, pending: int64]](source.blocks.len)
   for i, blk in source.blocks:
     meter.current = if i == 0: body else: int32(i)
-    # A single earlier predecessor dominates this entry. Joins and back
-    # edges reload instead, so no counter phi or loop-carried fact is needed.
+    # Forward paths inherit deferred charges; joins receive the complete
+    # counter through a block argument, including on every loop iteration.
     let predecessor = predecessors[i]
-    meter.hasSpent = i > 0 and predecessor >= 0 and predecessor < i and
-      source.blocks[predecessor].terminator.kind in
-        {JumpTerminator, BranchTerminator}
+    meter.hasSpent = inherited[i] or int32(incomingWork[i]) >= 0
     meter.pendingWork = 0
-    if meter.hasSpent:
+    if inherited[i]:
       meter.spent = exits[predecessor].spent
       meter.pendingWork = exits[predecessor].pending
+    elif meter.hasSpent:
+      meter.spent = incomingWork[i]
     var start = int(blk.instructions.first)
     let finish = start + int(blk.instructions.count)
     for index in start ..< finish:
@@ -269,7 +295,19 @@ proc meterFunction(source: IrFunction, metering: ScriptMetering,
     for index in start ..< finish: meter.append(source.instructions[index])
     if metering.guarded and blk.terminator.kind == ReturnTerminator:
       meter.leave(frameCharge)
-    meter.fn.blocks[meter.current].terminator = blk.terminator
+    var terminator = blk.terminator
+    terminator.edges.first = int32(meter.fn.edges.len)
+    for index in blk.terminator.edges.indices:
+      var edge = source.edges[index]
+      if int32(incomingWork[int(edge.target)]) >= 0:
+        doAssert meter.pendingWork == 0
+        var inputs: seq[ValueId]
+        for argument in edge.arguments.indices:
+          inputs.add(meter.fn.operands[argument])
+        inputs.add(meter.spent)
+        edge.arguments = meter.arguments(inputs)
+      meter.fn.edges.add(edge)
+    meter.fn.blocks[meter.current].terminator = terminator
 
   meter.current = int32(meter.saturated)
   # Earlier unit charges in a partially affordable pure span consume the rest
