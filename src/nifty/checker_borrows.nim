@@ -211,11 +211,17 @@ proc hasSequence(t: Typ): bool =
   ## Whether storage of this type includes a length that guards an index.
   var seen: HashSet[pointer]
   proc visit(t: Typ): bool =
-    if t == nil or cast[pointer](t) in seen:
+    if t == nil:
       return false
-    seen.incl cast[pointer](t)
     if t.kind in {SeqType, StringType}:
       return true
+    # Leaves cannot contain a sequence or participate in a type cycle.
+    # Only allocate the visited set when there are children to inspect.
+    if t.elem == nil and t.val == nil and t.fields.len == 0 and t.members.len == 0:
+      return false
+    if cast[pointer](t) in seen:
+      return false
+    seen.incl cast[pointer](t)
     if visit(t.elem) or visit(t.val):
       return true
     for field in t.fields:
