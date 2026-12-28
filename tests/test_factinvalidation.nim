@@ -53,3 +53,31 @@ for aliasMode in 0 .. 2:
       inc comparisons
 
 echo comparisons, " fact-invalidation cases match the full path/alias search"
+
+block joiningDeclaredRanges:
+  var c: Ctx
+  c.globals["number"] = Typ(kind: IntType, rlo: 0, rhi: 100)
+  c.facts["number"] = Fact(lo: 7, hi: 7, notZero: true)
+  let
+    two = {"number": Fact(lo: 2, hi: 2, notZero: true)}.toTable
+    five = {"number": Fact(lo: 5, hi: 5, notZero: true)}.toTable
+  var absent: Table[string, Fact]
+  doAssert c.joinFacts(@[]).len == 0
+  doAssert c.joinFacts(@[two]) == two
+  doAssert c.joinFacts(@[two, five])["number"] ==
+    Fact(lo: 2, hi: 5, notZero: true)
+  # A missing path needs the declaration, not the current point's fact.
+  for paths in [@[two, absent, absent], @[absent, two, absent]]:
+    doAssert c.joinFacts(paths)["number"] == Fact(lo: 0, hi: 100)
+  # A later merge can have different declarations or lexical scopes.
+  c.globals["number"] = Typ(kind: IntType, rlo: 1, rhi: 9)
+  doAssert c.joinFacts(@[two, absent, absent])["number"] ==
+    Fact(lo: 1, hi: 9, notZero: true)
+  c.scopes.add {"number": Sym(kind: LocalSym,
+    typ: Typ(kind: IntType, rlo: -4, rhi: 4))}.toTable
+  doAssert c.joinFacts(@[two, absent])["number"] == Fact(lo: -4, hi: 4)
+  let predicate = {"number@ok": Fact(lo: 1, hi: 1, notZero: true)}.toTable
+  doAssert c.joinFacts(@[predicate, predicate]) == predicate
+  doAssert c.joinFacts(@[predicate, absent]).len == 0
+
+echo "Fact joins preserve missing paths, declarations, scopes and predicates"

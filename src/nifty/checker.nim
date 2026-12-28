@@ -1422,12 +1422,26 @@ proc joinFacts(c: Ctx, tabs: seq[Table[string, Fact]]): Table[string, Fact] =
           f.notZero = f.notZero and g.notZero
         result[n] = f
       continue
-    var f = tabs[0].getOrDefault(n, c.declFactByName(n))
-    for i in 1 ..< tabs.len:
-      let g = tabs[i].getOrDefault(n, c.declFactByName(n))
-      f.lo = min(f.lo, g.lo)
-      f.hi = max(f.hi, g.hi)
-      f.notZero = f.notZero and g.notZero
+    var
+      f, declared: Fact
+      hasDeclared = false
+    for i in 0 ..< tabs.len:
+      var g: Fact
+      tabs[i].withValue(n, known):
+        g = known
+      do:
+        # The declared range is fixed for this merge; resolve it only if
+        # some path lacks the fact, and reuse it for other missing paths.
+        if not hasDeclared:
+          declared = c.declFactByName(n)
+          hasDeclared = true
+        g = declared
+      if i == 0:
+        f = g
+      else:
+        f.lo = min(f.lo, g.lo)
+        f.hi = max(f.hi, g.hi)
+        f.notZero = f.notZero and g.notZero
     result[n] = f
 
 include checker_arguments
