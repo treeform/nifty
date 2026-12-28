@@ -9,9 +9,9 @@ proc foreignDouble(number: int64): int64 {.cdecl.} = number * 2
 
 suite "Nim scripting context":
   test "prepared entry tokens preserve prefix, multiline and Unicode positions":
-    for source in ["", "# comment\r\n\r\n", "const Text = \"café\"\r\n",
+    for source in ["", "# comment\n\n", "const Text = \"café\"\n",
         "thread main() =\n  echo 1",
-        "const Values = [\r\n  3,\r\n  7\r\n]\r\n",
+        "const Values = [\n  3,\n  7\n]\n",
         "thread main() =\n  echo 1 +\n    2\n",
         "thread main() =\n  echo (1\n  echo 2\n"]:
       let validated = validateScriptTokens(source, defaultLimits(), "entry.nifty")

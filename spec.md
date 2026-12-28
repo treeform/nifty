@@ -13,6 +13,14 @@ where available. Growable payloads and their operation costs are reported as
 runtime-dependent rather than disguised as fixed resource requirements.
 Unproven direct access does not compile; allocation failure is a value.
 
+## Source format
+
+Source uses UTF-8 without a byte-order mark (BOM) and LF line endings.
+CRLF, bare CR, invalid UTF-8 and raw NUL bytes are rejected, including in
+imported modules and embedded scripts. Unicode text in strings and comments
+is allowed. String escapes such as `\r`, `\n` and `\0` describe runtime data
+and do not change the source-file format.
+
 ## Core model
 
 - **Static storage plus scoped owners.** Fixed-capacity values keep their

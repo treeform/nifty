@@ -55,7 +55,7 @@ echo "Standard library lookup checks passed"
 
 block:
   let sources = {
-    "shared.nifty": "\r\nconst Values = [\r\n  4,\r\n  7\r\n]\r\n",
+    "shared.nifty": "\nconst Values = [\n  4,\n  7\n]\n",
     "left.nifty": "import shared\nwhen defined(cachedTest):\n  const Index = 0\n" &
       "else:\n  const Index = 1\nfunc first(): int =\n  return Values[Index]\n",
     "right.nifty": "import shared\nfunc last(): int =\n  return Values[1]\n",

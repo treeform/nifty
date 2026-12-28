@@ -1,5 +1,9 @@
 # Branch naming
 
+Source and other text files must be UTF-8 without a BOM, with LF line endings.
+Run `nim r tools/check_source_format.nim` to check them. The tracked
+`.githooks/pre-commit` also checks staged content and its working files.
+
 Use `main` as the default development branch. When the user says `master`,
 they mean `main`; use that branch for commits, pushes, and pull requests.
 

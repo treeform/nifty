@@ -1,0 +1,5 @@
+#!/bin/sh
+set -eu
+cd "$(git rev-parse --show-toplevel)"
+mkdir -p tmp/source-format-check
+exec nim r --hints:off --nimcache:tmp/source-format-check/cache --out:tmp/source-format-check/checker tools/check_source_format.nim --staged

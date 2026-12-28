@@ -1,0 +1,6 @@
+# Source and other text stay UTF-8 with LF endings on every platform.
+* text=auto eol=lf
+*.nifty text eol=lf working-tree-encoding=UTF-8
+*.nim text eol=lf working-tree-encoding=UTF-8
+*.nims text eol=lf working-tree-encoding=UTF-8
+tests/native/memory_binary.txt -text

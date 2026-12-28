@@ -38,9 +38,9 @@ thread main() =
 
 suite "Hot-code reload and incremental script compilation":
   test "prepared main tokens survive comment and body edits":
-    const Source = "const Values = [\r\n  3,\r\n  7\r\n]\r\n" &
-      "var answer: int\r\nfunc pick(): int =\r\n  return Values[1]\r\n" &
-      "thread main() =\r\n  answer = pick()\r\n"
+    const Source = "const Values = [\n  3,\n  7\n]\n" &
+      "var answer: int\nfunc pick(): int =\n  return Values[1]\n" &
+      "thread main() =\n  answer = pick()\n"
     let store = newMemoryFileStore()
     store.setFile("main.nifty", Source)
     let hot = initHotProgram("main.nifty", store.provider(), backend = AutoScript)
@@ -49,7 +49,7 @@ suite "Hot-code reload and incremental script compilation":
       discard rt.run()
       rt.getGlobal("answer").asInt()
     check answer() == 7
-    let commented = "# shifted main definitions\r\n\r\n" & Source
+    let commented = "# shifted main definitions\n\n" & Source
     store.setFile("main.nifty", commented)
     check hot.checkForChanges().recompiledDefs == 0
     check answer() == 7
@@ -60,8 +60,8 @@ suite "Hot-code reload and incremental script compilation":
     check answer() == 3
 
   test "validated multiline tokens survive edits, rejected limits, and table changes":
-    const Data = "const Values = [\r\n  3,\r\n  7,\r\n  11\r\n]\r\n" &
-      "func pick(): int =\r\n  return Values[1]\r\n"
+    const Data = "const Values = [\n  3,\n  7,\n  11\n]\n" &
+      "func pick(): int =\n  return Values[1]\n"
     let store = newMemoryFileStore()
     store.setFile("data.nifty", Data)
     store.setFile("main.nifty", "import data\nvar answer: int\n" &
@@ -75,7 +75,7 @@ suite "Hot-code reload and incremental script compilation":
       discard rt.run()
       rt.getGlobal("answer").asInt()
     check answer() == 7
-    let edited = "# new header\r\n\r\n" & Data
+    let edited = "# new header\n\n" & Data
     store.setFile("data.nifty", edited)
     let comment = hot.checkForChanges()
     check comment.changedFiles == 1

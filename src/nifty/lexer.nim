@@ -1,7 +1,7 @@
 ## Tokenizer: source text -> tokens, including indent/dedent tokens.
 
 import std/strutils
-import common, diagnostics
+import common, diagnostics, sourceformat
 
 type
   ModuleLookup* = object
@@ -291,6 +291,17 @@ proc scan(src: string, baseLine: int, unclosed: seq[int],
 proc tokenize*(src: string, baseLine = 0): seq[Token] =
   ## Turn source text into tokens, including indent/dedent tokens.
   ## baseLine is the file-id encoding offset (see common.fileLineBase).
+  let problem = sourceFormatProblem(src)
+  if problem.offset >= 0:
+    var row = baseLine + 1
+    var column = 1
+    for i in 0 ..< problem.offset:
+      if src[i] == '\n':
+        inc row
+        column = 1
+      elif (ord(src[i]) and 0xC0) != 0x80:
+        inc column
+    err(row.withColumn(column), problem.message)
   const MaxUnclosed = 20 # Each one reads the source again.
   var unclosed: seq[int]
   while true:

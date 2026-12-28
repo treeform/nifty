@@ -11,6 +11,11 @@ The syntax is familiar to Nim and Python readers. The language is deliberately
 restrictive so that generated code can be checked mechanically, while people
 can concentrate on whether it does what they intended.
 
+Source files must use UTF-8 without a BOM and LF (Unix/Linux) line endings.
+The compiler rejects invalid encodings and CRLF or bare-CR endings, including
+in imported modules and sandboxed scripts. Escaped string bytes such as `\r`
+remain available for runtime data.
+
 [Presentation](https://games.polyworld.gg/nifty/prez.html) ·
 [Language specification](spec.md) · [Examples](examples/) ·
 [Backend guide](BACKENDS.md) · [Embedded GLSL shaders](docs/shaders.md)
