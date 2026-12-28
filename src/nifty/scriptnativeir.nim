@@ -29,6 +29,8 @@ type
     fn: IrFunction
     current: int32
     context, work, maxWork, zero: ValueId
+    spent: ValueId
+    hasSpent: bool
     workLimit: int64
     exhausted, saturated, stopped: BlockId
 
@@ -90,24 +92,32 @@ proc guard(meter: var Meter, condition: ValueId, failed: BlockId) =
   meter.current = int32(next)
 
 proc charge(meter: var Meter, cost: int64, failed: BlockId) =
+  # Guest stores cannot alias this private runtime counter. Keep its value
+  # along a block's successful path, but publish every charge before effects.
+  # Calls can spend work themselves; their caller must reload afterwards.
+  let spent = if meter.hasSpent: meter.spent else:
+    meter.load(meter.work, kind =
+      (if meter.workLimit > 0: Int64Type else: UInt64Type))
   if meter.workLimit > 0:
     # A constant ceiling needs no live limit register on the successful path.
     # Its signed subtraction also handles a cost exceeding the whole budget.
-    let spent = meter.load(meter.work)
     let ceiling = meter.constant(meter.workLimit - cost)
     meter.guard(meter.compare(spent, ceiling, LessEqualComparison), failed)
     let amount = meter.constant(cost)
     let charged = meter.define(IrInstruction(op: AddOp), [spent, amount], Int64Type)
     meter.store(meter.work, charged)
+    meter.spent = charged
+    meter.hasSpent = true
     return
   # Both the spent budget and the cost fit in a nonnegative int64. Their sum
   # fits in uint64 even when it crosses int64.high, where it must be refused.
-  let spent = meter.load(meter.work, kind = UInt64Type)
   let amount = meter.constant(cost, kind = UInt64Type)
   let charged = meter.define(IrInstruction(op: AddOp), [spent, amount], UInt64Type)
   let enough = meter.compare(charged, meter.maxWork, LessEqualComparison)
   meter.guard(enough, failed)
   meter.store(meter.work, charged)
+  meter.spent = charged
+  meter.hasSpent = true
 
 proc account(meter: var Meter, field: int): tuple[address, value: ValueId] =
   ## Reads a budget counter that native code shares with the runtime.
@@ -191,6 +201,8 @@ proc meterFunction(source: IrFunction, metering: ScriptMetering,
     Effects = Calls + ByteOperations + {StoreOp}
   for i, blk in source.blocks:
     meter.current = if i == 0: body else: int32(i)
+    # Original block entries can have several predecessors, including loops.
+    meter.hasSpent = false
     var start = int(blk.instructions.first)
     let finish = start + int(blk.instructions.count)
     for index in start ..< finish:
@@ -207,6 +219,7 @@ proc meterFunction(source: IrFunction, metering: ScriptMetering,
         # The interpreter charges the instruction first, then its bytes.
         meter.charge(int64(item.byteCount), meter.exhausted)
       meter.append(item)
+      if item.op in Calls or item.volatile: meter.hasSpent = false
       if item.op in Calls:
         let failure = meter.load(meter.context, offsetOf(ScriptNativeContext, failure))
         let succeeded = meter.compare(failure, meter.zero, EqualComparison)

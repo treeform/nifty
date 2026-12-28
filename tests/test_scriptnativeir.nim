@@ -56,3 +56,52 @@ for limit in [0'i64, 1, 2, 3, int64.high, 2, 0]:
 doAssert cache.len == 5
 
 echo "Fixed and dynamic native work limits preserve effects and cache identities"
+
+# A byte operation has two separate charges. Refusing its bytes must retain
+# the preceding stores and the instruction charge without clearing memory.
+var effects = function
+effects.instructions.add(IrInstruction(op: StoreOp, alignment: 8, offset: 8,
+  location: NoLocation, arguments: Span(first: 0, count: 2)))
+effects.instructions.add(IrInstruction(op: ClearBytesOp, alignment: 8,
+  byteCount: 8, location: NoLocation, arguments: Span(first: 0, count: 1)))
+effects.instructions.add(IrInstruction(op: StoreOp, alignment: 8, offset: 16,
+  location: NoLocation, arguments: Span(first: 0, count: 2)))
+effects.blocks[0].instructions.count = int32(effects.instructions.len)
+let stores = IrModule(pointerBytes: 8, functions: @[effects])
+verifyIr(stores)
+for limit in [0'i64, 30, int64.high]:
+  let metered = meterScriptModule(stores,
+    ScriptMetering(frameCharges: @[0'i64], maxWork: limit))
+  verifyIr(metered)
+  # The work pointer is loaded once from the context. Its counter is read
+  # once for all stores and the byte charge in this original basic block.
+  var counterLoads = 0
+  for item in metered.functions[0].instructions:
+    if item.op == LoadOp and item.volatile: inc counterLoads
+  doAssert counterLoads == 1
+  for target in NativeTarget:
+    let image = emitNative(metered, target)
+    when NativeSupported:
+      const local = when Arm64Supported: Arm64Target else: Amd64Target
+      if target == local:
+        var code = initCodeBuffer(image.bytes)
+        type Entry = proc(context, arguments, output, arena: pointer)
+          {.cdecl, raises: [].}
+        let entry = cast[Entry](cast[uint](code.entry()) + uint(image.offsets[0]))
+        let maximum = if limit == 0: 30'i64 else: limit
+        for available in 0'i64 .. 20:
+          var work = maximum - available
+          var output = [99'i64, 99, 99]
+          var context = ScriptNativeContext(work: addr work, maxWork: maximum)
+          entry(addr context, nil, addr output, nil)
+          doAssert output[0] ==
+            (if available >= 12: 0'i64 elif available >= 2: 42'i64 else: 99'i64)
+          doAssert output[1] == (if available >= 3: 42'i64 else: 99'i64)
+          doAssert output[2] == (if available >= 13: 42'i64 else: 99'i64)
+          let used = if available < 4: available
+            elif available < 12: 4'i64 else: min(available, 14'i64)
+          doAssert work == maximum - available + used
+          doAssert context.failure == (if available >= 14: 0 else: 1)
+        code.release()
+
+echo "Consecutive effects retain every charge and partial byte refusal"

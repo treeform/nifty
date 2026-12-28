@@ -151,6 +151,69 @@ thread main() =
           check exercise(source, maximum, AutoScript) ==
             exercise(source, maximum, InterpretScript)
 
+    test "forwarded work reloads after calls and at branch and loop entries":
+      const Source = """
+type Cell = 0 .. 100
+var path: bool
+var endOfTrail: 3 .. 8
+var trail: array[16, Cell]
+
+proc fill() =
+  trail[0] = 10
+  trail[1] = 20
+  if path: trail[2] = 30
+  else: trail[2] = 40
+  for index in 3 ..< endOfTrail:
+    trail[index] = index
+  observe(trail[0] + trail[1] + trail[2])
+  trail[8] = 50
+  trail[9] = 60
+
+thread main() =
+  drain()
+  var scratch: array[16, Cell]
+  scratch[0] = 7
+  trail = scratch
+  observe(trail[0])
+  fill()
+  trail[10] = 70
+  observe(trail[8] + trail[9] + trail[10])
+"""
+      type Outcome = tuple[failed: bool, work: int64, effects: seq[Effect]]
+      proc exercise(mode: ScriptBackend): seq[Outcome] =
+        var runtime: Runtime
+        var remaining: int64
+        var effects: seq[Effect]
+        var limits = defaultLimits()
+        limits.maxWork = 20_000
+        var host = initHost()
+        host.addFunction("drain", [], VoidValue,
+          proc(args: openArray[Value]): Value =
+            runtime.chargeWork(limits.maxWork - runtime.workUsed() - remaining)
+            Value())
+        host.addFunction("observe", [IntValue], VoidValue,
+          proc(args: openArray[Value]): Value =
+            effects.add((args[0].asInt(), runtime.workUsed()))
+            runtime.chargeWork(7)
+            Value(), workUnits = 5)
+        runtime = initRuntime(compile(Source, host, limits, backend = mode))
+        check runtime.backend() == mode
+        for path in [false, true]:
+          for available in 0'i64 .. 1024:
+            remaining = available
+            effects = @[]
+            runtime.reset()
+            runtime.setGlobal("path", path)
+            runtime.setGlobal("endOfTrail", 8)
+            var failed = false
+            try: discard runtime.run()
+            except ExecutionLimitError: failed = true
+            result.add((failed, runtime.workUsed(), effects))
+        check result[0].failed
+        check not result[^1].failed
+        check result[^1].effects.len == 3
+      check exercise(HostScript) == exercise(InterpretScript)
+
     test "an unaffordable byte charge leaves its remaining work unspent":
       const Source = """
 proc clearScratch() =
