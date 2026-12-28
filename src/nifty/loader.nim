@@ -1,5 +1,5 @@
 ## Resolve per-file namespaces, then flatten bound symbols for whole-program checks.
-import std/[os, sets, tables, strutils, uri, hashes]
+import std/[os, sets, tables, strutils, uri, hashes, sequtils]
 import common, diagnostics, lexer, importcache, parser, glsl, mathbuiltins
 from types import builtinMethods
 from packing import PackNames
@@ -394,7 +394,7 @@ proc load(ld: Loader, source, path: string, main: bool,
     # index without changing columns or the snapshots retained for reloads.
     for token in rawTokens.mitems:
       token.line += base
-  let tokens = expandWhen(rawTokens, buildDefines(ld.portableIo, ld.extraDefines), ld, result)
+  var tokens = expandWhen(rawTokens, buildDefines(ld.portableIo, ld.extraDefines), ld, result)
   var index = 0
   while index < tokens.len and tokens[index].kind == IdentToken and tokens[index].text == "import":
     let start = index
@@ -432,7 +432,9 @@ proc load(ld: Loader, source, path: string, main: bool,
     result.direct[alias] = Symbol(kind: NamespaceSymbol, name: alias,
       namespace: child, owner: result, line: tokens[start + 1].line)
     if child notin result.dependencies: result.dependencies.add child
-  result.tokens = tokens[index .. ^1]
+  # Keep the owned stream after removing its imports, without copying its body.
+  if index > 0: tokens.delete(0 ..< index)
+  result.tokens = move(tokens)
   var depth = 0
   var external = false
   var members = false
