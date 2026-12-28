@@ -102,10 +102,10 @@ proc findUnused*(m: Module, skipped: HashSet[string],
         passed(branch.cond, given)
         passed(branch.body)
       passed(s.elseBody)
-  for body in bodies.values: passed(body)
   # Reused callers have lost those arguments, but their instances keep them.
   for r in m.routines:
     for name in r.given: given.incl name
+  var scannedPassed = false
   for r in m.routines:
     if r.name notin bodies or r.observer or r.unionDispatcher or
         r.instanceKey != "" or r.name.startsWith(MathPrefix) or
@@ -116,14 +116,21 @@ proc findUnused*(m: Module, skipped: HashSet[string],
       if r.line.fileIndex == 0 and not m.library:
         result.add (UnusedRoutine, r.name, "", r.line)
     if r.name in skipped: continue
-    if groups[r.group] == 1 and r.name notin overloaded and r.name notin given and r.group notin given and
+    if groups[r.group] == 1 and r.name notin overloaded and
         r.name notin ["start", "end"] and r.sourceName notin ["start", "end"]:
       for parameter in r.params:
         # `items: array[$N, $T]` binds names even when its value is not needed.
         if parameter.name notin mentioned[r.name] and
             not hasTypeVar(parameter.typ):
-          result.add (UnusedParameter, parameter.name, r.name,
-            if parameter.line > 0: parameter.line else: r.line)
+          # Only an otherwise-unused parameter needs the callback exemption.
+          # Scan all callers once, including callers declared after this routine.
+          if r.name notin given and r.group notin given:
+            if not scannedPassed:
+              for body in bodies.values: passed(body)
+              scannedPassed = true
+            if r.name notin given and r.group notin given:
+              result.add (UnusedParameter, parameter.name, r.name,
+                if parameter.line > 0: parameter.line else: r.line)
     unusedLocals(bodies[r.name], r.name, result)
 
 proc message*(item: UnusedName): string =
