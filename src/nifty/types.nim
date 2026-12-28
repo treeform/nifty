@@ -736,12 +736,24 @@ proc ensureTypeId*(m: Module, t: Typ): int64 =
 proc assignTypeIds*(m: Module) =
   ## Interns every type reachable from parsed or checked declarations.
   var seen: HashSet[pointer]
+  # Literal and inferred ranges often have distinct nodes but the same
+  # identity. Avoid rebuilding their strings on every visit. Keep this cache
+  # local: types can change during checking and IDs belong to this module.
+  var integerIds: Table[tuple[optional: bool, width: int, lo, hi: int64], int64]
   proc visit(t: Typ) =
     ## Assigns identity before traversing recursive nominal definitions.
     if t.isNil or cast[pointer](t) in seen:
       return
     seen.incl(cast[pointer](t))
-    discard m.ensureTypeId(t)
+    if t.kind == IntType and not t.isEnum:
+      let key = (t.opt, (if t.width == 0: 8 else: t.width), t.rlo, t.rhi)
+      let known = integerIds.getOrDefault(key)
+      if known != 0:
+        t.typeId = known
+      else:
+        integerIds[key] = m.ensureTypeId(t)
+    else:
+      discard m.ensureTypeId(t)
     visit(t.elem)
     visit(t.val)
     for field in t.fields:

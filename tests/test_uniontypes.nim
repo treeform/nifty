@@ -67,6 +67,37 @@ doAssert module.ensureTypeId(intType()) ==
   module.ensureTypeId(intType())
 doAssert module.ensureTypeId(optOf(number)) != number.typeId
 
+# Range identity includes both bounds, the effective width, and optionality.
+# Enum identity stays nominal even when the underlying ranges match.
+block scalarIdentities:
+  let variants = @[
+    intType(0, 255), intType(0, 255), sizedInt(0, 255, 8, "alias"),
+    sizedInt(0, 255, 1, "uint8"), intType(-1, 255), intType(0, 256),
+    optOf(intType(0, 255)), optOf(sizedInt(0, 255, 8, "alias")),
+    enumType("First", EnumDef(names: @["a", "b"])),
+    enumType("Second", EnumDef(names: @["a", "b"]))]
+  let expected = [2'i64, 2, 2, 3, 4, 5, 6, 6, 7, 8]
+  let scoped = Module()
+  discard scoped.ensureTypeId(Typ(kind: BoolType))
+  for i, typ in variants:
+    scoped.types.add TypeDef(name: "Variant" & $i, typ: typ)
+  scoped.assignTypeIds()
+  for i, typ in variants:
+    doAssert typ.typeId == expected[i]
+  # Reusing type nodes in another module must use that module's numbering.
+  let other = Module(types: scoped.types)
+  other.assignTypeIds()
+  for i, typ in variants:
+    doAssert typ.typeId == expected[i] - 1
+  scoped.assignTypeIds()
+  for i, typ in variants:
+    doAssert typ.typeId == expected[i]
+  # Resolution can change a node between passes; its old ID is not a cache.
+  variants[3].width = 2
+  scoped.assignTypeIds()
+  doAssert variants[3].typeId == 9
+  doAssert variants[0].typeId == 2
+
 let recursive = Typ(kind: ObjectType, name: "Recursive")
 recursive.fields.add(Field(name: "self", typ: recursive))
 var rejected = false
