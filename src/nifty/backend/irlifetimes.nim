@@ -38,12 +38,13 @@ proc analyzeLiveness*(function: IrFunction): IrLiveness =
   for item in analysis.ranges.mitems:
     item.first = -1
     item.last = -1
-  proc define(span: Span, owner: int, position: int32) =
+  # Expand local traversals without capturing and copying the IR function.
+  template define(span: Span, owner: int, position: int32) =
     ## Marks definitions before computing upwards-exposed uses.
     for i in span.indices:
       let index = owner * analysis.words + i div 64
       definitions[index] = definitions[index] or (1'u64 shl (i mod 64))
-  proc use(span: Span, owner: int) =
+  template use(span: Span, owner: int) =
     ## Collects local reads not already supplied by a definition in this block.
     for i in span.indices:
       let
@@ -100,13 +101,13 @@ proc analyzeLiveness*(function: IrFunction): IrLiveness =
           if not queued[previous]:
             queued[previous] = true
             pending.add(previous)
-  proc touch(value: int, position: int32) =
+  template touch(value: int, position: int32) =
     ## Extends a value across every program point where it must survive.
     let old = analysis.ranges[value]
     analysis.ranges[value].first = if old.first < 0: position
       else: min(old.first, position)
     analysis.ranges[value].last = max(old.last, position)
-  proc touchOperands(span: Span, position: int32) =
+  template touchOperands(span: Span, position: int32) =
     ## Extends intervals through instruction, terminator, and edge reads.
     for i in span.indices:
       touch(int(int32(function.operands[i])), position)
