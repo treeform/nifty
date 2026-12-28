@@ -615,13 +615,16 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
       else: function.memoryOperands(fixed)
     for value in 0 ..< fixed.len:
       fixed[value] = fixed[value] or contexts[value] or accesses.folded[value]
+    when not defined(nimkeyNoIrAllocation) or
+        not defined(nimkeyNoAmdCallSaves):
+      let analysis = analyzeLiveness(function)
     var allocation: IrAllocation
     when defined(nimkeyNoIrAllocation):
       allocation.registers = newSeq[int32](function.values.len)
       for register in allocation.registers.mitems:
         register = -1
     else:
-      allocation = allocateRegisters(function,
+      allocation = allocateRegisters(function, analysis,
         (when defined(nimkeyNoAmdSpareBase): IntegerRegisters.len - 1
           else: IntegerRegisters.len - ord(usesGlobalBase)),
         FloatRegisters, preservedIntegers = PreservedIntegers,
@@ -691,7 +694,7 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
     var callMasks = newSeq[uint64](function.instructions.len)
     var callSlots: array[FloatRegisters, int]
     when not defined(nimkeyNoAmdCallSaves):
-      let live = liveThroughCalls(function, analyzeLiveness(function))
+      let live = liveThroughCalls(function, analysis)
       var used = 0'u64
       for instruction, values in live:
         for value in values:

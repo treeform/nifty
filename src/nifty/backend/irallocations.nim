@@ -134,7 +134,7 @@ proc spillCosts(function: IrFunction): seq[float64] =
       for j in function.edges[edge].arguments.indices:
         result[int32(function.operands[j])] += weight
 
-proc allocateRegisters*(function: IrFunction, integers = 6,
+proc allocateRegisters*(function: IrFunction, analysis: IrLiveness, integers = 6,
     floats = 16, coalesce = false, preservedIntegers = 0'u64,
     preservedFloats = 0'u64,
     fixedValues: openArray[bool] = [],
@@ -144,13 +144,11 @@ proc allocateRegisters*(function: IrFunction, integers = 6,
     preferredRegisters: openArray[int32] = [],
     preferredPreservedFloats = 0'u64,
     ignoreColdFloatCalls = false): IrAllocation =
-  ## Scans integer definitions and colors floating conflicts within the bound.
+  ## Allocates from liveness computed for this unchanged function.
   doAssert fixedValues.len == 0 or fixedValues.len == function.values.len
   doAssert preferredRegisters.len == 0 or
     preferredRegisters.len == function.values.len
-  let
-    analysis = analyzeLiveness(function)
-    crossing = liveAcrossCalls(function, analysis, ignoreColdFloatCalls)
+  let crossing = liveAcrossCalls(function, analysis, ignoreColdFloatCalls)
   var
     allocation = IrAllocation(ranges: analysis.ranges)
     order: seq[int]
@@ -297,6 +295,22 @@ proc allocateRegisters*(function: IrFunction, integers = 6,
     if allocation.registers[value] < 0:
       inc allocation.spills
   result = move(allocation)
+
+proc allocateRegisters*(function: IrFunction, integers = 6,
+    floats = 16, coalesce = false, preservedIntegers = 0'u64,
+    preservedFloats = 0'u64,
+    fixedValues: openArray[bool] = [],
+    holes = not defined(nimkeyNoIrLiveHoles),
+    affinity = not defined(nimkeyNoIrOperandAffinity),
+    floatColors = DefaultIrFloatColors,
+    preferredRegisters: openArray[int32] = [],
+    preferredPreservedFloats = 0'u64,
+    ignoreColdFloatCalls = false): IrAllocation =
+  ## Computes liveness when the caller does not already need it.
+  allocateRegisters(function, analyzeLiveness(function), integers, floats,
+    coalesce, preservedIntegers, preservedFloats, fixedValues, holes, affinity,
+    floatColors, preferredRegisters, preferredPreservedFloats,
+    ignoreColdFloatCalls)
 
 proc dumpAllocation*(function: IrFunction): string =
   ## Prints the actual abstract register assignments before target mapping.

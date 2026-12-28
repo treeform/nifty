@@ -332,15 +332,17 @@ proc emitArm64Ir*(module: ir.IrModule,
         immediates.omitted[value] or zeros.omitted[value]
     const ArgumentHeaderBytes = 32
     var allocation: IrAllocation
+    var analysis: IrLiveness
     when defined(nimkeyNoIrAllocation):
       allocation.registers = newSeq[int32](function.values.len)
       for register in allocation.registers.mitems:
         register = -1
     else:
+      analysis = analyzeLiveness(function)
       var preservedFloats, integerMask: uint64
       when not defined(nimkeyNoArmPreservedFloats) or
         not defined(nimkeyNoArmPreservedIntegers):
-        let crossing = liveAcrossCalls(function, analyzeLiveness(function),
+        let crossing = liveAcrossCalls(function, analysis,
           ignoreColdFloatCalls = selectiveSaves)
         var constants = newSeq[bool](function.values.len)
         for item in function.instructions:
@@ -362,6 +364,7 @@ proc emitArm64Ir*(module: ir.IrModule,
         (if preservedFloats != 0: 8 else: 0)
       allocation = allocateRegisters(
         function,
+        analysis,
         integers = volatileIntegers + (if integerMask != 0: 8 else: 0),
         floats = offeredFloats,
         preservedFloats = if useCallSaves:
@@ -448,7 +451,7 @@ proc emitArm64Ir*(module: ir.IrModule,
       savedCalls = newSeq[seq[int]](function.instructions.len)
       maxSavedFloats = 0
     if useCallSaves or selectiveSaves:
-      let live = liveThroughCalls(function, analyzeLiveness(function))
+      let live = liveThroughCalls(function, analysis)
       for instruction, values in live:
         if not useCallSaves and not function.instructions[instruction].cold:
           continue
