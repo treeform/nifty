@@ -31,6 +31,7 @@ type
     context, work, maxWork, zero: ValueId
     spent: ValueId
     hasSpent: bool
+    pendingWork: int64
     workLimit: int64
     exhausted, saturated, stopped: BlockId
 
@@ -101,14 +102,22 @@ proc charge(meter: var Meter, cost: int64, failed: BlockId,
     meter.load(meter.work, kind =
       (if meter.workLimit > 0: Int64Type else: UInt64Type))
   if meter.workLimit > 0:
-    # A constant ceiling needs no live limit register on the successful path.
-    # Its signed subtraction also handles a cost exceeding the whole budget.
-    let ceiling = meter.constant(meter.workLimit - cost)
+    # Compare the last published value against a cumulative constant ceiling.
+    # Ordinary stores need a guard, but no intermediate counter arithmetic.
+    # Byte operations publish their instruction charge before adding bytes,
+    # so the accumulated cost fits int64 even for int32-sized IR blocks.
+    let total = cost + (if meter.hasSpent: meter.pendingWork else: 0'i64)
+    let ceiling = meter.constant(meter.workLimit - total)
     meter.guard(meter.compare(spent, ceiling, LessEqualComparison), failed)
-    let amount = meter.constant(cost)
-    let charged = meter.define(IrInstruction(op: AddOp), [spent, amount], Int64Type)
-    if publish: meter.store(meter.work, charged)
-    meter.spent = charged
+    if publish:
+      let amount = meter.constant(total)
+      let charged = meter.define(IrInstruction(op: AddOp), [spent, amount], Int64Type)
+      meter.store(meter.work, charged)
+      meter.spent = charged
+      meter.pendingWork = 0
+    else:
+      meter.spent = spent
+      meter.pendingWork = total
     meter.hasSpent = true
     return
   # Both the spent budget and the cost fit in a nonnegative int64. Their sum

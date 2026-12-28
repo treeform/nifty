@@ -82,9 +82,14 @@ for limit in [0'i64, 30, int64.high]:
   # The work pointer is loaded once from the context. Its counter is read
   # once for all stores and the byte charge in this original basic block.
   var counterLoads = 0
+  var counterAdds = 0
   for item in metered.functions[0].instructions:
     if item.op == LoadOp and item.volatile: inc counterLoads
+    if item.op == AddOp: inc counterAdds
   doAssert counterLoads == 1
+  # Fixed limits need arithmetic only when publishing before the byte charge
+  # and at the return. Every intervening store still has its own budget guard.
+  doAssert counterAdds == (if limit > 0: 2 else: 6)
   for target in NativeTarget:
     let image = emitNative(metered, target)
     when NativeSupported:
