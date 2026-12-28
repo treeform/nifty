@@ -329,7 +329,7 @@ proc buildDepGraph(m: Module): tuple[deps, revDeps: Table[string, HashSet[string
 
   for src, targets in result.deps:
     for tgt in targets:
-      result.revDeps.mgetOrPut(tgt, initHashSet[string]()).incl src
+      result.revDeps.mgetOrPut(tgt).incl src
 
 proc transitiveDependents(revDeps: Table[string, HashSet[string]],
     roots: HashSet[string]): HashSet[string] =
@@ -357,8 +357,8 @@ proc addRawTokenDeps(hot: HotProgram, filePath: string, unit: DefUnit) =
   for tok in rewritten:
     if tok.kind == IdentToken and tok.text != unit.internalName:
       if tok.text in hot.defFile:
-        hot.deps.mgetOrPut(unit.internalName, initHashSet[string]()).incl tok.text
-        hot.revDeps.mgetOrPut(tok.text, initHashSet[string]()).incl unit.internalName
+        hot.deps.mgetOrPut(unit.internalName).incl tok.text
+        hot.revDeps.mgetOrPut(tok.text).incl unit.internalName
 
 proc updateDepsFor(hot: HotProgram, routineNames: HashSet[string]) =
   ## Incrementally refreshes deps/revDeps for only the recompiled routines.
@@ -385,7 +385,7 @@ proc updateDepsFor(hot: HotProgram, routineNames: HashSet[string]) =
       d.excl r.name
     hot.deps[rname] = d
     for tgt in d:
-      hot.revDeps.mgetOrPut(tgt, initHashSet[string]()).incl rname
+      hot.revDeps.mgetOrPut(tgt).incl rname
     if rname in hot.defFile:
       let (fpath, sname) = hot.defFile[rname]
       let snap = hot.files[fpath]
