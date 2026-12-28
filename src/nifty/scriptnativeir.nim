@@ -93,27 +93,27 @@ proc guard(meter: var Meter, condition: ValueId, failed: BlockId) =
   meter.current = int32(next)
 
 proc charge(meter: var Meter, cost: int64, failed: BlockId,
-    publish = true) =
+    publish = true, materialize = false) =
   # Guest stores cannot alias this private runtime counter. Keep its value
   # across blocks, using arguments at joins and loop headers. Calls and
   # volatile effects can observe or change the counter; ordinary guest stores
-  # cannot. Publish before observers, byte-charge refusal, joins, back edges,
-  # and returns.
+  # cannot. Publish before observers, byte-charge refusal, and returns. Block
+  # arguments need the complete charged value, but no counter write.
   let spent = if meter.hasSpent: meter.spent else:
     meter.load(meter.work, kind =
       (if meter.workLimit > 0: Int64Type else: UInt64Type))
   if meter.workLimit > 0:
-    # Compare the last published value against a cumulative constant ceiling.
+    # Compare the last materialized value against a cumulative constant ceiling.
     # Ordinary stores need a guard, but no intermediate counter arithmetic.
     # Byte operations publish their instruction charge before adding bytes,
     # so the accumulated cost fits int64 even for int32-sized IR blocks.
     let total = cost + (if meter.hasSpent: meter.pendingWork else: 0'i64)
     let ceiling = meter.constant(meter.workLimit - total)
     meter.guard(meter.compare(spent, ceiling, LessEqualComparison), failed)
-    if publish:
+    if publish or materialize:
       let amount = meter.constant(total)
       let charged = meter.define(IrInstruction(op: AddOp), [spent, amount], Int64Type)
-      meter.store(meter.work, charged)
+      if publish: meter.store(meter.work, charged)
       meter.spent = charged
       meter.pendingWork = 0
     else:
@@ -281,16 +281,17 @@ proc meterFunction(source: IrFunction, metering: ScriptMetering,
         meter.guard(succeeded, meter.stopped)
       start = index + 1
     # Each original terminator is one work unit, like every ordinary opcode.
-    # Defer publication only when every successor inherits this exact value.
-    var publish = true
-    if blk.terminator.kind in {JumpTerminator, BranchTerminator}:
-      publish = false
+    # Joins and loop headers need a complete block argument. Other forward
+    # paths can still defer the addition; neither transition exposes work.
+    let publish = blk.terminator.kind notin {JumpTerminator, BranchTerminator}
+    var materialize = false
+    if not publish:
       for edge in blk.terminator.edges.indices:
         let target = int(source.edges[edge].target)
-        if target <= i or predecessors[target] != i:
-          publish = true
+        if int32(incomingWork[target]) >= 0:
+          materialize = true
           break
-    meter.charge(int64(finish - start + 1), meter.saturated, publish)
+    meter.charge(int64(finish - start + 1), meter.saturated, publish, materialize)
     exits[i] = (meter.spent, meter.pendingWork)
     for index in start ..< finish: meter.append(source.instructions[index])
     if metering.guarded and blk.terminator.kind == ReturnTerminator:

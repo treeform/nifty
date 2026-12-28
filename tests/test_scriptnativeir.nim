@@ -205,7 +205,7 @@ for limit in [0'i64, 30, int64.high]:
     if item.op == StoreOp and item.volatile and item.offset == 0:
       inc counterStores
   doAssert counterLoads == 1 # Only entry; the join receives a block argument.
-  doAssert counterStores == 4 # Both arms, return, and saturation on failure.
+  doAssert counterStores == 2 # Return and saturation; no branch/join writes.
   for target in NativeTarget:
     let image = emitNative(metered, target)
     when NativeSupported:
@@ -277,9 +277,13 @@ for limit in [0'i64, 30, int64.high]:
     ScriptMetering(frameCharges: @[0'i64], maxWork: limit))
   verifyIr(metered)
   var counterLoads = 0
+  var counterStores = 0
   for item in metered.functions[0].instructions:
     if item.op == LoadOp and item.volatile: inc counterLoads
+    if item.op == StoreOp and item.volatile and item.offset == 0:
+      inc counterStores
   doAssert counterLoads == 1
+  doAssert counterStores == 2 # Return and saturation, including all iterations.
   for target in NativeTarget:
     let image = emitNative(metered, target)
     when NativeSupported:
@@ -303,3 +307,52 @@ for limit in [0'i64, 30, int64.high]:
         code.release()
 
 echo "Loop work arguments retain induction values and exact exhaustion"
+
+# A loop can keep work in block arguments, but an observation inside its body
+# must still see every preceding charge, including on later iterations.
+var observedLoop = loop
+observedLoop.values.add(IrValue(valueType: Int64Type))
+let observationInputs = int32(observedLoop.operands.len)
+observedLoop.operands.add([ValueId(1), ValueId(2), ValueId(11)])
+observedLoop.instructions.setLen(6)
+observedLoop.instructions.add(IrInstruction(op: LoadOp, alignment: 8,
+  volatile: true, location: NoLocation,
+  arguments: Span(first: observationInputs, count: 1),
+  results: Span(first: 11, count: 1)))
+observedLoop.instructions.add(IrInstruction(op: StoreOp, alignment: 8,
+  offset: 8, location: NoLocation,
+  arguments: Span(first: observationInputs + 1, count: 2)))
+observedLoop.instructions.add(loop.instructions[6])
+observedLoop.blocks[2].instructions.count = 4
+let loopObservations = IrModule(pointerBytes: 8, functions: @[observedLoop])
+verifyIr(loopObservations)
+for limit in [0'i64, 40, int64.high]:
+  let metered = meterScriptModule(loopObservations,
+    ScriptMetering(frameCharges: @[0'i64], maxWork: limit))
+  verifyIr(metered)
+  for target in NativeTarget:
+    let image = emitNative(metered, target)
+    when NativeSupported:
+      const local = when Arm64Supported: Arm64Target else: Amd64Target
+      if target == local:
+        var code = initCodeBuffer(image.bytes)
+        type Entry = proc(context, arguments, output, arena: pointer)
+          {.cdecl, raises: [].}
+        let entry = cast[Entry](cast[uint](code.entry()) + uint(image.offsets[0]))
+        let maximum = if limit == 0: 40'i64 else: limit
+        for available in 0'i64 .. 31:
+          let spent = maximum - available
+          var work = spent
+          var output = [99'i64, 99'i64]
+          var context = ScriptNativeContext(work: addr work, maxWork: maximum)
+          entry(addr context, addr work, addr output, nil)
+          doAssert output[0] == (if available >= 22: 2'i64
+            elif available >= 15: 1'i64 elif available >= 8: 0'i64 else: 99'i64)
+          doAssert output[1] == (if available >= 24: spent + 23
+            elif available >= 17: spent + 16
+            elif available >= 10: spent + 9 else: 99'i64)
+          doAssert work == spent + min(available, 29'i64)
+          doAssert context.failure == (if available >= 29: 0 else: 1)
+        code.release()
+
+echo "Loop observations publish deferred work at every iteration and boundary"
