@@ -548,21 +548,23 @@ proc load(ld: Loader, source, path: string, main: bool,
   discard ld.stack.pop()
   ld.order.add result
 
-proc exportNames(module: SourceModule): HashSet[string] =
-  if module.namesReady: return module.names
+proc prepareExportNames(module: SourceModule) =
+  # Callers iterate the cached field directly, without copying the set.
+  if module.namesReady: return
   if module.hasExplicitExports:
     for name in module.exportedSymbols.keys:
       module.names.incl name
     for dependency in module.exportedModules:
-      for name in dependency.exportNames():
+      dependency.prepareExportNames()
+      for name in dependency.names:
         module.names.incl name
   else:
     for name in module.locals.keys: module.names.incl name
     for name in module.direct.keys: module.names.incl name
     for dependency in module.dependencies:
-      for name in dependency.exportNames(): module.names.incl name
+      dependency.prepareExportNames()
+      for name in dependency.names: module.names.incl name
   module.namesReady = true
-  module.names
 
 proc lookup(ld: Loader, module: SourceModule, name: string): Symbol
 proc lookupExported(ld: Loader, module: SourceModule, name: string): Symbol
@@ -1053,7 +1055,8 @@ proc finish(ld: Loader): seq[Token] =
   for module in ld.order:
     for name, entry in module.exportedSymbols:
       discard ld.pathLookup(module, entry.target, entry.line)
-    for name in module.exportNames(): discard ld.lookup(module, name)
+    module.prepareExportNames()
+    for name in module.names: discard ld.lookup(module, name)
   let errors = newErrorList()
   ld.problems = errors
   var complete = true
