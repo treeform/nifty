@@ -28,6 +28,12 @@ for limit in [0'i64, 1, 2, 3, int64.high, 2, 0]:
   let metered = meterScriptModule(input, metering, addr cache)
   let fresh = meterScriptModule(input, metering)
   verifyIr(metered)
+  # This straight-line source has only budget branches. Their successful
+  # continuations should be adjacent, with refusal paths out of the hot path.
+  for owner, blk in metered.functions[0].blocks:
+    if blk.terminator.kind == BranchTerminator:
+      let success = metered.functions[0].edges[blk.terminator.edges.first]
+      doAssert int32(success.target) == owner + 1
   doAssert metered.dumpModule() == fresh.dumpModule()
   doAssert input.dumpModule() == original
   for target in NativeTarget:

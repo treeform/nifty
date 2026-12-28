@@ -1,6 +1,6 @@
 ## Inserts embedded-script work accounting before emitting native code.
 import std/tables
-import backend/[common, context, irs, ircache]
+import backend/[common, context, irs, ircache, irorders]
 when not defined(release) or defined(niftyVerifyIrPasses):
   import backend/irchecks
 
@@ -258,6 +258,10 @@ proc meterFunction(source: IrFunction, metering: ScriptMetering,
       else: source.signature.returnStorage[i]
     returns.add meter.constant(0, kind, storage)
   meter.terminate(ReturnTerminator, returns, [])
+  # Metering splits the already arranged source blocks. Lay out the resulting
+  # graph again so successful checks fall through and loop bodies stay close.
+  # This changes placement only: every instruction and work charge remains.
+  discard meter.fn.orderBlocks()
   move meter.fn
 
 proc meteringKey(module: IrModule, index: int, metering: ScriptMetering): uint64 =

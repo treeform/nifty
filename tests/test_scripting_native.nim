@@ -1,5 +1,5 @@
 ## Differential tests for the bounded, in-process scripting backends.
-import std/[strutils, unittest]
+import std/[importutils, strutils, unittest]
 import ../src/nifty/[scripting, hotreload, interpreterffi, threadstacks]
 import ../src/nifty/backend/[irs, memories]
 
@@ -686,6 +686,7 @@ thread main() =
       check finished > 100
 
     test "large native frames run when the thread has room":
+      privateAccess(Program)
       var source = ""
       const Count = 2500
       for i in 0 ..< Count: source.add "var g" & $i & ": 0 .. 9\n"
@@ -697,6 +698,11 @@ thread main() =
       source.add "  echo sum\nthread main() =\n  fill()\n  tally()\n"
       let strict = compile(source, backend = HostScript)
       let relaxed = compile(source, backend = AutoScript)
+      # Keep a conservative stack bound so this guard test does not depend
+      # on spills that better block layout/register allocation can eliminate.
+      # Guest arrays live in the runtime arena, not on the machine stack.
+      for program in [strict, relaxed]:
+        program.nativeStackBytes = max(program.nativeStackBytes, 128 * 1024)
       proc output(program: Program): string =
         var text = ""
         discard initRuntime(program).run(proc(part: string) = text.add part)
