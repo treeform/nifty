@@ -597,7 +597,10 @@ proc declFactByName(c: Ctx, name: string): Fact =
   fullFact()
 
 proc curFact(c: Ctx, name: string): Fact =
-  c.facts.getOrDefault(name, c.declFactByName(name))
+  # Declaration lookup can walk object fields; only do it for a missing fact.
+  c.facts.withValue(name, known):
+    return known
+  c.declFactByName(name)
 
 ## Facts
 
