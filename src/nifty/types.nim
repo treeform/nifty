@@ -334,7 +334,8 @@ proc optOf*(t: Typ): Typ =
 proc hasOwned*(t: Typ): bool =
   ## Whether a value owns heap storage directly or through its contents.
   var seen: HashSet[pointer]
-  proc visit(current: Typ): bool =
+  # Explicit traversal state avoids allocating a closure for every query.
+  proc visit(current: Typ, seen: var HashSet[pointer]): bool {.nimcall.} =
     ## Walks recursive type graphs without following a node twice.
     if current.isNil:
       return false
@@ -348,16 +349,16 @@ proc hasOwned*(t: Typ): bool =
     if cast[pointer](current) in seen:
       return false
     seen.incl(cast[pointer](current))
-    if visit(current.elem) or visit(current.val):
+    if visit(current.elem, seen) or visit(current.val, seen):
       return true
     for field in current.fields:
-      if visit(field.typ):
+      if visit(field.typ, seen):
         return true
     for member in current.members:
-      if visit(member):
+      if visit(member, seen):
         return true
     false
-  visit(t)
+  visit(t, seen)
 
 proc producesHeapOwner*(e: Expr): bool =
   ## Whether evaluating `e` produces a live heap-capable owner value that
