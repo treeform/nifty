@@ -494,13 +494,14 @@ proc compileSource(source: string, host: Host,
   var totalTokens = checkSource(source, limits, filename)
   var totalSource = int64(source.len)
   let hostSource = host.prelude()
-  discard checkSource(hostSource, limits, "host.nifty")
+  var hostTokens = validateScriptTokens(hostSource, limits, "host.nifty")
   totalSource += int64(hostSource.len)
   if totalSource > limits.maxSourceBytes: fail("script source limit exceeded")
   var seen = initHashSet[string]()
   let resolver: ImportResolver = proc(parent, request: string, bare: bool): ImportSource =
     var path = modulePath(parent, request, bare)
-    if path == "host.nifty": return ImportSource(identity: path, source: hostSource)
+    if path == "host.nifty":
+      return ImportSource(identity: path, source: hostSource, tokens: move(hostTokens))
     if not host.allowImports: fail("imports are disabled for scripts: " & request)
     if parent.isLibraryPath:
       path = libraryImport(path, request, bare)
@@ -512,14 +513,16 @@ proc compileSource(source: string, host: Host,
       if bare and path.len > 0:
         return ImportSource(identity: path, source: librarySource(path))
       return
+    var tokens: seq[Token]
     if path notin seen:
       seen.incl path
       totalSource += int64(host.modules[path].len)
       if totalSource > limits.maxSourceBytes: fail("script source limit exceeded")
-      totalTokens += checkSource(host.modules[path], limits, path)
+      tokens = validateScriptTokens(host.modules[path], limits, path)
+      totalTokens += tokens.len
       if totalTokens > limits.maxTokens: fail("script token limit exceeded")
       if seen.len > 128: fail("script module limit exceeded")
-    ImportSource(identity: path, source: host.modules[path])
+    ImportSource(identity: path, source: host.modules[path], tokens: move(tokens))
   let mainName = if filename == "host.nifty": "script.nifty" else: filename
   let (tokens, loaded) = loadProject("import host\n" & source, mainName, "",
     resolver = resolver, mainLineOffset = -1, defines = host.defines)

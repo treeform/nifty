@@ -9,6 +9,7 @@ type
   ImportSource* = object
     ## A host-supplied module. Identity determines import-once behavior.
     identity*, source*: string
+    tokens*: seq[Token] ## Optional file-local tokens of source, before rewriting.
   ImportResolver* = proc(parent, request: string, bare: bool): ImportSource
     {.closure.}
   SymbolKind = enum
@@ -42,7 +43,7 @@ type
     shaderLibraries: Table[string, seq[Token]]
   Loader = ref object
     resolver: ImportResolver
-    supplied: Table[string, string]
+    supplied: Table[string, ImportSource]
     mainLineOffset: int
     standardDirs: seq[string]
     modules: Table[string, SourceModule]
@@ -104,11 +105,12 @@ proc moduleName(path: string): string =
 proc importPath(ld: Loader, parent: SourceModule, name: string, bare: bool,
     line: int): string =
   if ld.resolver != nil:
-    let supplied = ld.resolver(parent.path, name, bare)
+    var supplied = ld.resolver(parent.path, name, bare)
     if supplied.identity.len == 0:
       err(line, "import is not provided by the host: '" & name & "'")
-    ld.supplied[supplied.identity] = supplied.source
-    return supplied.identity
+    result = supplied.identity
+    ld.supplied[result] = move(supplied)
+    return
   var source = name
   let corePrefixed = bare and source.startsWith("core/")
   if corePrefixed:
@@ -370,7 +372,7 @@ proc load(ld: Loader, source, path: string, main: bool,
   ld.modules[key] = result
   ld.stack.add result
   let text = if main: source
-    elif ld.resolver != nil: ld.supplied[path]
+    elif ld.resolver != nil: ld.supplied[path].source
     elif result.remote: ld.cache.readRemote(path, line)
     else: readFile(path)
   # Errors never point into the lines that an embedding host puts in front.
@@ -378,8 +380,17 @@ proc load(ld: Loader, source, path: string, main: bool,
   if main:
     for _ in ld.mainLineOffset ..< 0: shown = text.find('\n', shown) + 1
   srcTexts[path] = text[shown .. ^1]
-  let rawTokens = tokenize(text, result.index * fileLineBase +
-    (if main: ld.mainLineOffset else: 0))
+  let base = result.index * fileLineBase + (if main: ld.mainLineOffset else: 0)
+  var rawTokens: seq[Token]
+  if not main and ld.resolver != nil:
+    rawTokens = move(ld.supplied[path].tokens)
+  if rawTokens.len == 0:
+    rawTokens = tokenize(text, base)
+  else:
+    # Validation used file-local positions. Bind them to this import's file
+    # index without changing columns or the snapshots retained for reloads.
+    for token in rawTokens.mitems:
+      token.line = withColumn(base + token.line.lineNumber, token.line.columnNumber)
   let tokens = expandWhen(rawTokens, buildDefines(ld.portableIo, ld.extraDefines), ld, result)
   var index = 0
   while index < tokens.len and tokens[index].kind == IdentToken and tokens[index].text == "import":

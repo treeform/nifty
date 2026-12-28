@@ -426,7 +426,7 @@ proc fullCompile(hot: HotProgram, existingSources: Table[string, string]): int =
     splitTopDefs(tokens)
   var totalSource = int64(entrySource.len)
   let hostSource = scriptPrelude(hot.host)
-  discard validateScriptSource(hostSource, hot.limits, "host.nifty")
+  var hostTokens = validateScriptTokens(hostSource, hot.limits, "host.nifty")
   totalSource += int64(hostSource.len)
   if totalSource > hot.limits.maxSourceBytes:
     raise newException(ScriptError, "script source limit exceeded")
@@ -442,7 +442,7 @@ proc fullCompile(hot: HotProgram, existingSources: Table[string, string]): int =
   let resolver: ImportResolver = proc(parent, request: string, bare: bool): ImportSource =
     var path = scriptModulePath(parent, request, bare)
     if path == "host.nifty":
-      return ImportSource(identity: path, source: hostSource)
+      return ImportSource(identity: path, source: hostSource, tokens: move(hostTokens))
     if not hostAllowImports(hot.host):
       raise newException(ScriptError, "imports are disabled for scripts: " & request)
     if parent.isLibraryPath:
@@ -471,12 +471,13 @@ proc fullCompile(hot: HotProgram, existingSources: Table[string, string]): int =
           return ImportSource(identity: path, source: librarySource(path))
         return
       src = hostMods[path]
+    var tokens: seq[Token]
     if path notin seen:
       seen.incl path
       totalSource += int64(src.len)
       if totalSource > hot.limits.maxSourceBytes:
         raise newException(ScriptError, "script source limit exceeded")
-      let tokens = validateScriptTokens(src, hot.limits, path)
+      tokens = validateScriptTokens(src, hot.limits, path)
       totalTokens += tokens.len
       if totalTokens > hot.limits.maxTokens:
         raise newException(ScriptError, "script token limit exceeded")
@@ -487,7 +488,7 @@ proc fullCompile(hot: HotProgram, existingSources: Table[string, string]): int =
         newFiles[path] = FileSnapshot(
           path: path, stamp: st.stamp, source: src,
           importsHash: sp.importsHash, defs: sp.defs, defByName: sp.defByName)
-    ImportSource(identity: path, source: src)
+    ImportSource(identity: path, source: src, tokens: move(tokens))
 
   let mainName = if entryNorm == "host.nifty": "script.nifty" else: entryNorm
   let (tokens, loaded) = loadProject("import host\n" & entrySource, mainName, "",

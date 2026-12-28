@@ -1,5 +1,5 @@
 ## Standard modules resolve independently of the user's working directory.
-import std/[os, sequtils, strutils]
+import std/[os, sequtils, strutils, tables]
 import ../src/nifty/[common, lexer, loader]
 
 let directory = getTempDir() / ("nifty-loader-" & $getCurrentProcessId())
@@ -52,3 +52,39 @@ finally:
   removeDir(directory)
 
 echo "Standard library lookup checks passed"
+
+block:
+  let sources = {
+    "shared.nifty": "\r\nconst Values = [\r\n  4,\r\n  7\r\n]\r\n",
+    "left.nifty": "import shared\nwhen defined(cachedTest):\n  const Index = 0\n" &
+      "else:\n  const Index = 1\nfunc first(): int =\n  return Values[Index]\n",
+    "right.nifty": "import shared\nfunc last(): int =\n  return Values[1]\n",
+    "empty.nifty": ""
+  }.toTable
+  var prepared: Table[string, seq[Token]]
+  for path, source in sources: prepared[path] = tokenize(source)
+  var expected: seq[tuple[kind: TokKind, text, sourceName: string, line: int]]
+  for cached in [false, true]:
+    let resolver: ImportResolver = proc(parent, request: string, bare: bool): ImportSource =
+      let path = request & ".nifty"
+      ImportSource(identity: path, source: sources[path],
+        tokens: if cached: prepared[path] else: @[])
+    let loaded = loadTokens("import left\nimport right\nimport empty\n" &
+      "thread main() =\n  echo first(), last()\n", "main.nifty", "",
+      resolver = resolver, defines = @["cachedTest"])
+    var actual: typeof(expected)
+    var positioned = false
+    for token in loaded:
+      actual.add((token.kind, token.text, token.sourceName, token.line))
+      if token.kind == IntToken and token.text == "7":
+        positioned = true
+        doAssert srcFiles[token.line.fileIndex] == "shared.nifty"
+        doAssert token.line.lineNumber == 4
+        when sizeof(int) >= 8: doAssert token.line.columnNumber == 3
+    doAssert positioned
+    if cached: doAssert actual == expected
+    else: expected = actual
+  # Binding a prepared stream must not rewrite the caller's cached positions.
+  for tokens in prepared.values:
+    for token in tokens: doAssert token.line.fileIndex == 0
+  echo "Prepared import tokens match freshly tokenized modules"
