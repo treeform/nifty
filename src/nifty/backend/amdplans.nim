@@ -22,6 +22,15 @@ proc integerLiteral*(bits: uint64, kind: IrType): uint64 {.raises: [].} =
         (result and (1'u64 shl (width - 1))) != 0:
       result = result or not mask
 
+proc multiplicationScale*(bits: uint64): tuple[factor, shift: int] {.raises: [].} =
+  ## Recognizes a power of two times 1, 3, 5, or 9, modulo 2^64.
+  if bits == 0: return
+  var factor = bits
+  while (factor and 1) == 0:
+    factor = factor shr 1
+    inc result.shift
+  if factor in [1'u64, 3, 5, 9]: result.factor = int(factor)
+
 proc integerImmediates*(function: IrFunction): AmdImmediatePlan {.raises: [].} =
   ## Omits a literal only when every active use consumes an immediate.
   result.sides = newSeq[int](function.instructions.len)
@@ -63,11 +72,10 @@ proc integerImmediates*(function: IrFunction): AmdImmediatePlan {.raises: [].} =
         let value = int32(function.operands[item.arguments.first + side])
         if not known[value]: continue
         let bits = literals[value]
-        # A single set bit is a shift factor, even 2^63 under wrapping arithmetic.
-        # Other products retain their register form and constant storage.
-        if item.op == MultiplyOp and (bits == 0 or (bits and (bits - 1)) != 0):
-          continue
-        if item.op notin {MultiplyOp, ShiftLeftOp, ShiftRightOp, ArithmeticRightOp} and
+        # Small odd factors use LEA plus a shift; powers of two need only the
+        # shift. Other products use IMUL's sign-extended imm8/imm32 factor.
+        let scaled = item.op == MultiplyOp and multiplicationScale(bits).factor != 0
+        if not scaled and item.op notin {ShiftLeftOp, ShiftRightOp, ArithmeticRightOp} and
             (cast[int64](bits) < int32.low or cast[int64](bits) > int32.high):
           # The 64-bit ALU sign-extends its imm8/imm32 encoding. For example,
           # uint32 0xffffffff cannot be substituted with the immediate -1.

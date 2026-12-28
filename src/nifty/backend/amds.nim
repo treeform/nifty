@@ -245,6 +245,15 @@ proc multiplyWide*(assembler: var XAssembler, source: XRegister)
   assembler.emit(0xF7)
   assembler.registers(4, source.ord)
 
+proc multiplyImmediate*(assembler: var XAssembler, destination, source: XRegister,
+    value: int32) {.raises: [].} =
+  ## Retains the low 64 product bits without a register for the signed factor.
+  assembler.rex(true, destination.ord, source.ord)
+  let compact = value in -128 .. 127
+  assembler.emit(if compact: 0x6b'u8 else: 0x69'u8)
+  assembler.registers(destination.ord, source.ord)
+  assembler.immediate(cast[uint32](value).uint64, if compact: 1 else: 4)
+
 proc addImmediate*(assembler: var XAssembler, destination: XRegister,
     value: int32) {.raises: [].} =
   ## Adds a sign-extended 32-bit immediate.
@@ -474,6 +483,13 @@ proc loadSizedIndexed*(assembler: var XAssembler, destination, base,
   of 2: assembler.emit(0x0F, if signed: 0xBF'u8 else: 0xB7'u8)
   of 4: assembler.emit(if signed: 0x63'u8 else: 0x8B'u8)
   else: assembler.emit(0x8B)
+  assembler.indexedMemory(destination.ord, base, index, scale, offset)
+
+proc scaledAddress*(assembler: var XAssembler, destination, base,
+    index: XRegister, scale, offset: int) {.raises: [].} =
+  ## Forms base + index * scale + displacement without touching flags.
+  assembler.indexedRex(true, destination.ord, base, index)
+  assembler.emit(0x8d)
   assembler.indexedMemory(destination.ord, base, index, scale, offset)
 
 proc storeSizedIndexed*(assembler: var XAssembler, source, base,

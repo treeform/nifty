@@ -7,6 +7,12 @@ encoding.integerImmediate(7, Rax, 128)
 doAssert encoding.code == @[0x49'u8, 0x83, 0xc2, 0x80,
   0x48, 0x81, 0xf8, 0x80, 0, 0, 0]
 encoding = XAssembler()
+encoding.multiplyImmediate(R10, R13, -128)
+encoding.multiplyImmediate(Rax, R9, 128)
+encoding.scaledAddress(R10, R13, R13, 2, 0)
+doAssert encoding.code == @[0x4d'u8, 0x6b, 0xd5, 0x80,
+  0x49, 0x69, 0xc1, 0x80, 0, 0, 0, 0x4f, 0x8d, 0x54, 0x6d, 0]
+encoding = XAssembler()
 encoding.loadSized(R10, R13, 0, 1, signed = true)
 encoding.loadSized(Rax, Rsp, 128, 2, signed = true)
 encoding.loadSized(R15, R12, -129, 4, signed = true)
@@ -51,14 +57,16 @@ const Ops = [AddOp, SubtractOp, MultiplyOp, AndOp, OrOp, XorOp]
 type Fixture = tuple[kind: IrType, bits: uint64]
 var module = IrModule(pointerBytes: 8)
 var fixtures: seq[Fixture]
-var constants = @[0'u64, 1, 127, 128, 255, 256, 32767, 32768, 65535,
+var constants = @[0'u64, 1, 3, 5, 7, 10, 24, 56, 1000,
+  127, 128, 255, 256, 32767, 32768, 65535,
   0x7fffffff'u64, 0x80000000'u64, 0xffffffff'u64, 0x100000000'u64,
   0x7fffffffffffffff'u64, 0x8000000000000000'u64,
   uint64.high - 128, uint64.high - 127, uint64.high,
   cast[uint64](int64(int32.low))]
 for shift in 0 .. 63:
-  let bits = 1'u64 shl shift
-  if bits notin constants: constants.add(bits)
+  for factor in [1'u64, 3, 5, 9]:
+    let bits = factor shl shift
+    if bits notin constants: constants.add(bits)
 for kind in [BoolType, CharType, Int8Type, UInt8Type, Int16Type, UInt16Type,
     Int32Type, UInt32Type, Int64Type, UInt64Type]:
   for bits in constants:
@@ -98,10 +106,13 @@ for kind in [BoolType, CharType, Int8Type, UInt8Type, Int16Type, UInt16Type,
     doAssert plan.omitted[int32(shiftOnly)]
     doAssert not plan.omitted[int32(constant)]
     let factor = canonical(bits, kind)
-    let power = factor != 0 and (factor and (factor - 1)) == 0
-    doAssert plan.omitted[int32(productOnly)] == power
-    doAssert plan.sides[productIndex] == (if power: 1 else: -1)
-    doAssert plan.sides[productIndex + 1] == (if power: 0 else: -1)
+    var odd = factor
+    while odd != 0 and (odd and 1) == 0: odd = odd shr 1
+    let immediateProduct = odd in [1'u64, 3, 5, 9] or
+      literal in int32.low.int64 .. int32.high.int64
+    doAssert plan.omitted[int32(productOnly)] == immediateProduct
+    doAssert plan.sides[productIndex] == (if immediateProduct: 1 else: -1)
+    doAssert plan.sides[productIndex + 1] == (if immediateProduct: 0 else: -1)
     fixtures.add((kind, bits))
     module.functions.add(f)
 

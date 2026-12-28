@@ -1351,16 +1351,25 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
                 source = operand(1 - immediates.sides[instructionIndex])
                 bits = immediates.bits[instructionIndex]
                 target = integerResult(resultId)
-              code.integer(source, target)
               if item.op == ir.MultiplyOp:
-                var shift = 0
-                var factor = bits
-                while factor > 1:
-                  factor = factor shr 1
-                  inc shift
-                if shift > 0:
-                  code.shift(target, shift, left = true)
-              elif item.op in {ir.ShiftLeftOp, ir.ShiftRightOp, ir.ArithmeticRightOp}:
+                let scale = multiplicationScale(bits)
+                if scale.factor == 0:
+                  code.multiplyImmediate(target, code.integerOperand(source),
+                    int32(cast[int64](bits)))
+                else:
+                  if scale.factor == 1:
+                    code.integer(source, target)
+                  else:
+                    let register = code.integerOperand(source)
+                    code.scaledAddress(target, register, register,
+                      scale.factor - 1, 0)
+                  if scale.shift > 0:
+                    code.shift(target, scale.shift, left = true)
+                code.normalize(resultKind, target)
+                code.putInteger(resultId, target)
+                continue
+              code.integer(source, target)
+              if item.op in {ir.ShiftLeftOp, ir.ShiftRightOp, ir.ArithmeticRightOp}:
                 if item.op == ir.ShiftRightOp and
                     resultKind in {ir.Int8Type, ir.Int16Type, ir.Int32Type}:
                   code.extendInteger(target, target, byteCount(resultKind, 8), false)
