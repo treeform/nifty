@@ -155,12 +155,21 @@ proc dumpLiveness*(function: IrFunction): string =
       result.add("r" & $value & ": " & $interval.first & " .. " &
         $interval.last & "\n")
 
+proc hasInstructionCall(function: IrFunction, data: IrBlock): bool =
+  ## Call-free blocks cannot contribute instruction-level call crossings.
+  for i in data.instructions.indices:
+    if function.instructions[i].op in {CallOp, HostCallOp, IndirectCallOp}:
+      return true
+
 proc liveAcrossCalls*(function: IrFunction, analysis: IrLiveness,
     ignoreColdFloatCalls = false): seq[bool] =
   ## Finds payloads needed after a call on an actual control-flow path.
   var crossing = newSeq[bool](function.values.len)
+  var live = newSeq[uint64](analysis.words)
   for owner, data in function.blocks:
-    var live = newSeq[uint64](analysis.words)
+    if data.terminator.kind notin {InvokeTerminator, InvokeHostTerminator} and
+        not function.hasInstructionCall(data):
+      continue
     for word in 0 ..< analysis.words:
       live[word] = analysis.liveOut[owner * analysis.words + word]
     proc reads(span: Span) =
@@ -203,8 +212,10 @@ proc liveThroughCalls*(function: IrFunction,
     analysis: IrLiveness): seq[seq[ValueId]] =
   ## Lists exact live-through payloads at each ordinary call instruction.
   result = newSeq[seq[ValueId]](function.instructions.len)
+  var live = newSeq[uint64](analysis.words)
   for owner, data in function.blocks:
-    var live = newSeq[uint64](analysis.words)
+    if not function.hasInstructionCall(data):
+      continue
     for word in 0 ..< analysis.words:
       live[word] = analysis.liveOut[owner * analysis.words + word]
     proc reads(span: Span) =
@@ -247,8 +258,8 @@ proc interference*(function: IrFunction, analysis: IrLiveness): seq[uint64] =
         (1'u64 shl (b mod 64))
       graph[b * words + a div 64] = graph[b * words + a div 64] or
         (1'u64 shl (a mod 64))
+  var live = newSeq[uint64](words)
   for owner, data in function.blocks:
-    var live = newSeq[uint64](words)
     for word in 0 ..< words:
       live[word] = analysis.liveOut[owner * words + word]
     proc reads(span: Span) =
