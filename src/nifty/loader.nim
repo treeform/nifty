@@ -713,7 +713,8 @@ proc note(ld: Loader, line: int, message: string) =
   ld.problems.note(line, message)
 
 proc rewrite(ld: Loader, module: SourceModule): seq[Token] =
-  let tokens = module.tokens
+  # Rewriting reads the retained stream and builds a separate output.
+  template tokens: untyped = module.tokens
   var scopes: seq[HashSet[string]]
   var pending: HashSet[string]
   var depth = 0
