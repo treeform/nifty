@@ -210,7 +210,8 @@ proc dropGrown(c: var Ctx, container: Place, keep: openArray[string]) =
 proc hasSequence(t: Typ): bool =
   ## Whether storage of this type includes a length that guards an index.
   var seen: HashSet[pointer]
-  proc visit(t: Typ): bool =
+  # Pass traversal state explicitly so even leaf queries need no closure.
+  proc visit(t: Typ, seen: var HashSet[pointer]): bool {.nimcall.} =
     if t == nil:
       return false
     if t.kind in {SeqType, StringType}:
@@ -222,15 +223,15 @@ proc hasSequence(t: Typ): bool =
     if cast[pointer](t) in seen:
       return false
     seen.incl cast[pointer](t)
-    if visit(t.elem) or visit(t.val):
+    if visit(t.elem, seen) or visit(t.val, seen):
       return true
     for field in t.fields:
-      if visit(field.typ):
+      if visit(field.typ, seen):
         return true
     for member in t.members:
-      if visit(member):
+      if visit(member, seen):
         return true
-  visit(t)
+  visit(t, seen)
 
 proc callees(c: Ctx, name: string, resolved: bool): seq[Routine] =
   ## Concrete candidates of a call, before or after overload resolution.
