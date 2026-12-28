@@ -253,7 +253,7 @@ proc scan(src: string, baseLine: int, unclosed: seq[int],
       else:
         var op = ""
         for m in multiOps:
-          if line.len - p >= m.len and line[p ..< p + m.len] == m:
+          if line.continuesWith(m, p):
             op = m
             break
         if op == "":
