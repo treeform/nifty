@@ -87,13 +87,13 @@ proc guard(meter: var Meter, condition: ValueId, failed: BlockId) =
   meter.current = int32(next)
 
 proc charge(meter: var Meter, cost: int64, failed: BlockId) =
-  let spent = meter.load(meter.work)
-  let amount = meter.constant(cost)
-  let available = meter.define(IrInstruction(op: SubtractOp),
-    [meter.maxWork, spent], Int64Type)
-  let enough = meter.compare(available, amount, GreaterEqualComparison)
+  # Both the spent budget and the cost fit in a nonnegative int64. Their sum
+  # fits in uint64 even when it crosses int64.high, where it must be refused.
+  let spent = meter.load(meter.work, kind = UInt64Type)
+  let amount = meter.constant(cost, kind = UInt64Type)
+  let charged = meter.define(IrInstruction(op: AddOp), [spent, amount], UInt64Type)
+  let enough = meter.compare(charged, meter.maxWork, LessEqualComparison)
   meter.guard(enough, failed)
-  let charged = meter.define(IrInstruction(op: AddOp), [spent, amount], Int64Type)
   meter.store(meter.work, charged)
 
 proc account(meter: var Meter, field: int): tuple[address, value: ValueId] =
@@ -163,7 +163,7 @@ proc meterFunction(source: IrFunction, metering: ScriptMetering,
   meter.work = meter.load(meter.context, offsetOf(ScriptNativeContext, work),
     AddressType, volatile = false)
   meter.maxWork = meter.load(meter.context, offsetOf(ScriptNativeContext, maxWork),
-    volatile = false)
+    kind = UInt64Type, volatile = false)
   meter.zero = meter.constant(0)
   meter.exhausted = meter.newBlock()
   meter.saturated = meter.newBlock()

@@ -95,6 +95,61 @@ thread main() =
         (effects, failedWork, recovered.work)
       check exercise(AutoScript) == exercise(InterpretScript)
 
+    test "work charges near int64.high preserve overflow and byte refusal behavior":
+      const Sources = ["""
+var total: int
+thread main() =
+  drain()
+  for index in 0 ..< 3:
+    total = observe(index + 1)
+""", """
+var total: int
+proc clearScratch() =
+  var scratch: array[128, int]
+  scratch[7] = 9
+  total = observe(scratch[7])
+thread main() =
+  drain()
+  clearScratch()
+"""]
+      type Outcome = tuple[failed: bool, work, total: int64, effects: seq[Effect]]
+      proc exercise(source: string, maximum: int64,
+          mode: ScriptBackend): seq[Outcome] =
+        var runtime: Runtime
+        var remaining: int64
+        var effects: seq[Effect]
+        var host = initHost()
+        host.addFunction("drain", [], VoidValue,
+          proc(args: openArray[Value]): Value =
+            runtime.chargeWork(maximum - runtime.workUsed() - remaining)
+            Value())
+        host.addFunction("observe", 1, proc(args: openArray[int64]): int64 =
+          effects.add((args[0], runtime.workUsed()))
+          args[0])
+        var limits = defaultLimits()
+        limits.maxWork = maximum
+        runtime = initRuntime(compile(source, host, limits, backend = mode))
+        for available in [0'i64, 1, 2, 3, 4, 5, 8, 16, 32, 64,
+            511, 512, 513, 1023, 1024, 1025, 2048]:
+          remaining = available
+          effects.setLen(0)
+          runtime.reset()
+          var failed = false
+          try:
+            discard runtime.run()
+          except ExecutionLimitError:
+            failed = true
+          check runtime.workUsed() >= 0
+          check runtime.workUsed() <= maximum
+          let total = if failed: -1'i64 else: runtime.getGlobal("total").asInt()
+          result.add((failed, runtime.workUsed(), total, effects))
+        check result[0].failed
+        check not result[^1].failed
+      for source in Sources:
+        for maximum in [int64.high, int64.high - 7]:
+          check exercise(source, maximum, AutoScript) ==
+            exercise(source, maximum, InterpretScript)
+
     test "an unaffordable byte charge leaves its remaining work unspent":
       const Source = """
 proc clearScratch() =
