@@ -149,13 +149,32 @@ proc keepsIndexes(c: Ctx, written: Place, path: string): bool =
       return false
   true
 
+proc mayWriteFactRoot(key: string, writes: openArray[Place]): bool =
+  ## A plain path has just one root. Rule out unrelated writes before
+  ## allocating its path steps. Tagged facts and variable indexes can name
+  ## other roots, so leave those to the complete search below.
+  if key.find({'@', '|'}) >= 0: return true
+  if key.len == 0: return false
+  let dot = key.find('.')
+  let size = if dot < 0: key.len else: dot
+  if key[0] == '[' or (size == 1 and key[0] == '*'): return true
+  for written in writes:
+    if written.len == 0: return true
+    let root = written[0]
+    if root.len == 0 or root == AnyStep or root[0] == '[': return true
+    if root.len == size and key.startsWith(root): return true
+
 proc dropFacts(c: var Ctx, writes: openArray[Place],
     keep: openArray[string] = [], prefix = "") =
   ## Forgets every fact that a write to one of these places can change,
   ## except the listed keys and those that start with the prefix.
+  if writes.len == 0: return
+  let plainRoots = c.cur == nil or c.cur.aliases.len == 0
   var stale: seq[string]
   for key in c.facts.keys:
     if key in keep or (prefix != "" and key.startsWith(prefix)):
+      continue
+    if plainRoots and not mayWriteFactRoot(key, writes):
       continue
     block search:
       for item in factPlaces(key):
