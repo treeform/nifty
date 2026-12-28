@@ -172,16 +172,18 @@ proc walkBody*(x: var Expander, body: seq[Stmt]): seq[Stmt] =
   discard x.named.pop()
   discard x.fixed.pop()
 
-proc expandBorrows*(r: Routine, constants: HashSet[string]) =
+proc expandBorrows*(r: Routine, immutable: proc(name: string): bool) =
   ## Expands every borrow of a routine before any analysis reads its body.
   var serial = 0
-  var outside = constants
-  for p in r.params:
-    if not p.isVar:
-      outside.incl p.name
   var x = Expander(
-    immutable: proc(name: string): bool = name in outside,
+    immutable: immutable,
     fresh: proc(): string =
       inc serial
       "__at_" & $serial)
+  # Share the module's constant lookup. Only parameters belong to this routine;
+  # copying all constants for every body is costly in games with large tables.
+  x.fixed.add initHashSet[string]()
+  for p in r.params:
+    if not p.isVar:
+      x.fixed[^1].incl p.name
   r.body = x.walkBody(r.body)
