@@ -258,29 +258,56 @@ proc interference*(function: IrFunction, analysis: IrLiveness): seq[uint64] =
         (1'u64 shl (b mod 64))
       graph[b * words + a div 64] = graph[b * words + a div 64] or
         (1'u64 shl (a mod 64))
-  var live = newSeq[uint64](words)
+  var
+    live = newSeq[uint64](words)
+    active: seq[int]
+    positions = newSeq[int](words)
   for owner, data in function.blocks:
+    active.setLen(0)
     for word in 0 ..< words:
       live[word] = analysis.liveOut[owner * words + word]
+      if live[word] != 0:
+        positions[word] = active.len
+        active.add(word)
     proc reads(span: Span) =
       ## Adds reads before the definition that supplies their current payload.
       for i in span.indices:
         let value = int(int32(function.operands[i]))
-        live[value div 64] = live[value div 64] or
-          (1'u64 shl (value mod 64))
+        let word = value div 64
+        if live[word] == 0:
+          positions[word] = active.len
+          active.add(word)
+        live[word] = live[word] or (1'u64 shl (value mod 64))
     proc defines(span: Span) =
       ## Conflicts definitions with live payloads, then kills their old ranges.
       for value in span.indices:
-        for word in 0 ..< words:
+        let
+          valueWord = value div 64
+          valueBit = 1'u64 shl (value mod 64)
+        # Visit only nonempty words and accumulate the definition's row in
+        # bulk. Reverse edges still name each live value to keep symmetry.
+        for word in active:
           var bits = live[word]
+          if word == valueWord:
+            bits = bits and not valueBit
+          graph[value * words + word] = graph[value * words + word] or bits
           while bits != 0:
-            connect(value, word * 64 + countTrailingZeroBits(bits))
+            let other = word * 64 + countTrailingZeroBits(bits)
+            graph[other * words + valueWord] =
+              graph[other * words + valueWord] or valueBit
             bits = bits and (bits - 1)
         for other in span.indices:
           connect(value, other)
       for value in span.indices:
-        live[value div 64] = live[value div 64] and
-          not (1'u64 shl (value mod 64))
+        let word = value div 64
+        let previous = live[word]
+        live[word] = previous and not (1'u64 shl (value mod 64))
+        if previous != 0 and live[word] == 0:
+          let position = positions[word]
+          let last = active.pop()
+          if position < active.len:
+            active[position] = last
+            positions[last] = position
     for i in data.terminator.edges.indices:
       reads(function.edges[i].arguments)
     defines(data.terminator.results)

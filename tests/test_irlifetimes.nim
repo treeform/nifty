@@ -138,4 +138,42 @@ block:
         else:
           doAssert actual.len == 0
 
+block:
+  # Sparse definitions straddle word boundaries. Killing the two call results
+  # empties a middle active word before the last one; later blocks reuse both.
+  var function: IrFunction
+  for value in 0 .. 129:
+    function.values.add(IrValue(valueType:
+      if value == 0: AddressType else: Int64Type))
+  function.open()
+  function.blocks[0].parameters = Span(count: 1)
+  function.instructions.add(IrInstruction(op: CallOp,
+    results: Span(first: 127, count: 2)))
+  function.instructions.add(IrInstruction(op: AddOp,
+    arguments: function.operands([127, 128]),
+    results: Span(first: 65, count: 1)))
+  function.blocks[^1].instructions.count = 2
+  function.store(65)
+  function.jump(1)
+  for value in [64, 129]:
+    function.open()
+    function.instructions.add(IrInstruction(op: ConstantOp,
+      results: Span(first: int32(value), count: 1)))
+    inc function.blocks[^1].instructions.count
+    function.store(value)
+    if value == 64:
+      function.jump(2)
+    else:
+      function.blocks[^1].terminator.kind = ReturnTerminator
+  let analysis = function.analyzeLiveness()
+  let conflicts = function.interference(analysis)
+  for left in 0 ..< function.values.len:
+    for right in 0 ..< function.values.len:
+      let pair = (min(left, right), max(left, right))
+      let expected = pair in [(0, 64), (0, 65), (0, 127), (0, 128),
+        (0, 129), (127, 128)]
+      let actual = (conflicts[left * analysis.words + right div 64] and
+        (1'u64 shl (right mod 64))) != 0
+      doAssert actual == expected
+
 echo "IR liveness propagation tests passed"
