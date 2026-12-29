@@ -198,6 +198,8 @@ proc guardScriptModule*(input: IrModule, guards: ScriptGuards,
       let h = input.guardsKey(i, guards)
       if h in cache[]:
         result.functions[i] = cache[].getOrDefault(h)
+        # Code hashes omit names; identical bodies retain their own symbols.
+        result.functions[i].name = fn.name
       else:
         let guarded = guardFunction(fn, guards, guards.frameCharges[i])
         cache[][h] = guarded

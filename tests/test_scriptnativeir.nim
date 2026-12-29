@@ -64,4 +64,14 @@ for guarded in [false, true, false, true]:
                 doAssert peak == (if guarded and failure == 0: 17 + frameBytes else: 17)
             code.release()
 doAssert cache.len == 3
+block:
+  var sameBody = input
+  sameBody.functions.add(function)
+  sameBody.functions.add(function)
+  sameBody.functions[1].name = "first"
+  sameBody.functions[2].name = "second"
+  let guards = ScriptGuards(frameCharges: @[64'i64, 64, 64])
+  var shared: Table[uint64, IrFunction]
+  let cached = guardScriptModule(sameBody, guards, addr shared)
+  doAssert cached.dumpModule() == guardScriptModule(sameBody, guards).dumpModule()
 echo "Native script guards preserve effects, memory/depth boundaries and cache identities"
