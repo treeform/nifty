@@ -1,4 +1,4 @@
-## Private mixed scalar/record arguments must retain every budget boundary.
+## Private mixed arguments preserve values, callback errors and depth boundaries.
 import nifty/scripting
 import nifty/backend/memories
 
@@ -23,57 +23,53 @@ proc visit(p: Pair, bias: 0 .. 4): -400 .. 400 =
   return first + score(p, bias, 0.75)
 
 thread main() =
-  drain()
   for index in 0 ..< 4:
     let pair = Pair(seed + index, float32(index) / 4.0)
     total = visit(pair, index)
     recordStep(total, float64(pair.y))
 """
   type
-    Event = tuple[number: int64, fraction: float64, work: int64]
-    Result = tuple[events: seq[Event], error: string, work, total: int64]
+    Event = tuple[number: int64, fraction: float64]
+    Result = tuple[events: seq[Event], error: string, total: int64]
   var checks, stopped, completed = 0
   for depth in [2, 8]:
     var limits = defaultLimits()
     limits.maxCallDepth = depth
-    limits.maxWork = 10_000
+    limits.maxWork = 1
     var expected: seq[Result]
     for mode in [InterpretScript, Native]:
       var runtime: Runtime
       var events: seq[Event]
-      var prepaid: int64
+      var failAfter: int
       var host = initHost()
-      host.addFunction("drain", [], VoidValue,
-        proc(args: openArray[Value]): Value =
-          runtime.chargeWork(prepaid - runtime.workUsed())
-          Value())
       host.addFunction("recordStep", [IntValue, FloatValue], VoidValue,
         proc(args: openArray[Value]): Value =
-          events.add((args[0].asInt(), args[1].asFloat(), runtime.workUsed() - prepaid))
+          if events.len == failAfter:
+            raise newException(ValueError, "callback stopped")
+          events.add((args[0].asInt(), args[1].asFloat()))
           Value(), workUnits = 3)
       let program = compile(Source, host, limits, backend = mode)
       runtime = initRuntime(program)
       var index = 0
       for seed in [-7'i64, 5]:
-        for available in 0'i64 .. 2048:
+        for boundary in 0 .. 8:
           runtime.reset()
           runtime.setGlobal("seed", seed)
           events.setLen(0)
-          prepaid = limits.maxWork - available
+          failAfter = boundary
           var actual: Result
           try: discard runtime.run()
-          except ExecutionLimitError as error: actual.error = error.msg
+          except CatchableError as error: actual.error = error.msg
           actual.events = events
-          actual.work = runtime.workUsed() - prepaid
           if actual.error.len == 0:
             actual.total = runtime.getGlobal("total").asInt()
           if mode == InterpretScript:
             expected.add(actual)
           else:
             doAssert actual == expected[index], "depth " & $depth &
-              " seed " & $seed & " available " & $available
+              " seed " & $seed & " callback boundary " & $boundary
             if actual.error.len == 0: inc completed else: inc stopped
             inc checks
           inc index
   doAssert stopped > 0 and completed > 0
-  echo "Private mixed arguments preserve ", checks, " budget/depth/branch cases"
+  echo "Private mixed arguments preserve ", checks, " callback/depth/branch cases"

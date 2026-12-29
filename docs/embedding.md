@@ -135,9 +135,9 @@ receive a compile error if the host or script cannot use it. An explicit
 native backend raises `ExecutionLimitError` when the thread's stack is too small. `backend()` on a
 program or runtime reports the selected backend.
 
-Native scripts run on the calling thread and charge the same logical work at
-callback boundaries. When work runs out or a callback raises, generated code
-returns through its call frames before the runtime raises in Nim. A script whose
+Native scripts run on the calling thread without instruction counting or an
+execution work limit. When a callback raises, generated code returns through
+its call frames before the runtime raises in Nim. A script whose
 deepest calls could exceed the call-depth or memory limit checks both as it
 enters each routine, and stops where the interpreter would. Other scripts
 reserve their deepest call chain up front, so their peak memory statistics
@@ -190,7 +190,7 @@ Pass a modified `defaultLimits()` to `compile` or `newContext`:
 | Limit | Default |
 | --- | ---: |
 | Total source, including imported modules and host declarations | 1 MiB |
-| VM work per invocation | 10,000,000 units |
+| Execution time / work | Unlimited; no interruption mechanism |
 | Logical VM memory | 64 MiB |
 | Output per invocation, including discarded output | 1 MiB |
 | Call depth | 64 |
@@ -211,13 +211,13 @@ Functions and data added by the host do not count against them. The routine
 count is checked again after generic instances are made. The compiler itself
 stops at 1,024 instances, 32 nested ones, or 4,000,000 tokens copied into
 them. Each of these may be
-raised up to 100,000 (tokens up to 4,000,000). Work counts IR instructions and terminators, byte operations, bridge
-string copies, allocations, the bytes that each container operation touches, and each
-callback's declared `workUnits`. Callback work is charged before entering Nim.
-Callbacks can also call `runtime.chargeWork(amount)` before variable-cost work.
-These charges count toward the same work limit as script instructions. A charge
-that exceeds the remaining budget raises `ExecutionLimitError` immediately.
-Use `runtime.workUsed()` to read the billed work during or after an invocation.
+raised up to 100,000 (tokens up to 4,000,000).
+Execution work is neither counted nor limited, in native code or the interpreter.
+There is no timeout, thread interruption, or resumption policy. Calls run until
+they finish or encounter a callback error or another resource limit.
+For source compatibility, `Limits.maxWork` and callback `workUnits` are accepted
+but ignored. `runtime.chargeWork(amount)` is a no-op for nonnegative amounts
+during an invocation; `runtime.workUsed()` and `RunStats.work` return zero.
 Memory includes globals, the arena, interpreter frames, allocation records,
 owned payloads, and copied callback string inputs. `run` returns `RunStats` with
 work, peak logical memory, and output bytes.

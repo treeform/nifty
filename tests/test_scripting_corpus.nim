@@ -1,6 +1,6 @@
 ## Runs the language golden files through the embedding API on every local
 ## scripting backend. A fixture that the interpreter accepts must also compile
-## to machine code, print its golden output and charge the same work.
+## to machine code and print its golden output without counting work.
 ## A cross-compiled binary takes the tests directory as its only argument.
 import std/[algorithm, os, strutils]
 import ../src/nifty/scripting
@@ -25,7 +25,6 @@ type Outcome = object
 
 proc corpusLimits(): Limits =
   result = defaultLimits()
-  result.maxWork = 2_000_000_000
   result.maxMemoryBytes = 512 * 1024 * 1024
   result.maxAllocations = 65_536
 
@@ -41,6 +40,7 @@ proc run(source: string, host: Host, backend: ScriptBackend): Outcome =
   let runtime = initRuntime(program)
   var output = ""
   result.work = runtime.run(proc(text: string) = output.add text).work
+  doAssert result.work == 0
   result.output = output
   # Owners must also survive a second invocation with cleared globals.
   runtime.reset()

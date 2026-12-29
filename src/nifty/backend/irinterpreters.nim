@@ -27,9 +27,9 @@ type
   ExecutionLimitError* = object of CatchableError
   ExecutionBudget* = object
     ## Logical VM resources; host callback allocations are outside this budget.
-    maxWork*, maxMemory*: int64
+    maxMemory*: int64
     maxDepth*: int
-    work*, memory*, peakMemory*: int64
+    memory*, peakMemory*: int64
   IrHostCallback* = proc(context: pointer, hostIndex: int,
     arguments: openArray[uint64], returns: var openArray[uint64])
     {.nimcall, gcsafe.}
@@ -48,12 +48,6 @@ type
     invoke: bool
     pendingFailure: string
     chargedBytes: int64
-
-proc spend*(budget: ptr ExecutionBudget, units = 1'i64) =
-  if budget != nil:
-    if units < 0 or units > budget.maxWork - budget.work:
-      raise newException(ExecutionLimitError, "script work limit exceeded")
-    budget.work += units
 
 proc acquire*(budget: ptr ExecutionBudget, bytes: int64) =
   if budget != nil:
@@ -300,7 +294,6 @@ proc interpret*(plan: ptr IrInterpreterPlan, entry: int,
     error(message)
   push(entry, arguments, Span())
   while frames.len > 0:
-    budget.spend()
     let frame = addr frames[^1]
     let function = addr plan.module.functions[frame.function]
     let data = function.blocks[frame.blockIndex]
@@ -344,7 +337,6 @@ proc interpret*(plan: ptr IrInterpreterPlan, entry: int,
         if address == 0: error("IR interpreter null store")
         storeScalar(address, b, operandKind(item.arguments, 1))
       of MoveBytesOp, ClearBytesOp:
-        budget.spend(int64(item.byteCount))
         if item.byteCount > 0:
           if a == 0 or (item.op == MoveBytesOp and b == 0):
             error("IR interpreter null byte operation")

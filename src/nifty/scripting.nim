@@ -2,7 +2,7 @@
 ## No filesystem, network, native library loading, or OS workers are implicit.
 import std/[algorithm, sequtils, tables, sets, strutils]
 import common, diagnostics, lexer, loader, parser, checker, types, lowering, nativefiles,
-  nativecontainers, containercosts, nativeplans, interpreterffi,
+  nativecontainers, nativeplans, interpreterffi,
   scriptlibraries
 import backend/[irs, context, irinterpreters, memories]
 
@@ -32,7 +32,8 @@ type
   Int32HostProc* = proc(args: openArray[int32]): int32 {.closure.}
   PrintProc* = proc(text: string) {.closure.}
   Limits* = object
-    maxSourceBytes*, maxWork*, maxMemoryBytes*, maxOutputBytes*: int64
+    maxSourceBytes*, maxMemoryBytes*, maxOutputBytes*: int64
+    maxWork*: int64 ## Compatibility only; execution work is no longer counted or limited.
     maxCallDepth*, maxAllocations*, maxSyntaxDepth*, maxCodeInstructions*: int
     maxTokens*, maxGlobals*, maxRoutines*, maxTypes*, maxConsts*: int
   HostFunction = object
@@ -44,7 +45,6 @@ type
     integer32: Int32HostProc
     query: bool
     scalars: bool
-    workUnits: int64
   HostData = object
     name: string
     value: Value
@@ -96,9 +96,9 @@ type
     budget: ptr ExecutionBudget
     liveBytes: int64
     failed: bool
-    meterWork: bool
   RunStats* = object
-    work*, peakMemoryBytes*, outputBytes*: int64
+    peakMemoryBytes*, outputBytes*: int64
+    work*: int64 ## Compatibility only; always zero.
   Runtime* = ref object
     program: Program
     host: Host
@@ -127,7 +127,7 @@ proc fixedRuntimeBytes(plan: NativePlan, limits: Limits): int64 =
     int64(limits.maxAllocations) * 16 + 1056
 
 proc defaultLimits*(): Limits =
-  Limits(maxSourceBytes: 1024 * 1024, maxWork: 10_000_000,
+  Limits(maxSourceBytes: 1024 * 1024,
     maxMemoryBytes: 64 * 1024 * 1024, maxOutputBytes: 1024 * 1024,
     maxCallDepth: 64, maxAllocations: 4096, maxSyntaxDepth: 64,
     maxCodeInstructions: 200_000, maxTokens: 250_000, maxGlobals: 10_000,
@@ -156,7 +156,7 @@ proc fail(message: string) {.noreturn.} = raise newException(ScriptError, messag
 
 proc validate(limits: Limits) =
   if limits.maxSourceBytes <= 0 or limits.maxSourceBytes > 16 * 1024 * 1024 or
-      limits.maxWork <= 0 or limits.maxMemoryBytes <= 0 or
+      limits.maxMemoryBytes <= 0 or
       limits.maxMemoryBytes > 1024 * 1024 * 1024 or
       limits.maxOutputBytes < 0 or limits.maxCallDepth <= 0 or
       limits.maxCallDepth > 1024 or limits.maxAllocations <= 0 or
@@ -210,7 +210,7 @@ const MaxHostArguments = 64
 proc addCallable(host: var Host, entry: sink HostFunction) =
   host.ensureFree(entry.name)
   if (entry.callback == nil and entry.integer == nil and entry.integer32 == nil) or
-      entry.workUnits < 1 or entry.parameters.len > MaxHostArguments:
+      entry.parameters.len > MaxHostArguments:
     fail("invalid host callback")
   for kind in entry.parameters:
     if kind == VoidValue: fail("host parameters cannot be void")
@@ -221,13 +221,14 @@ proc addCallable(host: var Host, entry: sink HostFunction) =
 
 proc addFunction*(host: var Host, name: string, parameters: openArray[ValueKind],
     returns: ValueKind, callback: HostProc, workUnits = 1'i64) =
+  ## workUnits is accepted for compatibility and ignored.
   host.addCallable(HostFunction(name: name, parameters: @parameters, returns: returns,
-    callback: callback, workUnits: workUnits))
+    callback: callback))
 
 proc addQuery*(host: var Host, name: string, parameters: openArray[ValueKind],
     returns: ValueKind, callback: HostProc, workUnits = 1'i64) =
   host.addCallable(HostFunction(name: name, parameters: @parameters, returns: returns,
-    callback: callback, query: true, workUnits: workUnits))
+    callback: callback, query: true))
 
 proc integerParameters(arity: int): seq[ValueKind] =
   if arity notin 0 .. MaxHostArguments: fail("invalid host arity")
@@ -237,19 +238,19 @@ proc integerParameters(arity: int): seq[ValueKind] =
 proc addFunction*(host: var Host, name: string, arity: int,
     callback: IntHostProc, workUnits = 1'i64) =
   host.addCallable(HostFunction(name: name, parameters: integerParameters(arity),
-    returns: IntValue, integer: callback, workUnits: workUnits))
+    returns: IntValue, integer: callback))
 
 proc addQuery*(host: var Host, name: string, arity: int,
     callback: IntHostProc, workUnits = 1'i64) =
   host.addCallable(HostFunction(name: name, parameters: integerParameters(arity),
-    returns: IntValue, integer: callback, query: true, workUnits: workUnits))
+    returns: IntValue, integer: callback, query: true))
 
 proc addInt32Function*(host: var Host, name: string, arity: int,
     callback: Int32HostProc, workUnits = 1'i64) =
   ## Exposes an integer callback. Arguments outside int32 raise ScriptError
   ## before the callback runs. The script signature still uses Nifty int.
   host.addCallable(HostFunction(name: name, parameters: integerParameters(arity),
-    returns: IntValue, integer32: callback, workUnits: workUnits))
+    returns: IntValue, integer32: callback))
 
 proc modulePath(parent, request: string, bare: bool): string =
   ## Virtual POSIX paths; never consult the filesystem or environment.
@@ -500,7 +501,7 @@ proc prepareScriptModule*(m: Module, host: Host, limits: Limits,
 proc finishScriptProgram*(m: Module, dataNames: Table[string, string],
     host: Host, limits: Limits, mainName: string,
     backend = InterpretScript,
-    meterCache: ptr Table[uint64, IrFunction] = nil,
+    guardCache: ptr Table[uint64, IrFunction] = nil,
     codeCache: ptr NativeCodeCache = nil): Program
 
 proc compileSource(source: string, host: Host,
@@ -685,7 +686,7 @@ when NativeSupported:
       receiver, args, output: pointer) {.cdecl, raises: [].}
 
   proc prepareNative(program: Program, requested: ScriptBackend,
-      meterCache: ptr Table[uint64, IrFunction] = nil,
+      guardCache: ptr Table[uint64, IrFunction] = nil,
       codeCache: ptr NativeCodeCache = nil) =
     const local = when Arm64Supported: Arm64Script else: Amd64Script
     if requested notin {AutoScript, local}:
@@ -699,20 +700,14 @@ when NativeSupported:
       return
     try:
       const target = when Arm64Supported: Arm64Target else: Amd64Target
-      var metering = ScriptMetering(guarded: bounds.guarded,
-        maxWork: limits.maxWork)
-      for host in program.plan.module.hosts:
-        metering.externs.add(
-          program.plan.hosts[host.binding].kind == ExternHost)
+      var guards = ScriptGuards(guarded: bounds.guarded)
       for i in 0 ..< program.plan.module.functions.len:
-        metering.frameCharges.add(program.interpreter.frameCharge(i))
-      var metered = meterScriptModule(program.plan.module, metering,
-        cache = meterCache)
+        guards.frameCharges.add(program.interpreter.frameCharge(i))
+      var guarded = guardScriptModule(program.plan.module, guards,
+        cache = guardCache)
       when not defined(nimkeyNoScriptArgumentCache):
-        # Cache immutable private argument fields after inserting the original
-        # work charges, retaining call signatures and exhaustion behavior.
-        metered.cachePrivateArgumentFields()
-      let image = emitNative(metered, target, cache = codeCache)
+        guarded.cachePrivateArgumentFields()
+      let image = emitNative(guarded, target, cache = codeCache)
       program.nativeStackBytes = scriptNativeStack(program.plan, image)
       if program.nativeStackBytes < 0: fail("invalid native script stack")
       let entryOffset = image.offsets[program.plan.threads[0].functionIndex]
@@ -730,14 +725,14 @@ when NativeSupported:
 proc finishScriptProgram*(m: Module, dataNames: Table[string, string],
     host: Host, limits: Limits, mainName: string,
     backend = InterpretScript,
-    meterCache: ptr Table[uint64, IrFunction] = nil,
+    guardCache: ptr Table[uint64, IrFunction] = nil,
     codeCache: ptr NativeCodeCache = nil): Program =
   let skipVerify = when defined(release) and not defined(niftyVerifyIrPasses):
       codeCache != nil
     else: false
   result = buildProgramFromChecked(m, dataNames, host, limits, mainName, skipVerify)
   if backend != InterpretScript:
-    when NativeSupported: result.prepareNative(backend, meterCache, codeCache)
+    when NativeSupported: result.prepareNative(backend, guardCache, codeCache)
     else:
       if backend != AutoScript: fail("native scripting is unavailable on this platform")
 
@@ -787,9 +782,7 @@ proc trackedReallocate(address: pointer, bytes: csize_t): pointer
   let pool = activePool
   if pool == nil: return nil
   var slot = -1
-  var scanned = 0'i64
   for i, allocation in pool.allocations:
-    inc scanned
     if allocation.address == address and (address != nil or slot < 0):
       slot = i
       break
@@ -799,9 +792,7 @@ proc trackedReallocate(address: pointer, bytes: csize_t): pointer
   let old = pool.allocations[slot].bytes
   let size = int64(bytes)
   let growth = size - old
-  if growth > pool.budget.maxMemory - pool.budget.memory or
-      (pool.meterWork and (scanned > pool.budget.maxWork - pool.budget.work or
-      size > pool.budget.maxWork - pool.budget.work - scanned)):
+  if growth > pool.budget.maxMemory - pool.budget.memory:
     pool.failed = true
     return nil
   result = cRealloc(address, bytes)
@@ -813,15 +804,10 @@ proc trackedReallocate(address: pointer, bytes: csize_t): pointer
   pool.liveBytes += growth
   pool.budget.memory += growth
   pool.budget.peakMemory = max(pool.budget.peakMemory, pool.budget.memory)
-  if pool.meterWork: pool.budget.work += size + scanned
 
 proc trackedRelease(address: pointer) {.cdecl, raises: [].} =
   if activePool == nil or address == nil: return
   for allocation in activePool.allocations.mitems:
-    if activePool.meterWork:
-      if activePool.budget.work < activePool.budget.maxWork:
-        inc activePool.budget.work
-      else: activePool.failed = true
     if allocation.address == address:
       cFree(address)
       activePool.liveBytes -= allocation.bytes
@@ -952,7 +938,6 @@ proc reset*(runtime: Runtime) =
   runtime.budget.memory -= runtime.pool.liveBytes
   runtime.pool.liveBytes = 0
   runtime.pool.failed = false
-  runtime.budget.work = 0
   runtime.budget.peakMemory = runtime.budget.memory
   runtime.outputBytes = 0
   runtime.failed = false
@@ -965,13 +950,11 @@ proc reset*(runtime: Runtime) =
     let g = slot.storage
     runtime.writeValue(at(runtime.prefix.globals, g.offset), program.plan.layouts[g.layout],
       value(runtime.inputStrings[slot.stringSlot]))
-  runtime.budget.work = 0
 
 proc restart*(runtime: Runtime) =
   ## Replenishes invocation budgets and preserves persistent script globals.
   runtime.idle()
   if runtime.failed: fail("reset the runtime after a failed invocation")
-  runtime.budget.work = 0
   runtime.budget.peakMemory = runtime.budget.memory
   runtime.outputBytes = 0
   runtime.finished = false
@@ -1016,7 +999,6 @@ proc bindProgram(runtime: Runtime) =
       runtime.nativeContext = ScriptNativeContext(
         prefix: RuntimeContext(globals: runtime.prefix.globals,
           hosts: if runtime.nativeHosts.len > 0: addr runtime.nativeHosts[0] else: nil),
-        work: addr runtime.budget.work, maxWork: program.limits.maxWork,
         maxDepth: program.limits.maxCallDepth,
         memory: addr runtime.budget.memory,
         peakMemory: addr runtime.budget.peakMemory,
@@ -1039,8 +1021,7 @@ proc initRuntimeWithHost(program: Program, host: Host): Runtime =
   result.program = program
   result.host = host
   let limits = program.limits
-  result.budget = ExecutionBudget(maxWork: limits.maxWork,
-    maxMemory: limits.maxMemoryBytes, maxDepth: limits.maxCallDepth)
+  result.budget = ExecutionBudget(maxMemory: limits.maxMemoryBytes, maxDepth: limits.maxCallDepth)
   result.pool.budget = addr result.budget
   # Account for both backing storage and allocation records before allocating.
   (addr result.budget).acquire(fixedRuntimeBytes(program.plan, limits))
@@ -1141,7 +1122,6 @@ proc swapProgram*(runtime: Runtime, program: Program): bool =
   runtime.loadConstants()
   runtime.bindProgram()
   if preserve:
-    runtime.budget.work = 0
     runtime.budget.peakMemory = runtime.budget.memory
     runtime.outputBytes = 0
     runtime.finished = false
@@ -1172,8 +1152,7 @@ proc initRuntime*(program: Program, host: Host): Runtime =
     var found = false
     for actual in host.functions:
       if actual.name == expected.name and actual.parameters == expected.parameters and
-          actual.returns == expected.returns and actual.query == expected.query and
-          actual.workUnits == expected.workUnits:
+          actual.returns == expected.returns and actual.query == expected.query:
         ordered.functions[index] = actual
         found = true
         break
@@ -1210,27 +1189,24 @@ proc setData*[T: SomeInteger | SomeFloat | bool | string](host: var Host, name: 
 proc emit(runtime: Runtime, text: string) =
   if int64(text.len) > runtime.program.limits.maxOutputBytes - runtime.outputBytes:
     raise newException(ExecutionLimitError, "script output limit exceeded")
-  (addr runtime.budget).spend(int64(text.len))
   runtime.outputBytes += int64(text.len)
   if runtime.print != nil: runtime.print(text)
 
 proc chargeWork*(runtime: Runtime, amount: int64) =
-  ## Bills application work against the active invocation before performing it.
+  ## Compatibility no-op. Scripts have no work budget.
   if runtime == nil or not runtime.running:
     fail("work can only be charged during a script invocation")
   if amount < 0: fail("work charges must be nonnegative")
-  (addr runtime.budget).spend(amount)
 
 proc workUsed*(runtime: Runtime): int64 =
-  ## Reports work billed since the last reset or restart.
+  ## Compatibility statistic; scripts no longer count execution work.
   if runtime == nil: fail("nil scripting runtime")
-  runtime.budget.work
+  0'i64
 
 proc callInteger(runtime: Runtime, host: ptr NativeHost, callback: ptr HostFunction,
     args, output: pointer) =
   ## Integer callbacks' synthetic declarations use only by-value Nifty ints.
   ## Keep a private copy of arguments so no VM address reaches the callback.
-  (addr runtime.budget).spend(callback.workUnits)
   let count = host.paramOffsets.len
   let answer = if callback.integer32 != nil:
     var values {.noInit.}: array[MaxHostArguments, int32]
@@ -1258,7 +1234,6 @@ proc callScalars(runtime: Runtime, host: ptr NativeHost, callback: ptr HostFunct
     of FloatValue: values[i] = value(cast[ptr float64](address)[])
     of BoolValue: values[i] = value(cast[ptr uint8](address)[] != 0)
     else: fail("invalid scalar callback parameter")
-  (addr runtime.budget).spend(callback.workUnits)
   let returned = callback.callback(values)
   if returned.kind != callback.returns:
     fail("host callback returned the wrong type: " & callback.name)
@@ -1279,7 +1254,6 @@ proc callValues(runtime: Runtime, host: ptr NativeHost, callback: ptr HostFuncti
     let layout = addr runtime.program.plan.layouts[typ]
     if layout.kind == StringType:
       let length = cast[ptr int64](address)[]
-      (addr runtime.budget).spend(length)
       (addr runtime.budget).acquire(length)
       bridgeBytes += length
     values[i] = runtime.readValue(address, layout[])
@@ -1294,7 +1268,6 @@ proc callValues(runtime: Runtime, host: ptr NativeHost, callback: ptr HostFuncti
     of "$echoChar": runtime.emit($char(values[0].asInt()))
     else: fail("invalid internal script callback")
   else:
-    (addr runtime.budget).spend(callback.workUnits)
     let returned = callback.callback(values)
     if returned.kind != callback.returns:
       fail("host callback returned the wrong type: " & callback.name)
@@ -1328,8 +1301,6 @@ proc callService(runtime: Runtime, binding: int,
   case host.kind
   of ContainerHost:
     let operation = program.hostOperations[binding]
-    (addr runtime.budget).spend(containerCost(host[], operation,
-      program.plan.layouts, receiver, args, runtime.pool.liveBytes))
     executeContainer(host[], program.plan.layouts, receiver, args, output,
       scriptMemory, operation)
     runtime.checkAllocation()
@@ -1344,7 +1315,6 @@ proc executeHost(context: pointer, hostIndex: int, arguments: openArray[uint64],
     let runtime = cast[Runtime](context)
     let binding = int(runtime.program.plan.module.hosts[hostIndex].binding)
     if runtime.program.plan.hosts[binding].kind == ExternHost:
-      (addr runtime.budget).spend()
       callForeign(addr runtime.foreign[hostIndex], arguments, returns)
     else:
       runtime.callService(binding, cast[pointer](arguments[2]),
@@ -1377,7 +1347,7 @@ when NativeSupported:
     of 0: discard
     of 3: raise newException(ExecutionLimitError, "script call depth limit exceeded")
     of 4: raise newException(ExecutionLimitError, "script memory limit exceeded")
-    else: raise newException(ExecutionLimitError, "script work limit exceeded")
+    else: fail("invalid native script failure status")
 
   proc nativeStackFits(program: Program): bool =
     ## Small programs fit any thread. Others depend on the calling thread.
@@ -1403,14 +1373,12 @@ proc run*(runtime: Runtime, print: PrintProc = nil): RunStats =
   if runtime.failed: fail("reset the runtime after a failed invocation")
   if runtime.finished: fail("restart the runtime before another invocation")
   runtime.running = true
-  runtime.pool.meterWork = true
   runtime.print = print
   let previousPool = activePool
   activePool = addr runtime.pool
   defer:
     activePool = previousPool
     runtime.running = false
-    runtime.pool.meterWork = false
     runtime.print = nil
   try:
     when NativeSupported:
@@ -1424,6 +1392,6 @@ proc run*(runtime: Runtime, print: PrintProc = nil): RunStats =
   except CatchableError:
     runtime.failed = true
     raise
-  RunStats(work: runtime.budget.work, peakMemoryBytes: runtime.budget.peakMemory,
+  RunStats(peakMemoryBytes: runtime.budget.peakMemory,
     outputBytes: runtime.outputBytes)
 

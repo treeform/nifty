@@ -41,7 +41,7 @@ thread main() =
     let stats = runtime.run(proc(text: string) = output.add text)
     check output == "6\n"
     check runtime.getGlobal("answer").asInt() == 6
-    check stats.work > 0
+    check stats.work == 0
     check stats.outputBytes == 2
     runtime.setData("delta", value(5))
     runtime.restart()
@@ -333,44 +333,37 @@ thread main() =
     discard runtime.run()
     expect ScriptError: runtime.setGlobal("number", value(8))
 
-  test "work and output limits return control and reset recovers":
+  test "output limits return control and reset recovers":
     var limits = defaultLimits()
-    limits.maxWork = 1000
-    let runtime = initRuntime(compile("thread main() =\n  for i in 0 ..< 1000000:\n    discard i\n", limits = limits))
-    expect ExecutionLimitError: discard runtime.run()
-    expect ScriptError: runtime.restart()
-    runtime.reset()
-    expect ExecutionLimitError: discard runtime.run()
-    limits = defaultLimits()
     limits.maxOutputBytes = 2
     let noisy = initRuntime(compile("thread main() =\n  echo \"hello\"\n", limits = limits))
     expect ExecutionLimitError: discard noisy.run()
+    expect ScriptError: noisy.restart()
+    noisy.reset()
+    expect ExecutionLimitError: discard noisy.run()
 
-  test "variable host work shares an invocation's work limit":
+  test "legacy work APIs do not count or limit execution":
     var host = initHost()
     var runtime: Runtime
-    var work = 600'i64
     var completed = 0
     host.addFunction("analyze", [], VoidValue, proc(args: openArray[Value]): Value =
       expect ScriptError: runtime.chargeWork(-1)
-      let prior = runtime.workUsed()
-      runtime.chargeWork(work)
-      check runtime.workUsed() == prior + work
+      runtime.chargeWork(int64.high)
+      runtime.chargeWork(int64.high)
+      check runtime.workUsed() == 0
       inc completed
-      Value())
+      Value(), workUnits = int64.high)
     var limits = defaultLimits()
-    limits.maxWork = 1000
+    limits.maxWork = 1
     runtime = newContext("thread main() =\n  analyze()\n  analyze()\n", host, limits)
     expect ScriptError: runtime.chargeWork(0)
-    expect ExecutionLimitError: discard runtime.run()
-    check completed == 1
+    check runtime.run().work == 0
+    check completed == 2
+    runtime.restart()
+    check runtime.run().work == 0
+    check completed == 4
     runtime.reset()
     check runtime.workUsed() == 0
-    work = 400
-    let stats = runtime.run()
-    check completed == 3
-    check stats.work > 800
-    check runtime.workUsed() == stats.work
 
   test "memory, source and depth limits are enforced":
     var limits = defaultLimits()
@@ -548,7 +541,7 @@ thread main() =
     check calls == 2
     check runtime.getGlobal("answer").asInt() == int32.high
 
-  test "host work is charged before entering a callback":
+  test "legacy callback costs cannot reject a callback":
     var host = initHost()
     var called = false
     host.addFunction("expensive", [], VoidValue, proc(args: openArray[Value]): Value =
@@ -557,8 +550,8 @@ thread main() =
     var limits = defaultLimits()
     limits.maxWork = 1000
     let runtime = newContext("thread main() =\n  expensive()\n", host, limits)
-    expect ExecutionLimitError: discard runtime.run()
-    check not called
+    check runtime.run().work == 0
+    check called
 
   test "source positions cannot forge the trusted host module":
     expect ScriptError:

@@ -69,7 +69,7 @@ type
     deps: Table[string, HashSet[string]]
     revDeps: Table[string, HashSet[string]]
     overloadedNames: HashSet[string]
-    meterCache: Table[uint64, IrFunction]
+    guardCache: Table[uint64, IrFunction]
     codeCache: NativeCodeCache
 
 proc customFileProvider*(
@@ -500,7 +500,7 @@ proc fullCompile(hot: HotProgram, existingSources: Table[string, string]): int =
     if r.generic: templates.add r
   let dataNames = prepareScriptModule(m, hot.host, hot.limits)
   let prog = finishScriptProgram(m, dataNames, hot.host, hot.limits, mainName,
-    hot.backend, addr hot.meterCache, addr hot.codeCache)
+    hot.backend, addr hot.guardCache, addr hot.codeCache)
   prog.shaders = loaded.shaders
 
   # Commit state atomically only after full compilation succeeds.
@@ -601,7 +601,7 @@ proc incrementalRecompile(hot: HotProgram,
         skipChecked.incl r.name
     let dataNames = prepareScriptModule(hot.module, hot.host, hot.limits, skipChecked)
     let prog = finishScriptProgram(hot.module, dataNames, hot.host, hot.limits,
-      mainName, hot.backend, addr hot.meterCache, addr hot.codeCache)
+      mainName, hot.backend, addr hot.guardCache, addr hot.codeCache)
     prog.shaders = hot.loaded.shaders
 
     # 4. Commit snapshots & update dependency graph.

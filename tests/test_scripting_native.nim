@@ -13,7 +13,7 @@ when NativeSupported:
     CallbackFailure = object of CatchableError
 
   suite "Native Nim scripting context":
-    test "auto selects the local CPU and preserves scalar callback work":
+    test "auto selects the local CPU and preserves scalar callbacks":
       const Source = """
 var total: int
 
@@ -53,105 +53,35 @@ thread main() =
       check exercise(HostScript) == baseline
       expect ScriptError: discard compile("thread main() =\n  discard 0\n", backend = OtherScript)
 
-    test "an exhausted inner routine preserves earlier effects and skips all following ones":
+    test "finite loops complete despite legacy work limits":
       const Source = """
-proc spendTurn() =
-  for index in 0 ..< 1000000:
-    discard index
-  store(2)
-
+var total: int
 thread main() =
-  store(1)
-  if expensive:
-    spendTurn()
-  store(3)
+  for index in 0 ..< turns:
+    total = index
+  done()
 """
-      proc exercise(mode: ScriptBackend): tuple[effects: seq[Effect], failedWork, recoveredWork: int64] =
-        var runtime: Runtime
-        var effects: seq[Effect]
+      for mode in [InterpretScript, HostScript, AutoScript]:
+        var calls = 0
         var host = initHost()
-        host.addData("expensive", true)
-        host.addFunction("store", [IntValue], VoidValue, proc(args: openArray[Value]): Value =
-          effects.add((args[0].asInt(), runtime.workUsed()))
-          Value(), workUnits = 8)
-        var limits = defaultLimits()
-        limits.maxWork = 100
-        let program = compile(Source, host, limits, backend = mode)
-        runtime = initRuntime(program)
-        check runtime.backend() == (if mode == AutoScript: HostScript else: mode)
-        expect ExecutionLimitError: discard runtime.run()
-        check effects.len == 1
-        check effects[0].tag == 1
-        let failedWork = runtime.workUsed()
-        check failedWork == limits.maxWork
-        expect ScriptError: runtime.restart()
-        runtime.reset()
-        check runtime.workUsed() == 0
-        runtime.setData(program.inputId("expensive"), false)
-        let recovered = runtime.run()
-        check effects.len == 3
-        check effects[1].tag == 1
-        check effects[2].tag == 3
-        (effects, failedWork, recovered.work)
-      check exercise(AutoScript) == exercise(InterpretScript)
-
-    test "work charges near int64.high preserve overflow and byte refusal behavior":
-      const Sources = ["""
-var total: int
-thread main() =
-  drain()
-  for index in 0 ..< 3:
-    total = observe(index + 1)
-""", """
-var total: int
-proc clearScratch() =
-  var scratch: array[128, int]
-  scratch[7] = 9
-  total = observe(scratch[7])
-thread main() =
-  drain()
-  clearScratch()
-"""]
-      type Outcome = tuple[failed: bool, work, total: int64, effects: seq[Effect]]
-      proc exercise(source: string, maximum: int64,
-          mode: ScriptBackend): seq[Outcome] =
-        var runtime: Runtime
-        var remaining: int64
-        var effects: seq[Effect]
-        var host = initHost()
-        host.addFunction("drain", [], VoidValue,
+        host.addData("turns", 1_000_000)
+        host.addFunction("done", [], VoidValue,
           proc(args: openArray[Value]): Value =
-            runtime.chargeWork(maximum - runtime.workUsed() - remaining)
-            Value())
-        host.addFunction("observe", 1, proc(args: openArray[int64]): int64 =
-          effects.add((args[0], runtime.workUsed()))
-          args[0])
+            inc calls
+            Value(), workUnits = int64.high)
         var limits = defaultLimits()
-        limits.maxWork = maximum
-        runtime = initRuntime(compile(source, host, limits, backend = mode))
-        check runtime.backend() == (if mode == AutoScript: HostScript else: mode)
-        for available in [0'i64, 1, 2, 3, 4, 5, 8, 16, 32, 64,
-            511, 512, 513, 1023, 1024, 1025, 2048]:
-          remaining = available
-          effects.setLen(0)
-          runtime.reset()
-          var failed = false
-          try:
-            discard runtime.run()
-          except ExecutionLimitError:
-            failed = true
-          check runtime.workUsed() >= 0
-          check runtime.workUsed() <= maximum
-          let total = if failed: -1'i64 else: runtime.getGlobal("total").asInt()
-          result.add((failed, runtime.workUsed(), total, effects))
-        check result[0].failed
-        check not result[^1].failed
-      for source in Sources:
-        for maximum in [int64.high, int64.high - 7]:
-          check exercise(source, maximum, AutoScript) ==
-            exercise(source, maximum, InterpretScript)
+        limits.maxWork = 1
+        let runtime = initRuntime(compile(Source, host, limits, backend = mode))
+        check runtime.run().work == 0
+        check runtime.getGlobal("total").asInt() == 999_999
+        check calls == 1
+        runtime.restart()
+        runtime.setData("turns", 4)
+        check runtime.run().work == 0
+        check runtime.getGlobal("total").asInt() == 3
+        check calls == 2
 
-    test "forwarded work respects callbacks, branches and loop budgets":
+    test "stores, branches and loops preserve callback observations":
       const Source = """
 type Cell = 0 .. 100
 var path: bool
@@ -182,14 +112,13 @@ thread main() =
       type Outcome = tuple[failed: bool, work: int64, effects: seq[Effect]]
       proc exercise(mode: ScriptBackend): seq[Outcome] =
         var runtime: Runtime
-        var remaining: int64
         var effects: seq[Effect]
         var limits = defaultLimits()
         limits.maxWork = 20_000
         var host = initHost()
         host.addFunction("drain", [], VoidValue,
           proc(args: openArray[Value]): Value =
-            runtime.chargeWork(limits.maxWork - runtime.workUsed() - remaining)
+            runtime.chargeWork(int64.high)
             Value())
         host.addFunction("observe", [IntValue], VoidValue,
           proc(args: openArray[Value]): Value =
@@ -199,22 +128,21 @@ thread main() =
         runtime = initRuntime(compile(Source, host, limits, backend = mode))
         check runtime.backend() == mode
         for path in [false, true]:
-          for available in 0'i64 .. 1024:
-            remaining = available
+          for ending in [3, 5, 8]:
             effects = @[]
             runtime.reset()
             runtime.setGlobal("path", path)
-            runtime.setGlobal("endOfTrail", 8)
+            runtime.setGlobal("endOfTrail", ending)
             var failed = false
             try: discard runtime.run()
             except ExecutionLimitError: failed = true
             result.add((failed, runtime.workUsed(), effects))
-        check result[0].failed
+        check not result[0].failed
         check not result[^1].failed
         check result[^1].effects.len == 3
       check exercise(HostScript) == exercise(InterpretScript)
 
-    test "an unaffordable byte charge leaves its remaining work unspent":
+    test "byte operations complete without work charges":
       const Source = """
 proc clearScratch() =
   var scratch: array[128, int]
@@ -236,10 +164,9 @@ thread main() =
         limits.maxWork = 100
         let runtime = initRuntime(compile(Source, host, limits, backend = mode))
         check runtime.backend() == (if mode == AutoScript: HostScript else: mode)
-        expect ExecutionLimitError: discard runtime.run()
-        check effects == @[1'i64]
-        check runtime.workUsed() > 0
-        check runtime.workUsed() < limits.maxWork
+        discard runtime.run()
+        check effects == @[1'i64, 2, 2, 3]
+        check runtime.workUsed() == 0
         runtime.workUsed()
       check exercise(AutoScript) == exercise(InterpretScript)
 
@@ -281,7 +208,7 @@ thread main() =
         check effects[0].tag == 1
         check effects[1].tag == 2
         let failedWork = runtime.workUsed()
-        check failedWork == effects[1].work + 11
+        check failedWork == 0
         expect ScriptError: discard runtime.run()
         runtime.reset()
         throw = false
@@ -291,7 +218,7 @@ thread main() =
         (effects, failedWork, recovered.work)
       check exercise(AutoScript) == exercise(InterpretScript)
 
-    test "scalar floats cross native callbacks with interpreter-equivalent work":
+    test "scalar floats cross native callbacks unchanged":
       const source = """
 object Tint =
   x: float64
@@ -326,7 +253,7 @@ thread main() =
       check exercise(HostScript) == expected
       check exercise(AutoScript) == expected
 
-    test "every container runs in native scripts with interpreter work":
+    test "every container matches the interpreter across restart and reset":
       const Source = """
 object Unit =
   id: int
@@ -434,8 +361,8 @@ thread main() =
         runtime.reset()
         check runtime.getGlobal("greeting").asString() == "a longer greeting"
 
-    test "container work follows the storage an operation touches":
-      proc work(capacity: int, mode: ScriptBackend): int64 =
+    test "container values do not depend on reserved capacity":
+      proc exercise(capacity: int, mode: ScriptBackend): seq[int64] =
         let source = """
 object Unit =
   hp: 0 .. 100
@@ -460,15 +387,18 @@ thread main() =
     cycle(unit)
 """
         var host = initHost()
-        host.addFunction("note", 1, proc(args: openArray[int64]): int64 = 0)
+        var seen: seq[int64]
+        host.addFunction("note", 1, proc(args: openArray[int64]): int64 =
+          seen.add(args[0])
+          0)
         # The callback result is unused by this script.
         let program = compile(source.replace("note(first.hp)",
           "discard note(first.hp)"), host, backend = mode)
-        initRuntime(program).run().work
+        discard initRuntime(program).run()
+        seen
       for mode in [InterpretScript, HostScript]:
-        # A roomy container costs no more to use than a small one.
-        check work(1024, mode) == work(4, mode)
-        check work(4, mode) == work(4, InterpretScript)
+        check exercise(1024, mode) == exercise(4, mode)
+        check exercise(4, mode) == @[9'i64, 9, 9, 9, 9, 9, 9, 9, 9, 9]
 
     test "a container that exceeds a limit stops native code cleanly":
       const Source = """
@@ -486,27 +416,23 @@ thread main() =
     discard items.push(4)
   after()
 """
-      for limited in ["work", "memory"]:
-        for mode in [InterpretScript, HostScript]:
-          var limits = defaultLimits()
-          if limited == "work": limits.maxWork = 20_000
-          else:
-            limits.maxMemoryBytes = 512 * 1024
-            limits.maxWork = 1_000_000_000
-          var calls = 0
-          var host = initHost()
-          host.addData("greedy", true)
-          host.addFunction("after", [], VoidValue,
-            proc(args: openArray[Value]): Value =
-              inc calls
-              Value())
-          let runtime = initRuntime(compile(Source, host, limits, backend = mode))
-          expect ExecutionLimitError: discard runtime.run()
-          check calls == 0
-          runtime.reset()
-          runtime.setData("greedy", false)
-          discard runtime.run()
-          check calls == 1
+      for mode in [InterpretScript, HostScript]:
+        var limits = defaultLimits()
+        limits.maxMemoryBytes = 512 * 1024
+        var calls = 0
+        var host = initHost()
+        host.addData("greedy", true)
+        host.addFunction("after", [], VoidValue,
+          proc(args: openArray[Value]): Value =
+            inc calls
+            Value())
+        let runtime = initRuntime(compile(Source, host, limits, backend = mode))
+        expect ExecutionLimitError: discard runtime.run()
+        check calls == 0
+        runtime.reset()
+        runtime.setData("greedy", false)
+        discard runtime.run()
+        check calls == 1
 
     test "hot reload keeps native containers and rebinds their services":
       const Before = """
@@ -677,11 +603,6 @@ thread main() =
         limits.maxAllocations = 8
         limits.maxMemoryBytes = memory
         compare(limits, samePeak = false)
-      for work in countup(1, 700, 7):
-        var limits = defaultLimits()
-        limits.maxCallDepth = 3
-        limits.maxWork = work
-        compare(limits, samePeak = true)
       check stopped > 100
       check finished > 100
 
