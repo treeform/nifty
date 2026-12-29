@@ -685,6 +685,9 @@ when NativeSupported:
   proc scriptHost(context: ptr ScriptNativeContext, binding: int64,
       receiver, args, output: pointer) {.cdecl, raises: [].}
 
+  proc scriptIntegerHost(context: ptr ScriptNativeContext, binding: int64,
+      receiver, args, output: pointer) {.cdecl, raises: [].}
+
   proc prepareNative(program: Program, requested: ScriptBackend,
       guardCache: ptr Table[uint64, IrFunction] = nil,
       codeCache: ptr NativeCodeCache = nil) =
@@ -995,6 +998,13 @@ proc bindProgram(runtime: Runtime) =
         if host.kind == ExternHost:
           # Native code calls the routine directly through its C signature.
           runtime.nativeHosts[irHost.binding] = runtime.foreignAddress(irHost, host[])
+        when not defined(niftyNoNativeIntegerDispatch):
+          if host.kind == EmbeddedHost:
+            let index = program.hostCallbacks[int(irHost.binding)]
+            if index >= 0:
+              let callback = addr runtime.host.functions[index]
+              if callback.integer != nil or callback.integer32 != nil:
+                runtime.nativeHosts[irHost.binding] = cast[pointer](scriptIntegerHost)
       runtime.nativeContext = ScriptNativeContext(
         prefix: RuntimeContext(globals: runtime.prefix.globals,
           hosts: if runtime.nativeHosts.len > 0: addr runtime.nativeHosts[0] else: nil),
@@ -1323,6 +1333,22 @@ proc executeHost(context: pointer, hostIndex: int, arguments: openArray[uint64],
         cast[pointer](arguments[3]), cast[pointer](arguments[4]))
 
 when NativeSupported:
+  proc scriptIntegerHost(context: ptr ScriptNativeContext, binding: int64,
+      receiver, args, output: pointer) {.cdecl, raises: [].} =
+    ## Binding already established the callback kind; keep checked copies and
+    ## the same exception boundary as the general service bridge.
+    when defined(niftyPerCallbackRuntimeRef):
+      let runtime = cast[Runtime](context.user)
+    else:
+      let runtime {.cursor.} = cast[Runtime](context.user)
+    try:
+      let host = addr runtime.program.plan.hosts[binding.int]
+      let index = runtime.program.hostCallbacks[binding.int]
+      runtime.callInteger(host, addr runtime.host.functions[index], args, output)
+    except Exception as error:
+      runtime.nativeError = error
+      context.failure = 2
+
   proc scriptHost(context: ptr ScriptNativeContext, binding: int64,
       receiver, args, output: pointer) {.cdecl, raises: [].} =
     ## Returns normally through generated code when the host raises.

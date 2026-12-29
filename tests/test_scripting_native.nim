@@ -13,6 +13,99 @@ when NativeSupported:
     CallbackFailure = object of CatchableError
 
   suite "Native Nim scripting context":
+    test "integer dispatch preserves wide arguments, failures and recovery":
+      for mode in [InterpretScript, HostScript]:
+        for narrow in [false, true]:
+          for arity in [0, 1, 8, 9, 60]:
+            let low = if narrow: int32.low.int64 else: int64.low
+            let high = if narrow: int32.high.int64 else: int64.high
+            var host = initHost()
+            host.addData("low", low)
+            host.addData("high", high)
+            var seen: seq[int64]
+            var throws = false
+            var calls = 0
+            if narrow:
+              host.addInt32Function("sample", arity,
+                proc(args: openArray[int32]): int32 =
+                  inc calls
+                  seen.setLen(0)
+                  for item in args: seen.add(item.int64)
+                  if throws: raise newException(CallbackFailure, "integer failure")
+                  int32.high)
+            else:
+              host.addFunction("sample", arity,
+                proc(args: openArray[int64]): int64 =
+                  inc calls
+                  seen = @args
+                  if throws: raise newException(CallbackFailure, "integer failure")
+                  int64.high)
+            var arguments: seq[string]
+            var expected: seq[int64]
+            for i in 0 ..< arity:
+              arguments.add(if i mod 2 == 0: "low" else: "high")
+              expected.add(if i mod 2 == 0: low else: high)
+            let source = "var answer: int\nthread main() =\n  answer = sample(" &
+              arguments.join(", ") & ")\n"
+            let runtime = initRuntime(compile(source, host, backend = mode))
+            for _ in 0 ..< 2:
+              discard runtime.run()
+              check runtime.getGlobal("answer").asInt == high
+              check seen == expected
+              check runtime.getGlobal("host.low").asInt == low
+              runtime.restart()
+            throws = true
+            expect CallbackFailure: discard runtime.run()
+            check calls == 3
+            throws = false
+            runtime.reset()
+            if narrow and arity > 0:
+              for invalid in [int32.low.int64 - 1, int32.high.int64 + 1]:
+                runtime.setData("low", invalid)
+                expect ScriptError: discard runtime.run()
+                check calls == 3
+                runtime.reset()
+              runtime.setData("low", low)
+            discard runtime.run()
+            check calls == 4
+            check seen == expected
+            check runtime.getGlobal("answer").asInt == high
+
+    test "hot reload rebinds integer and general callback services":
+      for mode in [InterpretScript, HostScript]:
+        var host = initHost(allowImports = true)
+        host.addFunction("wide", 1, proc(args: openArray[int64]): int64 = args[0] + 10)
+        host.addInt32Function("narrow", 1,
+          proc(args: openArray[int32]): int32 = args[0] * 2)
+        host.addFunction("text", [IntValue], StringValue,
+          proc(args: openArray[Value]): Value = value($args[0].asInt))
+        const Before = """
+var items: seq[8, int]
+var answer: int
+proc step() =
+  if items.len < 8: items.add(3)
+  answer = wide(narrow(items.len))
+thread main() =
+  step()
+  echo text(answer)
+"""
+        let store = newMemoryFileStore()
+        store.setFile("main.nifty", Before)
+        let hot = initHotProgram("main.nifty", store.provider(), host, backend = mode)
+        let runtime = initRuntime(hot.program)
+        var output = ""
+        let print = proc(text: string) = output.add text
+        discard runtime.run(print)
+        store.setFile("main.nifty", Before.replace("proc step() =",
+          "proc first() =\n  items.clear()\n  items.add(7)\nproc step() =")
+          .replace("thread main() =", "thread main() =\n  first()")
+          .replace("wide(narrow(items.len))", "narrow(wide(items.len))"))
+        check hot.checkForChanges().changedFiles == 1
+        check hot.syncRuntime(runtime)
+        runtime.restart()
+        discard runtime.run(print)
+        check output == "12\n24\n"
+
     test "callbacks can release the caller's runtime during an invocation":
       for mode in [InterpretScript, HostScript]:
         for throws in [false, true]:
