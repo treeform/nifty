@@ -9,6 +9,11 @@ they mean `main`; use that branch for commits, pushes, and pull requests.
 
 # Completing changes
 
+This worktree is the user's SIMD exploration branch, `Nifty-Vectorization`.
+Keep experiments and commits on this branch. Explore execution coverage even
+when a prototype is slower than scalar code. Mainline integration is a later,
+separate decision; do not merge or push these experiments to `main`.
+
 After each substantial code change, run the relevant checks, then commit
 and push the completed work to `main`. This is the user's standing
 preference unless they request otherwise. Keep unrelated local changes

@@ -8,6 +8,10 @@ let source = checkedModule("""
 func step(x: float32): float32 =
   return x * 0.875 + 0.125
 func compute(x: float32): float32 =
+  if x < 0.0:
+    return step(-x)
+  elif x > 2.0:
+    return step(x + 1.0)
   return step(step(x))
 thread main() =
   discard compute(2.0)
@@ -20,6 +24,7 @@ var scalar = -1
 for i, f in plan.module.functions:
   if f.name == "compute": scalar = i
 doAssert scalar >= 0
+doAssert plan.module.functions[scalar].blocks.len > 1
 let packet = plan.module.packetizeFloatFunctions(scalar)
 doAssert packet.accepted, packet.reason & "\n" & plan.module.dumpFunction(scalar)
 var interpreter = prepareInterpreter(plan.module)

@@ -1,8 +1,11 @@
 # Nifty Vectorization experiment
 
-This branch starts an opt-in SIMD compiler experiment. It does not enable a
-new optimization in the normal compiler or sandbox pipeline. The existing
-optional float-pair expression packer remains separate.
+This branch explores how far SIMD execution can extend through functions and
+programs. Execution coverage is the priority; a slower working prototype is
+useful evidence too. Mainline integration is a later, separate decision.
+Experiments and commits stay on `Nifty-Vectorization`, and the normal compiler
+and sandbox pipeline remain unchanged. The existing optional float-pair
+expression packer remains separate.
 
 ## Implemented
 
@@ -12,8 +15,8 @@ optional float-pair expression packer remains separate.
   `output[i] = helper(input[i])` IR loop, proves its complete instruction and
   def-use shape, then replaces it with four-iteration batches and a tail.
   Unsupported loop shapes remain unchanged, with a diagnostic reason.
-- `packetizeFloatFunctions(module, root)`: clones a pure, straight-line,
-  nonrecursive float32 call graph. Each scalar parameter and return becomes
+- `packetizeFloatFunctions(module, root)`: clones a pure, nonrecursive float32
+  call graph with acyclic control flow. Each scalar parameter and return becomes
   two float32 lanes. Direct calls target corresponding generated variants,
   so helpers can call helpers without requiring inlining.
 - `floatMap(scalar, packet, tail)`: constructs the canonical scalar or packet
@@ -28,7 +31,8 @@ generation also passes, but was not executed on this Windows AMD64 machine.
 The upper half of each 128-bit register is not useful computation yet.
 
 The supported operations are float32 constants, addition, subtraction,
-multiplication, division, and direct calls. Operation order and binary32
+multiplication, division, negation, comparisons, selections, boolean logic,
+and direct calls. Operation order within each active lane and binary32
 rounding are preserved; there is no reassociation, reciprocal replacement,
 or FMA introduction. The context pointer is uniform and can only be forwarded.
 
@@ -37,12 +41,34 @@ Two tail strategies are available:
 - **Scalar:** execute the remaining one to three scalar iterations.
 - **Masked packet:** process a valid pair where possible, then duplicate the
   last valid scalar into a pair and store only its low result. Every memory
-  access is guarded before it happens. This is software handling of active
-  lanes, not a general mask IR or hardware masked load.
+  access is guarded before it happens. This uses software lane selection,
+  not hardware masked loads.
 
 Consequently, running the pure program root over one input still uses packet
 arithmetic throughout its generated call graph. Four inputs run as two pairs.
 These are independent computations with no per-lane mutable runtime state.
+
+## Divergent branches
+
+Each lane can now take different `if`/`else` paths, including nested branches,
+different early returns, and calls to helpers that also branch. Control-flow
+blocks are emitted in topological order. Each block carries two scalar boolean
+predicates, one per lane. Edge predicates select floating and boolean block
+parameters at joins; return predicates select each lane's own final result.
+Parallel edges to the same successor and physical block order are handled.
+
+This first implementation evaluates both sides eagerly and merges the results.
+Floating arithmetic stays packed; comparisons and selections currently lower
+to scalar per-lane operations. The generated variant has one straight-line
+block even when the original function has many branches. Unreachable blocks
+are not executed. Negation flips each lane's sign bit, preserving signed zero
+and NaN payloads.
+
+Eager execution is legal here because the entire reachable call graph must be
+pure, non-failing, and finite. It is not a mask for side effects: putting a
+memory access or host callback on an untaken branch still causes rejection.
+It can do much more work than the scalar program, especially through deep
+conditional call trees. Varying loops need a different execution strategy.
 
 The loop pass permits exact in-place updates and backward-overlapping output.
 When output starts within the unread portion of input, it executes the entire
@@ -56,7 +82,7 @@ Nifty source loops yet**. The frontend source test demonstrates normalization
 and packetization of a real pure helper. It inlines the source helper chain
 before packetization; separate IR tests preserve calls between packet variants.
 
-The transformation refuses branches, varying loop trip counts, recursion,
+The transformation refuses cycles in function control flow, recursion,
 memory inside helpers, globals, allocation, host or indirect calls, potentially
 failing functions, and non-float32 data arguments. Rejection is transactional.
 It cannot run an arbitrary game or a complete effectful `main` in SIMD.
@@ -96,6 +122,27 @@ One active lane is possible, but it loses here. A profitability decision should
 normally retain scalar execution for small counts. Raw samples and code offsets
 are in [vectorization-results](vectorization-results/).
 
+### Branch experiment
+
+The follow-up uses 65,539 inputs and 15 samples on the same machine. The scalar
+function has nested conditionals, joins, arithmetic, and helper calls. Input
+signs choose the branch. Median times after inlining:
+
+| Branch outcomes | Scalar | Eager SIMD | Scalar / SIMD |
+|---|---:|---:|---:|
+| All positive | 0.121 ms | 0.299 ms | 0.40x |
+| All negative | 0.121 ms | 0.302 ms | 0.40x |
+| Alternating | 0.119 ms | 0.300 ms | 0.40x |
+| Randomly mixed | 0.451 ms | 0.299 ms | 1.51x |
+
+The packet result is almost insensitive to the branch distribution because it
+computes both paths. Predictable scalar branching wins by about 2.5x; randomly
+mixed branching loses to this prototype. This illustrates an execution
+tradeoff, not a general recommendation to replace branches. The scalar kernel
+uses scalar branches; a branchless scalar comparison is not part of this run.
+All outputs match bit-for-bit. Raw samples are in
+[vectorization-branch-results](vectorization-branch-results/).
+
 ## Validation and reproduction
 
 Tests cover zero through 35 elements, every tail length, identity bit patterns,
@@ -104,6 +151,15 @@ overlaps in both directions, rejection without mutation, and interpreter/native
 agreement. Windows no-access guard pages catch out-of-bounds tail reads and
 writes. Both native emitters are exercised, with actual execution on AMD64.
 The packet suite also passes with register allocation disabled.
+
+`tests/test_packetbranches.nim` adds all six float comparisons, all combinations
+of special-value pairs, random float payloads, nested joins, early returns,
+boolean joins and logic, branches inside called helpers, parallel edges,
+unreachable blocks, and rejection of loops and memory accesses. It checks
+scalar versus packet execution in the interpreter and native AMD64, with and
+without inlining, and exercises both native emitters. It also passes with
+register allocation disabled. `tests/test_packetsource.nim` now includes a
+Nifty function whose lanes take different branches and return at different sites.
 
 From the project root, create a fresh output directory for each command:
 
@@ -124,18 +180,21 @@ nim c -d:release --nimcache:$run/cache --out:$run/run_packets.exe benchmarks/run
 The runner takes the shared benchmark lock separately for each short worker
 process and releases it between workers. Do not wrap it in another lock. It
 writes JSON samples, IR, and raw machine-code images to the supplied directory.
+Build `benchmarks/run_packetbranches.nim` the same way to run the branch
+experiment. That runner also takes and releases the shared lock per worker.
 
 ## Next stages
 
-1. Normalize and recognize real frontend array loops, preserving bounds,
-   work, and depth checks. Add dependence analysis and rejection diagnostics
-   for actual game loops. Measure those loops before enabling any defaults.
+1. Explore varying loop lengths and lane reconvergence. Acyclic branches now
+   work, but eager execution cannot implement loops where lanes exit at
+   different times. Add per-lane progress and active masks without requiring
+   the scalar loops to have identical trip counts.
 2. Add true float32x4 and integer vector types, full-width spills, constants,
    loads/stores, interpreter values, and native private vector-call conventions.
    Remove packed integer call overhead and add a cost model.
-3. Add lane predicates and reconvergence for varying branches, then varying
-   loop lengths. Mask effects and memory accesses before execution. Preserve
-   scalar fallback for unsupported operations and ordered dependencies.
+3. Mask effects and memory accesses before execution. Compare eager execution,
+   skipping blocks with no active lanes, and scalar handling of unsupported
+   operations. Explore the cost even when it is too high for mainline use.
 4. Extend function specialization to uniform/varying values and aggregate
    layouts. Support independently owned memory per lane and explicit
    serialization of observable effects.
@@ -144,3 +203,7 @@ writes JSON samples, IR, and raw machine-code images to the supplied directory.
    with one active lane for correctness, then two/four independent instances.
    Keep scalar execution as a first-class choice; arbitrary shared side effects
    cannot safely be treated as independent SIMD iterations.
+
+General frontend loop recognition, game-loop profitability, and integration
+with production bounds/work/depth checks come later, once the execution model
+has been explored. No mainline merge is implied by this roadmap.

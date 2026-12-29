@@ -1,6 +1,7 @@
 ## Experimental SPMD lowering. Each UInt64 ABI value carries two float32 lanes.
 ## Deliberately separate from the default optimizer until legality and cost
 ## modelling cover real frontend loops. No floating reassociation is performed.
+import std/algorithm
 import irs, irchecks
 
 proc `==`(a, b: ValueId): bool {.borrow.}
@@ -59,12 +60,14 @@ proc finish(f: var IrFunction, inputs: openArray[ValueId] = []) =
     arguments: f.arguments(inputs))
 
 proc packetizeFloatFunctions*(module: var IrModule, root: int): PacketResult =
-  ## Transactionally clone a pure, acyclic, straight-line float32 call graph.
-  ## Memory, recursion, exceptions and control flow are refused, never guessed.
+  ## Clone pure float32 call graphs with lane-wise acyclic control flow.
+  ## Both paths may execute; masks choose phi and return values independently.
+  ## Memory, recursion, exceptions and CFG cycles are refused, never guessed.
   verifyIr(module)
   result.entry = -1
   let original = module
   var state = newSeq[int](original.functions.len)
+  var schedules = newSeq[seq[int]](original.functions.len)
   var order: seq[int]
   var reason: string
   proc visit(index: int): bool =
@@ -80,8 +83,6 @@ proc packetizeFloatFunctions*(module: var IrModule, root: int): PacketResult =
       reason = f.name & ": " & message
       return false
     if f.failureMode != NoFailCall: reject("potential failure")
-    if f.blocks.len != 1 or f.blocks[0].terminator.kind != ReturnTerminator:
-      reject("requires straight-line control flow")
     if f.slots.len != 0: reject("local memory")
     if f.signature.returns != @[Float32Type]: reject("requires float32 return")
     if f.signature.parameters.len == 0 or f.signature.parameters[0] != AddressType:
@@ -90,15 +91,48 @@ proc packetizeFloatFunctions*(module: var IrModule, root: int): PacketResult =
       if f.signature.parameters[i] != Float32Type:
         reject("requires float32 arguments after context")
     state[index] = 1
-    for i in f.blocks[0].instructions.indices:
-      let item = f.instructions[i]
-      if item.volatile: reject("volatile operation")
-      if item.op notin {ConstantOp, AddOp, SubtractOp, MultiplyOp, DivideOp,
-          CallOp}: reject("unsupported operation " & $item.op)
-      if item.results.count != 1 or
-          f.values[item.results.first].valueType != Float32Type:
-        reject("requires float32 results")
-      if item.op == CallOp and not visit(int(item.target)): return false
+    for owner, data in f.blocks:
+      if data.terminator.kind notin {JumpTerminator, BranchTerminator,
+          ReturnTerminator}: reject("unsupported terminator")
+      if owner > 0:
+        for parameter in data.parameters.indices:
+          if f.values[parameter].valueType notin {Float32Type, BoolType}:
+            reject("requires float32 or boolean block parameters")
+      for i in data.instructions.indices:
+        let item = f.instructions[i]
+        if item.volatile: reject("volatile operation")
+        if item.results.count != 1: reject("requires one result")
+        let kind = f.values[item.results.first].valueType
+        case item.op
+        of ConstantOp, SelectOp:
+          if kind notin {Float32Type, BoolType}: reject("unsupported value type")
+        of CompareOp:
+          let input = f.values[int(f.operands[item.arguments.first])].valueType
+          if input notin {Float32Type, BoolType}: reject("unsupported comparison")
+        of AndOp, OrOp, XorOp, NotOp:
+          if kind != BoolType: reject("requires boolean logic")
+        of AddOp, SubtractOp, MultiplyOp, DivideOp, NegateOp, CallOp:
+          if kind != Float32Type: reject("requires float32 arithmetic")
+        else: reject("unsupported operation " & $item.op)
+        if item.op == CallOp and not visit(int(item.target)): return false
+    # Topological order is independent of physical block order. Visit all
+    # blocks to reject even unreachable cycles, but emit only reachable ones.
+    var colors = newSeq[int](f.blocks.len)
+    var schedule: seq[int]
+    proc walk(owner: int): bool =
+      if colors[owner] == 1: return false
+      if colors[owner] == 2: return true
+      colors[owner] = 1
+      for e in f.blocks[owner].terminator.edges.indices:
+        if not walk(int(f.edges[e].target)): return false
+      colors[owner] = 2
+      schedule.add(owner)
+      true
+    if not walk(0): reject("varying loops require a lane scheduler")
+    schedule.reverse()
+    schedules[index] = schedule
+    for owner in 0 ..< f.blocks.len:
+      if not walk(owner): reject("varying loops require a lane scheduler")
     state[index] = 2
     order.add(index)
     true
@@ -111,40 +145,120 @@ proc packetizeFloatFunctions*(module: var IrModule, root: int): PacketResult =
   for index in order:
     result.variants[index] = original.functions.len + generated.len
     let old = original.functions[index]
-    var f = IrFunction(name: old.name & "$packet2", directOnly: true,
+    var f = IrFunction(name: old.name & "$packet2." & $result.variants[index], directOnly: true,
       failureMode: NoFailCall, signature: IrSignature(returns: @[UInt64Type]))
     f.signature.parameters.add(AddressType)
     for i in 1 ..< old.signature.parameters.len:
       f.signature.parameters.add(UInt64Type)
     let parameters = f.newBlock(f.signature.parameters)
     var mapped = newSeq[ValueId](old.values.len)
+    var predicates = newSeq[array[2, ValueId]](old.values.len)
     for i, parameter in parameters:
       mapped[int(old.blocks[0].parameters.first) + i] =
         if i == 0: parameter
         else: f.emit(ConvertOp, [parameter], Float32x2Type)
-    for i in old.blocks[0].instructions.indices:
-      let item = old.instructions[i]
-      var inputs: seq[ValueId]
-      for a in item.arguments.indices: inputs.add(mapped[int(old.operands[a])])
-      var value: ValueId
-      case item.op
-      of ConstantOp:
-        let bits = item.bits and 0xffffffff'u64
-        value = f.emit(ConstantOp, [], Float32x2Type, bits or (bits shl 32))
-      of CallOp:
-        for i in 1 ..< inputs.len: inputs[i] = f.emit(ConvertOp, [inputs[i]])
-        value = f.emit(CallOp, inputs, target = int32(result.variants[item.target]))
-        value = f.emit(ConvertOp, [value], Float32x2Type)
-      else:
-        let operation = case item.op
-          of AddOp: VectorAddOp
-          of SubtractOp: VectorSubtractOp
-          of MultiplyOp: VectorMultiplyOp
-          else: VectorDivideOp
-        value = f.emit(operation, inputs, Float32x2Type)
-      mapped[item.results.first] = value
-    let returned = old.operands[old.blocks[0].terminator.arguments.first]
-    let bits = f.emit(ConvertOp, [mapped[int(returned)]])
+    var masks = newSeq[array[2, ValueId]](old.blocks.len)
+    var reached = newSeq[bool](old.blocks.len)
+    var returned = NoValue
+    if old.blocks.len > 1:
+      let yes = f.emit(ConstantOp, [], BoolType, bits = 1)
+      masks[0] = [yes, yes]
+    reached[0] = true
+    proc lane(value: int, index: int): ValueId =
+      if old.values[value].valueType == BoolType: predicates[value][index]
+      else: f.emit(ExtractOp, [mapped[value]], Float32Type, target = int32(index))
+    proc blend(mask: array[2, ValueId], yes, no: ValueId): ValueId =
+      var lanes: array[2, ValueId]
+      for i in 0 .. 1:
+        let
+          a = f.emit(ExtractOp, [yes], Float32Type, target = int32(i))
+          b = f.emit(ExtractOp, [no], Float32Type, target = int32(i))
+        lanes[i] = f.emit(SelectOp, [mask[i], a, b], Float32Type)
+      f.emit(PackOp, lanes, Float32x2Type)
+    for owner in schedules[index]:
+      let data = old.blocks[owner]
+      for i in data.instructions.indices:
+        let item = old.instructions[i]
+        let output = int(item.results.first)
+        var inputs: seq[ValueId]
+        var scalarInputs: seq[int]
+        for a in item.arguments.indices:
+          let input = int(old.operands[a])
+          inputs.add(mapped[input])
+          scalarInputs.add(input)
+        case item.op
+        of ConstantOp:
+          if old.values[output].valueType == BoolType:
+            let value = f.emit(ConstantOp, [], BoolType, item.bits)
+            predicates[output] = [value, value]
+          else:
+            let bits = item.bits and 0xffffffff'u64
+            mapped[output] = f.emit(ConstantOp, [], Float32x2Type, bits or (bits shl 32))
+        of CompareOp, AndOp, OrOp, XorOp, NotOp:
+          for i in 0 .. 1:
+            var values: seq[ValueId]
+            for input in scalarInputs: values.add(lane(input, i))
+            predicates[output][i] = f.emit(item.op, values, BoolType,
+              comparison = item.comparison)
+        of SelectOp:
+          let condition = predicates[scalarInputs[0]]
+          if old.values[output].valueType == BoolType:
+            for i in 0 .. 1:
+              predicates[output][i] = f.emit(SelectOp, [condition[i],
+                predicates[scalarInputs[1]][i], predicates[scalarInputs[2]][i]], BoolType)
+          else:
+            mapped[output] = blend(condition, inputs[1], inputs[2])
+        of NegateOp:
+          let
+            bits = f.emit(ConvertOp, [inputs[0]])
+            sign = f.emit(ConstantOp, [], bits = 0x8000000080000000'u64)
+            flipped = f.emit(XorOp, [bits, sign])
+          mapped[output] = f.emit(ConvertOp, [flipped], Float32x2Type)
+        of CallOp:
+          for i in 1 ..< inputs.len: inputs[i] = f.emit(ConvertOp, [inputs[i]])
+          let value = f.emit(CallOp, inputs, target = int32(result.variants[item.target]))
+          mapped[output] = f.emit(ConvertOp, [value], Float32x2Type)
+        else:
+          let operation = case item.op
+            of AddOp: VectorAddOp
+            of SubtractOp: VectorSubtractOp
+            of MultiplyOp: VectorMultiplyOp
+            else: VectorDivideOp
+          mapped[output] = f.emit(operation, inputs, Float32x2Type)
+      let ending = data.terminator
+      if ending.kind == ReturnTerminator:
+        let value = mapped[int(old.operands[ending.arguments.first])]
+        returned = if returned == NoValue: value
+          else: blend(masks[owner], value, returned)
+        continue
+      for edgeIndex in ending.edges.indices:
+        let position = edgeIndex - int(ending.edges.first)
+        let edge = old.edges[edgeIndex]
+        let target = int(edge.target)
+        var mask = masks[owner]
+        if ending.kind == BranchTerminator:
+          let condition = predicates[int(old.operands[ending.arguments.first])]
+          for i in 0 .. 1:
+            let enabled = if position == 0: condition[i]
+              else: f.emit(NotOp, [condition[i]], BoolType)
+            mask[i] = f.emit(AndOp, [mask[i], enabled], BoolType)
+        for column in 0 ..< int(edge.arguments.count):
+          let
+            input = int(old.operands[int(edge.arguments.first) + column])
+            output = int(old.blocks[target].parameters.first) + column
+          if old.values[output].valueType == BoolType:
+            for i in 0 .. 1:
+              predicates[output][i] = if not reached[target]: predicates[input][i]
+                else: f.emit(SelectOp,
+                  [mask[i], predicates[input][i], predicates[output][i]], BoolType)
+          else:
+            mapped[output] = if not reached[target]: mapped[input]
+              else: blend(mask, mapped[input], mapped[output])
+        for i in 0 .. 1:
+          masks[target][i] = if not reached[target]: mask[i]
+            else: f.emit(OrOp, [masks[target][i], mask[i]], BoolType)
+        reached[target] = true
+    let bits = f.emit(ConvertOp, [returned])
     f.finish([bits])
     generated.add(f)
   var candidate = original
