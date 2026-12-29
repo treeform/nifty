@@ -4,6 +4,11 @@ import ../src/nifty/[scripting, hotreload]
 import ../src/nifty/backend/memories
 
 const
+  # Only one checked definition changes. Native code also changes in its
+  # inlined caller, which must not reuse a stale machine-code cache entry.
+  NativeBodyEditMisses = when defined(niftyNoScriptInlining) or
+      defined(niftyNoScriptLocalOptimization): 1 else: 2
+
   MathSourceV1 = """
 const SCALE = 10
 
@@ -192,7 +197,7 @@ func unrelated(x: 0 .. 100): 0 .. 200 =
       when NativeSupported:
         if backend == AutoScript:
           check st.nativeCacheHits >= 3
-          check st.nativeCacheMisses == 1
+          check st.nativeCacheMisses == NativeBodyEditMisses
 
       # Hot-swap into live runtime: `runs` global must be preserved!
       let preserved = hot.syncRuntime(rt)
@@ -232,7 +237,8 @@ thread main() =
         check not edit.fullRecompile
         check edit.recompiledDefs == 1
         when NativeSupported:
-          if backend == AutoScript: check edit.nativeCacheMisses == 1
+          if backend == AutoScript:
+            check edit.nativeCacheMisses == NativeBodyEditMisses
         check runtime.canPreserveGlobals(hot.program)
         check hot.syncRuntime(runtime)
         discard runtime.run()

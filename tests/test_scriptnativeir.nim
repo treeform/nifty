@@ -74,4 +74,80 @@ block:
   var shared: Table[uint64, IrFunction]
   let cached = guardScriptModule(sameBody, guards, addr shared)
   doAssert cached.dumpModule() == guardScriptModule(sameBody, guards).dumpModule()
-echo "Native script guards preserve effects, memory/depth boundaries and cache identities"
+block:
+  # An inlined callee must still refuse entry at its original depth/memory
+  # boundary, leave the caller's earlier effects visible, and unwind counters.
+  var caller = IrFunction(name: "caller", failureMode: NoFailCall,
+    signature: function.signature)
+  for i in 0 ..< 4: caller.values.add(IrValue(valueType: AddressType))
+  for i in 4 ..< 8: caller.values.add(IrValue(valueType: Int64Type))
+  caller.operands = @[ValueId(2), ValueId(4), ValueId(0), ValueId(1),
+    ValueId(2), ValueId(3), ValueId(2), ValueId(5), ValueId(6),
+    ValueId(2), ValueId(7)]
+  caller.instructions = @[
+    IrInstruction(op: ConstantOp, bits: 5, results: Span(first: 4, count: 1)),
+    IrInstruction(op: StoreOp, alignment: 8, arguments: Span(count: 2)),
+    IrInstruction(op: CallOp, target: 0, arguments: Span(first: 2, count: 4)),
+    IrInstruction(op: LoadOp, alignment: 8, arguments: Span(first: 6, count: 1),
+      results: Span(first: 5, count: 1)),
+    IrInstruction(op: ConstantOp, bits: 1, results: Span(first: 6, count: 1)),
+    IrInstruction(op: AddOp, arguments: Span(first: 7, count: 2),
+      results: Span(first: 7, count: 1)),
+    IrInstruction(op: StoreOp, alignment: 8, arguments: Span(first: 9, count: 2))]
+  for item in caller.instructions.mitems: item.location = NoLocation
+  caller.blocks = @[IrBlock(parameters: Span(count: 4),
+    instructions: Span(count: int32(caller.instructions.len)),
+    terminator: IrTerminator(kind: ReturnTerminator, location: NoLocation))]
+  let chain = IrModule(pointerBytes: 8, functions: @[function, caller])
+  let originalChain = chain.dumpModule()
+  for guarded in [false, true]:
+    for optimized in [false, true]:
+      var codeIr = guardScriptModule(chain,
+        ScriptGuards(guarded: guarded, frameCharges: @[64'i64, 128]))
+      if optimized:
+        let stats = codeIr.optimizeScriptNative()
+        when not defined(niftyNoScriptInlining) and
+            not defined(niftyNoScriptLocalOptimization):
+          doAssert stats.callsInlined == 1
+      verifyIr(codeIr)
+      doAssert codeIr.functions.len == 2
+      doAssert chain.dumpModule() == originalChain
+      for target in NativeTarget:
+        let image = emitNative(codeIr, target)
+        when NativeSupported:
+          const local = when Arm64Supported: Arm64Target else: Amd64Target
+          if target == local:
+            var code = initCodeBuffer(image.bytes)
+            type Entry = proc(context, arguments, output, arena: pointer)
+              {.cdecl, raises: [].}
+            let entry = cast[Entry](cast[uint](code.entry()) + uint(image.offsets[1]))
+            for maxDepth in 0'i64 .. 2:
+              for available in [0'i64, 127, 128, 191, 192]:
+                var output, memory = 0'i64
+                memory = 17
+                var peak = memory
+                var context = ScriptNativeContext(maxDepth: maxDepth,
+                  memory: addr memory, peakMemory: addr peak,
+                  maxMemory: memory + available)
+                entry(addr context, nil, addr output, nil)
+                var expected, failure, expectedPeak: int64
+                expectedPeak = 17
+                if not guarded:
+                  expected = 43
+                elif maxDepth == 0:
+                  failure = 3
+                elif available < 128:
+                  failure = 4
+                else:
+                  expected = 5
+                  expectedPeak = 145
+                  if maxDepth == 1: failure = 3
+                  elif available < 192: failure = 4
+                  else:
+                    expected = 43
+                    expectedPeak = 209
+                doAssert output == expected and context.failure == failure
+                doAssert memory == 17 and peak == expectedPeak and context.depth == 0
+            code.release()
+
+echo "Native script guards preserve effects, memory/depth boundaries, inlining and caches"

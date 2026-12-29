@@ -1,6 +1,6 @@
 ## Inserts callback unwinding and memory/depth guards before emitting native code.
 import std/tables
-import backend/[common, context, irs, ircache, irorders]
+import backend/[common, context, irs, ircache, irorders, irinlines, iroptimizations]
 when not defined(release) or defined(niftyVerifyIrPasses):
   import backend/irchecks
 
@@ -24,6 +24,28 @@ type
     current: int32
     context, zero: ValueId
     stopped: BlockId
+
+proc optimizeScriptNative*(module: var IrModule): IrInlineStats =
+  ## Optimizes already-guarded code, preserving original logical frame charges.
+  when not defined(nimkeyNoScriptArgumentCache):
+    module.cachePrivateArgumentFields()
+  when not defined(niftyNoScriptLocalOptimization):
+    const cleanup = {PromoteIrSlots, SimplifyIrConversions,
+      FoldIrConstants, RemoveIrIdentities, SimplifyIrParameters,
+      ThreadIrJumps, MergeIrBlocks, ReuseIrExpressions, FoldIrAddresses,
+      ForwardIrStores, ReuseIrLoads, RemoveIrDeadValues}
+    module.optimizeIr(cleanup)
+    when not defined(niftyNoScriptInlining):
+      # Clone the guards with each small helper. Function indices remain stable,
+      # and the original call graph still supplies conservative stack bounds.
+      let config = IrInlineConfig(maxCalleeInstructions: 96,
+        maxCalleeBlocks: 16, maxCalleeSlots: 16,
+        maxFunctionInstructions: 4096, maxFunctionBlocks: 512,
+        maxFunctionSlots: 512, maxFunctionGrowth: 2,
+        maxModuleGrowth: 100000, maxCalls: 4096)
+      result = module.inlineIr(config)
+      if result.callsInlined > 0:
+        module.optimizeIr(cleanup)
 
 proc newBlock(builder: var Builder): BlockId =
   result = BlockId(builder.fn.blocks.len)

@@ -7,7 +7,7 @@ import common, diagnostics, lexer, loader, parser, checker, types, lowering, nat
 import backend/[irs, context, irinterpreters, memories]
 
 when NativeSupported:
-  import backend/[engine, ircache, iroptimizations]
+  import backend/[engine, ircache]
   import scriptnativeir, scriptnativechecks, threadstacks
   export ircache
 
@@ -705,15 +705,7 @@ when NativeSupported:
         guards.frameCharges.add(program.interpreter.frameCharge(i))
       var guarded = guardScriptModule(program.plan.module, guards,
         cache = guardCache)
-      when not defined(nimkeyNoScriptArgumentCache):
-        guarded.cachePrivateArgumentFields()
-      when not defined(niftyNoScriptLocalOptimization):
-        # Keep the original call graph and logical frame charges. Local cleanup
-        # runs after guards so their volatile state and failure edges survive.
-        guarded.optimizeIr({PromoteIrSlots, SimplifyIrConversions,
-          FoldIrConstants, RemoveIrIdentities, SimplifyIrParameters,
-          ThreadIrJumps, MergeIrBlocks, ReuseIrExpressions, FoldIrAddresses,
-          ForwardIrStores, ReuseIrLoads, RemoveIrDeadValues})
+      discard guarded.optimizeScriptNative()
       let image = emitNative(guarded, target, cache = codeCache)
       program.nativeStackBytes = scriptNativeStack(program.plan, image)
       if program.nativeStackBytes < 0: fail("invalid native script stack")
