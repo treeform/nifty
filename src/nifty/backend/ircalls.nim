@@ -30,24 +30,27 @@ proc argumentPlan(module: IrModule, function: IrFunction, wide: bool):
     parameter = int(function.blocks[0].parameters.first) + parameterIndex
   if storage <= 0:
     return
+  # Recursive layout discovery must borrow the module. Capturing it by value
+  # copies every routine into the closure for each argument plan.
+  let inputModule = unsafeAddr module
   var leaves: seq[Argument]
   proc fields(storage: int32, offset: int64): bool =
     ## Rejects references and dynamic payloads instead of changing ownership.
-    let layout = module.storageTypes[storage - 1]
+    let layout = inputModule[].storageTypes[storage - 1]
     if leaves.len > 32:
       return false
     case layout.kind
     of ScalarStorage:
-      if layout.scalar == AddressType and module.pointerBytes != 8:
+      if layout.scalar == AddressType and inputModule[].pointerBytes != 8:
         return false
       leaves.add((offset, layout.scalar))
     of PointerStorage:
-      if module.pointerBytes != 8:
+      if inputModule[].pointerBytes != 8:
         return false
       leaves.add((offset, AddressType))
     of StructStorage:
       for index in layout.fields.indices:
-        let field = module.fields[index]
+        let field = inputModule[].fields[index]
         if field.role == ReferenceField:
           return false
         if field.role != PaddingField and
@@ -58,7 +61,7 @@ proc argumentPlan(module: IrModule, function: IrFunction, wide: bool):
         return false
       for i in 0 ..< layout.length:
         if not fields(layout.element, offset + int64(i) *
-            module.storageTypes[layout.element - 1].byteCount):
+            inputModule[].storageTypes[layout.element - 1].byteCount):
           return false
     else:
       return false
