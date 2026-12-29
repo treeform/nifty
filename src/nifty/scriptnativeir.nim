@@ -30,6 +30,9 @@ proc optimizeScriptNative*(module: var IrModule): IrInlineStats =
   when not defined(nimkeyNoScriptArgumentCache):
     module.cachePrivateArgumentFields()
   when not defined(niftyNoScriptLocalOptimization):
+    const divisionCleanup: set[IrOptimization] =
+      when defined(niftyNoScriptDivisionReduction): {}
+      else: {ReduceIrDivisions}
     const cleanup = {PromoteIrSlots, SimplifyIrConversions,
       FoldIrConstants, RemoveIrIdentities, SimplifyIrParameters,
       ThreadIrJumps, MergeIrBlocks, ReuseIrExpressions, FoldIrAddresses,
@@ -44,8 +47,9 @@ proc optimizeScriptNative*(module: var IrModule): IrInlineStats =
         maxFunctionSlots: 512, maxFunctionGrowth: 2,
         maxModuleGrowth: 100000, maxCalls: 4096)
       result = module.inlineIr(config)
-      if result.callsInlined > 0:
-        module.optimizeIr(cleanup)
+    if result.callsInlined > 0 or divisionCleanup != {}:
+      # Expanding arithmetic must not consume the helper inlining budget.
+      module.optimizeIr(cleanup + divisionCleanup)
 
 proc newBlock(builder: var Builder): BlockId =
   result = BlockId(builder.fn.blocks.len)
