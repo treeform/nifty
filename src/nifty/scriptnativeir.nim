@@ -70,6 +70,32 @@ proc optimizeScriptNative*(module: var IrModule): IrInlineStats =
             result.budgetRejected += small.budgetRejected
             if small.callsInlined > 0:
               module.optimizeIr(cleanup + divisionCleanup)
+    when not defined(niftyNoScriptInlining) and
+        not defined(niftyNoScriptLeafInlining):
+      # Earlier inlining and cleanup can turn larger routines into tiny leaves.
+      # Revisit these without expanding another layer of calls or stack slots.
+      var leaves = newSeq[bool](module.functions.len)
+      for i, fn in module.functions:
+        if fn.blocks.len != 1 or fn.slots.len != 0 or
+            fn.blocks[0].instructions.count > 12:
+          continue
+        leaves[i] = true
+        for index in fn.blocks[0].instructions.indices:
+          if fn.instructions[index].op in {CallOp, HostCallOp, IndirectCallOp}:
+            leaves[i] = false
+      let small = module.inlineIr(IrInlineConfig(
+        maxCalleeInstructions: 12, maxCalleeBlocks: 1, maxCalleeSlots: 0,
+        maxFunctionInstructions: 4096, maxFunctionBlocks: 512,
+        maxFunctionSlots: 512, maxFunctionGrowth: 2,
+        maxModuleGrowth: 32768, maxCalls: 4096, onlyCallees: leaves))
+      result.callsInlined += small.callsInlined
+      result.instructionsAdded += small.instructionsAdded
+      result.blocksAdded += small.blocksAdded
+      result.slotsAdded += small.slotsAdded
+      result.candidatesRejected += small.candidatesRejected
+      result.budgetRejected += small.budgetRejected
+      if small.callsInlined > 0:
+        module.optimizeIr(cleanup)
 
 proc newBlock(builder: var Builder): BlockId =
   result = BlockId(builder.fn.blocks.len)
