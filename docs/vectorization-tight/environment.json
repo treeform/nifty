@@ -1,0 +1,68 @@
+{
+    "date":  "2026-12-29",
+    "cpu":  "AMD Ryzen 9 5900X 12-Core Processor",
+    "os":  "Windows AMD64",
+    "cc":  "GCC 11.1.0",
+    "parentCommit":  "03ab0a8",
+    "runner":  "tmp/runway-build.d7acf941b3db466ca8816d3dd4eef0e5/run_tight.exe",
+    "outputs":  {
+                    "comparison-sse2-64":  "tmp/runway-build.62f88b7c3e2f428fa51056f906aeef4e",
+                    "comparison-avx2-64":  "tmp/runway-build.a2aebd92f40f4a768a5eaac0f7988b5b",
+                    "comparison-sse2-128":  "tmp/runway-build.16317eaa517341ba8445eb23d0e19c4e",
+                    "comparison-avx2-128":  "tmp/runway-build.5592f1fdad01460bb08f67a59630ad7f",
+                    "comparison-sse2-9":  "tmp/runway-build.31c2a7a9735d40f185f5db3317491464",
+                    "comparison-avx2-9":  "tmp/runway-build.7c73ef9468b14520ab3ddc31b9ae5d04",
+                    "repeat-sse2-64":  "tmp/runway-build.89672b4f57324e7f8bf755c4c3ff6383",
+                    "repeat-avx2-64":  "tmp/runway-build.33c903b6b12c4603a420bc24e1d1d42b"
+                },
+    "framesPerSample":  8,
+    "warmupRounds":  1,
+    "modes":  5,
+    "order":  "rotated within one process",
+    "sharedLock":  "C:/p/benchmark",
+    "flags":  [
+                  "-std=c11",
+                  "-O2",
+                  "-ffp-contract=off",
+                  "-fno-strict-aliasing",
+                  "-mno-fma"
+              ],
+    "sseFlags":  [
+                     "-msse2",
+                     "-mno-avx"
+                 ],
+    "avxFlags":  [
+                     "-mavx2"
+                 ],
+    "finalGeneratedCMatchesEarlierRuns":  true,
+    "validation":  {
+                       "selects":  "tmp/runway-build.0c67bec447e444109772d6d836bea90c",
+                       "predicatesSse":  "tmp/runway-build.8dadd5d46f1f4ae0b1112491e4a5666d",
+                       "denseAvx":  "tmp/runway-build.790da023de804375a25bd131ab355f76",
+                       "denseSse":  "tmp/runway-build.5e3dff53344f42a4accd3f1af71aa15f",
+                       "predicatesAvx":  "tmp/runway-build.d2b9c77a9e354e5bb563a89794bc3ff2",
+                       "sourceFormat":  "tmp/runway-build.3053da2c0dde42c6bce662a52dbe57f5"
+                   },
+    "sourceSha256":  {
+                         "src/nifty/backend/irsimdc.nim":  "14142edb4c0523d68fdacc820c7e15716ac2e586693bd23ed68b576e39289242",
+                         "src/nifty/backend/irselects.nim":  "64e5e6775f0402780001a222657c619d839ecdaa7421a515c7c76389f1439b0e",
+                         "benchmarks/ray_light_kernel.nifty":  "b088d9392b57136fd63dadb10d3d41c4cfebd03cab4cd548656f2cf8d1a1a611",
+                         "benchmarks/ray_tight_harness.c":  "443fc3f5378e6fae5c4c0e7e5378ab07de4f45a4c1fe2864e575de5da9f1b3fd",
+                         "benchmarks/run_ray_tight.nim":  "24c36de4aafb397e6d9e6c45920334222ca3b2613c05b9e3952766ccd7803824",
+                         "benchmarks/raytracer_float32.nifty":  "7c79a6ef06399b57b1851e05e09547d7546d2b8b241a3d5a90e9099d8650ef7d"
+                     },
+    "assembly":  {
+                     "sse2":  {
+                                  "path":  "tmp/runway-build.62f88b7c3e2f428fa51056f906aeef4e/direct.asm",
+                                  "packedMultiply":  27,
+                                  "packedSquareRoot":  3,
+                                  "ymmInstructions":  0
+                              },
+                     "avx2":  {
+                                  "path":  "tmp/runway-build.a2aebd92f40f4a768a5eaac0f7988b5b/direct.asm",
+                                  "packedMultiply":  27,
+                                  "packedSquareRoot":  3,
+                                  "ymmInstructions":  212
+                              }
+                 }
+}

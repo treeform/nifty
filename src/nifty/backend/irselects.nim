@@ -46,13 +46,35 @@ proc selectValues*(function: var IrFunction): seq[ValueId] =
       var
         left = yes
         right = no
-        arms: seq[int]
+        arms: seq[tuple[owner: int, edge: IrEdge]]
         allowed = int32(yes.target) == int32(no.target)
       if not allowed:
         let
           a = old.blocks[int32(yes.target)]
           b = old.blocks[int32(no.target)]
-        if incoming[int32(yes.target)] == 1 and
+        # A triangle has one direct edge to the join and one short arm. It
+        # needs the same speculation checks as a two-arm diamond.
+        if int32(yes.target) notin [0'i32, int32(owner)] and
+            int32(no.target) notin [0'i32, int32(owner)]:
+          if incoming[int32(yes.target)] == 1 and
+              a.terminator.kind == JumpTerminator and
+              int32(old.edges[a.terminator.edges.first].target) == int32(no.target) and
+              a.instructions.count <= 6:
+            left = old.edges[a.terminator.edges.first]
+            arms = @[(int(int32(yes.target)), yes)]
+            allowed = true
+          elif incoming[int32(no.target)] == 1 and
+              b.terminator.kind == JumpTerminator and
+              int32(old.edges[b.terminator.edges.first].target) == int32(yes.target) and
+              b.instructions.count <= 6:
+            right = old.edges[b.terminator.edges.first]
+            arms = @[(int(int32(no.target)), no)]
+            allowed = true
+          for arm in arms:
+            for index in old.blocks[arm.owner].instructions.indices:
+              if not old.speculatable(old.instructions[index]): allowed = false
+          if not allowed: arms.setLen(0)
+        if not allowed and incoming[int32(yes.target)] == 1 and
           incoming[int32(no.target)] == 1 and
           int32(yes.target) != 0 and int32(no.target) != 0 and
           int32(yes.target) != owner and int32(no.target) != owner and
@@ -67,15 +89,15 @@ proc selectValues*(function: var IrFunction): seq[ValueId] =
                 if not old.speculatable(old.instructions[index]):
                   allowed = false
             if allowed:
-              arms = @[int(int32(yes.target)), int(int32(no.target))]
+              arms = @[(int(int32(yes.target)), yes), (int(int32(no.target)), no)]
       if allowed and left.arguments.count <= 8:
-        for side, arm in arms:
+        for arm in arms:
           let
-            parameters = old.blocks[arm].parameters
-            edge = if side == 0: yes else: no
+            parameters = old.blocks[arm.owner].parameters
+            edge = arm.edge
           for i in 0 ..< parameters.count:
             result[parameters.first + i] = old.operands[edge.arguments.first + i]
-          for index in old.blocks[arm].instructions.indices:
+          for index in old.blocks[arm.owner].instructions.indices:
             instructions.add(old.instructions[index])
         var choices: seq[ValueId]
         for index in 0 ..< left.arguments.count:

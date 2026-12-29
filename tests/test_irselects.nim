@@ -184,6 +184,23 @@ proc guardedFloating(op: IrOpcode): IrFunction =
   let joined = result.newBlock([kind])[0]
   result.finish(joined)
 
+proc triangle(reverse, unsafe: bool): IrFunction =
+  ## One edge bypasses the arm, including parameter forwarding on the arm.
+  result = function("triangle" & $reverse & $unsafe)
+  let
+    condition = result.instruction(LoadOp, [ValueId(1)], BoolType)
+    yes = result.instruction(LoadOp, [ValueId(1)], Float64Type, offset = 8)
+    no = result.instruction(LoadOp, [ValueId(1)], Float64Type, offset = 16)
+  if reverse: result.branch(condition, 2, 1, [no], [yes])
+  else: result.branch(condition, 1, 2, [yes], [no])
+  let input = result.newBlock([Float64Type])[0]
+  let value = if unsafe:
+    result.instruction(MultiplyOp, [input, input], Float64Type)
+  else: result.instruction(NegateOp, [input], Float64Type)
+  result.jump(2, [value])
+  let joined = result.newBlock([Float64Type])[0]
+  result.finish(joined)
+
 proc execute(module: IrModule, optimized: bool) =
   ## Emits both targets and executes exact payload and speculation checks.
   verifyIr(module)
@@ -248,6 +265,19 @@ proc execute(module: IrModule, optimized: bool) =
             doAssert (observed and InvalidException) != 0
           else:
             doAssert (observed and OverflowException) != 0
+        for index in 13 .. 14:
+          for flag in [0'u64, 1'u64]:
+            for bits in [0'u64, 0x8000000000000000'u64, 0x7ff0000000001234'u64]:
+              let active = (flag == 1) == (index == 13)
+              doAssert clearExceptions(AllExceptions) == 0
+              doAssert run(index, flag, bits, cast[uint64](7.0)) ==
+                (if active: bits xor (1'u64 shl 63) else: cast[uint64](7.0))
+              doAssert testExceptions(AllExceptions) == 0
+        for index in 15 .. 16:
+          let inactive = if index == 15: 0'u64 else: 1'u64
+          doAssert clearExceptions(AllExceptions) == 0
+          doAssert run(index, inactive, 0x7fefffffffffffff'u64, cast[uint64](7.0)) == cast[uint64](7.0)
+          doAssert testExceptions(AllExceptions) == 0
         doAssert clearExceptions(AllExceptions) == 0
         buffer.release()
   if optimized:
@@ -256,13 +286,19 @@ proc execute(module: IrModule, optimized: bool) =
       doAssert module.functions[index].selected() > 0
     for index in 5 .. 12:
       doAssert module.functions[index].selected() == 0
+    for index in 13 .. 14:
+      doAssert module.functions[index].selected() > 0
+    for index in 15 .. 16:
+      doAssert module.functions[index].selected() == 0
 
 var module = IrModule(pointerBytes: 8, functions: @[
   integer, payloads(Float32Type, false), payloads(Float32Type, true),
   payloads(Float64Type, false), payloads(Float64Type, true),
   guarded(HostCallOp), guarded(LoadOp), guarded(DivideOp), guarded(ConvertOp),
   guardedFloating(CompareOp), guardedFloating(AddOp),
-  guardedFloating(SubtractOp), guardedFloating(MultiplyOp)],
+  guardedFloating(SubtractOp), guardedFloating(MultiplyOp),
+  triangle(false, false), triangle(true, false),
+  triangle(false, true), triangle(true, true)],
   hosts: @[IrHost(name: "observe", failureMode: NoFailCall,
     signature: IrSignature(parameters: @[Int64Type], returns: @[Int64Type]))])
 module.execute(false)

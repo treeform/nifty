@@ -2,7 +2,7 @@
 ## call graph. The reference path prioritizes coverage; opt-in passes reduce
 ## predicate, constant and lane-loop overhead without changing arithmetic order.
 ## Callers must supply independent mutable state for each lane.
-import std/[sets, strutils]
+import std/[sets, strutils, tables]
 import irs, irchecks
 
 type
@@ -266,6 +266,9 @@ proc typedDenseFunction(module: IrModule, index: int, target: SimdCTarget): stri
     "if(initial!=SIMD_FULL_MASK || state->failed) { masked_" & $index &
     "(state,initial,args,out); return; }\n"
   var scalar = newSeq[seq[string]](f.values.len)
+  var origins = newSeq[tuple[slot: int, offset: int64]](f.values.len)
+  for origin in origins.mitems: origin.slot = -1
+  var privateMasks = initTable[tuple[slot: int, offset: int64], string]()
   for i in 0 ..< scalar.len: scalar[i] = newSeq[string](lanes)
   proc v(i: int): string = "f" & $i
   proc kind(i: int): IrType = f.values[i].valueType
@@ -274,23 +277,33 @@ proc typedDenseFunction(module: IrModule, index: int, target: SimdCTarget): stri
   for j in 0 ..< f.signature.parameters.len:
     let i = int(f.blocks[0].parameters.first) + j
     if kind(i) == Float32Type: line("FVec " & v(i) & "=args[" & $j & "].f;")
-    elif kind(i) == Float64Type: return ""
+    elif kind(i) in {Float64Type, BoolType}: return ""
     else:
       for lane in 0 ..< lanes: scalar[i][lane] = "args[" & $j & "].u[" & $lane & "]"
   for ii in f.blocks[0].instructions.indices:
     let ins = f.instructions[ii]
+    if ins.volatile: return ""
     let d = int(ins.results.first)
     let k = if ins.results.count > 0: kind(d) else: UInt64Type
     let a = if ins.arguments.count > 0: arg(ins.arguments, 0) else: 0
     let b = if ins.arguments.count > 1: arg(ins.arguments, 1) else: 0
     var expression: string
     case ins.op
+    of SlotAddressOp:
+      origins[d] = (int(ins.target), 0'i64)
     of ConstantOp:
       if k == Float32Type: expression = "V(set1_ps)(as_float(" & $uint32(ins.bits) & "u))"
+      elif k == BoolType:
+        expression = "lane_mask(" & (if (ins.bits and 1) == 0: "0" else: "SIMD_FULL_MASK") & ")"
       elif k == Float64Type: return ""
       else:
         for lane in 0 ..< lanes: scalar[d][lane] = encode($ins.bits & "ULL", k)
     of FieldAddressOp, OffsetAddressOp:
+      if origins[a].slot >= 0:
+        if ins.op != FieldAddressOp: return ""
+        origins[d] = (origins[a].slot,
+          origins[a].offset + ins.offset + int64(module.fields[ins.target].offset))
+        continue
       let offset = cast[uint64](ins.offset + (if ins.op == FieldAddressOp:
         int64(module.fields[ins.target].offset) else: 0'i64))
       for lane in 0 ..< lanes:
@@ -299,14 +312,24 @@ proc typedDenseFunction(module: IrModule, index: int, target: SimdCTarget): stri
     of ConvertOp:
       if ins.conversion == BitcastConversion and kind(a) == AddressType and k == AddressType:
         scalar[d] = scalar[a]
-      elif ins.conversion == IntegerFloatConversion and k == Float32Type:
+        origins[d] = origins[a]
+      elif ins.conversion == IntegerFloatConversion and k == Float32Type and
+          kind(a) != BoolType and origins[a].slot < 0:
         var values: seq[string]
         for lane in countdown(lanes - 1, 0):
           values.add("(float)(" & ctype(kind(a)) & ")" & scalar[a][lane])
         expression = "V(set_ps)(" & values.join(",") & ")"
       else: return ""
     of LoadOp:
-      if k == Float64Type: return ""
+      if origins[a].slot >= 0:
+        let region = (origins[a].slot, origins[a].offset + ins.offset)
+        if k != BoolType or region[1] < 0 or region[1] >= f.slots[region[0]].byteCount: return ""
+        # Private slots start zeroed. Bool stores normalize to one bit, and
+        # their nonescaping loads can retain a vector predicate directly.
+        expression = privateMasks.getOrDefault(region, "lane_mask(0)")
+        line("FVec " & v(d) & "=" & expression & ";")
+        continue
+      if k in {Float64Type, BoolType}: return ""
       var loads = newSeq[string](lanes)
       for lane in 0 ..< lanes:
         loads[lane] = "load_bits(" & scalar[a][lane] & "+" &
@@ -320,6 +343,11 @@ proc typedDenseFunction(module: IrModule, index: int, target: SimdCTarget): stri
           scalar[d][lane] = "i" & $d & "_" & $lane
           line("uint64_t " & scalar[d][lane] & "=" & encode(loads[lane], k) & ";")
     of StoreOp:
+      if origins[a].slot >= 0:
+        let region = (origins[a].slot, origins[a].offset + ins.offset)
+        if kind(b) != BoolType or region[1] < 0 or region[1] >= f.slots[region[0]].byteCount: return ""
+        privateMasks[region] = v(b)
+        continue
       if kind(b) != Float32Type: return ""
       let temp = "store" & $ii
       line("uint32_t " & temp & "[SIMD_LANES]; vec_store_bits((IVec*)" & temp &
@@ -341,6 +369,19 @@ proc typedDenseFunction(module: IrModule, index: int, target: SimdCTarget): stri
     of SqrtOp:
       if k != Float32Type: return ""
       expression = "V(sqrt_ps)(" & v(a) & ")"
+    of CompareOp:
+      if kind(a) != Float32Type or kind(b) != Float32Type: return ""
+      expression = "compare_float(" & v(a) & "," & v(b) & "," & $ord(ins.comparison) & ")"
+    of AndOp, OrOp, XorOp:
+      if k != BoolType: return ""
+      let op = if ins.op == AndOp: "and" elif ins.op == OrOp: "or" else: "xor"
+      expression = "V(" & op & "_ps)(" & v(a) & "," & v(b) & ")"
+    of NotOp:
+      if k != BoolType: return ""
+      expression = "V(xor_ps)(" & v(a) & ",lane_mask(SIMD_FULL_MASK))"
+    of SelectOp:
+      if k notin {Float32Type, BoolType} or kind(a) != BoolType: return ""
+      expression = "blend(" & v(arg(ins.arguments, 2)) & "," & v(b) & "," & v(a) & ")"
     of HostCallOp:
       let host = module.hosts[ins.target]
       if host.name != "sqrtf" or host.signature.parameters != @[Float32Type] or

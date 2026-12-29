@@ -1,0 +1,68 @@
+# Included after the ordinary float32 scene definitions.
+# A condensed light kernel: ordered shadow distances, with safe operands for
+# square roots/division on inactive alternatives. Scalar code retains powf and
+# the original light/color accumulation order.
+object LightTerms =
+  illumination: float32
+  specular: float32
+  shadow: float32
+
+func choose(condition: bool, yes, no: float32): float32 =
+  var selected: float32
+  if condition:
+    selected = yes
+  else:
+    selected = no
+  return selected
+
+proc sphereDistance(pos, direction, sphere: Vec3, radius2: float32): float32 =
+  let eo = subtract(sphere, pos)
+  let projection = dot(eo, direction)
+  let discriminant = radius2 - (dot(eo, eo) - projection * projection)
+  let forward = projection >= 0.0
+  let intersects = discriminant >= 0.0
+  let valid = forward and intersects
+  let safe = choose(valid, discriminant, 0.0)
+  let candidate = projection - sqrtf(safe)
+  return choose(valid, candidate, 0.0)
+
+proc lightKernel(pos, normal, reflectNorm, light: Vec3): LightTerms =
+  let delta = subtract(light, pos)
+  let length = magnitude(delta)
+  let direction = vector(delta.x / length, delta.y / length, delta.z / length)
+  let planeNormal = vector(0.0, 1.0, 0.0)
+  let denominator = dot(planeNormal, direction)
+  let safeDenominator = choose(denominator < 0.0, -denominator, 1.0)
+  let planeDistance = (dot(planeNormal, pos) + 0.0) / safeDenominator
+  let facing = denominator < 0.0
+  let near = planeDistance < 1000000.0
+  var closest = choose(facing and near, planeDistance, 1000000.0)
+  let first = sphereDistance(pos, direction, vector(0.0, 1.0, -0.25), 1.0)
+  let firstHit = first != 0.0
+  let firstNear = first < closest
+  closest = choose(firstHit and firstNear, first, closest)
+  let second = sphereDistance(pos, direction, vector(-1.0, 0.5, 1.5), 0.25)
+  let secondHit = second != 0.0
+  let secondNear = second < closest
+  closest = choose(secondHit and secondNear, second, closest)
+  var result: LightTerms
+  result.illumination = dot(direction, normal)
+  result.specular = dot(direction, reflectNorm)
+  let hit = closest < 1000000.0
+  let blocks = closest <= length
+  result.shadow = choose(hit and blocks, 1.0, 0.0)
+  return result
+
+proc originalLightTerms(pos, normal, reflectNorm, light: Vec3): LightTerms =
+  let delta = subtract(light, pos)
+  let direction = normalize(delta)
+  let length = magnitude(delta)
+  var ray: Ray
+  ray.start = pos
+  ray.dir = direction
+  let hit = intersections(ray)
+  var result: LightTerms
+  result.illumination = dot(direction, normal)
+  result.specular = dot(direction, reflectNorm)
+  result.shadow = choose(hit.thing != -1 and hit.dist <= length, 1.0, 0.0)
+  return result

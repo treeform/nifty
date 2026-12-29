@@ -1,5 +1,10 @@
 # Nifty Vectorization experiment
 
+The [tight-loop follow-up](../benchmarks/SIMD_TIGHT_LOOPS.md) keeps the native
+renderer scalar and vectorizes only four-light geometry/shadow work. It now
+measures about 10% higher complete-frame throughput with SSE2 and 5% with AVX2,
+with exact pixels. The four useful lights favor the smaller width.
+
 The [code-generation follow-up](../benchmarks/SIMD_CODEGEN.md) roughly doubles
 general AVX2 pixel throughput through packed predicates, constants, square
 roots and grouped lane operations. The selected path still trails ordinary

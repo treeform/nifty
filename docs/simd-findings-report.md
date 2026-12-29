@@ -1,6 +1,12 @@
-**SIMD is useful in Nifty when a region contains enough independent arithmetic to pay for packing, control flow, memory handling and scalar fallback. We have measured real wins, but we have not established an overall ray-tracer speedup.**
+**SIMD is useful in Nifty when a region contains enough independent arithmetic to pay for packing, control flow, memory handling and scalar fallback. The tight-loop follow-up now establishes an overall ray-tracer improvement for this scene.**
 
-The latest [code-generation study](../benchmarks/SIMD_CODEGEN.md) roughly doubles
+The latest [tight-loop study](../benchmarks/SIMD_TIGHT_LOOPS.md) keeps the native
+renderer scalar and vectorizes only four-light geometry and shadows. It measures
+about 10% higher whole-frame throughput with SSE2 and 5% with AVX2, with exact
+pixels. This supersedes the earlier overall-speedup limitation in the historical
+findings below; automatic region selection remains unimplemented.
+
+The earlier [code-generation study](../benchmarks/SIMD_CODEGEN.md) roughly doubles
 general AVX2 pixel throughput without changing pixels, while still falling
 short of ordinary native scalar speed.
 
