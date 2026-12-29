@@ -1,0 +1,56 @@
+{
+  "date": "2026-12-29",
+  "cpu": "AMD Ryzen 9 5900X, 12 cores / 24 logical processors",
+  "os": "Windows AMD64",
+  "cc": "GCC 11.1.0",
+  "commonFlags": [
+    "-std=c11",
+    "-O2",
+    "-fno-strict-aliasing",
+    "-ffp-contract=off",
+    "-mno-fma"
+  ],
+  "sse2Flags": [
+    "-msse2",
+    "-mno-avx"
+  ],
+  "avx2Flags": [
+    "-mavx2"
+  ],
+  "outputs": {
+    "initialAblation": "tmp/runway-build.bb96d57f7da346778ae14534c3a3b41d",
+    "groupedAblation": "tmp/runway-build.2413b70311dd4e3dbb464cc4353799f9",
+    "selected64": "tmp/runway-build.b00b9d4661e143f7948f9679e735b4dd",
+    "selected9": "tmp/runway-build.59e9bdbf7ca24a16bdbe9da10174bc8a",
+    "selectedRegionCommonSet": "tmp/runway-build.5ba2f5ef106747189add72054daef07e",
+    "assembly": "tmp/runway-build.3095bf61fe21484894d28e1f0fa83ca5"
+  },
+  "validation": {
+    "avx2SelectedGeneral": "tmp/runway-build.b7465e6b124a413a8dd9ecb7b64218a7",
+    "avx2SelectedDenseProfile": "tmp/runway-build.e4d4faba0dcf4dc1b99a9160b8a8606f",
+    "avx2SelectedPredicates": "tmp/runway-build.55149f1fa9f246c0911f38c1e9f43c09",
+    "sse2SelectedGeneral": "tmp/runway-build.913688f460d44761bb0840127a135eda",
+    "sse2SelectedDenseProfile": "tmp/runway-build.ad0e0de231af4139ba8c4fb5eb09bcc1",
+    "sse2SelectedPredicates": "tmp/runway-build.30a6d468b5a847609cfce41b978185fc",
+    "sse2AllGeneral": "tmp/runway-build.bc224d94319f4cbcaf17bbb257557fdb",
+    "sse2AllDenseProfile": "tmp/runway-build.d801c3c4877b4d5985d61f14097ed58e",
+    "sse2AllPredicates": "tmp/runway-build.9500b925834645aa8cc12d55b94776d1",
+    "avx2AllGeneral": "tmp/runway-build.0ea36df4348b4dea9aa95f0144e91890",
+    "avx2AllDenseProfile": "tmp/runway-build.e712e19a312e498e94b4c7c9cee6db62",
+    "avx2AllPredicates": "tmp/runway-build.af72eae5e63042148c848e3803cb042c",
+    "avx2RawConstantDenseProfile": "tmp/runway-build.29d7780a8b7f4c97b285797eccdde3bd",
+    "avx2RawConstantPredicates": "tmp/runway-build.ed9ec9401d61427db962372b4594a9da",
+    "sse2RawConstantDenseProfile": "tmp/runway-build.91170824f3a94f57be6ba87d2b39e885",
+    "sse2RawConstantPredicates": "tmp/runway-build.b4e3302fa7174976831102d5e09f1abe"
+  },
+  "selectedAvx2CMatchesAblationWinner": true,
+  "sourceSha256": {
+    "src\\nifty\\backend\\irsimdc.nim": "02cde2a1633da202e18e7d7e6fff199f8c36c31e6d8696a67b932df3752596b1",
+    "benchmarks\\run_ray_simd.nim": "b1eb24733c8100365de0ce7897dd050f62803adf0f4070d4392f339f8117c1b6",
+    "benchmarks\\run_simd_codegen.nim": "66cd7d79ab3619dfd1fab8c038775d1e3432847a39f9caaaea8de22806feee6d",
+    "benchmarks\\run_simd_regions.nim": "a0094d2efec94b4b965a44bfa28f5697b7fa5d5dffd0b8dcaaebadb912832452",
+    "src/nifty/backend/irsimdc.nim": "abe68b93a0133486559a929af6755d000f21e04721194d0f04f9c61f466dbe9a"
+  },
+  "benchmarkEmitterSha256": "02cde2a1633da202e18e7d7e6fff199f8c36c31e6d8696a67b932df3752596b1",
+  "postBenchmarkCorrection": "Normalize unused high bits of raw narrow IR constants before literal substitution. Source-lowered ray constants were already normalized; the emitted ray C is unaffected."
+}

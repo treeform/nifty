@@ -1,5 +1,9 @@
 # SSE2 four lanes and AVX2 eight lanes
 
+The later [code-generation experiment](SIMD_CODEGEN.md) reduces general SIMD
+execution overhead and roughly doubles AVX2 pixel throughput. This document
+preserves the original width comparison.
+
 The experimental IR-to-C backend now supports both widths. The complete
 float32 pixel computation runs correctly with eight pixels in flight, including
 its helper calls, branches, reflection loops and local arrays. AVX2 improves

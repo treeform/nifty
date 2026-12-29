@@ -1,9 +1,14 @@
 # Nifty Vectorization experiment
 
+The [code-generation follow-up](../benchmarks/SIMD_CODEGEN.md) roughly doubles
+general AVX2 pixel throughput through packed predicates, constants, square
+roots and grouped lane operations. The selected path still trails ordinary
+native scalar code. Both SSE2 and AVX2 retain exact pixels and masked tails.
+
 The [SSE2/AVX2 follow-up](../benchmarks/RAY_AVX2.md) adds real eight-float32-lane
 execution alongside the four-lane backend. Both render exact images. AVX2
 improves selected primary-ray and normalization kernels, while the complete
-pixel backend remains slower than ordinary native code and SSE2.
+pixel backend in that earlier experiment was slower than native code and SSE2.
 
 The [full findings report](simd-findings-report.md) explains the lane model,
 measured wins and losses, branch behavior, and the limits of the current results.

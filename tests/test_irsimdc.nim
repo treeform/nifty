@@ -8,6 +8,8 @@ let output = if paramCount() > 0: paramStr(1) else: ""
 doAssert output.len > 0, "pass a fresh project tmp directory"
 let target = if paramCount() > 2: parseSimdCTarget(paramStr(3)) else: Sse2Simd
 let lanes = target.laneCount
+let optimizations = if paramCount() > 3 and paramStr(4) == "all": AllSimdCOptimizations
+  elif paramCount() > 3 and paramStr(4) == "fast": target.fastSimdCOptions else: {}
 let source = """
 var state: float32 = 0.0
 proc inner(x: float32, n: 0 .. 8): float32 =
@@ -56,7 +58,7 @@ for field in argsLayout.fields.indices:
   if m.fields[field].name == "n": nf = m.fields[field]
 doAssert xf.name == "x" and nf.name == "n"
 var interpreter = prepareInterpreter(m)
-var generated = m.emitSimdC([root], target=target)
+var generated = m.emitSimdC([root], target=target, optimizations=optimizations)
 generated.add("static __attribute__((noinline)) int packet_main(int argc, char **argv) {\n")
 for group in 0 ..< 20:
   var expected = newSeq[uint32](lanes)

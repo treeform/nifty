@@ -1,5 +1,9 @@
 **SIMD is useful in Nifty when a region contains enough independent arithmetic to pay for packing, control flow, memory handling and scalar fallback. We have measured real wins, but we have not established an overall ray-tracer speedup.**
 
+The latest [code-generation study](../benchmarks/SIMD_CODEGEN.md) roughly doubles
+general AVX2 pixel throughput without changing pixels, while still falling
+short of ordinary native scalar speed.
+
 The later [SSE2/AVX2 report](../benchmarks/RAY_AVX2.md) adds eight-lane execution
 and new measurements: about 2.2x for selected primary-ray batches, but no full
 pixel-backend improvement over SSE2. The report below preserves the earlier

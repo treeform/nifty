@@ -1,5 +1,9 @@
 # Finding profitable SIMD regions
 
+The [code-generation follow-up](SIMD_CODEGEN.md) adds a `fast` mode to the region
+runner and measures reduced masked-execution overhead. Pass `reference` to
+retain the earlier emitter.
+
 The [AVX2 follow-up](RAY_AVX2.md) extends these tools to eight lanes and records
 fresh four- and eight-lane measurements. Results below are the earlier SSE study.
 

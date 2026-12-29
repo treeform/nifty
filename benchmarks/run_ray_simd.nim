@@ -13,7 +13,7 @@ proc checkedCommand(command: seq[string]): string =
   r.stdout
 
 proc buildSimdRay*(output, cc: string, size: int, profile = false,
-    target = Sse2Simd): string =
+    target = Sse2Simd, optimizations: set[SimdCOptimization] = {}): string =
   let path = "benchmarks/raytracer_float32.nifty"
   var source = readFile(path).replace("\r\n", "\n")
   source = replaceUniqueConst(source, "ImageSize", size)
@@ -43,7 +43,7 @@ thread main() =
     if f.name == "newCamera": camera = i
     if f.name in ["pixel", "newCamera"]: f.directOnly = false
   doAssert pixel >= 0 and camera >= 0
-  plan = optimizeNative(plan)
+  plan = optimizeNative(plan, specializeMath=PackedMath notin optimizations)
   let m = plan.module
   let signature = m.functions[pixel].signature
   doAssert signature.parameters == @[AddressType, AddressType, AddressType, AddressType]
@@ -59,7 +59,7 @@ thread main() =
   doAssert m.storageTypes[x.storage - 1].byteCount == 8
   doAssert m.storageTypes[y.storage - 1].byteCount == 8
   writeFile(output / "pixel.ir", m.dumpFunction(pixel))
-  var generated = m.emitSimdC([pixel, camera], profile=profile, target=target)
+  var generated = m.emitSimdC([pixel, camera], profile=profile, target=target, optimizations=optimizations)
   var profileLines = 1
   for loc in m.locations: profileLines = max(profileLines, int(loc.line) + 1)
   let profileOutput = if profile: """

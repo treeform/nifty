@@ -8,6 +8,8 @@ let output = paramStr(1)
 let cc = if paramCount() > 1: paramStr(2) else: "gcc"
 let target = if paramCount() > 2: parseSimdCTarget(paramStr(3)) else: Sse2Simd
 let lanes = target.laneCount
+let optimizations = if paramCount() > 3 and paramStr(4) == "all": AllSimdCOptimizations
+  elif paramCount() > 3 and paramStr(4) == "fast": target.fastSimdCOptions else: {}
 let source = """
 extern "m":
   proc sqrtf(x: float32): float32
@@ -27,6 +29,12 @@ for i, f in plan.module.functions.mpairs:
   if f.name == "straight": root = i; f.directOnly = false
   if f.name == "square": square = i; f.directOnly = false
 plan = optimizeNative(plan, specializeMath=false)
+# Raw IR permits unused high bits in narrow constants. Their typed value must
+# remain identical when the uniform-constant path substitutes literals.
+for f in plan.module.functions.mitems:
+  for ins in f.instructions.mitems:
+    if ins.op == ConstantOp and f.values[ins.results.first].valueType == Float32Type:
+      ins.bits = ins.bits or (1'u64 shl 48)
 let m = plan.module
 doAssert denseSimdEligible(m.functions[root])
 var interp = prepareInterpreter(m)
@@ -96,7 +104,7 @@ for profile in [false, true]:
   }
   if(issues!=(mask?$PACKED:0) || active!=$PACKED*lanes(mask) || full!=(mask==SIMD_FULL_MASK?$PACKED:0)) return 4;
 """.replace("$PACKED", $packed) else: ""
-  writeFile(cfile, m.emitSimdC([root, square], profile=profile, dense=not profile, target=target) &
+  writeFile(cfile, m.emitSimdC([root, square], profile=profile, dense=not profile, target=target, optimizations=optimizations) &
     harness.replace("$PROFILE_CHECK", check) & SimdCheckedMain)
   let built = execCmdEx((@[cc, "-std=c11", "-O2", "-ffp-contract=off",
     cfile, "-o", exe, "-lm"] & target.simdCFlags).quoteShellCommand)

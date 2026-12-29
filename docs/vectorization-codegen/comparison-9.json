@@ -1,0 +1,83 @@
+{
+  "size": 9,
+  "repeat": 8,
+  "samples": 3,
+  "rgbExact": true,
+  "pixelSha256": "78d13643201ff52a17af275b156c23efaabed54565f29ccfc43dfd141213dcfc",
+  "cc": "C:/p/nim-2.2.2/dist/mingw64/bin/gcc.exe",
+  "sourceSha256": "7c79a6ef06399b57b1851e05e09547d7546d2b8b241a3d5a90e9099d8650ef7d",
+  "emitterSha256": "02cde2a1633da202e18e7d7e6fff199f8c36c31e6d8696a67b932df3752596b1",
+  "compilerSha256": "2311f1d08bdaabb783abe34d6dfcd7a3389c2e1ae5539a7e8fecdea1fe73f2de",
+  "results": [
+    {
+      "name": "native",
+      "optimizations": "ordinary native scalar",
+      "nsPerFrame": {
+        "min": 19337.5,
+        "median": 22900.0,
+        "max": 23212.5,
+        "samples": [
+          23212.5,
+          22900.0,
+          19337.5
+        ]
+      }
+    },
+    {
+      "name": "sse2-reference",
+      "optimizations": "{}",
+      "nsPerFrame": {
+        "min": 214812.5,
+        "median": 220662.5,
+        "max": 226975.0,
+        "samples": [
+          226975.0,
+          220662.5,
+          214812.5
+        ]
+      }
+    },
+    {
+      "name": "sse2-fast",
+      "optimizations": "{UniformConstants, PackedPredicates, PackedMath, FuseScalarLanes}",
+      "nsPerFrame": {
+        "min": 111475.0,
+        "median": 113100.0,
+        "max": 113462.5,
+        "samples": [
+          111475.0,
+          113462.5,
+          113100.0
+        ]
+      }
+    },
+    {
+      "name": "avx2-reference",
+      "optimizations": "{}",
+      "nsPerFrame": {
+        "min": 288512.5,
+        "median": 291037.5,
+        "max": 294937.5,
+        "samples": [
+          294937.5,
+          291037.5,
+          288512.5
+        ]
+      }
+    },
+    {
+      "name": "avx2-fast",
+      "optimizations": "{DirectControl, UniformConstants, PackedPredicates, PackedMath, FuseScalarLanes}",
+      "nsPerFrame": {
+        "min": 106212.5,
+        "median": 109462.5,
+        "max": 110112.5,
+        "samples": [
+          110112.5,
+          106212.5,
+          109462.5
+        ]
+      }
+    }
+  ]
+}

@@ -10,7 +10,8 @@ const MapNames = ["mapDot", "mapNormalize", "mapPoint", "mapIntersections"]
 proc command(args: seq[string]): string =
   runLockedCommand(args, timeoutSec=120).stdout
 
-proc buildRegions*(output, cc: string, target = Sse2Simd): string =
+proc buildRegions*(output, cc: string, target = Sse2Simd,
+    optimizations: set[SimdCOptimization] = {}): string =
   let path = "benchmarks/raytracer_float32.nifty"
   let raw = readFile(path).replace("\r\n", "\n")
   let source = raw[0 ..< raw.find("proc render(")] & """
@@ -96,7 +97,7 @@ thread main() =
   var roots: seq[int]
   for name in KernelNames: roots.add(ids[name])
   let image = emitNative(nativePlan.module, Amd64Target)
-  var code = m.emitSimdC(roots, dense=true, target=target)
+  var code = m.emitSimdC(roots, dense=true, target=target, optimizations=optimizations)
   var declarations = "static const unsigned char native_code[]={" &
     image.bytes.mapIt($it).join(",") & "};\n"
   declarations.add("static const int native_offsets[]={" &
@@ -213,13 +214,17 @@ proc profileRay*(output, cc, reference: string, target = Sse2Simd): JsonNode =
       "hostLaneCalls": total[5], "masks": masks, "functions": entries})
 
 when isMainModule:
-  if paramCount() < 1: quit("usage: run_simd_regions OUTPUT [SAMPLES=15] [CC] [sse2|avx2]", 2)
+  if paramCount() < 1: quit("usage: run_simd_regions OUTPUT [SAMPLES=15] [CC] [sse2|avx2] [fast|reference|all]", 2)
   let output = absolutePath(paramStr(1))
   let samples = if paramCount() > 1: parseInt(paramStr(2)) else: 15
   let cc = resolveCc(if paramCount() > 2: paramStr(3) else: "")
   let target = if paramCount() > 3: parseSimdCTarget(paramStr(4)) else: Sse2Simd
+  let mode = if paramCount() > 4: paramStr(5) else: "fast"
+  doAssert mode in ["fast", "reference", "all"]
+  let optimizations = if mode == "fast": target.fastSimdCOptions
+    elif mode == "all": AllSimdCOptimizations else: {}
   createDir(output)
-  let exe = buildRegions(output, cc, target)
+  let exe = buildRegions(output, cc, target, optimizations)
   let supported = runProcessUnlocked(@[exe, "--check-target"])
   if supported.exitCode == 77: quit(supported.stderr, 77)
   doAssert supported.exitCode == 0, supported.stderr
@@ -241,6 +246,7 @@ when isMainModule:
   doAssert sha256Hex(rgb) == "4398197cf90d216be4ff1c5f1b6d1cb446a1f42b7dbebd07d999c03c3ccffbf9"
   let profiles = profileRay(output, cc, rgb, target)
   let report = %*{"target": target.simdCName, "lanes": target.laneCount,
+    "optimizations": $optimizations, "profileOptimizations": "reference",
     "samples": samples, "cc": cc, "pixelSha256": sha256Hex(rgb),
     "sourceSha256": fileSha256("benchmarks/raytracer_float32.nifty"),
     "kernels": kernels, "frame": frame, "profiles": profiles}

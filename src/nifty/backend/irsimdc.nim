@@ -1,13 +1,24 @@
 ## Experimental SIMT backend. Emits SSE2 x4 or AVX2 x8 C for a reachable IR
-## call graph. This deliberately prioritizes execution coverage over speed.
-## Float32 arithmetic is packed; integers, memory and math-library calls are
-## serialized over active lanes. Callers must supply independent mutable state.
+## call graph. The reference path prioritizes coverage; opt-in passes reduce
+## predicate, constant and lane-loop overhead without changing arithmetic order.
+## Callers must supply independent mutable state for each lane.
 import std/[sets, strutils]
 import irs, irchecks
 
 type
   SimdCError* = object of CatchableError
   SimdCTarget* = enum Sse2Simd, Avx2Simd
+  SimdCOptimization* = enum
+    NamedValues, DirectControl, UniformConstants, PackedPredicates, PackedMath, FuseScalarLanes
+
+const
+  FastSimdC* = {UniformConstants, PackedPredicates, PackedMath, FuseScalarLanes}
+  AllSimdCOptimizations* = {low(SimdCOptimization) .. high(SimdCOptimization)}
+
+proc fastSimdCOptions*(target: SimdCTarget): set[SimdCOptimization] =
+  ## Measured experiment presets, not a general profitability analysis.
+  result = FastSimdC
+  if target == Avx2Simd: result.incl DirectControl
 
 proc laneCount*(target: SimdCTarget): int =
   if target == Avx2Simd: 8 else: 4
@@ -98,13 +109,6 @@ proc ctype(kind: IrType): string =
 proc bitsAccess(name: string, kind: IrType): string =
   name & (if kind == Float32Type: ".w[l]" else: ".u[l]")
 
-proc number(name: string, kind: IrType): string =
-  let bits = bitsAccess(name, kind)
-  case kind
-  of Float32Type: "as_float(" & bits & ")"
-  of Float64Type: "as_double(" & bits & ")"
-  else: "(" & ctype(kind) & ")" & bits
-
 proc encode(value: string, kind: IrType): string =
   case kind
   of Float32Type: "float_bits(" & value & ")"
@@ -175,6 +179,31 @@ static inline __attribute__((always_inline)) FVec lane_mask(unsigned m) {
 }
 static inline __attribute__((always_inline)) FVec blend(FVec old, FVec val, FVec mask) {
   return V(or_ps)(V(andnot_ps)(mask,old), V(and_ps)(mask,val));
+}
+static unsigned packet_bool(Packet p) {
+  unsigned m=0; for(int l=0;l<SIMD_LANES;l++) m|=(unsigned)(p.u[l]&1u)<<l;
+  return m;
+}
+static inline __attribute__((always_inline)) FVec compare_float(FVec a,FVec b,int op) {
+#if SIMD_LANES == 8
+  switch(op) {
+    case 0: return _mm256_cmp_ps(a,b,_CMP_EQ_OQ);
+    case 1: return _mm256_cmp_ps(a,b,_CMP_NEQ_UQ);
+    case 2: return _mm256_cmp_ps(a,b,_CMP_LT_OQ);
+    case 3: return _mm256_cmp_ps(a,b,_CMP_LE_OQ);
+    case 4: return _mm256_cmp_ps(a,b,_CMP_GT_OQ);
+    default: return _mm256_cmp_ps(a,b,_CMP_GE_OQ);
+  }
+#else
+  switch(op) {
+    case 0: return _mm_cmpeq_ps(a,b);
+    case 1: return _mm_cmpneq_ps(a,b);
+    case 2: return _mm_cmplt_ps(a,b);
+    case 3: return _mm_cmple_ps(a,b);
+    case 4: return _mm_cmpgt_ps(a,b);
+    default: return _mm_cmpge_ps(a,b);
+  }
+#endif
 }
 static uint64_t load_bits(uint64_t p, unsigned n) {
   uint64_t x=0; memcpy(&x,(void*)(uintptr_t)p,n); return x;
@@ -328,7 +357,8 @@ proc typedDenseFunction(module: IrModule, index: int, target: SimdCTarget): stri
   code
 
 proc emitSimdC*(module: IrModule, roots: openArray[int],
-    profile = false, dense = false, target = Sse2Simd): string =
+    profile = false, dense = false, target = Sse2Simd,
+    optimizations: set[SimdCOptimization] = {}): string =
   let lanes = target.laneCount
   ## No changes to the default pipeline or native emitter. Only reachable,
   ## supported IR is emitted; unsupported effects are diagnosed, never skipped.
@@ -357,7 +387,7 @@ proc emitSimdC*(module: IrModule, roots: openArray[int],
   if dense:
     # Keep the general masked path for partial packets, including invalid
     # inactive pointers. The fast path is only entered with all lanes live.
-    result = emitSimdC(module, roots, target=target).replace("simd_", "masked_")
+    result = emitSimdC(module, roots, target=target, optimizations=optimizations).replace("simd_", "masked_")
   for index in 0 ..< module.functions.len:
     if index in reachable:
       result.add("static void simd_" & $index &
@@ -375,24 +405,87 @@ proc emitSimdC*(module: IrModule, roots: openArray[int],
         result.add(typed)
         continue
     let joins = postdominators(f)
+    let direct = not dense and DirectControl in optimizations
+    let predicates = not dense and PackedPredicates in optimizations
+    var constants = newSeq[bool](f.values.len)
+    var constantBits = newSeq[uint64](f.values.len)
+    if not dense and UniformConstants in optimizations:
+      for ins in f.instructions:
+        if ins.op == ConstantOp:
+          constants[ins.results.first] = true
+          let k = f.values[ins.results.first].valueType
+          let bits = if k == BoolType: 1 else: width(k) * 8
+          constantBits[ins.results.first] = if bits == 64: ins.bits
+            else: ins.bits and ((1'u64 shl bits) - 1)
     for v in f.values:
       if v.valueType == Float32x2Type:
         reject(f.name & ": nested float32x2 is not supported")
     var code = "\n/* " & f.name.replace("*/", "") & " */\n"
-    template line(s: string) = code.add(s & "\n")
+    var scalarStatements: seq[string]
+    proc flushScalar() =
+      if scalarStatements.len > 0:
+        # Lane states must be independent. Preserve instruction order within
+        # each lane while amortizing its mask test over consecutive operations.
+        code.add("for(int l=0;l<SIMD_LANES;l++) if(mask&(1u<<l)) {\n" &
+          scalarStatements.join("\n") & "\n}\n")
+        scalarStatements.setLen(0)
+    template line(s: string) =
+      flushScalar()
+      code.add(s & "\n")
     proc reg(i: int): string =
-      if dense: "v" & $i else: "v[" & $i & "]"
+      if dense or NamedValues in optimizations: "v" & $i else: "v[" & $i & "]"
     proc kind(i: int): IrType = f.values[i].valueType
     proc arg(span: Span, i: int): int = int(f.operands[int(span.first) + i])
-    proc val(span: Span, i: int): string =
-      let a = arg(span, i)
-      bitsAccess(reg(a), kind(a))
+    proc bits(i: int): string =
+      if constants[i]: $constantBits[i] & "ULL"
+      elif predicates and kind(i) == BoolType: "((b" & $i & ">>l)&1u)"
+      else: bitsAccess(reg(i), kind(i))
+    proc boolean(i: int): string =
+      if constants[i]: (if constantBits[i] == 0: "0u" else: "SIMD_FULL_MASK")
+      else: "b" & $i
+    proc vector(i: int): string =
+      if constants[i]: "V(set1_ps)(as_float(" & $uint32(constantBits[i]) & "u))"
+      else: reg(i) & ".f"
+    proc val(span: Span, i: int): string = bits(arg(span, i))
     proc num(span: Span, i: int): string =
       let a = arg(span, i)
-      number(reg(a), kind(a))
+      let raw = bits(a)
+      case kind(a)
+      of Float32Type: "as_float((uint32_t)" & raw & ")"
+      of Float64Type: "as_double(" & raw & ")"
+      else: "(" & ctype(kind(a)) & ")" & raw
     proc edgeAssignments(e: int, mask: string): string =
       let edge = f.edges[e]
       let params = f.blocks[int(edge.target)].parameters
+      if predicates:
+        result = "{\n"
+        var scalar = false
+        for j in 0 ..< int(edge.arguments.count):
+          let a = arg(edge.arguments, j)
+          if kind(a) == Float32Type:
+            result.add("FVec edge" & $j & "=" & vector(a) & ";\n")
+          elif kind(a) == BoolType:
+            result.add("unsigned edge" & $j & "=" & boolean(a) & ";\n")
+          else: scalar = true
+        # Copy parallel SSA edge assignments before overwriting any parameter.
+        for j in 0 ..< int(edge.arguments.count):
+          let p = int(params.first) + j
+          if kind(p) == Float32Type:
+            result.add(reg(p) & ".f=blend(" & reg(p) & ".f,edge" & $j & ",lane_mask(" & mask & "));\n")
+          elif kind(p) == BoolType:
+            result.add("b" & $p & "=(b" & $p & "&~(" & mask & "))|(edge" & $j & "&(" & mask & "));\n")
+        if scalar:
+          result.add("for(int l=0;l<SIMD_LANES;l++) if((" & mask & ")&(1u<<l)) {\n")
+          for j in 0 ..< int(edge.arguments.count):
+            if kind(arg(edge.arguments, j)) notin {Float32Type, BoolType}:
+              result.add("tmp[" & $j & "]=" & val(edge.arguments, j) & ";\n")
+          for j in 0 ..< int(edge.arguments.count):
+            let p = int(params.first) + j
+            if kind(p) notin {Float32Type, BoolType}:
+              result.add(bitsAccess(reg(p), kind(p)) & "=tmp[" & $j & "];\n")
+          result.add("}\n")
+        result.add("}\n")
+        return
       result = "for(int l=0;l<SIMD_LANES;l++) if((" & mask & ")&(1u<<l)) {\n"
       for j in 0 ..< int(edge.arguments.count):
         result.add("  tmp[" & $j & "]=" & val(edge.arguments, j) & ";\n")
@@ -410,18 +503,35 @@ proc emitSimdC*(module: IrModule, roots: openArray[int],
       line("if(initial!=SIMD_FULL_MASK || state->failed) { masked_" & $index &
         "(state,initial,args,out); return; }")
     line("if(++state->depth>256) { state->failed|=initial; --state->depth; return; }")
-    if dense:
-      for i in 0 ..< f.values.len: line("Packet " & reg(i) & "={0};")
+    if dense or NamedValues in optimizations:
+      for i in 0 ..< f.values.len:
+        if not constants[i] and not (predicates and kind(i) == BoolType):
+          line("Packet " & reg(i) & "={0};")
     else: line("Packet v[" & $max(1, f.values.len) & "]={0};")
+    if predicates:
+      for i in 0 ..< f.values.len:
+        if kind(i) == BoolType and not constants[i]: line("unsigned b" & $i & "=0;")
     line("Packet callargs[" & $maxArgs & "]={0}, callout[" & $maxArgs & "]={0};")
     line("uint64_t tmp[" & $maxArgs & "];")
     for j, slot in f.slots:
       line("_Alignas(" & $max(lanes * 4, slot.alignment) & ") unsigned char slot" &
         $j & "[SIMD_LANES][" & $max(1, slot.byteCount) & "]={0};")
     for j in 0 ..< f.signature.parameters.len:
-      line(reg(int(f.blocks[0].parameters.first) + j) & "=args[" & $j & "];")
+      let i = int(f.blocks[0].parameters.first) + j
+      if predicates and kind(i) == BoolType:
+        line("b" & $i & "=packet_bool(args[" & $j & "]);")
+      else: line(reg(i) & "=args[" & $j & "];")
     if dense:
       line("unsigned mask=SIMD_FULL_MASK;")
+    elif direct:
+      line("SimdTask stack[SIMD_TASK_CAPACITY]; int sp=0, stop=-1, pc=0;")
+      line("unsigned live=initial & SIMD_FULL_MASK & ~state->failed, mask=live; FVec m;")
+      line("goto block0; resume: if(!sp) goto done;")
+      line("{ SimdTask task=stack[--sp]; pc=task.pc; stop=task.stop; mask=task.mask & live & ~state->failed; }")
+      line("if(!mask || pc==stop || pc<0) goto resume;")
+      line("switch(pc) {")
+      for bi in 0 ..< f.blocks.len: line("case " & $bi & ": goto block" & $bi & ";")
+      line("default: state->failed|=mask; goto done; }")
     else:
       line("SimdTask stack[SIMD_TASK_CAPACITY]; int sp=0; unsigned live=initial & SIMD_FULL_MASK;")
       line("stack[sp++]=(SimdTask){0,-1,live};")
@@ -432,7 +542,12 @@ proc emitSimdC*(module: IrModule, roots: openArray[int],
       if profile: line("++state->masks[mask];")
       line("FVec m=lane_mask(mask); switch(pc) {")
     for bi, blk in f.blocks:
-      if not dense: line("case " & $bi & ": {")
+      if direct:
+        line("block" & $bi & ": if(!mask || stop==" & $bi & ") goto resume;")
+        line("if(++state->steps>UINT64_C(1000000000)) { state->failed|=live; goto done; }")
+        if profile: line("++state->masks[mask];")
+        line("m=lane_mask(mask); {")
+      elif not dense: line("case " & $bi & ": {")
       for ii in blk.instructions.indices:
         let ins = f.instructions[ii]
         let dest = int(ins.results.first)
@@ -440,6 +555,7 @@ proc emitSimdC*(module: IrModule, roots: openArray[int],
         let a = if ins.arguments.count > 0: val(ins.arguments, 0) else: "0"
         let b = if ins.arguments.count > 1: val(ins.arguments, 1) else: "0"
         let d = bitsAccess(reg(dest), k)
+        if ins.op == ConstantOp and constants[dest]: continue
         var statement, expression: string
         let packed = k == Float32Type and ins.op in
           {AddOp, SubtractOp, MultiplyOp, DivideOp, NegateOp, SqrtOp}
@@ -456,7 +572,7 @@ proc emitSimdC*(module: IrModule, roots: openArray[int],
               line(p & ".memory+=lanes(mask);")
             if ins.op == HostCallOp: line(p & ".host+=lanes(mask);")
         if packed:
-          let av = reg(arg(ins.arguments, 0)) & ".f"
+          let av = vector(arg(ins.arguments, 0))
           let safeA = if dense: av else: "V(and_ps)(m," & av & ")"
           var vector: string
           if ins.op == NegateOp:
@@ -464,7 +580,7 @@ proc emitSimdC*(module: IrModule, roots: openArray[int],
           elif ins.op == SqrtOp:
             vector = "V(sqrt_ps)(" & safeA & ")"
           else:
-            let bv = reg(arg(ins.arguments, 1)) & ".f"
+            let bv = vector(arg(ins.arguments, 1))
             let safeB = if dense: bv
               elif ins.op == DivideOp:
                 "blend(V(set1_ps)(1.0f)," & bv & ",m)"
@@ -478,6 +594,21 @@ proc emitSimdC*(module: IrModule, roots: openArray[int],
           if dense: line(reg(dest) & ".f=" & vector & ";")
           else: line(reg(dest) & ".f=blend(" & reg(dest) & ".f," & vector & ",m);")
           continue
+        if predicates and k == BoolType:
+          var maskExpression: string
+          if ins.op == CompareOp and kind(arg(ins.arguments, 0)) == Float32Type:
+            maskExpression = "(unsigned)V(movemask_ps)(compare_float(" &
+              "V(and_ps)(m," & vector(arg(ins.arguments, 0)) & ")," &
+              "V(and_ps)(m," & vector(arg(ins.arguments, 1)) & ")," & $ord(ins.comparison) & "))"
+          elif ins.op in {AndOp, OrOp, XorOp}:
+            maskExpression = boolean(arg(ins.arguments, 0)) &
+              (if ins.op == AndOp: "&" elif ins.op == OrOp: "|" else: "^") & boolean(arg(ins.arguments, 1))
+          elif ins.op == NotOp: maskExpression = "~(" & boolean(arg(ins.arguments, 0)) & ")"
+          elif ins.op == ConstantOp:
+            maskExpression = if (ins.bits and 1) != 0: "SIMD_FULL_MASK" else: "0u"
+          if maskExpression.len > 0:
+            line("b" & $dest & "=(b" & $dest & "&~mask)|((" & maskExpression & ")&mask);")
+            continue
         case ins.op
         of ConstantOp: expression = $ins.bits & "ULL"
         of AddOp, SubtractOp, MultiplyOp, DivideOp, RemainderOp:
@@ -551,14 +682,22 @@ proc emitSimdC*(module: IrModule, roots: openArray[int],
         of SelectOp: expression = a & "?" & b & ":" & val(ins.arguments, 2)
         of CallOp:
           for j in 0 ..< int(ins.arguments.count):
-            line("callargs[" & $j & "]=" & reg(arg(ins.arguments, j)) & ";")
+            let a = arg(ins.arguments, j)
+            if constants[a] or (predicates and kind(a) == BoolType):
+              line("for(int l=0;l<SIMD_LANES;l++) " & bitsAccess("callargs[" & $j & "]", kind(a)) & "=" & bits(a) & ";")
+            else: line("callargs[" & $j & "]=" & reg(a) & ";")
           line("simd_" & $ins.target & "(state,mask,callargs,callout);")
           line("mask &= ~state->failed; live &= ~state->failed; m=lane_mask(mask);")
           for j in 0 ..< int(ins.results.count):
             let r = dest + j
-            line("for(int l=0;l<SIMD_LANES;l++) if(mask&(1u<<l)) " &
-              bitsAccess(reg(r), kind(r)) & "=" &
-              bitsAccess("callout[" & $j & "]", kind(r)) & ";")
+            if predicates and kind(r) == BoolType:
+              line("b" & $r & "=(b" & $r & "&~mask)|(packet_bool(callout[" & $j & "])&mask);")
+            elif predicates and kind(r) == Float32Type:
+              line(reg(r) & ".f=blend(" & reg(r) & ".f,callout[" & $j & "].f,m);")
+            else:
+              line("for(int l=0;l<SIMD_LANES;l++) if(mask&(1u<<l)) " &
+                bitsAccess(reg(r), kind(r)) & "=" &
+                bitsAccess("callout[" & $j & "]", kind(r)) & ";")
           continue
         of HostCallOp:
           let host = module.hosts[ins.target]
@@ -568,13 +707,20 @@ proc emitSimdC*(module: IrModule, roots: openArray[int],
             reject(f.name & ": unsupported host " & host.name)
           for p in host.signature.parameters:
             if p != Float32Type: reject("non-float math host")
-          if dense and host.name == "sqrtf":
-            line(reg(dest) & ".f=checked_sqrt_packet(" & reg(arg(ins.arguments, 0)) & ".f);")
+          if host.name == "sqrtf" and (dense or PackedMath in optimizations):
+            let x = vector(arg(ins.arguments, 0))
+            let value = "checked_sqrt_packet(" & (if dense: x else: "V(and_ps)(m," & x & ")") & ")"
+            line(reg(dest) & ".f=" & (if dense: value else: "blend(" & reg(dest) & ".f," & value & ",m)") & ";")
             continue
           var args: seq[string]
           for j in 0 ..< int(ins.arguments.count): args.add(num(ins.arguments, j))
           expression = encode(host.name & "(" & args.join(",") & ")", k)
         else: reject(f.name & ": unsupported instruction " & $ins.op)
+        if predicates and k == BoolType and expression.len > 0:
+          line("{ unsigned value=0; for(int l=0;l<SIMD_LANES;l++) if(mask&(1u<<l)) { " &
+            "if((" & expression & ")&1u) value|=1u<<l; } b" & $dest &
+            "=(b" & $dest & "&~mask)|value; }")
+          continue
         if expression.len > 0:
           # Float expressions above already produce raw bits.
           statement = d & "=" & encode(expression,
@@ -582,26 +728,36 @@ proc emitSimdC*(module: IrModule, roots: openArray[int],
             elif k == Float64Type: UInt64Type else: k) & ";"
         if dense:
           for lane in 0 ..< lanes: line("{ const int l=" & $lane & "; " & statement & " }")
+        elif FuseScalarLanes in optimizations and ins.op != HostCallOp:
+          scalarStatements.add(statement)
         else: line("for(int l=0;l<SIMD_LANES;l++) if(mask&(1u<<l)) { " & statement & " }")
       let t = blk.terminator
       case t.kind
       of JumpTerminator:
         line(edgeAssignments(int(t.edges.first), "mask"))
-        line("pc=" & $int(f.edges[t.edges.first].target) & "; break;")
+        let destination = $int(f.edges[t.edges.first].target)
+        line(if direct: "goto block" & destination & ";" else: "pc=" & destination & "; break;")
       of BranchTerminator:
         let e = int(t.edges.first)
         let yes = int(f.edges[e].target)
         let no = int(f.edges[e + 1].target)
-        line("unsigned yes=0; for(int l=0;l<SIMD_LANES;l++) if((mask&(1u<<l)) && " &
-          val(t.arguments, 0) & ") yes|=1u<<l; unsigned no=mask^yes;")
+        if predicates:
+          line("unsigned yes=mask & " & boolean(arg(t.arguments, 0)) & ", no=mask^yes;")
+        else:
+          line("unsigned yes=0; for(int l=0;l<SIMD_LANES;l++) if((mask&(1u<<l)) && " &
+            val(t.arguments, 0) & ") yes|=1u<<l; unsigned no=mask^yes;")
         if profile: line("++state->branches; state->splits+=(yes!=0 && no!=0);")
         line(edgeAssignments(e, "yes"))
         line(edgeAssignments(e + 1, "no"))
-        line("if(!yes) pc=" & $no & "; else if(!no) pc=" & $yes & "; else {")
+        if direct:
+          line("if(!yes) goto block" & $no & "; if(!no) goto block" & $yes & "; {")
+        else: line("if(!yes) pc=" & $no & "; else if(!no) pc=" & $yes & "; else {")
         line("if(sp+2>SIMD_TASK_CAPACITY) { state->failed|=live; goto done; }")
         line("stack[sp++]=(SimdTask){" & $joins[bi] & ",stop,mask};")
         line("stack[sp++]=(SimdTask){" & $no & "," & $joins[bi] & ",no};")
-        line("pc=" & $yes & "; stop=" & $joins[bi] & "; mask=yes; } break;")
+        if direct:
+          line("stop=" & $joins[bi] & "; mask=yes; goto block" & $yes & "; }")
+        else: line("pc=" & $yes & "; stop=" & $joins[bi] & "; mask=yes; } break;")
       of ReturnTerminator:
         for j in 0 ..< int(t.arguments.count):
           let k = kind(arg(t.arguments, j))
@@ -609,13 +765,15 @@ proc emitSimdC*(module: IrModule, roots: openArray[int],
           if dense:
             for lane in 0 ..< lanes: line("{ const int l=" & $lane & "; " & assign & " }")
           else: line("for(int l=0;l<SIMD_LANES;l++) if(mask&(1u<<l)) " & assign)
-        if not dense: line("live &= ~mask; mask=0; break;")
+        if not dense: line("live &= ~mask; mask=0; " & (if direct: "goto resume;" else: "break;"))
       of FailTerminator, UnreachableTerminator:
-        line("state->failed|=mask; live &= ~mask; mask=0; break;")
+        line("state->failed|=mask; live &= ~mask; mask=0; " & (if direct: "goto resume;" else: "break;"))
       else: reject(f.name & ": unsupported terminator " & $t.kind)
       if not dense: line("}")
     if dense:
       line("--state->depth; }")
+    elif direct:
+      line("done: --state->depth; }")
     else:
       line("default: state->failed|=mask; mask=0; break;")
       line("} } } done: --state->depth; }")
