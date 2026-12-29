@@ -13,6 +13,40 @@ when NativeSupported:
     CallbackFailure = object of CatchableError
 
   suite "Native Nim scripting context":
+    test "callbacks can release the caller's runtime during an invocation":
+      for mode in [InterpretScript, HostScript]:
+        for throws in [false, true]:
+          var owner: Runtime
+          var effects: seq[int64]
+          var host = initHost()
+          host.addFunction("releaseOwner", 0, proc(args: openArray[int64]): int64 =
+            owner = nil
+            GC_fullCollect()
+            effects.add(1)
+            if throws: raise newException(CallbackFailure, "released owner")
+            42)
+          host.addFunction("observe", 1, proc(args: openArray[int64]): int64 =
+            effects.add(args[0])
+            GC_fullCollect()
+            0)
+          owner = initRuntime(compile("""
+var answer: int
+thread main() =
+  answer = releaseOwner()
+  discard observe(answer)
+""", host, backend = mode))
+          var caught = false
+          try:
+            let stats = owner.run()
+            check stats.peakMemoryBytes > 0
+          except CallbackFailure as error:
+            caught = true
+            check error.msg == "released owner"
+          check owner == nil
+          check caught == throws
+          check effects == (if throws: @[1'i64] else: @[1'i64, 42])
+          GC_fullCollect()
+
     test "auto selects the local CPU and preserves scalar callbacks":
       const Source = """
 var total: int

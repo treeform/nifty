@@ -1312,7 +1312,10 @@ proc callService(runtime: Runtime, binding: int,
 proc executeHost(context: pointer, hostIndex: int, arguments: openArray[uint64],
     returns: var openArray[uint64]) {.nimcall, gcsafe.} =
   {.cast(gcsafe).}:
-    let runtime = cast[Runtime](context)
+    when defined(niftyPerCallbackRuntimeRef):
+      let runtime = cast[Runtime](context)
+    else:
+      let runtime {.cursor.} = cast[Runtime](context)
     let binding = int(runtime.program.plan.module.hosts[hostIndex].binding)
     if runtime.program.plan.hosts[binding].kind == ExternHost:
       callForeign(addr runtime.foreign[hostIndex], arguments, returns)
@@ -1324,7 +1327,11 @@ when NativeSupported:
   proc scriptHost(context: ptr ScriptNativeContext, binding: int64,
       receiver, args, output: pointer) {.cdecl, raises: [].} =
     ## Returns normally through generated code when the host raises.
-    let runtime = cast[Runtime](context.user)
+    when defined(niftyPerCallbackRuntimeRef):
+      let runtime = cast[Runtime](context.user)
+    else:
+      # run() owns the runtime for this entire invocation, including callbacks.
+      let runtime {.cursor.} = cast[Runtime](context.user)
     try:
       runtime.callService(binding.int, receiver, args, output)
     except Exception as error:
@@ -1372,6 +1379,11 @@ proc run*(runtime: Runtime, print: PrintProc = nil): RunStats =
   runtime.idle()
   if runtime.failed: fail("reset the runtime after a failed invocation")
   if runtime.finished: fail("restart the runtime before another invocation")
+  # Keep one explicit owner even if a callback releases the caller's reference.
+  # The C/interpreter callback bridges can then borrow it without retaining and
+  # releasing the runtime's cyclic object graph for every host operation.
+  GC_ref(runtime)
+  defer: GC_unref(runtime)
   runtime.running = true
   runtime.print = print
   let previousPool = activePool
