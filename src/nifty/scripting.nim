@@ -707,6 +707,13 @@ when NativeSupported:
         cache = guardCache)
       when not defined(nimkeyNoScriptArgumentCache):
         guarded.cachePrivateArgumentFields()
+      when not defined(niftyNoScriptLocalOptimization):
+        # Keep the original call graph and logical frame charges. Local cleanup
+        # runs after guards so their volatile state and failure edges survive.
+        guarded.optimizeIr({PromoteIrSlots, SimplifyIrConversions,
+          FoldIrConstants, RemoveIrIdentities, SimplifyIrParameters,
+          ThreadIrJumps, MergeIrBlocks, ReuseIrExpressions, FoldIrAddresses,
+          ForwardIrStores, ReuseIrLoads, RemoveIrDeadValues})
       let image = emitNative(guarded, target, cache = codeCache)
       program.nativeStackBytes = scriptNativeStack(program.plan, image)
       if program.nativeStackBytes < 0: fail("invalid native script stack")
