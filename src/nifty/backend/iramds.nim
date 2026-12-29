@@ -3,7 +3,7 @@ import
   std/tables,
   common, context, memories, amds, amdplans, amdmemories,
   irs as ir, irchecks, irallocations, irlifetimes, ircopies, ircontexts, irbranches,
-  irprocedures, ircache
+  irprocedures, ircache, irdivisions
 
 const
   CodeAlignment = 32 # Keep loop headers aligned after cached-function relocation.
@@ -1351,6 +1351,46 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
                 source = operand(1 - immediates.sides[instructionIndex])
                 bits = immediates.bits[instructionIndex]
                 target = integerResult(resultId)
+              if item.op in {ir.DivideOp, ir.RemainderOp}:
+                let
+                  magnitude = constantDivisionMagnitude(bits, resultKind)
+                  signed = resultKind notin UnsignedTypes
+                var multiplier, shift: uint64
+                doAssert shiftedReciprocal(magnitude, multiplier, shift,
+                  halfRange = true)
+                code.integer(source)
+                if signed or item.op == ir.RemainderOp: code.move(R8, Rax)
+                code.loadImmediate(Rcx, cast[int64](multiplier))
+                code.multiplyWide(Rcx)
+                if signed:
+                  # MUL interprets a negative input as n + 2^64. Subtract
+                  # its extra multiplier from the high word before SAR.
+                  code.move(R9, R8)
+                  code.shift(R9, 63, arithmetic = true)
+                  code.binary(0x21, R9, Rcx)
+                  code.subtract(Rdx, R9)
+                code.shift(Rdx, int(shift), arithmetic = signed)
+                if signed:
+                  # The rounded-up reciprocal rounds negative quotients
+                  # downward. Adding one restores truncation toward zero.
+                  code.move(R9, R8)
+                  code.shift(R9, 63)
+                  code.add(Rdx, R9)
+                if item.op == ir.RemainderOp:
+                  # Remainder depends on the divisor's magnitude, not sign.
+                  if magnitude <= uint64(int32.high):
+                    code.multiplyImmediate(Rdx, Rdx, int32(magnitude))
+                  else:
+                    code.loadImmediate(Rcx, cast[int64](magnitude))
+                    code.multiply(Rdx, Rcx)
+                  code.subtract(R8, Rdx)
+                  code.normalize(resultKind, R8)
+                  code.putInteger(resultId, R8)
+                else:
+                  if signed and cast[int64](bits) < 0: code.negate(Rdx)
+                  code.normalize(resultKind, Rdx)
+                  code.putInteger(resultId, Rdx)
+                continue
               if item.op == ir.MultiplyOp:
                 let scale = multiplicationScale(bits)
                 if scale.factor == 0:

@@ -31,6 +31,17 @@ proc multiplicationScale*(bits: uint64): tuple[factor, shift: int] {.raises: [].
     inc result.shift
   if factor in [1'u64, 3, 5, 9]: result.factor = int(factor)
 
+proc constantDivisionMagnitude*(bits: uint64, kind: IrType): uint64 {.raises: [].} =
+  ## Selects nontrivial divisors for numerators bounded by signed-64 magnitude.
+  ## Unsigned 64-bit division has a separate shared IR reduction.
+  if kind notin {Int8Type, UInt8Type, Int16Type, UInt16Type,
+      Int32Type, UInt32Type, Int64Type}: return
+  let canonical = integerLiteral(bits, kind)
+  result = if kind in {Int8Type, Int16Type, Int32Type, Int64Type} and
+      cast[int64](canonical) < 0: 0'u64 - canonical else: canonical
+  # Preserve zero, +/-1 and power-of-two handling, including MIN/-1 traps.
+  if result <= 1 or (result and (result - 1)) == 0: result = 0
+
 proc integerImmediates*(function: IrFunction): AmdImmediatePlan {.raises: [].} =
   ## Omits a literal only when every active use consumes an immediate.
   result.sides = newSeq[int](function.instructions.len)
@@ -64,8 +75,11 @@ proc integerImmediates*(function: IrFunction): AmdImmediatePlan {.raises: [].} =
     for index in data.instructions.indices:
       let item = function.instructions[index]
       if item.op notin {AddOp, SubtractOp, MultiplyOp, AndOp, OrOp, XorOp,
-          CompareOp, ShiftLeftOp, ShiftRightOp, ArithmeticRightOp}:
+          CompareOp, ShiftLeftOp, ShiftRightOp, ArithmeticRightOp,
+          DivideOp, RemainderOp}:
         continue
+      when defined(nimkeyNoAmdConstantDivision):
+        if item.op in {DivideOp, RemainderOp}: continue
       for side in countdown(1, 0):
         if side == 0 and item.op notin {AddOp, MultiplyOp, AndOp, OrOp, XorOp}:
           break
@@ -74,8 +88,13 @@ proc integerImmediates*(function: IrFunction): AmdImmediatePlan {.raises: [].} =
         let bits = literals[value]
         # Small odd factors use LEA plus a shift; powers of two need only the
         # shift. Other products use IMUL's sign-extended imm8/imm32 factor.
-        let scaled = item.op == MultiplyOp and multiplicationScale(bits).factor != 0
-        if not scaled and item.op notin {ShiftLeftOp, ShiftRightOp, ArithmeticRightOp} and
+        let
+          division = item.op in {DivideOp, RemainderOp}
+          scaled = item.op == MultiplyOp and multiplicationScale(bits).factor != 0
+        if division and constantDivisionMagnitude(bits,
+            function.values[item.results.first].valueType) == 0:
+          continue
+        if not division and not scaled and item.op notin {ShiftLeftOp, ShiftRightOp, ArithmeticRightOp} and
             (cast[int64](bits) < int32.low or cast[int64](bits) > int32.high):
           # The 64-bit ALU sign-extends its imm8/imm32 encoding. For example,
           # uint32 0xffffffff cannot be substituted with the immediate -1.

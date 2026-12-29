@@ -51,9 +51,12 @@ proc emit(function: var IrFunction, instructions: var seq[IrInstruction],
       count: int32(inputs.len))))
   function.operands.add(inputs)
 
-proc shiftedReciprocal(divisor: uint64, multiplier: var uint64,
-    shift: var uint64): bool {.raises: [].} =
+proc shiftedReciprocal*(divisor: uint64, multiplier: var uint64,
+    shift: var uint64, halfRange = false): bool {.raises: [].} =
   ## Finds a rounded-up reciprocal whose error needs no quotient correction.
+  ## halfRange requires a numerator magnitude at most 2^63. With that bound,
+  ## the error is below 1/divisor for every non-power-of-two divisor.
+  doAssert divisor > 1 and (divisor and (divisor - 1)) != 0
   var
     power = 1'u64
     quotient = 0'u64
@@ -72,10 +75,10 @@ proc shiftedReciprocal(divisor: uint64, multiplier: var uint64,
       quotient = quotient or 1
     else:
       remainder = remainder + remainder
-  if divisor - remainder >= power:
+  if not halfRange and divisor - remainder >= power:
     return false
-  # With error < 2^shift, the rounded-up product gives floor(n/divisor)
-  # for every uint64 numerator after shifting its upper word by shift.
+  # Full range needs error < 2^shift. Half range needs error < 2^(shift+1),
+  # which follows from error < divisor < 2^(shift+1).
   multiplier = quotient + 1
   true
 
