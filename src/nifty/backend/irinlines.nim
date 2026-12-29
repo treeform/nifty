@@ -220,7 +220,7 @@ proc inlineIr*(module: var IrModule,
     var changed = true
     while changed and result.callsInlined < config.maxCalls:
       changed = false
-      let contexts = module.functions[owner].contextAliases(module.pointerBytes)
+      var contexts: seq[bool]
       for blockIndex, data in module.functions[owner].blocks:
         for instructionIndex in data.instructions.indices:
           let call = module.functions[owner].instructions[instructionIndex]
@@ -238,10 +238,17 @@ proc inlineIr*(module: var IrModule,
               context = if call.arguments.count > 0:
                   int32(module.functions[owner].operands[call.arguments.first])
                 else: -1'i32
-            if context < 0 or (not contexts[context] and
-                (entry.count == 0 or context != entry.first)):
+            if context < 0:
               inc result.candidatesRejected
               continue
+            if entry.count == 0 or context != entry.first:
+              # Most calls pass the entry context directly. Analyze aliases
+              # only when an otherwise eligible implicit-context call needs it.
+              if contexts.len == 0:
+                contexts = module.functions[owner].contextAliases(module.pointerBytes)
+              if not contexts[context]:
+                inc result.candidatesRejected
+                continue
           if call.arguments.count != callee.blocks[0].parameters.count or
               call.results.count != callee.signature.returns.len:
             inc result.candidatesRejected
