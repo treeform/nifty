@@ -1,5 +1,10 @@
 **SIMD is useful in Nifty when a region contains enough independent arithmetic to pay for packing, control flow, memory handling and scalar fallback. We have measured real wins, but we have not established an overall ray-tracer speedup.**
 
+The later [SSE2/AVX2 report](../benchmarks/RAY_AVX2.md) adds eight-lane execution
+and new measurements: about 2.2x for selected primary-ray batches, but no full
+pixel-backend improvement over SSE2. The report below preserves the earlier
+four-lane findings and explains the broader execution model.
+
 This report consolidates the experiments through `f052dd3` on the
 `Nifty-Vectorization` branch. It uses the recorded local measurements rather
 than introducing a new benchmark run. The normal compiler pipeline still

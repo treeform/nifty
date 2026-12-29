@@ -1,5 +1,10 @@
 # Nifty Vectorization experiment
 
+The [SSE2/AVX2 follow-up](../benchmarks/RAY_AVX2.md) adds real eight-float32-lane
+execution alongside the four-lane backend. Both render exact images. AVX2
+improves selected primary-ray and normalization kernels, while the complete
+pixel backend remains slower than ordinary native code and SSE2.
+
 The [full findings report](simd-findings-report.md) explains the lane model,
 measured wins and losses, branch behavior, and the limits of the current results.
 

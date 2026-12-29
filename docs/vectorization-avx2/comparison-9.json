@@ -1,0 +1,194 @@
+{
+  "size": 9,
+  "repeat": 8,
+  "samples": 3,
+  "precision": "float32",
+  "rgbExact": true,
+  "availability": {
+    "sse2": true,
+    "avx2": true
+  },
+  "order": "rotating processes, one warmup round; each timed frame includes RGB checksum",
+  "pixelSha256": "78d13643201ff52a17af275b156c23efaabed54565f29ccfc43dfd141213dcfc",
+  "sourceSha256": "7c79a6ef06399b57b1851e05e09547d7546d2b8b241a3d5a90e9099d8650ef7d",
+  "compilerSha256": "2311f1d08bdaabb783abe34d6dfcd7a3389c2e1ae5539a7e8fecdea1fe73f2de",
+  "cc": "C:/p/nim-2.2.2/dist/mingw64/bin/gcc.exe",
+  "implementations": "native scalar; experimental IR-to-C SSE2/AVX2, packed float32, scalar lane integers/memory/libm",
+  "results": [
+    {
+      "target": "native",
+      "activeLanes": 1,
+      "grouping": "adjacent",
+      "name": "native-scalar",
+      "nsPerFrame": {
+        "min": 19562.5,
+        "median": 23587.5,
+        "max": 31312.5,
+        "samples": [
+          23587.5,
+          31312.5,
+          19562.5
+        ]
+      },
+      "samplesNs": [
+        23587.5,
+        31312.5,
+        19562.5
+      ]
+    },
+    {
+      "target": "sse2",
+      "activeLanes": 1,
+      "width": 4,
+      "grouping": "adjacent",
+      "name": "sse2-1-adjacent",
+      "nsPerFrame": {
+        "min": 405187.5,
+        "median": 423800.0,
+        "max": 429975.0,
+        "samples": [
+          423800.0,
+          429975.0,
+          405187.5
+        ]
+      },
+      "samplesNs": [
+        423800.0,
+        429975.0,
+        405187.5
+      ]
+    },
+    {
+      "target": "sse2",
+      "activeLanes": 4,
+      "width": 4,
+      "grouping": "adjacent",
+      "name": "sse2-4-adjacent",
+      "nsPerFrame": {
+        "min": 224487.5,
+        "median": 237225.0,
+        "max": 307675.0,
+        "samples": [
+          307675.0,
+          237225.0,
+          224487.5
+        ]
+      },
+      "samplesNs": [
+        307675.0,
+        237225.0,
+        224487.5
+      ]
+    },
+    {
+      "target": "sse2",
+      "activeLanes": 4,
+      "width": 4,
+      "grouping": "tile2x2",
+      "name": "sse2-4-tile2x2",
+      "nsPerFrame": {
+        "min": 221525.0,
+        "median": 274037.5,
+        "max": 325100.0,
+        "samples": [
+          325100.0,
+          221525.0,
+          274037.5
+        ]
+      },
+      "samplesNs": [
+        325100.0,
+        221525.0,
+        274037.5
+      ]
+    },
+    {
+      "target": "avx2",
+      "activeLanes": 1,
+      "width": 8,
+      "grouping": "adjacent",
+      "name": "avx2-1-adjacent",
+      "nsPerFrame": {
+        "min": 680387.5,
+        "median": 685812.5,
+        "max": 1445762.5,
+        "samples": [
+          685812.5,
+          680387.5,
+          1445762.5
+        ]
+      },
+      "samplesNs": [
+        685812.5,
+        680387.5,
+        1445762.5
+      ]
+    },
+    {
+      "target": "avx2",
+      "activeLanes": 4,
+      "width": 8,
+      "grouping": "adjacent",
+      "name": "avx2-4-adjacent",
+      "nsPerFrame": {
+        "min": 331850.0,
+        "median": 343500.0,
+        "max": 360575.0,
+        "samples": [
+          360575.0,
+          343500.0,
+          331850.0
+        ]
+      },
+      "samplesNs": [
+        360575.0,
+        343500.0,
+        331850.0
+      ]
+    },
+    {
+      "target": "avx2",
+      "activeLanes": 8,
+      "width": 8,
+      "grouping": "adjacent",
+      "name": "avx2-8-adjacent",
+      "nsPerFrame": {
+        "min": 295987.5,
+        "median": 298412.5,
+        "max": 327675.0,
+        "samples": [
+          327675.0,
+          298412.5,
+          295987.5
+        ]
+      },
+      "samplesNs": [
+        327675.0,
+        298412.5,
+        295987.5
+      ]
+    },
+    {
+      "target": "avx2",
+      "activeLanes": 8,
+      "width": 8,
+      "grouping": "tile4x2",
+      "name": "avx2-8-tile4x2",
+      "nsPerFrame": {
+        "min": 279200.0,
+        "median": 324850.0,
+        "max": 382737.5,
+        "samples": [
+          382737.5,
+          324850.0,
+          279200.0
+        ]
+      },
+      "samplesNs": [
+        382737.5,
+        324850.0,
+        279200.0
+      ]
+    }
+  ]
+}

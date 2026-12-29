@@ -1,5 +1,8 @@
 # Finding profitable SIMD regions
 
+The [AVX2 follow-up](RAY_AVX2.md) extends these tools to eight lanes and records
+fresh four- and eight-lane measurements. Results below are the earlier SSE study.
+
 This experiment adds lane-occupancy profiling and a direct four-lane path for
 selected straight-line IR regions. It retains the general masked backend for
 whole-call-graph experiments. These are opt-in tools on `Nifty-Vectorization`;

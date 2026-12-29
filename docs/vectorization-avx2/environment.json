@@ -1,0 +1,39 @@
+{
+  "cpu": "AMD Ryzen 9 5900X, 12 cores / 24 logical processors",
+  "os": "Windows AMD64",
+  "cc": "GCC 11.1.0, C:/p/nim-2.2.2/dist/mingw64/bin/gcc.exe",
+  "date": "2026-12-29",
+  "sse2Flags": [
+    "-O2",
+    "-msse2",
+    "-mno-avx",
+    "-mno-fma",
+    "-ffp-contract=off",
+    "-fno-strict-aliasing"
+  ],
+  "avx2Flags": [
+    "-O2",
+    "-mavx2",
+    "-mno-fma",
+    "-ffp-contract=off",
+    "-fno-strict-aliasing"
+  ],
+  "fullFrameOutput": "tmp/runway-build.012e1e6827db43b49cc244e4e948ff86",
+  "oddImageOutput": "tmp/runway-build.6ad89e05999a410fbebf036c6f2007e5",
+  "sse2RegionsOutput": "tmp/runway-build.d17dbedc181f418ca4ddea04ed7fc5c2",
+  "avx2RegionsOutput": "tmp/runway-build.2b9f52025a2b486693eb80aaa0cd865d",
+  "validation": {
+    "generalSse2": "tmp/runway-build.4ae7af4ee2e94a11a89b2ae8b87111d6",
+    "generalAvx2": "tmp/runway-build.3c14fa0db2334b9ca2dea18fb393f761",
+    "denseProfileSse2": "tmp/runway-build.3b639a17e5b748a7ae87708a012ea908",
+    "denseProfileAvx2": "tmp/runway-build.4317a978328a4bbfbcfacc0a08a4dd5f"
+  },
+  "disassembly": "tmp/runway-build.43a69d981e474422a11aa3c04419d585",
+  "sourceSha256": {
+    "src/nifty/backend/irsimdc.nim": "b7880d6a241b89b23af1138143e27ff904debf6a45dd1b97f033b5d241ed7605",
+    "benchmarks/run_ray_simd_widths.nim": "e68d7ed0beca5a2f38d308a0de9d76015fa83a11f2d418eb6b31dfe2ffd646ce",
+    "benchmarks/run_ray_simd.nim": "1d02a02624439dc23d7c65e16bba3b6027acd8756d5a9405c260e624b96382a6",
+    "benchmarks/run_simd_regions.nim": "5a3dd7906c5e81aa1def195589485a3f7d517ba15dd185dcf5e2972063726e4c",
+    "benchmarks/simd_regions_harness.c": "b8707db121bc9af6e6cee53adb8aef5a76fb83559d785a20f7f13d77a4efc769"
+  }
+}

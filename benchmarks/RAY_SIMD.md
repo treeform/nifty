@@ -1,5 +1,9 @@
 # Four-pixel float32 ray experiment
 
+The newer [SSE2/AVX2 comparison](RAY_AVX2.md) preserves this mode and adds
+eight-lane execution, with fresh timings, mask tests and occupancy profiles.
+The measurements below describe the original four-lane implementation.
+
 The follow-up [selective-region experiment](SIMD_REGIONS.md) profiles lane
 occupancy, adds direct SIMD kernels, and tests where enabling SIMD helps.
 

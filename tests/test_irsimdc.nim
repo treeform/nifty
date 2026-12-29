@@ -6,6 +6,8 @@ import nifty/backend/[irs, irsimdc, irinterpreters, iroptimizations, context]
 
 let output = if paramCount() > 0: paramStr(1) else: ""
 doAssert output.len > 0, "pass a fresh project tmp directory"
+let target = if paramCount() > 2: parseSimdCTarget(paramStr(3)) else: Sse2Simd
+let lanes = target.laneCount
 let source = """
 var state: float32 = 0.0
 proc inner(x: float32, n: 0 .. 8): float32 =
@@ -54,14 +56,14 @@ for field in argsLayout.fields.indices:
   if m.fields[field].name == "n": nf = m.fields[field]
 doAssert xf.name == "x" and nf.name == "n"
 var interpreter = prepareInterpreter(m)
-var generated = m.emitSimdC([root])
-generated.add("int main(void) {\n")
+var generated = m.emitSimdC([root], target=target)
+generated.add("static __attribute__((noinline)) int packet_main(int argc, char **argv) {\n")
 for group in 0 ..< 20:
-  var expected: array[4, uint32]
-  var input: array[4, uint32]
-  var count: array[4, int64]
-  for lane in 0 ..< 4:
-    input[lane] = cast[uint32](float32(group * 4 + lane - 40) * 0.75)
+  var expected = newSeq[uint32](lanes)
+  var input = newSeq[uint32](lanes)
+  var count = newSeq[int64](lanes)
+  for lane in 0 ..< lanes:
+    input[lane] = cast[uint32](float32(group * lanes + lane - 40) * 0.75)
     count[lane] = int64((group * 3 + lane * 5) mod 9)
     var data = newSeq[byte](max(plan.globalBytes, 1))
     for i, v in plan.initialData: data[i] = v
@@ -74,15 +76,16 @@ for group in 0 ..< 20:
     # A second invocation observes that lane's own state.
     discard interpreter.addr.interpret(root, [cast[uint64](ctx.addr),
       cast[uint64](args[0].addr), cast[uint64](expected[lane].addr), 0'u64], nil)
-  generated.add("{\nconst uint32_t inputs[4]={" & input.mapIt($it & "u").join(",") & "};\n")
-  generated.add("const int64_t counts[4]={" & count.mapIt($it).join(",") & "};\n")
-  generated.add("const uint32_t expected[4]={" & expected.mapIt($it & "u").join(",") & "};\n")
+  generated.add("{\nconst uint32_t inputs[SIMD_LANES]={" & input.mapIt($it & "u").join(",") & "};\n")
+  generated.add("const int64_t counts[SIMD_LANES]={" & count.mapIt($it).join(",") & "};\n")
+  generated.add("const uint32_t expected[SIMD_LANES]={" & expected.mapIt($it & "u").join(",") & "};\n")
   generated.add("""
-for(unsigned mask=0;mask<16;mask++) {
-  unsigned char globals[4][$GLOBALS]={0}, args[4][$ARGS]={0};
-  Context ctx[4]={0}; Packet a[4]={0}, out[1]={0}; SimdState s={0};
-  uint32_t actual[4]={0xdeadbeef,0xdeadbeef,0xdeadbeef,0xdeadbeef};
-  for(int l=0;l<4;l++) {
+for(unsigned mask=0;mask<=SIMD_FULL_MASK;mask++) {
+  unsigned char globals[SIMD_LANES][$GLOBALS]={0}, args[SIMD_LANES][$ARGS]={0};
+  Context ctx[SIMD_LANES]={0}; Packet a[4]={0}, out[1]={0}; SimdState s={0};
+  uint32_t actual[SIMD_LANES];
+  for(int l=0;l<SIMD_LANES;l++) actual[l]=0xdeadbeef;
+  for(int l=0;l<SIMD_LANES;l++) {
     ctx[l].globals=globals[l];
     memcpy(args[l]+$XOFF,inputs+l,4); memcpy(args[l]+$NOFF,counts+l,8);
     /* Inactive lanes have invalid addresses: any unmasked memory access dies. */
@@ -93,7 +96,7 @@ for(unsigned mask=0;mask<16;mask++) {
   }
   simd_$ROOT(&s,mask,a,out); simd_$ROOT(&s,mask,a,out);
   if(s.failed) { fprintf(stderr,"failed mask %u\n",mask); return 2; }
-  for(int l=0;l<4;l++) {
+  for(int l=0;l<SIMD_LANES;l++) {
     uint32_t want=(mask&(1u<<l)) ? expected[l] : 0xdeadbeef;
     if(actual[l]!=want) {
       fprintf(stderr,"group $GROUP mask %u lane %d: %08x != %08x\n",mask,l,actual[l],want);
@@ -108,13 +111,13 @@ for(unsigned mask=0;mask<16;mask++) {
 generated.add("puts(\"SIMD loops, calls, masks, arrays and independent globals passed\"); return 0; }\n")
 let cfile = output / "simd_tests.c"
 let exe = output / "simd_tests.exe"
-writeFile(cfile, generated)
+writeFile(cfile, generated & SimdCheckedMain)
 writeFile(output / "simd_tests.ir", m.dumpModule())
 let cc = if paramCount() > 1: paramStr(2) else: "gcc"
-let command = [cc, "-std=c11", "-O2", "-msse2", "-ffp-contract=off", cfile,
-  "-o", exe, "-lm"]
+let command = @[cc, "-std=c11", "-O2", "-ffp-contract=off", cfile,
+  "-o", exe, "-lm"] & target.simdCFlags
 let built = execCmdEx(command.quoteShellCommand)
 doAssert built.exitCode == 0, built.output
 let tested = execCmdEx(quoteShell(exe))
-doAssert tested.exitCode == 0, tested.output
+doAssert tested.exitCode in [0, 77], "exit=" & $tested.exitCode & " " & tested.output
 echo tested.output

@@ -1,4 +1,4 @@
-## Compare the ordinary native renderer with a four-pixel IR-to-SSE prototype.
+## Compare the ordinary native renderer with a SSE2 x4 and AVX2 x8 IR-to-C prototypes.
 ## Each process takes the shared benchmark lock. Generated files stay in the
 ## caller's fresh output directory, never in the source tree/build cache.
 import std/[os, strutils, json]
@@ -12,7 +12,8 @@ proc checkedCommand(command: seq[string]): string =
     raise newException(BenchmarkError, command.join(" ") & "\n" & r.stdout & r.stderr)
   r.stdout
 
-proc buildSimdRay*(output, cc: string, size: int, profile = false): string =
+proc buildSimdRay*(output, cc: string, size: int, profile = false,
+    target = Sse2Simd): string =
   let path = "benchmarks/raytracer_float32.nifty"
   var source = readFile(path).replace("\r\n", "\n")
   source = replaceUniqueConst(source, "ImageSize", size)
@@ -58,14 +59,14 @@ thread main() =
   doAssert m.storageTypes[x.storage - 1].byteCount == 8
   doAssert m.storageTypes[y.storage - 1].byteCount == 8
   writeFile(output / "pixel.ir", m.dumpFunction(pixel))
-  var generated = m.emitSimdC([pixel, camera], profile=profile)
+  var generated = m.emitSimdC([pixel, camera], profile=profile, target=target)
   var profileLines = 1
   for loc in m.locations: profileLines = max(profileLines, int(loc.line) + 1)
   let profileOutput = if profile: """
   if(argc>3) {
     FILE *fp=fopen(argv[3],"w"); if(!fp) return 5;
     fprintf(fp,"branches %llu %llu\n",(unsigned long long)state.branches,(unsigned long long)state.splits);
-    for(int i=0;i<16;i++) fprintf(fp,"mask %d %llu\n",i,(unsigned long long)state.masks[i]);
+    for(int i=0;i<=SIMD_FULL_MASK;i++) fprintf(fp,"mask %d %llu\n",i,(unsigned long long)state.masks[i]);
     for(int i=0;i<$LINES;i++) {
       SimdCounter *p=&state.profile[i];
       if(p->vectors || p->scalar) fprintf(fp,"line %d %llu %llu %llu %llu %llu %llu\n",i,
@@ -78,9 +79,12 @@ thread main() =
   generated.add("""
 #include <windows.h>
 static int pixel_index(int p,int order) {
-  if(order==1 && ($SIZE%2)==0)
-    return (p/4/($SIZE/2))*2*$SIZE+(p/4%($SIZE/2))*2+(p%4/2)*$SIZE+p%2;
-  if(order==2 && ($SIZE%2)==0) return (p%4)*($SIZE*$SIZE/4)+p/4;
+  const int tileWidth=SIMD_LANES/2;
+  if(order==1 && ($SIZE%tileWidth)==0 && ($SIZE%2)==0)
+    return (p/SIMD_LANES/($SIZE/tileWidth))*2*$SIZE+
+      (p/SIMD_LANES%($SIZE/tileWidth))*tileWidth+(p%SIMD_LANES/tileWidth)*$SIZE+p%tileWidth;
+  if(order==2 && ($SIZE*$SIZE%SIMD_LANES)==0)
+    return (p%SIMD_LANES)*($SIZE*$SIZE/SIMD_LANES)+p/SIMD_LANES;
   return p;
 }
 static uint64_t now_ns(void) {
@@ -88,11 +92,11 @@ static uint64_t now_ns(void) {
   return (uint64_t)(t.QuadPart/f.QuadPart)*1000000000ULL +
     (uint64_t)(t.QuadPart%f.QuadPart)*1000000000ULL/f.QuadPart;
 }
-int main(int argc, char **argv) {
+static __attribute__((noinline)) int packet_main(int argc, char **argv) {
   int repeat=argc>1?atoi(argv[1]):8;
-  int lanes=argc>2?atoi(argv[2]):4;
+  int lanes=argc>2?atoi(argv[2]):SIMD_LANES;
   int order=argc>4?atoi(argv[4]):0;
-  if(repeat<1 || repeat>1024 || lanes<1 || lanes>4) return 2;
+  if(repeat<1 || repeat>1024 || lanes<1 || lanes>SIMD_LANES) return 2;
   SimdState state={0}; Context ctx={0};
   Packet a[4]={0}, out[1]={0};
   unsigned char camera[$CAM]={0};
@@ -101,8 +105,8 @@ int main(int argc, char **argv) {
   if(state.failed) return 3;
   state=(SimdState){0};
   unsigned char pixels[$SIZE*$SIZE*3]={0};
-  unsigned char args[4][$ARGS]={0}, rgb[4][3]={0};
-  for(int l=0;l<4;l++) {
+  unsigned char args[SIMD_LANES][$ARGS]={0}, rgb[SIMD_LANES][3]={0};
+  for(int l=0;l<SIMD_LANES;l++) {
     memcpy(args[l]+$COFF,camera,$CAM);
     a[0].u[l]=(uintptr_t)&ctx; a[1].u[l]=(uintptr_t)args[l];
     a[2].u[l]=(uintptr_t)rgb[l]; a[3].u[l]=0;
@@ -142,9 +146,9 @@ $PROFILE
     ("$PROFILE", profileOutput)))
   let cfile = output / "ray_simd.c"
   result = output / "ray_simd.exe"
-  writeFile(cfile, generated)
-  discard checkedCommand(@[cc, "-std=c11", "-O2", "-msse2", "-fno-strict-aliasing",
-    "-ffp-contract=off", cfile, "-o", result, "-lm"])
+  writeFile(cfile, generated & SimdCheckedMain)
+  discard checkedCommand(@[cc, "-std=c11", "-O2", "-fno-strict-aliasing",
+    "-ffp-contract=off", cfile, "-o", result, "-lm"] & target.simdCFlags)
 
 when isMainModule:
   if paramCount() < 2:

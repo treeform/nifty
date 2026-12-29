@@ -57,16 +57,16 @@ static void kernel_work(int kernel,int mode,int count,unsigned char *input,unsig
     entries[k.map](&context,a,0,0);
   } else if(mode==2) {
     SimdState state={0}; Packet a[4]={0}, out[1]={0}; int i=0;
-    for(int l=0;l<4;l++) a[0].u[l]=(uintptr_t)&context;
+    for(int l=0;l<SIMD_LANES;l++) a[0].u[l]=(uintptr_t)&context;
     /* A selected loop calls its known vector helper directly. This lets C
        fold away the packet call ABI, as a native SIMD loop emitter would. */
     #define DENSE_LOOP(F) \
-      for(;i+4<=count;i+=4) { \
-        for(int l=0;l<4;l++) { \
+      for(;i+SIMD_LANES<=count;i+=SIMD_LANES) { \
+        for(int l=0;l<SIMD_LANES;l++) { \
           a[1].u[l]=(uintptr_t)(input+(i+l)*k.args); \
           a[2].u[l]=(uintptr_t)(output+(i+l)*k.result); \
         } \
-        F(&state,15,a,out); \
+        F(&state,SIMD_FULL_MASK,a,out); \
       }
     switch(kernel) {
       case 0: DENSE_LOOP(simd_$DOT_IR); break;
@@ -77,7 +77,7 @@ static void kernel_work(int kernel,int mode,int count,unsigned char *input,unsig
     #undef DENSE_LOOP
     if(i<count) {
       unsigned mask=0;
-      for(int l=0;l<4;l++) {
+      for(int l=0;l<SIMD_LANES;l++) {
         if(i+l<count) {
           a[1].u[l]=(uintptr_t)(input+(i+l)*k.args);
           a[2].u[l]=(uintptr_t)(output+(i+l)*k.result); mask|=1u<<l;
@@ -89,9 +89,9 @@ static void kernel_work(int kernel,int mode,int count,unsigned char *input,unsig
   } else {
     PacketEntry f=mode==1?k.masked:k.fast;
     SimdState state={0}; Packet a[4]={0}, out[1]={0};
-    for(int i=0;i<count;i+=4) {
+    for(int i=0;i<count;i+=SIMD_LANES) {
       unsigned mask=0;
-      for(int l=0;l<4;l++) {
+      for(int l=0;l<SIMD_LANES;l++) {
         if(i+l<count) {
           a[0].u[l]=(uintptr_t)&context; a[1].u[l]=(uintptr_t)(input+(i+l)*k.args);
           a[2].u[l]=(uintptr_t)(output+(i+l)*k.result); mask|=1u<<l;
@@ -132,23 +132,23 @@ static void kernel_benchmark(int kernel,int count,int samples) {
   puts("]}"); free(input); free(reference); free(output);
 }
 static void frame_work(int mode,unsigned char *pixels) {
-  unsigned char point[4][$POINT_ARGS]={0}, directions[4][12]={0};
+  unsigned char point[SIMD_LANES][$POINT_ARGS]={0}, directions[SIMD_LANES][12]={0};
   unsigned char shade[$SHADE_ARGS]={0};
   memcpy(shade+$SHADE_CAM,camera,$CAM_BYTES);
   Packet a[4]={0}, out[1]={0}; SimdState state={0};
-  for(int l=0;l<4;l++) {
+  for(int l=0;l<SIMD_LANES;l++) {
     memcpy(point[l]+$POINT_CAM,camera,$CAM_BYTES);
     a[0].u[l]=(uintptr_t)&context; a[1].u[l]=(uintptr_t)point[l]; a[2].u[l]=(uintptr_t)directions[l];
   }
-  for(int p=0;p<4096;p+=4) {
-    for(int l=0;l<4;l++) point_args(point[l],p+l);
+  for(int p=0;p<4096;p+=SIMD_LANES) {
+    for(int l=0;l<SIMD_LANES;l++) point_args(point[l],p+l);
     if(mode==0) {
-      for(int l=0;l<4;l++) entries[$PIXEL_ENTRY](&context,point[l],pixels+(p+l)*3,0);
+      for(int l=0;l<SIMD_LANES;l++) entries[$PIXEL_ENTRY](&context,point[l],pixels+(p+l)*3,0);
     } else {
       if(mode==1) {
-        for(int l=0;l<4;l++) entries[$POINT_ENTRY](&context,point[l],directions[l],0);
-      } else simd_$POINT_IR(&state,15,a,out);
-      for(int l=0;l<4;l++) {
+        for(int l=0;l<SIMD_LANES;l++) entries[$POINT_ENTRY](&context,point[l],directions[l],0);
+      } else simd_$POINT_IR(&state,SIMD_FULL_MASK,a,out);
+      for(int l=0;l<SIMD_LANES;l++) {
         memcpy(shade+$SHADE_DIR,directions[l],12);
         entries[$SHADE_ENTRY](&context,shade,pixels+(p+l)*3,0);
       }
@@ -175,7 +175,7 @@ static void frame_benchmark(int samples,const char *path) {
   }
   puts("]}");
 }
-int main(int argc,char **argv) {
+static __attribute__((noinline)) int packet_main(int argc,char **argv) {
   if(argc<4) return 1;
   int kernel=atoi(argv[1]), count=atoi(argv[2]), samples=atoi(argv[3]);
   if(samples<1 || samples>64 || kernel < -1 || kernel>3 || count<1 || count>4099) return 1;

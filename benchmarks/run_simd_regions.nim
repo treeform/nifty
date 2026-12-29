@@ -10,7 +10,7 @@ const MapNames = ["mapDot", "mapNormalize", "mapPoint", "mapIntersections"]
 proc command(args: seq[string]): string =
   runLockedCommand(args, timeoutSec=120).stdout
 
-proc buildRegions(output, cc: string): string =
+proc buildRegions*(output, cc: string, target = Sse2Simd): string =
   let path = "benchmarks/raytracer_float32.nifty"
   let raw = readFile(path).replace("\r\n", "\n")
   let source = raw[0 ..< raw.find("proc render(")] & """
@@ -96,7 +96,7 @@ thread main() =
   var roots: seq[int]
   for name in KernelNames: roots.add(ids[name])
   let image = emitNative(nativePlan.module, Amd64Target)
-  var code = m.emitSimdC(roots, dense=true)
+  var code = m.emitSimdC(roots, dense=true, target=target)
   var declarations = "static const unsigned char native_code[]={" &
     image.bytes.mapIt($it).join(",") & "};\n"
   declarations.add("static const int native_offsets[]={" &
@@ -150,10 +150,10 @@ thread main() =
     ("$SHADE_ARGS", $storage("shadeDirection", 1).byteCount),
     ("$SHADE_CAM", $offset("shadeDirection", "camera")),
     ("$SHADE_DIR", $offset("shadeDirection", "direction"))))
-  writeFile(output / "regions.c", code)
+  writeFile(output / "regions.c", code & SimdCheckedMain)
   result = output / "regions.exe"
-  discard command(@[cc, "-std=c11", "-O2", "-msse2", "-fno-strict-aliasing",
-    "-ffp-contract=off", output / "regions.c", "-o", result, "-lm"])
+  discard command(@[cc, "-std=c11", "-O2", "-fno-strict-aliasing",
+    "-ffp-contract=off", output / "regions.c", "-o", result, "-lm"] & target.simdCFlags)
 
 proc summarized(node: JsonNode, labels: openArray[string]): JsonNode =
   result = node
@@ -163,10 +163,10 @@ proc summarized(node: JsonNode, labels: openArray[string]): JsonNode =
     result["timings"].add(%*{"version": labels[i], "ns": summaryJson(stats)})
   result.delete("samplesNs")
 
-proc profileRay(output, cc, reference: string): JsonNode =
+proc profileRay*(output, cc, reference: string, target = Sse2Simd): JsonNode =
   let dir = output / "profile"
   createDir(dir)
-  let exe = buildSimdRay(dir, cc, 64, profile=true)
+  let exe = buildSimdRay(dir, cc, 64, profile=true, target=target)
   let source = readFile(dir / "pixel.nifty").splitLines()
   var owner = newSeq[string](source.len + 1)
   var current = "unknown"
@@ -176,9 +176,9 @@ proc profileRay(output, cc, reference: string): JsonNode =
     owner[i + 1] = current
   owner[0] = "unknown"
   result = newJArray()
-  for order, name in ["adjacent", "tile2x2", "separated"]:
+  for order, name in ["adjacent", (if target == Sse2Simd: "tile2x2" else: "tile4x2"), "separated"]:
     let counters = dir / (name & ".txt")
-    let rendered = parseRayOutput(command(@[exe, "1", "4", counters, $order]), 64, 1)
+    let rendered = parseRayOutput(command(@[exe, "1", $target.laneCount, counters, $order]), 64, 1)
     doAssert rendered.pixels == reference
     var groups = initOrderedTable[string, array[6, int64]]()
     var masks = newJArray()
@@ -204,24 +204,28 @@ proc profileRay(output, cc, reference: string): JsonNode =
         "activeFloatLanes": counts[1], "fullVectors": counts[2],
         "scalarLaneInstructions": counts[3], "memoryLaneInstructions": counts[4],
         "hostLaneCalls": counts[5],
-        "floatOccupancy": (if counts[0] == 0: 0.0 else: float64(counts[1])/float64(4*counts[0]))})
+        "floatOccupancy": (if counts[0] == 0: 0.0 else: float64(counts[1])/float64(target.laneCount*counts[0]))})
     result.add(%*{"grouping": name, "branches": branches, "splits": splits,
       "vectorInstructions": total[0], "activeFloatLanes": total[1],
-      "floatOccupancy": float64(total[1])/float64(4*total[0]),
+      "floatOccupancy": float64(total[1])/float64(target.laneCount*total[0]),
       "fullVectorFraction": float64(total[2])/float64(total[0]),
       "scalarLaneInstructions": total[3], "memoryLaneInstructions": total[4],
       "hostLaneCalls": total[5], "masks": masks, "functions": entries})
 
 when isMainModule:
-  if paramCount() < 1: quit("usage: run_simd_regions OUTPUT [SAMPLES=15] [CC]", 2)
+  if paramCount() < 1: quit("usage: run_simd_regions OUTPUT [SAMPLES=15] [CC] [sse2|avx2]", 2)
   let output = absolutePath(paramStr(1))
   let samples = if paramCount() > 1: parseInt(paramStr(2)) else: 15
   let cc = resolveCc(if paramCount() > 2: paramStr(3) else: "")
+  let target = if paramCount() > 3: parseSimdCTarget(paramStr(4)) else: Sse2Simd
   createDir(output)
-  let exe = buildRegions(output, cc)
+  let exe = buildRegions(output, cc, target)
+  let supported = runProcessUnlocked(@[exe, "--check-target"])
+  if supported.exitCode == 77: quit(supported.stderr, 77)
+  doAssert supported.exitCode == 0, supported.stderr
   var kernels = newJArray()
   for i, name in KernelNames:
-    for count in [1, 3, 4, 16, 256, 4099]:
+    for count in [1, 3, 4, 7, 8, 16, 256, 4099]:
       let report = summarized(parseJson(command(@[exe, $i, $count, $samples])),
         ["native", "masked", "dense"])
       kernels.add(report)
@@ -235,8 +239,9 @@ when isMainModule:
   let rgb = readFile(output / "raytracer.rgb")
   # Reference was independently established by the separate float32 C renderer.
   doAssert sha256Hex(rgb) == "4398197cf90d216be4ff1c5f1b6d1cb446a1f42b7dbebd07d999c03c3ccffbf9"
-  let profiles = profileRay(output, cc, rgb)
-  let report = %*{"samples": samples, "cc": cc, "pixelSha256": sha256Hex(rgb),
+  let profiles = profileRay(output, cc, rgb, target)
+  let report = %*{"target": target.simdCName, "lanes": target.laneCount,
+    "samples": samples, "cc": cc, "pixelSha256": sha256Hex(rgb),
     "sourceSha256": fileSha256("benchmarks/raytracer_float32.nifty"),
     "kernels": kernels, "frame": frame, "profiles": profiles}
   writeFile(output / "regions.json", pretty(report) & "\n")
