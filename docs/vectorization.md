@@ -1,0 +1,146 @@
+# Nifty Vectorization experiment
+
+This branch starts an opt-in SIMD compiler experiment. It does not enable a
+new optimization in the normal compiler or sandbox pipeline. The existing
+optional float-pair expression packer remains separate.
+
+## Implemented
+
+`backend/irpackets.nim` provides:
+
+- `vectorizeFloatMap(module, index, tail)`: recognizes a specific scalar
+  `output[i] = helper(input[i])` IR loop, proves its complete instruction and
+  def-use shape, then replaces it with four-iteration batches and a tail.
+  Unsupported loop shapes remain unchanged, with a diagnostic reason.
+- `packetizeFloatFunctions(module, root)`: clones a pure, straight-line,
+  nonrecursive float32 call graph. Each scalar parameter and return becomes
+  two float32 lanes. Direct calls target corresponding generated variants,
+  so helpers can call helpers without requiring inlining.
+- `floatMap(scalar, packet, tail)`: constructs the canonical scalar or packet
+  map for experiments. Its public entry accepts `(context, input, output,
+  countPointer)`, with contiguous float32 arrays and a uint64 element count.
+
+The initial machine representation is **two float32x2 packets per four
+iterations**, not a new float32x4 type. Packed uint64 values carry each pair
+across the existing private scalar ABI; bitcasts recover SIMD values inside
+each callee. AMD64 emits `mulps`, `addps`, `subps`, and `divps`. ARM64 code
+generation also passes, but was not executed on this Windows AMD64 machine.
+The upper half of each 128-bit register is not useful computation yet.
+
+The supported operations are float32 constants, addition, subtraction,
+multiplication, division, and direct calls. Operation order and binary32
+rounding are preserved; there is no reassociation, reciprocal replacement,
+or FMA introduction. The context pointer is uniform and can only be forwarded.
+
+Two tail strategies are available:
+
+- **Scalar:** execute the remaining one to three scalar iterations.
+- **Masked packet:** process a valid pair where possible, then duplicate the
+  last valid scalar into a pair and store only its low result. Every memory
+  access is guarded before it happens. This is software handling of active
+  lanes, not a general mask IR or hardware masked load.
+
+Consequently, running the pure program root over one input still uses packet
+arithmetic throughout its generated call graph. Four inputs run as two pairs.
+These are independent computations with no per-lane mutable runtime state.
+
+The loop pass permits exact in-place updates and backward-overlapping output.
+When output starts within the unread portion of input, it executes the entire
+map in scalar order. Both arrays must cover the declared count; this low-level
+API does not replace the sandbox's bounds and resource checks.
+
+## Current boundary
+
+This is a narrow IR loop recognizer, **not automatic vectorization of ordinary
+Nifty source loops yet**. The frontend source test demonstrates normalization
+and packetization of a real pure helper. It inlines the source helper chain
+before packetization; separate IR tests preserve calls between packet variants.
+
+The transformation refuses branches, varying loop trip counts, recursion,
+memory inside helpers, globals, allocation, host or indirect calls, potentially
+failing functions, and non-float32 data arguments. Rejection is transactional.
+It cannot run an arbitrary game or a complete effectful `main` in SIMD.
+
+Floating results, including signed zero, subnormals, infinities, and NaN
+payloads, are checked against scalar execution. Floating exception flags and
+unmasked hardware floating traps are outside this experiment's contract; packed
+instructions may also compute unused physical lanes.
+
+## Local measurements
+
+December 29, 2026; Windows AMD64; AMD Ryzen 9 5900X. Each element passes through
+six helper calls, each containing four float operations. Fixed workload:
+262,147 elements, 21 samples, rotated execution order, one complete map per
+sample. Compilation, verification, locking, and output checks are excluded.
+Every output is compared bit-for-bit with the scalar implementation.
+
+| Generated code | Scalar median | Packet/scalar tail | Packet/masked tail |
+|---|---:|---:|---:|
+| Calls retained | 3.542 ms | 3.055 ms | 3.079 ms |
+| Helpers inlined | 1.407 ms | 0.707 ms | 0.705 ms |
+
+Inlining gives approximately **2.00x** throughput versus the inlined scalar
+version. Retaining calls gives approximately **1.15x**. These are synthetic
+kernel measurements, not game-frame speedups. True four-lane storage and calls
+are still needed to use the full 128-bit float capacity.
+
+The same runner measures one and four inputs using 50,000 invocations per
+sample. These timings include the repeated host-to-generated-code call cost:
+
+| Inlined entry | Scalar median | Packet with scalar tail | Packet with masked tail |
+|---|---:|---:|---:|
+| One input | 9 ns | 11 ns | 11 ns |
+| Four inputs | 21 ns | 15 ns | 15 ns |
+
+One active lane is possible, but it loses here. A profitability decision should
+normally retain scalar execution for small counts. Raw samples and code offsets
+are in [vectorization-results](vectorization-results/).
+
+## Validation and reproduction
+
+Tests cover zero through 35 elements, every tail length, identity bit patterns,
+special floating values, unary and binary helpers, nested calls, exact aliasing,
+overlaps in both directions, rejection without mutation, and interpreter/native
+agreement. Windows no-access guard pages catch out-of-bounds tail reads and
+writes. Both native emitters are exercised, with actual execution on AMD64.
+The packet suite also passes with register allocation disabled.
+
+From the project root, create a fresh output directory for each command:
+
+```powershell
+$run = (New-Item -ItemType Directory -Path ('tmp/runway-build.' + [guid]::NewGuid().ToString('N')) -ErrorAction Stop).FullName
+nim c -r --nimcache:$run/cache --out:$run/test.exe tests/test_irpackets.nim
+```
+
+Also run `tests/test_packetsource.nim`. To stress spills, add
+`-d:nimkeyNoIrAllocation` to the packet test. Build the benchmark with:
+
+```powershell
+$run = (New-Item -ItemType Directory -Path ('tmp/runway-build.' + [guid]::NewGuid().ToString('N')) -ErrorAction Stop).FullName
+nim c -d:release --nimcache:$run/cache --out:$run/run_packets.exe benchmarks/run_packets.nim
+& $run/run_packets.exe $run
+```
+
+The runner takes the shared benchmark lock separately for each short worker
+process and releases it between workers. Do not wrap it in another lock. It
+writes JSON samples, IR, and raw machine-code images to the supplied directory.
+
+## Next stages
+
+1. Normalize and recognize real frontend array loops, preserving bounds,
+   work, and depth checks. Add dependence analysis and rejection diagnostics
+   for actual game loops. Measure those loops before enabling any defaults.
+2. Add true float32x4 and integer vector types, full-width spills, constants,
+   loads/stores, interpreter values, and native private vector-call conventions.
+   Remove packed integer call overhead and add a cost model.
+3. Add lane predicates and reconvergence for varying branches, then varying
+   loop lengths. Mask effects and memory accesses before execution. Preserve
+   scalar fallback for unsupported operations and ordered dependencies.
+4. Extend function specialization to uniform/varying values and aggregate
+   layouts. Support independently owned memory per lane and explicit
+   serialization of observable effects.
+5. Add an explicit multi-instance program entry with lane-specific globals,
+   allocation state, random state, failure state, and resource budgets. Start
+   with one active lane for correctness, then two/four independent instances.
+   Keep scalar execution as a first-class choice; arbitrary shared side effects
+   cannot safely be treated as independent SIMD iterations.
