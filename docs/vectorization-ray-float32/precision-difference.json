@@ -1,0 +1,7 @@
+{
+  "size": 64,
+  "different_channels": 14,
+  "different_pixels": 6,
+  "max_channel_difference": 22,
+  "mean_absolute_channel_difference": 0.007893880208333334
+}

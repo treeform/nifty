@@ -105,7 +105,7 @@ proc parseRayOutput(rawOut: string, size, repeatCount: int): tuple[elapsedNs: in
 
 proc runRayBenchmark*(outputDir = "", compilerPath = "", ccOverride = "",
     size = 64, repeatCount = 8, samples = 20, warmups = 1,
-    timeoutSec = 300.0): RaySuiteResult =
+    timeoutSec = 300.0, singlePrecision = false): RaySuiteResult =
   let
     root = repoRoot()
     host = detectHostInfo()
@@ -113,7 +113,8 @@ proc runRayBenchmark*(outputDir = "", compilerPath = "", ccOverride = "",
       else: defaultCompilerPath()
     cc = resolveCc(ccOverride)
     outDir = if outputDir.len > 0: absolutePath(outputDir)
-      else: root / "benchmarks" / "output" / "raytracer"
+      else: root / "benchmarks" / "output" /
+        (if singlePrecision: "raytracer-float32" else: "raytracer")
   if not fileExists(compiler):
     raise newException(BenchmarkError, "Compiler does not exist: " & compiler)
   if cc.len == 0:
@@ -122,13 +123,15 @@ proc runRayBenchmark*(outputDir = "", compilerPath = "", ccOverride = "",
   for f in ["results.json", "results.md"]:
     if fileExists(outDir / f): removeFile(outDir / f)
   var backends: seq[string]
-  if handAsmSupported(host):
+  if handAsmSupported(host) and not singlePrecision:
     backends.add("hand-asm")
   backends.add(["c-straight", "c", host.physicalArch])
-  var expectedPixels = loadRayReference(root / "benchmarks" / "reference", size)
+  var expectedPixels = if singlePrecision: ""
+    else: loadRayReference(root / "benchmarks" / "reference", size)
   let
-    straightBytes = readFile(root / "benchmarks" / "raytracer_straight.c")
-    niftyRaw = readFile(root / "benchmarks" / "raytracer.nifty")
+    sourceStem = if singlePrecision: "raytracer_float32" else: "raytracer"
+    straightBytes = readFile(root / "benchmarks" / (sourceStem & "_straight.c"))
+    niftyRaw = readFile(root / "benchmarks" / (sourceStem & ".nifty"))
     asmSource = defaultHandAsmSource("raytracer", host)
     asmBytes = if "hand-asm" in backends: readFile(asmSource) else: ""
     asmManifest = asmSource.parentDir / "raytracer_manifest.json"
@@ -213,7 +216,8 @@ proc runRayBenchmark*(outputDir = "", compilerPath = "", ccOverride = "",
     warmups: warmups
   )
   var mdLines = @[
-    "Nifty raytracer: " & $size & " x " & $size,
+    "Nifty raytracer " & (if singlePrecision: "float32" else: "float64") &
+      ": " & $size & " x " & $size,
     "",
     "| Backend | Compile (ms) | Best (ms/frame) | Best batch (ms) | Median (ms) | Max (ms) |",
     "| --- | ---: | ---: | ---: | ---: | ---: |"
@@ -245,12 +249,18 @@ proc runRayBenchmark*(outputDir = "", compilerPath = "", ccOverride = "",
     "benchmark": {
       "size": size,
       "repeat": repeatCount,
+      "precision": (if singlePrecision: "float32" else: "float64"),
+      "reference": (if singlePrecision: "separate float32 C renderer"
+        elif fileExists(root / "benchmarks" / "reference" / ($size & ".rgb")):
+          "Nimkey float64 golden"
+        else: "cross-backend comparison"),
       "pixel_sha256": sha256Hex(expectedPixels),
       "backends": backendsJson
     }
   }
   writeFile(outDir / "results.json", reportJson.pretty() & "\n")
   writeFile(outDir / "results.md", mdText)
+  writeFile(outDir / "raytracer.rgb", expectedPixels)
   stdout.write(mdText)
   stdout.flushFile()
 
@@ -263,6 +273,7 @@ when isMainModule:
     repeatCount = 8
     samples = 20
     warmups = 1
+    singlePrecision = false
   let args = commandLineParams()
   var i = 0
   while i < args.len:
@@ -287,13 +298,15 @@ when isMainModule:
       samples = parseInt(args[i + 1]); inc i
     elif a == "--warmups" and i + 1 < args.len:
       warmups = parseInt(args[i + 1]); inc i
+    elif a == "--float32":
+      singlePrecision = true
     else:
       stderr.writeLine("run: unknown argument " & a)
       quit(2)
     inc i
   try:
     discard runRayBenchmark(outputDir, compilerPath, ccOverride,
-      size, repeatCount, samples, warmups)
+      size, repeatCount, samples, warmups, singlePrecision = singlePrecision)
   except CatchableError as e:
     stderr.writeLine("raytracer benchmark failed: " & e.msg)
     quit(1)

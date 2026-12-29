@@ -1,5 +1,10 @@
 # Nifty Vectorization experiment
 
+The next whole-program execution experiment uses the
+[float32 ray tracer](../benchmarks/RAY_FLOAT32.md), retaining the complete
+renderer call chain, reflection loops, and local arrays. Its scalar output is
+validated separately before attempting four-pixel execution.
+
 This branch explores how far SIMD execution can extend through functions and
 programs. Execution coverage is the priority; a slower working prototype is
 useful evidence too. Mainline integration is a later, separate decision.

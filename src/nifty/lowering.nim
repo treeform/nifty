@@ -538,7 +538,17 @@ proc mathOperation(g: var Lower, name: string, value: ValueId): ValueId =
 
 proc floatInt(g: var Lower, value: ValueId): ValueId =
   ## Implements saturating truncation including NaN and infinities.
-  let v = g.convert(value, Float64Type)
+  ## Both +/-2^63 limits are exact in binary32 as well as binary64.
+  ## Keep float32 guards and conversion in their source precision for packets.
+  let
+    v = value
+    kind = g.kind(v)
+    upper = if kind == Float32Type:
+        int64(cast[uint32](9223372036854775808.0'f32))
+      else: cast[int64](9223372036854775808.0)
+    lower = if kind == Float32Type:
+        int64(cast[uint32](-9223372036854775808.0'f32))
+      else: cast[int64](-9223372036854775808.0)
   let output = g.allocate(8)
   let nanBlock = g.blockId
   let rangeBlock = g.blockId
@@ -553,14 +563,14 @@ proc floatInt(g: var Lower, value: ValueId): ValueId =
   g.jump(done)
   g.current = rangeBlock
   g.branch(g.compare(GreaterEqualComparison, v,
-    g.constant(cast[int64](9223372036854775808.0), Float64Type)),
+    g.constant(upper, kind)),
     highBlock, lowTest)
   g.current = highBlock
   g.store(output, g.constant(high(int64)))
   g.jump(done)
   g.current = lowTest
   g.branch(g.compare(LessEqualComparison, v,
-    g.constant(cast[int64](-9223372036854775808.0), Float64Type)),
+    g.constant(lower, kind)),
     lowBlock, castBlock)
   g.current = lowBlock
   g.store(output, g.constant(low(int64)))

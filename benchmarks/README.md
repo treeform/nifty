@@ -1,5 +1,9 @@
 # Raytracer benchmark
 
+The SIMD exploration branch also has a [float32 ray tracer](RAY_FLOAT32.md).
+Use `nim r benchmarks/run.nim --float32` to compare its separate C renderer,
+Nifty C backend, and native backend. Float64 remains the default.
+
 Other workloads: [JSON documents](JSON.md) and [line-only path filling](PATH_FILL.md).
 Focused comparisons: [dot product, byte histogram, and indexed chain](KERNELS.md)
 with Hand C, handwritten AMD64 assembly, Nifty C, and native Nifty.
