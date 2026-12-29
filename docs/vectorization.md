@@ -1,5 +1,8 @@
 # Nifty Vectorization experiment
 
+The [full findings report](simd-findings-report.md) explains the lane model,
+measured wins and losses, branch behavior, and the limits of the current results.
+
 The [selective SIMD study](../benchmarks/SIMD_REGIONS.md) adds occupancy
 profiling and a direct float32x4 path for selected straight-line regions.
 It finds measured wins for fused native arithmetic and some primary-ray
