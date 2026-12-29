@@ -7,7 +7,7 @@ import common, diagnostics, lexer, loader, parser, checker, types, lowering, nat
 import backend/[irs, context, irinterpreters, memories]
 
 when NativeSupported:
-  import backend/[engine, ircache]
+  import backend/[engine, ircache, iroptimizations]
   import scriptnativeir, scriptnativechecks, threadstacks
   export ircache
 
@@ -706,8 +706,12 @@ when NativeSupported:
           program.plan.hosts[host.binding].kind == ExternHost)
       for i in 0 ..< program.plan.module.functions.len:
         metering.frameCharges.add(program.interpreter.frameCharge(i))
-      let metered = meterScriptModule(program.plan.module, metering,
+      var metered = meterScriptModule(program.plan.module, metering,
         cache = meterCache)
+      when not defined(nimkeyNoScriptArgumentCache):
+        # Cache immutable private argument fields after inserting the original
+        # work charges, retaining call signatures and exhaustion behavior.
+        metered.cachePrivateArgumentFields()
       let image = emitNative(metered, target, cache = codeCache)
       program.nativeStackBytes = scriptNativeStack(program.plan, image)
       if program.nativeStackBytes < 0: fail("invalid native script stack")

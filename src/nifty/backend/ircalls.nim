@@ -172,19 +172,26 @@ proc argumentPlan(module: IrModule, function: IrFunction, wide: bool):
   let maximum = if wide: 32 else: 8
   result.enabled = integers <= maximum and floats <= maximum
 
-proc cacheArguments*(module: var IrModule): bool =
+proc cacheArguments*(module: var IrModule, repeatedOnly = false): bool =
   ## Reads proven private value fields once without changing call signatures.
+  ## Optionally keeps single reads in place to avoid extending their lifetimes.
   for index in 0 ..< module.functions.len:
     let
       old = module.functions[index]
       plan = argumentPlan(module, old, true)
     if not plan.enabled:
       continue
+    var uses: seq[int]
+    if repeatedOnly:
+      uses = newSeq[int](plan.arguments.len)
+      for field in plan.loads:
+        if field >= 0: inc uses[field]
     var outside = false
     for owner, data in old.blocks:
       if owner != 0:
         for position in data.instructions.indices:
-          if plan.loads[position] >= 0:
+          let field = plan.loads[position]
+          if field >= 0 and (not repeatedOnly or uses[field] > 1):
             outside = true
     if not outside:
       continue
@@ -206,7 +213,7 @@ proc cacheArguments*(module: var IrModule): bool =
       value = NoValue
     for position, item in old.instructions:
       let field = plan.loads[position]
-      if field < 0:
+      if field < 0 or (repeatedOnly and uses[field] < 2):
         continue
       let
         data = old.values[item.results.first]

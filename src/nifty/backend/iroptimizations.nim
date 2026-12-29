@@ -1208,6 +1208,21 @@ template verifyPass(module: IrModule) =
   when not defined(release) or defined(niftyVerifyIrPasses):
     verifyIr(module)
 
+proc cachePrivateArgumentFields*(module: var IrModule) =
+  ## Caches repeated private fields without expanding copies or changing the ABI.
+  verifyPass(module)
+  var previousValues = newSeq[int](module.functions.len)
+  for i, function in module.functions:
+    previousValues[i] = function.values.len
+  if module.cacheArguments(repeatedOnly = true):
+    for i, function in module.functions.mpairs:
+      if function.values.len == previousValues[i]:
+        continue
+      watchCompile()
+      function.simplifyConversions(module.pointerBytes)
+      function.removeDead()
+    verifyPass(module)
+
 proc optimizeIr*(module: var IrModule,
     passes = DefaultIrOptimizations, fastMultiplyHigh = false) =
   ## Runs explicit shared IR passes and verifies the resulting graph.
