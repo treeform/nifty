@@ -157,8 +157,50 @@ proc leave(builder: var Builder, charge: int64) =
   builder.store(memory.address, builder.define(IrInstruction(op: SubtractOp),
     [memory.value, bytes], Int64Type))
 
+proc failingFunctions(module: IrModule, guarded: bool): seq[bool] =
+  ## The private VM error flag changes only in callbacks or guarded entries.
+  ## Propagate that possibility through direct calls, including call cycles.
+  result = newSeq[bool](module.functions.len)
+  when defined(niftyNoScriptFailureAnalysis):
+    for failed in result.mitems: failed = true
+    return
+  if guarded:
+    for failed in result.mitems: failed = true
+    return
+  var callers = newSeq[seq[int]](module.functions.len)
+  var pending: seq[int]
+  for owner, fn in module.functions:
+    var failed = fn.failureMode != NoFailCall
+    for blk in fn.blocks:
+      for index in blk.instructions.indices:
+        let item = fn.instructions[index]
+        case item.op
+        of HostCallOp, IndirectCallOp: failed = true
+        of CallOp:
+          if item.target < 0 or item.target >= module.functions.len:
+            failed = true
+          else:
+            callers[item.target].add(owner)
+        else: discard
+    if failed:
+      result[owner] = true
+      pending.add(owner)
+  while pending.len > 0:
+    for caller in callers[pending.pop()]:
+      if not result[caller]:
+        result[caller] = true
+        pending.add(caller)
+
+proc canFail(item: IrInstruction, failures: openArray[bool]): bool =
+  case item.op
+  of HostCallOp, IndirectCallOp: true
+  of CallOp:
+    item.target < 0 or item.target >= failures.len or failures[item.target]
+  else: false
+
 proc guardFunction(source: IrFunction, guards: ScriptGuards,
-    frameCharge: int64): IrFunction {.raises: [BackendError].} =
+    frameCharge: int64, failures: openArray[bool]): IrFunction
+    {.raises: [BackendError].} =
   var builder = Builder(fn: source)
   builder.fn.instructions = @[]
   for i, blk in source.blocks:
@@ -178,7 +220,7 @@ proc guardFunction(source: IrFunction, guards: ScriptGuards,
     for index in blk.instructions.indices:
       let item = source.instructions[index]
       builder.append(item)
-      if item.op in {CallOp, HostCallOp, IndirectCallOp}:
+      if item.canFail(failures):
         let failure = builder.load(builder.context, offsetOf(ScriptNativeContext, failure))
         let succeeded = builder.compare(failure, builder.zero, EqualComparison)
         builder.guard(succeeded, builder.stopped)
@@ -198,12 +240,24 @@ proc guardFunction(source: IrFunction, guards: ScriptGuards,
   discard builder.fn.orderBlocks()
   move builder.fn
 
-proc guardsKey(module: IrModule, index: int, guards: ScriptGuards): uint64 =
+proc guardsKey(module: IrModule, index: int, guards: ScriptGuards,
+    failures: openArray[bool]): uint64 =
   ## Separates cached routines by their memory/depth instrumentation.
-  result = hashIrFunction(module, index)
+  # Tag the mode before its variable data: a zero-byte guarded frame must
+  # not collide with an unguarded routine containing one failing call.
+  result = (hashIrFunction(module, index) xor uint64(guards.guarded)) *
+    0x100000001b3'u64
   if guards.guarded:
     result = (result xor (1'u64 + uint64(guards.frameCharges[index]))) *
       0x100000001b3'u64
+  else:
+    # A reloaded callee can gain or lose a callback without changing its caller.
+    for blk in module.functions[index].blocks:
+      for i in blk.instructions.indices:
+        let item = module.functions[index].instructions[i]
+        if item.op == CallOp:
+          result = (result xor uint64(item.canFail(failures))) *
+            0x100000001b3'u64
 
 proc guardScriptModule*(input: IrModule, guards: ScriptGuards,
     cache: ptr Table[uint64, IrFunction] = nil): IrModule {.raises: [BackendError].} =
@@ -212,18 +266,19 @@ proc guardScriptModule*(input: IrModule, guards: ScriptGuards,
     verifyIr(input)
   if input.pointerBytes != 8: error("Native scripts require 64-bit pointers")
   result = input
+  let failures = input.failingFunctions(guards.guarded)
   if cache == nil:
     for i, fn in input.functions:
-      result.functions[i] = guardFunction(fn, guards, guards.frameCharges[i])
+      result.functions[i] = guardFunction(fn, guards, guards.frameCharges[i], failures)
   else:
     for i, fn in input.functions:
-      let h = input.guardsKey(i, guards)
+      let h = input.guardsKey(i, guards, failures)
       if h in cache[]:
         result.functions[i] = cache[].getOrDefault(h)
         # Code hashes omit names; identical bodies retain their own symbols.
         result.functions[i].name = fn.name
       else:
-        let guarded = guardFunction(fn, guards, guards.frameCharges[i])
+        let guarded = guardFunction(fn, guards, guards.frameCharges[i], failures)
         cache[][h] = guarded
         result.functions[i] = guarded
   when not defined(release) or defined(niftyVerifyIrPasses):

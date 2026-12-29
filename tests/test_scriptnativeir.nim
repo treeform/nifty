@@ -3,6 +3,10 @@ import std/tables
 import nifty/scriptnativeir
 import nifty/backend/[engine, memories, irchecks]
 
+proc callbackFailure(context: ptr ScriptNativeContext) {.cdecl, raises: [].} =
+  if context.user != nil:
+    context.failure = 2
+
 var function = IrFunction(name: "guarded", failureMode: NoFailCall,
   signature: IrSignature(parameters:
     @[AddressType, AddressType, AddressType, AddressType]))
@@ -149,5 +153,73 @@ block:
                 doAssert output == expected and context.failure == failure
                 doAssert memory == 17 and peak == expectedPeak and context.depth == 0
             code.release()
+
+  # Reloading a leaf to introduce a callback must invalidate error-check
+  # decisions in both its direct caller and the unchanged outer caller.
+  var wrapper = caller
+  wrapper.name = "wrapper"
+  wrapper.instructions[2].target = 1
+  var callbackLeaf = function
+  let argument = int32(callbackLeaf.operands.len)
+  callbackLeaf.operands.add(ValueId(0))
+  callbackLeaf.instructions.insert(IrInstruction(op: HostCallOp,
+    arguments: Span(first: argument, count: 1), location: NoLocation), 0)
+  inc callbackLeaf.blocks[0].instructions.count
+  let host = IrHost(name: "callbackFailure", failureMode: NoFailCall,
+    signature: IrSignature(parameters: @[AddressType]))
+  var bindings = [cast[pointer](callbackFailure)]
+  for guarded in [false, true]:
+    var shared: Table[uint64, IrFunction]
+    for withCallback in [false, true, false]:
+      let module = IrModule(pointerBytes: 8,
+        functions: @[(if withCallback: callbackLeaf else: function), caller, wrapper],
+        hosts: @[host])
+      let guards = ScriptGuards(guarded: guarded,
+        frameCharges: @[64'i64, 128, 256])
+      let fresh = guardScriptModule(module, guards)
+      let cached = guardScriptModule(module, guards, addr shared)
+      doAssert cached.dumpModule() == fresh.dumpModule()
+      when not defined(niftyNoScriptFailureAnalysis):
+        if not guarded and not withCallback:
+          for fn in cached.functions:
+            for blk in fn.blocks:
+              doAssert blk.terminator.kind != BranchTerminator
+      for optimized in [false, true]:
+        var codeIr = cached
+        if optimized: discard codeIr.optimizeScriptNative()
+        verifyIr(codeIr)
+        for target in NativeTarget:
+          let image = emitNative(codeIr, target)
+          when NativeSupported:
+            const local = when Arm64Supported: Arm64Target else: Amd64Target
+            if target == local:
+              var code = initCodeBuffer(image.bytes)
+              type Entry = proc(context, arguments, output, arena: pointer)
+                {.cdecl, raises: [].}
+              let entry = cast[Entry](cast[uint](code.entry()) + uint(image.offsets[2]))
+              for fail in [false, true]:
+                var output = 0'i64
+                var memory = 17'i64
+                var peak = memory
+                var context = ScriptNativeContext(maxDepth: 3,
+                  memory: addr memory, peakMemory: addr peak, maxMemory: 1024,
+                  user: (if fail: addr output else: nil))
+                context.prefix.hosts = bindings.addr
+                entry(addr context, nil, addr output, nil)
+                let stopped = fail and withCallback
+                doAssert output == (if stopped: 5'i64 else: 44'i64)
+                doAssert context.failure == (if stopped: 2'i64 else: 0'i64)
+                doAssert memory == 17 and context.depth == 0
+                doAssert peak == (if guarded: 465'i64 else: 17'i64)
+              code.release()
+
+  var modes: Table[uint64, IrFunction]
+  let callbacks = IrModule(pointerBytes: 8,
+    functions: @[callbackLeaf, caller, wrapper], hosts: @[host])
+  for guarded in [false, true, false]:
+    let guards = ScriptGuards(guarded: guarded, frameCharges: @[0'i64, 0, 0])
+    let cached = guardScriptModule(callbacks, guards, addr modes)
+    let fresh = guardScriptModule(callbacks, guards)
+    doAssert cached.dumpModule() == fresh.dumpModule()
 
 echo "Native script guards preserve effects, memory/depth boundaries, inlining and caches"
