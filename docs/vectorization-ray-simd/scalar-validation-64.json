@@ -1,0 +1,51 @@
+{
+  "schema": "nifty-ray-benchmark-nim-v1",
+  "benchmark": {
+    "size": 64,
+    "repeat": 8,
+    "precision": "float32",
+    "reference": "separate float32 C renderer",
+    "pixel_sha256": "4398197cf90d216be4ff1c5f1b6d1cb446a1f42b7dbebd07d999c03c3ccffbf9",
+    "backends": [
+      {
+        "backend": "c-straight",
+        "label": "Hand C (-O2, amd64)",
+        "compile_wall_ns": 1098009400,
+        "render_ns_per_frame": {
+          "min": 1731087.5,
+          "median": 1731087.5,
+          "max": 1731087.5,
+          "samples": [
+            1731087.5
+          ]
+        }
+      },
+      {
+        "backend": "c",
+        "label": "Nifty C backend (-O2, amd64)",
+        "compile_wall_ns": 488592500,
+        "render_ns_per_frame": {
+          "min": 3091037.5,
+          "median": 3091037.5,
+          "max": 3091037.5,
+          "samples": [
+            3091037.5
+          ]
+        }
+      },
+      {
+        "backend": "amd64",
+        "label": "AMD64 (native)",
+        "compile_wall_ns": 736169500,
+        "render_ns_per_frame": {
+          "min": 981012.5,
+          "median": 981012.5,
+          "max": 981012.5,
+          "samples": [
+            981012.5
+          ]
+        }
+      }
+    ]
+  }
+}

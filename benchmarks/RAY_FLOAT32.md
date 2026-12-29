@@ -44,6 +44,8 @@ functions for accidental float64 values and checks the math-call signatures.
 For 64x64, eight frames per sample and 20 samples, native AMD64 measured
 0.920 ms/frame minimum and 0.980 ms/frame median. This is the scalar float32
 baseline for the SIMD experiment, not a four-pixel SIMD result.
+The subsequent [four-pixel SIMD comparison](RAY_SIMD.md) includes fresh,
+alternating scalar/SIMD timings and documents the working prototype's limits.
 
 Float32 does not promise byte-identical output to float64. Rounding can change
 intersection decisions and final RGB quantization. The float32 validation uses

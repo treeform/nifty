@@ -56,7 +56,7 @@ proc configureRaySource(rawText: string, size, repeatCount: int,
     result = result.replace(oldDecl, WindowsClock)
     result = result.replace("clock_gettime(ClockId,", "benchmarkClock(")
 
-proc parseRayOutput(rawOut: string, size, repeatCount: int): tuple[elapsedNs: int64, pixels: string] =
+proc parseRayOutput*(rawOut: string, size, repeatCount: int): tuple[elapsedNs: int64, pixels: string] =
   let clean = rawOut.replace("\r\n", "\n")
   if clean.len == 0 or clean[^1] != '\n' or '\r' in clean or
       clean.len > 1024 + size * size * 16:

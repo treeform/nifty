@@ -1,9 +1,11 @@
 # Nifty Vectorization experiment
 
-The next whole-program execution experiment uses the
-[float32 ray tracer](../benchmarks/RAY_FLOAT32.md), retaining the complete
-renderer call chain, reflection loops, and local arrays. Its scalar output is
-validated separately before attempting four-pixel execution.
+The [four-pixel float32 ray experiment](../benchmarks/RAY_SIMD.md) now runs the
+complete pixel call graph, reflection loops and local arrays using a separate
+IR-to-C SSE2 backend. Output matches the scalar renderer exactly. At 64x64,
+the ordinary native renderer is about eight times faster than this initial
+coverage-oriented prototype. The earlier native two-pair pass described below
+remains separate and retains its narrower execution limits.
 
 This branch explores how far SIMD execution can extend through functions and
 programs. Execution coverage is the priority; a slower working prototype is
@@ -190,15 +192,16 @@ experiment. That runner also takes and releases the shared lock per worker.
 
 ## Next stages
 
-1. Explore varying loop lengths and lane reconvergence. Acyclic branches now
-   work, but eager execution cannot implement loops where lanes exit at
-   different times. Add per-lane progress and active masks without requiring
-   the scalar loops to have identical trip counts.
+1. Improve the four-lane C prototype's varying-loop and call execution. It now
+   uses active masks and postdominator reconvergence, including loops whose
+   lanes exit at different times. Measure and reduce packet storage, dispatch,
+   blending and scalar fallback costs before porting it to native code.
 2. Add true float32x4 and integer vector types, full-width spills, constants,
    loads/stores, interpreter values, and native private vector-call conventions.
    Remove packed integer call overhead and add a cost model.
-3. Mask effects and memory accesses before execution. Compare eager execution,
-   skipping blocks with no active lanes, and scalar handling of unsupported
+3. Extend the C prototype's masked memory handling to more runtime effects.
+   Compare eager execution, skipping blocks with no active lanes, and scalar
+   handling of unsupported
    operations. Explore the cost even when it is too high for mainline use.
 4. Extend function specialization to uniform/varying values and aggregate
    layouts. Support independently owned memory per lane and explicit

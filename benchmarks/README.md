@@ -1,6 +1,8 @@
 # Raytracer benchmark
 
 The SIMD exploration branch also has a [float32 ray tracer](RAY_FLOAT32.md).
+Its [four-pixel SIMD experiment and comparison](RAY_SIMD.md) use a separate
+IR-to-C SSE2 backend with masked loops, calls and memory.
 Use `nim r benchmarks/run.nim --float32` to compare its separate C renderer,
 Nifty C backend, and native backend. Float64 remains the default.
 

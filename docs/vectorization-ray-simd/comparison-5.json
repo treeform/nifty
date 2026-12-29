@@ -1,0 +1,48 @@
+{
+  "size": 5,
+  "repeat": 8,
+  "samples": 2,
+  "precision": "float32",
+  "rgbExact": true,
+  "order": "rotating scalar, SIMD one lane, SIMD four lanes; one warmup round",
+  "pixelSha256": "579548b923b5bd857b5c455f707c819a86b7f1f3bf7ce16d80335ae1b07be776",
+  "sourceSha256": "7c79a6ef06399b57b1851e05e09547d7546d2b8b241a3d5a90e9099d8650ef7d",
+  "compilerSha256": "2311f1d08bdaabb783abe34d6dfcd7a3389c2e1ae5539a7e8fecdea1fe73f2de",
+  "cc": "C:/p/nim-2.2.2/dist/mingw64/bin/gcc.exe",
+  "implementation": "experimental IR-to-C SSE2, packed float32, scalar lane integers/memory/libm",
+  "scalarNativeNsPerFrame": {
+    "min": 8675.0,
+    "median": 10531.25,
+    "max": 12387.5,
+    "samples": [
+      8675.0,
+      12387.5
+    ]
+  },
+  "simd": [
+    {
+      "lanes": 1,
+      "nsPerFrame": {
+        "min": 210437.5,
+        "median": 212300.0,
+        "max": 214162.5,
+        "samples": [
+          214162.5,
+          210437.5
+        ]
+      }
+    },
+    {
+      "lanes": 4,
+      "nsPerFrame": {
+        "min": 121162.5,
+        "median": 122343.75,
+        "max": 123525.0,
+        "samples": [
+          123525.0,
+          121162.5
+        ]
+      }
+    }
+  ]
+}
