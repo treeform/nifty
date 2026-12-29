@@ -39,12 +39,15 @@ proc resultKinds(module: IrModule, storage: int32,
     return
   if not records or layout.byteCount < 8 or layout.byteCount > 32:
     return
+  # The synchronous recursive walk borrows the module instead of copying all
+  # routines into its closure for every return plan, including scalar results.
+  let inputModule = unsafeAddr module
   var
     cursor = 0'i32
     kinds: seq[IrType]
   proc fields(storage, offset: int32): bool =
     ## Rejects padding, mixed widths, hidden fields, and ownership storage.
-    let data = module.storageTypes[storage - 1]
+    let data = inputModule[].storageTypes[storage - 1]
     case data.kind
     of ScalarStorage:
       if data.scalar notin {Float32Type, Float64Type} or offset != cursor or
@@ -54,7 +57,7 @@ proc resultKinds(module: IrModule, storage: int32,
       kinds.add(data.scalar)
     of StructStorage:
       for i in data.fields.indices:
-        let field = module.fields[i]
+        let field = inputModule[].fields[i]
         if field.role != SourceField or
             not fields(field.storage, offset + field.offset):
           return false
@@ -63,7 +66,7 @@ proc resultKinds(module: IrModule, storage: int32,
         return false
       for i in 0 ..< data.length:
         if not fields(data.element, offset +
-            i * module.storageTypes[data.element - 1].byteCount):
+            i * inputModule[].storageTypes[data.element - 1].byteCount):
           return false
     else:
       return false
