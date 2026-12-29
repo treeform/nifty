@@ -711,6 +711,7 @@ proc removeDead(function: var IrFunction, removableLoads: seq[bool] = @[]) =
     live = newSeq[bool](old.values.len)
     definitions = newSeq[int](old.values.len)
     parameters = newSeq[int](old.values.len)
+    incoming = newSeq[seq[int]](old.blocks.len)
     work: seq[int]
     reachable = newSeq[bool](old.blocks.len)
     blocks = @[0]
@@ -746,6 +747,8 @@ proc removeDead(function: var IrFunction, removableLoads: seq[bool] = @[]) =
         markOperands(instruction.arguments)
     if reachable[owner]:
       markOperands(data.terminator.arguments)
+      for j in data.terminator.edges.indices:
+        incoming[int(int32(old.edges[j].target))].add(j)
   for i in old.blocks[0].parameters.indices:
     mark(ValueId(i))
   while work.len > 0:
@@ -756,13 +759,11 @@ proc removeDead(function: var IrFunction, removableLoads: seq[bool] = @[]) =
       let
         target = parameters[value]
         parameter = value - int(old.blocks[target].parameters.first)
-      for owner, data in old.blocks:
-        if not reachable[owner]:
-          continue
-        for j in data.terminator.edges.indices:
-          let edge = old.edges[j]
-          if int32(edge.target) == target:
-            mark(old.operands[int(edge.arguments.first) + parameter])
+      # Metered code carries work through many block parameters. Index
+      # incoming edges once instead of rescanning the graph for each one.
+      for j in incoming[target]:
+        let edge = old.edges[j]
+        mark(old.operands[int(edge.arguments.first) + parameter])
   var
     mapping = newSeq[ValueId](old.values.len)
     blockMapping = newSeq[int](old.blocks.len)
