@@ -12,7 +12,7 @@ proc checkedCommand(command: seq[string]): string =
     raise newException(BenchmarkError, command.join(" ") & "\n" & r.stdout & r.stderr)
   r.stdout
 
-proc buildSimdRay*(output, cc: string, size: int): string =
+proc buildSimdRay*(output, cc: string, size: int, profile = false): string =
   let path = "benchmarks/raytracer_float32.nifty"
   var source = readFile(path).replace("\r\n", "\n")
   source = replaceUniqueConst(source, "ImageSize", size)
@@ -58,9 +58,31 @@ thread main() =
   doAssert m.storageTypes[x.storage - 1].byteCount == 8
   doAssert m.storageTypes[y.storage - 1].byteCount == 8
   writeFile(output / "pixel.ir", m.dumpFunction(pixel))
-  var generated = m.emitSimdC([pixel, camera])
+  var generated = m.emitSimdC([pixel, camera], profile=profile)
+  var profileLines = 1
+  for loc in m.locations: profileLines = max(profileLines, int(loc.line) + 1)
+  let profileOutput = if profile: """
+  if(argc>3) {
+    FILE *fp=fopen(argv[3],"w"); if(!fp) return 5;
+    fprintf(fp,"branches %llu %llu\n",(unsigned long long)state.branches,(unsigned long long)state.splits);
+    for(int i=0;i<16;i++) fprintf(fp,"mask %d %llu\n",i,(unsigned long long)state.masks[i]);
+    for(int i=0;i<$LINES;i++) {
+      SimdCounter *p=&state.profile[i];
+      if(p->vectors || p->scalar) fprintf(fp,"line %d %llu %llu %llu %llu %llu %llu\n",i,
+        (unsigned long long)p->vectors,(unsigned long long)p->active,(unsigned long long)p->full,
+        (unsigned long long)p->scalar,(unsigned long long)p->memory,(unsigned long long)p->host);
+    }
+    fclose(fp);
+  }
+""".replace("$LINES", $profileLines) else: ""
   generated.add("""
 #include <windows.h>
+static int pixel_index(int p,int order) {
+  if(order==1 && ($SIZE%2)==0)
+    return (p/4/($SIZE/2))*2*$SIZE+(p/4%($SIZE/2))*2+(p%4/2)*$SIZE+p%2;
+  if(order==2 && ($SIZE%2)==0) return (p%4)*($SIZE*$SIZE/4)+p/4;
+  return p;
+}
 static uint64_t now_ns(void) {
   LARGE_INTEGER t,f; QueryPerformanceCounter(&t); QueryPerformanceFrequency(&f);
   return (uint64_t)(t.QuadPart/f.QuadPart)*1000000000ULL +
@@ -69,6 +91,7 @@ static uint64_t now_ns(void) {
 int main(int argc, char **argv) {
   int repeat=argc>1?atoi(argv[1]):8;
   int lanes=argc>2?atoi(argv[2]):4;
+  int order=argc>4?atoi(argv[4]):0;
   if(repeat<1 || repeat>1024 || lanes<1 || lanes>4) return 2;
   SimdState state={0}; Context ctx={0};
   Packet a[4]={0}, out[1]={0};
@@ -76,6 +99,7 @@ int main(int argc, char **argv) {
   a[0].u[0]=(uintptr_t)&ctx; a[2].u[0]=(uintptr_t)camera;
   simd_$CAMERA(&state,1,a,out);
   if(state.failed) return 3;
+  state=(SimdState){0};
   unsigned char pixels[$SIZE*$SIZE*3]={0};
   unsigned char args[4][$ARGS]={0}, rgb[4][3]={0};
   for(int l=0;l<4;l++) {
@@ -89,13 +113,14 @@ int main(int argc, char **argv) {
     for(int p=0;p<$SIZE*$SIZE;p+=lanes) {
       unsigned mask=0;
       for(int l=0;l<lanes && p+l<$SIZE*$SIZE;l++) {
-        int64_t x=(p+l)%$SIZE, y=(p+l)/$SIZE;
+        int index=pixel_index(p+l,order);
+        int64_t x=index%$SIZE, y=index/$SIZE;
         memcpy(args[l]+$XOFF,&x,8); memcpy(args[l]+$YOFF,&y,8);
         mask |= 1u<<l;
       }
       simd_$PIXEL(&state,mask,a,out);
       if(state.failed) { fprintf(stderr,"failed lanes %u\n",state.failed); return 4; }
-      for(int l=0;l<lanes && p+l<$SIZE*$SIZE;l++) memcpy(pixels+(p+l)*3,rgb[l],3);
+      for(int l=0;l<lanes && p+l<$SIZE*$SIZE;l++) memcpy(pixels+pixel_index(p+l,order)*3,rgb[l],3);
     }
     for(int i=0;i<sizeof(pixels);i++) batch+=pixels[i];
   }
@@ -108,11 +133,13 @@ int main(int argc, char **argv) {
   printf("clock_status 0 0\nchecksum %llu\nbatch_checksum %llu\n",
     (unsigned long long)sum,(unsigned long long)batch);
   for(int p=0;p<$SIZE*$SIZE;p++) printf("rgb %u %u %u\n",pixels[p*3],pixels[p*3+1],pixels[p*3+2]);
+$PROFILE
   return 0;
 }
 """.multiReplace(("$CAMERA", $camera), ("$PIXEL", $pixel),
     ("$SIZE", $size), ("$ARGS", $args.byteCount), ("$CAM", $cam.byteCount),
-    ("$COFF", $c.offset), ("$XOFF", $x.offset), ("$YOFF", $y.offset)))
+    ("$COFF", $c.offset), ("$XOFF", $x.offset), ("$YOFF", $y.offset),
+    ("$PROFILE", profileOutput)))
   let cfile = output / "ray_simd.c"
   result = output / "ray_simd.exe"
   writeFile(cfile, generated)

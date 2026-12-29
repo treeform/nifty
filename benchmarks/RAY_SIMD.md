@@ -1,5 +1,8 @@
 # Four-pixel float32 ray experiment
 
+The follow-up [selective-region experiment](SIMD_REGIONS.md) profiles lane
+occupancy, adds direct SIMD kernels, and tests where enabling SIMD helps.
+
 The branch now has a runnable four-lane version of the complete float32 pixel
 computation. `backend/irsimdc.nim` translates a reachable Nifty IR call graph
 to C with explicit SSE2 packed float32 arithmetic. The benchmark keeps the

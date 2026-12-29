@@ -1,5 +1,10 @@
 # Nifty Vectorization experiment
 
+The [selective SIMD study](../benchmarks/SIMD_REGIONS.md) adds occupancy
+profiling and a direct float32x4 path for selected straight-line regions.
+It finds measured wins for fused native arithmetic and some primary-ray
+batches, while retaining scalar execution for regions that lose.
+
 The [four-pixel float32 ray experiment](../benchmarks/RAY_SIMD.md) now runs the
 complete pixel call graph, reflection loops and local arrays using a separate
 IR-to-C SSE2 backend. Output matches the scalar renderer exactly. At 64x64,
