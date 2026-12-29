@@ -3,7 +3,7 @@ import std/tables, common, irs, irchecks, irconstants, irmotions, irmaterializat
   irdominators, irpredicates, irconditions, irregions, irstores,
   irrematerializations, irselects, irdivisions, irremainders, irbooleans,
   irvectorizations, irreductions, irsinkings, ircontexts, irinductions, irorders,
-  irprocedures, ircarriers, iraffines, irloadpacks, irprovenances
+  irprocedures, ircarriers, iraffines, irloadpacks, irprovenances, irmaskedvalues
 
 type IrOptimization* = enum
   ReuseIrExpressions, RemoveIrDeadValues, ReuseIrLoads,
@@ -1222,6 +1222,20 @@ proc cachePrivateArgumentFields*(module: var IrModule) =
       function.simplifyConversions(module.pointerBytes)
       function.removeDead()
     verifyPass(module)
+
+proc foldMaskedParameters*(module: var IrModule): seq[bool] =
+  ## Drops normalization joins whose consumers ignore all differing high bits.
+  verifyPass(module)
+  for index, function in module.functions.mpairs:
+    watchCompile()
+    let aliases = function.maskedParameterAliases()
+    if aliases.len > 0:
+      if result.len == 0: result = newSeq[bool](module.functions.len)
+      result[index] = true
+      function.compact(aliases)
+      function.removeDead()
+      function.settleBranches()
+  verifyPass(module)
 
 proc optimizeIr*(module: var IrModule,
     passes = DefaultIrOptimizations, fastMultiplyHigh = false) =

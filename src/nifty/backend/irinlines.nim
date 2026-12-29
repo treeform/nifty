@@ -11,6 +11,7 @@ type
     maxFunctionGrowth*: int
     maxModuleGrowth*: int
     maxCalls*: int
+    onlyCallees*: seq[bool] ## Empty permits all targets; otherwise one per function.
 
   IrInlineStats* = object
     callsInlined*: int
@@ -212,6 +213,8 @@ proc inlineCall(function: var IrFunction, owner, index: int,
 proc inlineIr*(module: var IrModule,
     config = defaultInlineConfig()): IrInlineStats =
   ## Inlines bounded direct calls without removing or renumbering functions.
+  doAssert config.onlyCallees.len == 0 or
+    config.onlyCallees.len == module.functions.len
   let recursive = module.recursiveFunctions()
   var originals = newSeq[int](module.functions.len)
   for owner, function in module.functions:
@@ -228,6 +231,7 @@ proc inlineIr*(module: var IrModule,
             continue
           let target = int(call.target)
           if target == owner or target < 0 or target >= module.functions.len or
+              (config.onlyCallees.len > 0 and not config.onlyCallees[target]) or
               recursive[target] or not module.functions[target].eligible(config):
             inc result.candidatesRejected
             continue

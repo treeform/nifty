@@ -50,6 +50,26 @@ proc optimizeScriptNative*(module: var IrModule): IrInlineStats =
     if result.callsInlined > 0 or divisionCleanup != {}:
       # Expanding arithmetic must not consume the helper inlining budget.
       module.optimizeIr(cleanup + divisionCleanup)
+      when not defined(niftyNoScriptMaskedParameters):
+        let shortened = module.foldMaskedParameters()
+        when not defined(niftyNoScriptInlining) and
+            not defined(niftyNoScriptMaskedInlining):
+          if shortened.len > 0:
+            # Revisit only helpers shortened by masked-value cleanup. This small
+            # separate budget cannot spend itself on unrelated existing calls.
+            let small = module.inlineIr(IrInlineConfig(
+              maxCalleeInstructions: 16, maxCalleeBlocks: 2, maxCalleeSlots: 4,
+              maxFunctionInstructions: 4096, maxFunctionBlocks: 512,
+              maxFunctionSlots: 512, maxFunctionGrowth: 2,
+              maxModuleGrowth: 8192, maxCalls: 512, onlyCallees: shortened))
+            result.callsInlined += small.callsInlined
+            result.instructionsAdded += small.instructionsAdded
+            result.blocksAdded += small.blocksAdded
+            result.slotsAdded += small.slotsAdded
+            result.candidatesRejected += small.candidatesRejected
+            result.budgetRejected += small.budgetRejected
+            if small.callsInlined > 0:
+              module.optimizeIr(cleanup + divisionCleanup)
 
 proc newBlock(builder: var Builder): BlockId =
   result = BlockId(builder.fn.blocks.len)
