@@ -2,6 +2,10 @@
 import nifty/backend/[engine, memories, irchecks, amdplans, amds]
 
 var encoding: XAssembler
+encoding.testZero(Rax)
+encoding.testZero(R10)
+doAssert encoding.code == @[0x48'u8, 0x85, 0xc0, 0x4d, 0x85, 0xd2]
+encoding = XAssembler()
 encoding.integerImmediate(0, R10, -128)
 encoding.integerImmediate(7, Rax, 128)
 doAssert encoding.code == @[0x49'u8, 0x83, 0xc2, 0x80,

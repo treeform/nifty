@@ -881,9 +881,14 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
             code.jumpIf(Parity, no)
       else:
         let terminator = function.blocks[owner].terminator
-        code.integer(function.operands[terminator.arguments.first])
-        code.loadImmediate(Rcx, 0)
-        code.compare(Rax, Rcx)
+        when defined(niftyNoAmdZeroTest):
+          code.integer(function.operands[terminator.arguments.first])
+          code.loadImmediate(Rcx, 0)
+          code.compare(Rax, Rcx)
+        else:
+          let condition = code.integerOperand(
+            function.operands[terminator.arguments.first])
+          code.testZero(condition)
       if takeTrue:
         code.jumpIf(selected, yes)
       else:
@@ -1252,9 +1257,13 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
           code.multiplyWide(Rcx)
           code.move(Rax, Rdx)
         of ir.SelectOp:
-          code.integer(operand(0), Rdx)
-          code.loadImmediate(Rax, 0)
-          code.compare(Rdx, Rax)
+          when defined(niftyNoAmdZeroTest):
+            code.integer(operand(0), Rdx)
+            code.loadImmediate(Rax, 0)
+            code.compare(Rdx, Rax)
+          else:
+            let condition = code.integerOperand(operand(0), Rdx)
+            code.testZero(condition)
           if resultKind.floating():
             let
               yes = code.floatOperand(operand(1), 0)

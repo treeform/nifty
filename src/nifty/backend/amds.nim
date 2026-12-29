@@ -231,6 +231,11 @@ proc compare*(assembler: var XAssembler, left, right: XRegister)
   ## Sets signed and unsigned comparison flags without changing operands.
   assembler.binary(0x39, left, right)
 
+proc testZero*(assembler: var XAssembler, register: XRegister)
+    {.raises: [].} =
+  ## Tests zero/nonzero without a zero temporary or changing the operand.
+  assembler.binary(0x85, register, register)
+
 proc multiply*(assembler: var XAssembler, destination, source: XRegister)
     {.raises: [].} =
   ## Retains the low 64 bits of a signed or unsigned product.

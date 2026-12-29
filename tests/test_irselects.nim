@@ -108,6 +108,10 @@ proc payloads(kind: IrType, parameters: bool): IrFunction =
     let joined = result.newBlock([kind])[0]
     result.finish(joined)
 
+  # Keep the condition live after the branch or its predicated replacement.
+  discard result.instruction(StoreOp, [ValueId(2), condition],
+    offset = 8, count = 0)
+
 var integer = function("integer")
 let
   integerCondition = integer.instruction(LoadOp, [ValueId(1)], BoolType)
@@ -197,9 +201,14 @@ proc execute(module: IrModule, optimized: bool) =
         proc run(index: int, condition, yes, no: uint64): uint64 =
           ## Calls a single routine with three explicitly initialized inputs.
           var input = [condition, yes, no]
+          var output: array[2, uint64]
           let entry = cast[Entry](cast[uint](buffer.entry()) +
             uint(image.offsets[index]))
-          entry(ctx.addr, input.addr, result.addr, nil)
+          entry(ctx.addr, input.addr, output.addr, nil)
+          doAssert input == [condition, yes, no]
+          if index in 1 .. 4:
+            doAssert output[1] == condition
+          output[0]
         for flag in [0'u64, 1'u64]:
           doAssert run(0, flag, 10, 0) == (if flag == 1: 13'u64 else: 20'u64)
           for index in 1 .. 4:
