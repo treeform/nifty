@@ -1,0 +1,32 @@
+{
+  "dateLocal": "2026-12-29",
+  "host": "Windows, AMD Ryzen 9 5900X",
+  "nim": "2.2.10",
+  "niftyBaseCommit": "4b05b5934c7d6a808ab0c34ebb41ec61d1b61c5b",
+  "engineCommit": "174a786e647cf54f2ef408f3581993d5d20b5304",
+  "branch": "Nifty-Vectorization",
+  "compilerDefine": "niftySimdExperiment",
+  "compilerExecutable": "C:/p/nifty-vectorization/tmp/runway-build.41ad4eb5ac35412b8018107562b0a536/nifty.exe",
+  "compilerSha256": "47a2718e4f1198909116c38086fbc2692784244948aa60fd792d41976bbb8f20",
+  "probeExecutable": "C:/p/polyworld_nifty/tmp/runway-build.21488ef7ec15496c8b106ca2012182a3/probe.exe",
+  "originalBenchmarkRuns": "C:/p/nifty-vectorization/tmp/runway-build.b0cb66a0f2324779aed2d3aaebd4fa32",
+  "initialGameAudit": "C:/p/polyworld_nifty/tmp/runway-build.4c950f3b75ab4603b787856cba24404e",
+  "initialGameTimings": "C:/p/polyworld_nifty/tmp/runway-build.0f1b20a81df44c538f3821b75d271cb5",
+  "updatedGameAudit": "C:/p/polyworld_nifty/tmp/runway-build.d58fbb64a1b2447c97ab1129c8c7eb93",
+  "updatedGameTimings": "C:/p/polyworld_nifty/tmp/runway-build.0399d14bceb8404ca01239ca24062abd",
+  "mergedFinalGameResults": "C:/p/polyworld_nifty/tmp/runway-build.f863902adaeb40bc971af5497a7f9475/games.json",
+  "gotaMatchRuns": "C:/p/polyworld_nifty/tmp/runway-build.d9d102ec84ee47fc9c99e1aec697abd1",
+  "gotaConfirmationRuns": "C:/p/polyworld_nifty/tmp/runway-build.82911d58dfa3473496c4f1c3457e091b",
+  "snapshots": {
+    "crossrange": {
+      "source": "D:/polygames/active/treeform/crossrange/tmp/runway-build.9622cbe01cca4b74be559514a777d857/crossrange/game",
+      "timings": "D:/polygames/active/treeform/crossrange/tmp/runway-build.7990b6c6b5df4175b66d296f80638ae7",
+      "audit": "D:/polygames/active/treeform/crossrange/tmp/runway-build.ffcd6a9e26f74baab8d8451a70ac54db"
+    },
+    "sanctum": {
+      "source": "D:/polygames/active/treeform/sanctum/tmp/runway-build.708602745f5c40b98de2e2d0649758ac/sanctum/game",
+      "timings": "D:/polygames/active/treeform/sanctum/tmp/runway-build.b1c9032e392446f9aec767e701f2b0a0",
+      "audit": "D:/polygames/active/treeform/sanctum/tmp/runway-build.62a5a6ec6d4d4944947203475b1d20f2"
+    }
+  }
+}

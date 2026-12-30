@@ -1,5 +1,6 @@
 ## Prepares checked native IR while keeping runtime function indices stable.
 import nativeplans, nativemaths, backend/[irchecks, irinlines, iroptimizations]
+when defined(niftySimdExperiment): import backend/irsimdpolicy
 
 type NativeOptimization* = enum
   NoOptimization, SpeedOptimization
@@ -23,4 +24,5 @@ proc optimizeNative*(plan: NativePlan,
       config.maxModuleGrowth -= stats.instructionsAdded
       config.maxCalls -= stats.callsInlined
       optimizeIr(result.module, fastMultiplyHigh = fastMultiplyHigh)
+    when defined(niftySimdExperiment): result.module.applySimdPolicy("native")
   verifyIr(result.module)

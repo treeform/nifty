@@ -1,6 +1,7 @@
 ## Inserts callback unwinding and memory/depth guards before emitting native code.
 import std/tables
 import backend/[common, context, irs, ircache, irorders, irinlines, iroptimizations]
+when defined(niftySimdExperiment): import backend/irsimdpolicy
 when not defined(release) or defined(niftyVerifyIrPasses):
   import backend/irchecks
 
@@ -96,6 +97,7 @@ proc optimizeScriptNative*(module: var IrModule): IrInlineStats =
       result.budgetRejected += small.budgetRejected
       if small.callsInlined > 0:
         module.optimizeIr(cleanup)
+  when defined(niftySimdExperiment): module.applySimdPolicy("script")
 
 proc newBlock(builder: var Builder): BlockId =
   result = BlockId(builder.fn.blocks.len)

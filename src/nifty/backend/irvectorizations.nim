@@ -1,6 +1,10 @@
 import std/[sets, tables], irs
 
 type
+  FloatPairStats* = object
+    candidates*, legalPairs*, components*, selectedComponents*, selectedPairs*: int
+    estimatedSavings*: int
+
   FloatPair = object
     a, b, owner, position: int
     op: IrOpcode
@@ -10,7 +14,8 @@ type
     first, last, pair: int
 
 proc vectorizeFloatPairs*(function: var IrFunction,
-    divisions = false, sums = false): bool =
+    divisions = false, sums = false, minSavings = 1,
+    stats: ptr FloatPairStats = nil): bool =
   ## Packs profitable float32 expression trees rooted in adjacent stores.
   let old = function
   var
@@ -288,9 +293,23 @@ proc vectorizeFloatPairs*(function: var IrFunction,
     blocks = old.blocks
     edges = old.edges
     parameterCopies = newSeq[seq[(int, ValueId)]](old.blocks.len)
+  if stats != nil:
+    stats.candidates += pairs.len
+    var seen = initHashSet[int]()
+    for i, pair in pairs:
+      if not pair.active: continue
+      inc stats.legalPairs
+      let component = root(i)
+      if component notin seen:
+        seen.incl(component)
+        inc stats.components
+        if costs[component] <= -minSavings:
+          inc stats.selectedComponents
+          stats.estimatedSavings -= costs[component]
   for i in 0 ..< pairs.len:
-    pairs[i].active = pairs[i].active and costs[root(i)] < 0
+    pairs[i].active = pairs[i].active and costs[root(i)] <= -minSavings
     if pairs[i].active:
+      if stats != nil: inc stats.selectedPairs
       result = true
       if not pairs[i].parameter:
         vectors[i] = ValueId(values.len)
