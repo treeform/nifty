@@ -85,15 +85,15 @@ proc emit(fn: var IrFunction, op: IrOpcode, kinds: openArray[IrType],
     fn.values.add(IrValue(valueType: kind))
   fn.operands.add(arguments)
   fn.instructions.add(item)
-  inc fn.blocks[0].instructions.count
+  inc fn.blocks[^1].instructions.count
 
 proc constant(fn: var IrFunction, kind: IrType, bits: uint64): ValueId =
   ## Defines a literal without involving the language frontend.
   fn.emit(ConstantOp, [kind], [], bits)[0]
 
 proc finish(fn: var IrFunction, returns: openArray[ValueId] = []) =
-  ## Terminates a one-block function with explicit result operands.
-  fn.blocks[0].terminator = IrTerminator(kind: ReturnTerminator,
+  ## Terminates the current block with explicit result operands.
+  fn.blocks[^1].terminator = IrTerminator(kind: ReturnTerminator,
     arguments: Span(first: int32(fn.operands.len), count: int32(returns.len)))
   fn.operands.add(returns)
 
@@ -190,6 +190,24 @@ let
 signedByte.storeResult(widenedSigned)
 discard signedByte.execute(-1)
 
+# A single memory access must preserve the declared signedness. A bool
+# stored as a noncanonical byte still needs its low bit extracted.
+for (kind, expected) in [(Int8Type, -2'i64), (Int16Type, -2'i64),
+    (Int32Type, -2'i64), (UInt8Type, 254'i64), (UInt16Type, 65534'i64),
+    (UInt32Type, 4294967294'i64), (BoolType, 0'i64)]:
+  var load = moduleForTest()
+  load.functions[1].slots.add(IrSlot(byteCount: 8, alignment: 8))
+  let
+    address = load.functions[1].emit(SlotAddressOp, [AddressType], [])[0]
+    bits = load.functions[1].constant(UInt64Type, uint64.high - 1)
+  discard load.functions[1].emit(StoreOp, [], [address, bits])
+  let
+    value = load.functions[1].emit(LoadOp, [kind], [address])[0]
+    extended = load.functions[1].emit(ConvertOp, [Int64Type], [value],
+      conversion = if expected < 0: SignExtendConversion else: ZeroExtendConversion)[0]
+  load.storeResult(extended)
+  discard load.execute(expected)
+
 var bundle = moduleForTest()
 var callee = function(@[AddressType], @[Float64Type, Float64Type], true)
 let
@@ -275,6 +293,76 @@ let
     [tableIndex, ValueId(0)])[0]
 indirect.storeResult(indirectResult)
 discard indirect.execute(77)
+
+proc loopModule(enterBody: bool): IrModule =
+  ## Two paths into a counting loop. Entering the body directly forces
+  ## dispatch, while jumping past the loop admits a structured exit.
+  result = moduleForTest()
+  var fn = result.functions[1]
+  proc arguments(fn: var IrFunction, values: openArray[ValueId]): Span =
+    result = Span(first: int32(fn.operands.len), count: int32(values.len))
+    fn.operands.add(values)
+  proc edge(fn: var IrFunction, target: int, values: openArray[ValueId]) =
+    let span = fn.arguments(values)
+    fn.edges.add(IrEdge(target: BlockId(target), arguments: span))
+  proc parameters(fn: var IrFunction, count: int): seq[ValueId] =
+    fn.blocks.add(IrBlock(instructions: Span(first: int32(fn.instructions.len)),
+      parameters: Span(first: int32(fn.values.len), count: int32(count))))
+    for i in 0 ..< count:
+      result.add(ValueId(fn.values.len))
+      fn.values.add(IrValue(valueType: Int64Type))
+  let
+    a = fn.constant(Int64Type, 17)
+    b = fn.constant(Int64Type, 29)
+    zero = fn.constant(Int64Type, 0)
+    one = fn.constant(Int64Type, 1)
+    limit = fn.constant(Int64Type, 3)
+    initial = fn.constant(BoolType, uint64(not enterBody))
+  fn.blocks[^1].terminator = IrTerminator(kind: BranchTerminator,
+    arguments: fn.arguments([initial]), edges: Span(first: 0, count: 2))
+  fn.edge(1, [a, b, zero])
+  if enterBody:
+    fn.edge(2, [a, b, zero])
+  else:
+    fn.edge(4, [])
+  let
+    header = fn.parameters(3)
+    more = fn.emit(CompareOp, [BoolType], [header[2], limit])[0]
+  fn.instructions[^1].comparison = LessComparison
+  fn.blocks[^1].terminator = IrTerminator(kind: BranchTerminator,
+    arguments: fn.arguments([more]), edges: Span(first: 2, count: 2))
+  if enterBody:
+    fn.edge(2, header)
+  else:
+    fn.edge(2, [])
+  fn.edge(3, [header[1]])
+  # The direct loop swaps two live locals on its back edge. With a second
+  # entrance, the body needs its own parameters instead.
+  var values = fn.parameters(if enterBody: 3 else: 0)
+  if not enterBody:
+    values = header
+  let next = fn.emit(AddOp, [Int64Type], [values[2], one])[0]
+  fn.blocks[^1].terminator = IrTerminator(kind: JumpTerminator,
+    edges: Span(first: 4, count: 1))
+  fn.edge(1, [values[1], values[0], next])
+  let output = fn.parameters(1)[0]
+  result.functions[1] = fn
+  result.storeResult(output)
+  if not enterBody:
+    discard result.functions[1].parameters(0)
+    result.functions[1].blocks[^1].terminator.kind = UnreachableTerminator
+
+for enterBody in [false, true]:
+  let
+    module = loopModule(enterBody)
+    code = emitWasmIr(module, runtime, 1, @[]).bodies[^1]
+  # The direct path opens a block around a loop. Only dispatch compares
+  # its i32 program counter to the middle block (i32.const 2, i32.lt_u).
+  doAssert "\x03\x40" in code
+  doAssert ("\x02\x40" in code) == not enterBody
+  doAssert ("\x45\x0d" in code) == not enterBody # i32.eqz, br_if
+  doAssert ("\x41\x02\x49" in code) == enterBody
+  discard module.execute(17)
 
 for sectionIndex in [4, 5]:
   var invalid = runtime

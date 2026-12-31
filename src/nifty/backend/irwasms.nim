@@ -10,6 +10,61 @@ type IrWasmImage* = object
   offsets*: seq[int]
   codeBytes*: int
 
+type ControlPlan = object
+  direct: bool
+  opens: seq[seq[tuple[target: int, isLoop: bool]]]
+  closes: seq[int]
+
+proc controlPlan(function: ir.IrFunction): ControlPlan {.raises: [].} =
+  ## Plan nested WASM labels in layout order. A block exits at a forward
+  ## target, a loop restarts at a backward target. Adjacent edges fall through.
+  let count = function.blocks.len
+  var
+    firstSource = newSeq[int](count)
+    loopEnd = newSeq[int](count)
+    loops: seq[int]
+    completed: seq[tuple[start, stop: int]]
+  for source in firstSource.mitems:
+    source = count
+  for source, data in function.blocks:
+    for index in data.terminator.edges.indices:
+      let target = int(int32(function.edges[index].target))
+      if target <= source:
+        loopEnd[target] = source + 1
+      elif target > source + 1:
+        firstSource[target] = min(firstSource[target], source)
+
+  result.opens.setLen(count)
+  result.closes.setLen(count + 1)
+  # Record scopes as they close. Reversing each list at emission opens
+  # outer scopes first, even when a block and loop share both boundaries.
+  for i in 0 .. count:
+    while loops.len > 0 and loopEnd[loops[^1]] == i:
+      let header = loops.pop()
+      while completed.len > 0 and completed[^1].start >= header:
+        discard completed.pop()
+      completed.add((header, i))
+      result.opens[header].add((header, true))
+      inc result.closes[i]
+    if i == count:
+      break
+    if firstSource[i] < count:
+      # Widen the block to enclose any scopes crossed by this edge.
+      # Each completed interval is pushed once and popped at most once.
+      var start = firstSource[i]
+      while completed.len > 0 and completed[^1].stop > start:
+        start = min(start, completed.pop().start)
+      if loops.len > 0 and start < loops[^1]:
+        return # A forward edge enters the middle of a loop.
+      completed.add((start, i))
+      result.opens[start].add((i, false))
+      inc result.closes[i]
+    if loopEnd[i] > 0:
+      if loops.len > 0 and loopEnd[i] > loopEnd[loops[^1]]:
+        return # Crossing backward edges require the general dispatcher.
+      loops.add(i)
+  result.direct = true
+
 proc wasmType(kind: ir.IrType): int {.raises: [].} =
   ## Keeps floating precision explicit and uses full-width integer carriers.
   case kind
@@ -185,25 +240,39 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
     let
       frame = ValueBase + locals.len
       dispatchLocal = frame + 1
+      plan = controlPlan(function)
+    var labelDepth: seq[int]
     locals.add(I64)
-    locals.add(I32)
+    if plan.direct:
+      labelDepth.setLen(function.blocks.len)
+    else:
+      locals.add(I32)
     proc read(code: var string, value: ir.ValueId) =
       ## Pushes one typed SSA value from its function-local WASM local.
       doAssert locations[int32(value)] >= 0
       code.indexed(0x20, locations[int32(value)])
-    proc edge(code: var string, edgeIndex: int) =
+    proc branchTo(code: var string, opcode, target, depth: int) =
+      ## WASM counts labels outwards from the innermost active scope.
+      doAssert labelDepth[target] in 1 .. depth
+      code.indexed(opcode, depth - labelDepth[target])
+    proc edge(code: var string, edgeIndex, source, depth: int) =
       ## Copies edge arguments in parallel using the WASM operand stack.
       let
         edge = function.edges[edgeIndex]
-        parameters = function.blocks[int32(edge.target)].parameters
+        target = int(int32(edge.target))
+        parameters = function.blocks[target].parameters
       for i in 0 ..< int(edge.arguments.count):
         if not contexts[int(parameters.first) + i]:
           code.read(function.operands[int(edge.arguments.first) + i])
       for i in countdown(int(parameters.count) - 1, 0):
         if not contexts[int(parameters.first) + i]:
           code.indexed(0x21, locations[int(parameters.first) + i])
-      code.constant(int32(edge.target), false)
-      code.indexed(0x21, dispatchLocal)
+      if plan.direct:
+        if target != source + 1:
+          code.branchTo(0x0c, target, depth)
+      else:
+        code.constant(int32(edge.target), false)
+        code.indexed(0x21, dispatchLocal)
     proc instruction(code: var string, item: ir.IrInstruction) =
       ## Encodes one portable scalar, memory, or call operation.
       let kind = if item.results.count == 0: ir.UInt64Type
@@ -274,9 +343,12 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
         if item.op == ir.StoreOp:
           code.read(operand(1))
         let opcode = case stored
-          of ir.BoolType, ir.CharType, ir.UInt8Type, ir.Int8Type: 0x31
-          of ir.UInt16Type, ir.Int16Type: 0x33
-          of ir.UInt32Type, ir.Int32Type: 0x35
+          of ir.Int8Type: 0x30
+          of ir.BoolType, ir.CharType, ir.UInt8Type: 0x31
+          of ir.Int16Type: 0x32
+          of ir.UInt16Type: 0x33
+          of ir.Int32Type: 0x34
+          of ir.UInt32Type: 0x35
           of ir.Float32Type: 0x2a
           of ir.Float64Type: 0x2b
           else: 0x29
@@ -295,7 +367,8 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
             code.op(0)
         else:
           code.memory(if item.op == ir.LoadOp: opcode else: store)
-        if item.op == ir.LoadOp:
+        # Narrow loads already extend to i64. Only bool needs a bit mask.
+        if item.op == ir.LoadOp and stored == ir.BoolType:
           code.normalize(stored)
       of ir.ConvertOp:
         if contexts[item.results.first] and contexts[int32(operand(0))]:
@@ -538,36 +611,38 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
       for value in countdown(int(item.results.first + item.results.count) - 1,
           int(item.results.first)):
         code.indexed(0x21, locations[value])
-    proc dispatch(code: var string, first, stop, depth: int) =
-      ## Structures IR blocks as a balanced tree inside a WASM loop.
-      if stop - first > 1:
-        let middle = (first + stop) div 2
-        code.indexed(0x20, dispatchLocal)
-        code.constant(middle, false)
-        code.op(0x49)
-        code.op(0x04)
-        code.op(Empty)
-        code.dispatch(first, middle, depth + 1)
-        code.op(0x05)
-        code.dispatch(middle, stop, depth + 1)
-        code.op(0x0b)
-        return
+    proc emitBlock(code: var string, first, depth: int) =
+      ## Both control-flow layouts use identical SSA and terminator lowering.
       let data = function.blocks[first]
       for i in data.instructions.indices:
         code.instruction(function.instructions[i])
       let terminal = data.terminator
       case terminal.kind
       of ir.JumpTerminator:
-        code.edge(int(terminal.edges.first))
+        code.edge(int(terminal.edges.first), first, depth)
       of ir.BranchTerminator:
         if branches.comparisons[first] < 0:
           code.read(function.operands[terminal.arguments.first])
           code.op(0xa7)
+        if plan.direct:
+          # A branch without edge copies can consume the condition directly.
+          # Emit the other arm inline, including any parameter transfers.
+          for arm in 0 .. 1:
+            let
+              start = int(terminal.edges.first)
+              taken = function.edges[start + arm]
+              target = int(int32(taken.target))
+            if target != first + 1 and taken.arguments.count == 0:
+              if arm == 1:
+                code.op(0x45) # i32.eqz
+              code.branchTo(0x0d, target, depth)
+              code.edge(start + 1 - arm, first, depth)
+              return
         code.op(0x04)
         code.op(Empty)
-        code.edge(int(terminal.edges.first))
+        code.edge(int(terminal.edges.first), first, depth + 1)
         code.op(0x05)
-        code.edge(int(terminal.edges.first) + 1)
+        code.edge(int(terminal.edges.first) + 1, first, depth + 1)
         code.op(0x0b)
       of ir.UnreachableTerminator:
         code.op(0x00)
@@ -579,7 +654,23 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
         return
       else:
         error("Unsupported complete WASM IR terminator")
-      code.indexed(0x0c, depth)
+      if not plan.direct:
+        code.indexed(0x0c, depth)
+    proc dispatch(code: var string, first, stop, depth: int) =
+      ## Retain the balanced dispatcher for non-nested control flow.
+      if stop - first == 1:
+        code.emitBlock(first, depth)
+        return
+      let middle = (first + stop) div 2
+      code.indexed(0x20, dispatchLocal)
+      code.constant(middle, false)
+      code.op(0x49)
+      code.op(0x04)
+      code.op(Empty)
+      code.dispatch(first, middle, depth + 1)
+      code.op(0x05)
+      code.dispatch(middle, stop, depth + 1)
+      code.op(0x0b)
     var code = ""
     # Check storage before subtracting the explicit linear-memory stack frame.
     code.indexed(0x20, 0)
@@ -605,10 +696,27 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
         continue
       code.indexed(0x20, i + 1)
       code.indexed(0x21, locations[int(parameters.first) + i])
-    code.op(0x03)
-    code.op(Empty)
-    code.dispatch(0, function.blocks.len, 0)
-    code.op(0x0b)
+    if plan.direct:
+      var depth = 0
+      for i, closes in plan.closes:
+        for j in 0 ..< closes:
+          code.op(0x0b)
+        depth -= closes
+        if i == function.blocks.len:
+          break
+        for j in countdown(plan.opens[i].high, 0):
+          let scope = plan.opens[i][j]
+          code.op(if scope.isLoop: 0x03 else: 0x02)
+          code.op(Empty)
+          inc depth
+          labelDepth[scope.target] = depth
+        code.emitBlock(i, depth)
+      doAssert depth == 0
+    else:
+      code.op(0x03)
+      code.op(Empty)
+      code.dispatch(0, function.blocks.len, 0)
+      code.op(0x0b)
     if returnTypes.len > 0:
       code.op(0x00)
     let compiled = body(code, locals)
