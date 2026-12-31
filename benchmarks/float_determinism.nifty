@@ -1,0 +1,84 @@
+# run_float_determinism.nim builds this for each width and adapts the clock.
+import console
+
+const Size = 2048
+const Steps = 16384
+
+object Timespec =
+  sec: int64
+  nsec: int64
+
+extern "libc":
+  proc clock_gettime(clock: int32, value: var Timespec): int32
+
+proc stamp(): int =
+  var ts: Timespec
+  if clock_gettime(1, ts) == 0:
+    if ts.sec >= 0 and ts.sec <= 9223372035 and ts.nsec >= 0 and ts.nsec < 1000000000:
+      return ts.sec * 1000000000 + ts.nsec
+  return -1
+
+proc emit(values: array[$N, $T]) =
+  # Binary output outside timing. Include every result, even intermediate dots.
+  var bytes: string[$N * 8]
+  if not bytes.pack(values) or not write(bytes):
+    echo "output failed"
+
+proc springs(x, v: var array[Size, float32]) =
+  for tick in 0 ..< Steps:
+    for i in 0 ..< Size:
+      let acceleration = -x[i] * 3.125 - v[i] * 0.0625
+      let next = v[i] + acceleration * 0.016666666666666666
+      v[i] = next
+      x[i] += next * 0.016666666666666666
+
+func dot(a, b: array[Size, float32]): float32 =
+  var sum: float32 = 0.0
+  for i in 0 ..< Size:
+    sum += a[i] * b[i]
+  return sum
+
+func dot8(a, b: array[Size, float32]): float32 =
+  # This is a different algorithm with its own fixed order on every CPU.
+  var lanes: array[8, float32]
+  for blockIndex in 0 ..< Size / 8:
+    for lane in 0 ..< 8:
+      let i = blockIndex * 8 + lane
+      lanes[lane] += a[i] * b[i]
+  return ((lanes[0] + lanes[1]) + (lanes[2] + lanes[3])) +
+    ((lanes[4] + lanes[5]) + (lanes[6] + lanes[7]))
+
+proc init(a, b: var array[Size, float32]) =
+  for i in 0 ..< Size:
+    a[i] = float32(i * 17 % 1009 - 504) / 503.0
+    b[i] = float32(i * 29 % 1013 - 506) / 507.0
+
+thread main() =
+  var a: array[Size, float32]
+  var b: array[Size, float32]
+  var results: array[Steps, float32]
+  init(a, b)
+  let start = stamp()
+  springs(a, b)
+  let stop = stamp()
+  echo "springs ", start, " ", stop
+  emit(a)
+  emit(b)
+
+  init(a, b)
+  let startDot = stamp()
+  for r in 0 ..< Steps:
+    a[r % Size] += 0.001
+    results[r] = dot(a, b)
+  let stopDot = stamp()
+  echo "dot ", startDot, " ", stopDot
+  emit(results)
+
+  init(a, b)
+  let startDot8 = stamp()
+  for r in 0 ..< Steps:
+    a[r % Size] += 0.001
+    results[r] = dot8(a, b)
+  let stopDot8 = stamp()
+  echo "dot8 ", startDot8, " ", stopDot8
+  emit(results)

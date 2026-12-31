@@ -3,6 +3,8 @@
 Other workloads: [JSON documents](JSON.md) and [line-only path filling](PATH_FILL.md).
 Focused comparisons: [dot product, byte histogram, and indexed chain](KERNELS.md)
 with Hand C, handwritten AMD64 assembly, Nifty C, and native Nifty.
+The [floating-point determinism study](../docs/float-determinism.md) compares
+strict SIMD, fused arithmetic and different dot product orders at both widths.
 
 Run the full suite with `python benchmarks/run_all.py`. The headline is the
 minimum of fixed-count measured batches. Reports show both the total timed

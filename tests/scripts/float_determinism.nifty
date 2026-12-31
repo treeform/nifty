@@ -1,0 +1,70 @@
+# Compare the actual bytes a replay would save. Integer output preserves
+# every bit (including the sign of zero) without using float formatting.
+proc word(value: $T) =
+  var bytes: string[8]
+  if bytes.pack(value):
+    var at = 0
+    if bytes.len == 4:
+      var narrow: uint32
+      if bytes.unpack(at, narrow):
+        echo narrow
+        return
+    else:
+      var wide: int
+      if bytes.unpack(at, wide):
+        echo wide
+        return
+  echo "pack failed"
+
+proc edges(one, delta, big, tiny, belowHalf: $T) =
+  let zero = one - one
+  let inf = one / zero
+  let nan = inf - inf
+  # Two roundings give +0. A fused multiply-add gives -delta squared.
+  word((one + delta) * (one - delta) - one)
+  # Addition order, ties to even and rounding at the declared width.
+  word((big + one) - big)
+  word(big + 3 - big)
+  word(big - big + one)
+  word(one / 3)
+  word(sqrt(one + one))
+  word(round(belowHalf))
+  word(round(-one / 2))
+  # Subnormal inputs and outputs, signed zero, overflow and NaNs.
+  word(tiny / 2)
+  word(tiny / 2 + tiny / 2)
+  word(-zero)
+  word(min(-zero, zero))
+  word(max(zero, -zero))
+  word(abs(-zero))
+  word(one / -zero)
+  word(one / tiny * 4)
+  word(nan)
+  word(zero / zero)
+  word(sqrt(-one))
+  word(min(nan, one))
+  word(max(-one, nan))
+  echo nan.toInt
+  echo inf.toInt
+  echo (-inf).toInt
+
+proc replay(position, velocity, dt: $T) =
+  # Semi-implicit spring integration. Compare both state variables at
+  # checkpoints so a difference that later rounds away is still visible.
+  var x = position
+  var v = velocity
+  for tick in 0 ..< 1024:
+    let acceleration = -x * 3.125 - v * 0.0625
+    v += acceleration * dt
+    x += v * dt
+    if tick == 0 or tick == 15 or tick == 255 or tick == 1023:
+      word(x)
+      word(v)
+
+thread main() =
+  edges(1.0f, 0.0001220703125f, 16777216.0f,
+    1.1754943508222875e-38f, 0.4999999701976776f)
+  edges(1.0, 0.000000007450580596923828125, 9007199254740992.0,
+    2.2250738585072014e-308, 0.49999999999999994)
+  replay(1.25f, -0.75f, 1.0f / 60)
+  replay(1.25, -0.75, 1.0 / 60)
