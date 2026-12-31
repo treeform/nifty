@@ -294,23 +294,26 @@ let
 indirect.storeResult(indirectResult)
 discard indirect.execute(77)
 
+proc arguments(fn: var IrFunction, values: openArray[ValueId]): Span =
+  result = Span(first: int32(fn.operands.len), count: int32(values.len))
+  fn.operands.add(values)
+
+proc edge(fn: var IrFunction, target: int, values: openArray[ValueId]) =
+  let span = fn.arguments(values)
+  fn.edges.add(IrEdge(target: BlockId(target), arguments: span))
+
+proc parameters(fn: var IrFunction, count: int): seq[ValueId] =
+  fn.blocks.add(IrBlock(instructions: Span(first: int32(fn.instructions.len)),
+    parameters: Span(first: int32(fn.values.len), count: int32(count))))
+  for i in 0 ..< count:
+    result.add(ValueId(fn.values.len))
+    fn.values.add(IrValue(valueType: Int64Type))
+
 proc loopModule(enterBody: bool): IrModule =
   ## Two paths into a counting loop. Entering the body directly forces
   ## dispatch, while jumping past the loop admits a structured exit.
   result = moduleForTest()
   var fn = result.functions[1]
-  proc arguments(fn: var IrFunction, values: openArray[ValueId]): Span =
-    result = Span(first: int32(fn.operands.len), count: int32(values.len))
-    fn.operands.add(values)
-  proc edge(fn: var IrFunction, target: int, values: openArray[ValueId]) =
-    let span = fn.arguments(values)
-    fn.edges.add(IrEdge(target: BlockId(target), arguments: span))
-  proc parameters(fn: var IrFunction, count: int): seq[ValueId] =
-    fn.blocks.add(IrBlock(instructions: Span(first: int32(fn.instructions.len)),
-      parameters: Span(first: int32(fn.values.len), count: int32(count))))
-    for i in 0 ..< count:
-      result.add(ValueId(fn.values.len))
-      fn.values.add(IrValue(valueType: Int64Type))
   let
     a = fn.constant(Int64Type, 17)
     b = fn.constant(Int64Type, 29)
@@ -363,6 +366,80 @@ for enterBody in [false, true]:
   doAssert ("\x45\x0d" in code) == not enterBody # i32.eqz, br_if
   doAssert ("\x41\x02\x49" in code) == enterBody
   discard module.execute(17)
+
+proc dotModule(count: int, separate, isVolatile: bool): tuple[
+    module: IrModule, expected: int64] =
+  ## Build a full-range reduction, with either two bases or two offsets.
+  ## The first pair sum overflows signed i32 and the next is its minimum
+  ## possible negative counterpart for signed i16 inputs.
+  const
+    xs = [-32768, -32768, -32768, -32768, -7, 121, 678, 32767]
+    ys = [-32768, -32768, 32767, 32767, 100, -111, 432, -222]
+  result.module = moduleForTest()
+  var fn = result.module.functions[1]
+  fn.slots.add(IrSlot(byteCount: int32(count * 4), alignment: 1))
+  let
+    base = fn.emit(SlotAddressOp, [AddressType], [])[0]
+    size = fn.constant(Int64Type, uint64(count * 2))
+    second = fn.emit(OffsetAddressOp, [AddressType], [base, size])[0]
+    zero = fn.constant(Int64Type, 0)
+    stride = fn.constant(Int64Type, 2)
+    seed = fn.constant(Int64Type, 73)
+  result.expected = 73
+  for i in 0 ..< count:
+    # Vary later groups to catch repeated or skipped loads after unrolling.
+    let x = if i < xs.len: xs[i] else: i * 37 - 444
+    let y = if i < ys.len: ys[i] else: 791 - i * 23
+    result.expected += int64(x) * int64(y)
+    for (pointer, value) in [(base, x), (second, y)]:
+      let v = fn.constant(Int16Type, cast[uint64](int64(value)))
+      discard fn.emit(StoreOp, [], [pointer, v])
+      fn.instructions[^1].offset = i * 2
+  fn.blocks[^1].terminator = IrTerminator(kind: JumpTerminator,
+    edges: Span(first: 0, count: 1))
+  fn.edge(1, [zero, seed])
+  let
+    header = fn.parameters(2)
+    more = fn.emit(CompareOp, [BoolType], [header[0], size])[0]
+  fn.instructions[^1].comparison = LessComparison
+  fn.blocks[^1].terminator = IrTerminator(kind: BranchTerminator,
+    arguments: fn.arguments([more]), edges: Span(first: 1, count: 2))
+  fn.edge(2, [])
+  fn.edge(3, [])
+  discard fn.parameters(0)
+  let
+    p = fn.emit(OffsetAddressOp, [AddressType], [base, header[0]])[0]
+    a = fn.emit(LoadOp, [Int16Type], [p])[0]
+  fn.instructions[^1].volatile = isVolatile
+  let
+    left = fn.emit(ConvertOp, [Int64Type], [a],
+      conversion = SignExtendConversion)[0]
+    q = if separate:
+        fn.emit(OffsetAddressOp, [AddressType], [second, header[0]])[0]
+      else: p
+    b = fn.emit(LoadOp, [Int16Type], [q])[0]
+  if not separate:
+    fn.instructions[^1].offset = count * 2
+  let
+    right = fn.emit(ConvertOp, [Int64Type], [b],
+      conversion = SignExtendConversion)[0]
+    product = fn.emit(MultiplyOp, [Int64Type], [left, right])[0]
+    sum = fn.emit(AddOp, [Int64Type], [header[1], product])[0]
+    next = fn.emit(AddOp, [Int64Type], [header[0], stride])[0]
+  fn.blocks[^1].terminator = IrTerminator(kind: JumpTerminator,
+    edges: Span(first: 3, count: 1))
+  fn.edge(1, [next, sum])
+  discard fn.parameters(0)
+  result.module.functions[1] = fn
+  result.module.storeResult(header[1])
+
+for (count, separate, isVolatile) in [(7, true, false), (8, false, false),
+    (19, true, false), (33, false, false), (64, true, false), (16, true, true)]:
+  let
+    (module, expected) = dotModule(count, separate, isVolatile)
+    code = emitWasmIr(module, runtime, 1, @[]).bodies[^1]
+  doAssert ("\xfd\xba\x01" in code) == (count >= 8 and not isVolatile)
+  discard module.execute(expected)
 
 for sectionIndex in [4, 5]:
   var invalid = runtime

@@ -1,7 +1,7 @@
 ## Emits memory64 WebAssembly exclusively from the shared verified IR.
 import
   common, context, wasmbinaries, wasmmodules,
-  irs as ir, irchecks, ircontexts, irbranches, irprocedures
+  irs as ir, irchecks, ircontexts, irbranches, irprocedures, irwasmdots
 
 type IrWasmImage* = object
   bodies*: seq[string]
@@ -85,6 +85,65 @@ proc vectorConstant(code: var string, bits: uint64) {.raises: [].} =
     code.op(int((bits shr (i * 8)) and 255))
   for i in 0 ..< 8:
     code.op(0)
+
+proc emitDot(code: var string, dot: WasmDot, locations: seq[int],
+    accumulator: int) {.raises: [].} =
+  ## Consume eight signed pairs per vector and leave the scalar loop
+  ## positioned at the tail. Its initial sum may be nonzero.
+  let
+    index = locations[dot.index]
+    sum = locations[dot.sum]
+    pairs = accumulator + 1
+  code.vectorConstant(0)
+  code.indexed(0x21, accumulator)
+  code.op(0x03) # loop
+  code.op(Empty)
+  const Bias = 2'i64 * 32768 * 32767
+  # Unroll by four when the vector prefix needs no extra cleanup loop.
+  let groups = if dot.vectorBytes mod 64 == 0: 4 else: 1
+  for group in 0 ..< groups:
+    for source in dot.sources:
+      code.indexed(0x20, locations[source.base])
+      code.indexed(0x20, index)
+      code.op(0x7c)
+      if source.offset != 0:
+        code.constant(source.offset)
+        code.op(0x7c)
+      code.vectorOp(0x00) # v128.load
+      code.unsigned(0)
+      code.unsigned(group * 16)
+    code.vectorOp(0xba) # i32x4.dot_i16x8_s
+    # A pair sum ranges from -2147418112 through +2147483648. The upper
+    # endpoint wraps to int32.low. Bias modulo 2^32 before widening so the
+    # entire range fits in uint32, then undo the bias once after reduction.
+    code.constant(Bias, false)
+    code.vectorOp(0x11) # i32x4.splat
+    code.vectorOp(0xae) # i32x4.add
+    code.indexed(0x22, pairs)
+    code.vectorOp(0xc9) # i64x2.extend_low_i32x4_u
+    code.indexed(0x20, pairs)
+    code.vectorOp(0xca) # i64x2.extend_high_i32x4_u
+    code.vectorOp(0xce) # i64x2.add
+    code.indexed(0x20, accumulator)
+    code.vectorOp(0xce)
+    code.indexed(0x21, accumulator)
+  code.indexed(0x20, index)
+  code.constant(16 * groups)
+  code.op(0x7c)
+  code.indexed(0x22, index)
+  code.constant(dot.vectorBytes)
+  code.op(0x54) # i64.lt_u
+  code.indexed(0x0d, 0)
+  code.op(0x0b)
+  code.indexed(0x20, sum)
+  for lane in 0 .. 1:
+    code.indexed(0x20, accumulator)
+    code.vectorOp(0x1d) # i64x2.extract_lane
+    code.op(lane)
+    code.op(0x7c)
+  code.constant(Bias * (dot.vectorBytes div 4))
+  code.op(0x7d)
+  code.indexed(0x21, sum)
 
 proc wasmSignature(data: ir.IrSignature): WasmType {.raises: [].} =
   ## Adds the private stack argument to each declared scalar IR signature.
@@ -241,7 +300,9 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
       frame = ValueBase + locals.len
       dispatchLocal = frame + 1
       plan = controlPlan(function)
-    var labelDepth: seq[int]
+    var
+      labelDepth: seq[int]
+      dotAccumulator = -1
     locals.add(I64)
     if plan.direct:
       labelDepth.setLen(function.blocks.len)
@@ -267,6 +328,15 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
       for i in countdown(int(parameters.count) - 1, 0):
         if not contexts[int(parameters.first) + i]:
           code.indexed(0x21, locations[int(parameters.first) + i])
+      # Vector reads may reorder the two streams. Use them only in private
+      # memory, after the entry edge has installed the scalar initial values.
+      if not runtime.sharedMemory and parameters.count == 2 and target > source:
+        let dot = selectWasmDot(function, source)
+        if dot.vectorBytes > 0:
+          if dotAccumulator < 0:
+            dotAccumulator = ValueBase + locals.len
+            locals.add([V128, V128])
+          code.emitDot(dot, locations, dotAccumulator)
       if plan.direct:
         if target != source + 1:
           code.branchTo(0x0c, target, depth)
