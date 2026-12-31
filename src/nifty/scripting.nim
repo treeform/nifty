@@ -5,6 +5,7 @@ import common, diagnostics, lexer, loader, parser, checker, types, lowering, nat
   nativecontainers, nativeplans, interpreterffi,
   scriptlibraries
 import backend/[irs, context, irinterpreters, memories]
+import floatenv
 
 when NativeSupported:
   import backend/[engine, ircache]
@@ -138,7 +139,11 @@ proc defaultLimits*(): Limits =
 proc value*(number: SomeInteger): Value =
   Value(kind: IntValue, integer: int64(number))
 proc value*(number: SomeFloat): Value =
-  Value(kind: FloatValue, number: float64(number))
+  when number is float32:
+    scopeFloats()
+    result = Value(kind: FloatValue, number: canonicalFloat(float64(number)))
+  else:
+    result = Value(kind: FloatValue, number: canonicalFloat(number))
 proc value*(boolean: bool): Value = Value(kind: BoolValue, boolean: boolean)
 proc value*(text: string): Value = Value(kind: StringValue, text: text)
 proc asInt*(v: Value): int64 =
@@ -749,6 +754,7 @@ proc scriptError*(error: ref NiftyError): ref ScriptError =
 proc compile*(source: string, host: Host = initHost(),
     limits = defaultLimits(), filename = "script.nifty",
     backend = InterpretScript): Program =
+  scopeFloats()
   try:
     result = compileSource(source, host, limits, filename, backend)
   except ScriptError:
@@ -866,8 +872,10 @@ proc writeValue(runtime: Runtime, address: pointer, layout: NativeLayout, v: Val
       fail("host integer is outside the script type's range")
     writeInteger(address, layout, number)
   of FloatType:
-    let number = v.asFloat()
-    if layout.bytes == 4: cast[ptr float32](address)[] = float32(number)
+    let number = canonicalFloat(v.asFloat())
+    if layout.bytes == 4:
+      scopeFloats()
+      cast[ptr float32](address)[] = float32(number)
     else: cast[ptr float64](address)[] = number
   of BoolType: cast[ptr uint8](address)[] = uint8(v.asBool())
   of StringType:
@@ -1250,7 +1258,7 @@ proc callScalars(runtime: Runtime, host: ptr NativeHost, callback: ptr HostFunct
     fail("host callback returned the wrong type: " & callback.name)
   case returned.kind
   of IntValue: cast[ptr int64](output)[] = returned.integer
-  of FloatValue: cast[ptr float64](output)[] = returned.number
+  of FloatValue: cast[ptr float64](output)[] = canonicalFloat(returned.number)
   of BoolValue: cast[ptr uint8](output)[] = uint8(returned.boolean)
   of VoidValue: discard
   of StringValue: fail("invalid scalar callback result")
@@ -1403,6 +1411,7 @@ proc runInterpreter(runtime: Runtime) =
 
 proc run*(runtime: Runtime, print: PrintProc = nil): RunStats =
   ## Runs one invocation. Callback exceptions return to the Nim caller.
+  scopeFloats()
   runtime.idle()
   if runtime.failed: fail("reset the runtime after a failed invocation")
   if runtime.finished: fail("restart the runtime before another invocation")

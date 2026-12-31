@@ -1,5 +1,6 @@
 ## Lowers checked Nifty syntax to explicit native SSA and storage.
 import std/tables
+import floatenv
 import types, common, semantics, nativeplans, nativeirtypes, nativecontainers,
   echolowering, bulkloops, packing, mathbuiltins, constants, backend/irs
 
@@ -20,6 +21,7 @@ type
     plan: NativePlan
     source: Module
     optSpeed: bool
+    rawFloatStorage: bool
     inlineStack: seq[InlineFrame]
     routines: Table[string, int]
     globals: Table[string, int]
@@ -258,6 +260,16 @@ proc compare(g: var Lower, op: IrComparison, a, b: ValueId): ValueId =
   g.emit(IrInstruction(op: CompareOp, comparison: op),
     [a, g.convert(b, g.kind(a))], irs.BoolType)
 
+proc canonicalResult(g: var Lower, value: ValueId): ValueId =
+  ## A typed select fixes both sign and payload, even on WASM engines that
+  ## choose different NaNs. Do not touch the bits of either signed zero.
+  let kind = g.kind(value)
+  if kind notin {Float32Type, Float64Type}: return value
+  let invalid = g.constant(
+    if kind == Float32Type: 0x7FC00000'i64 else: 0x7FF8000000000000'i64, kind)
+  g.emit(IrInstruction(op: SelectOp),
+    [g.compare(EqualComparison, value, value), value, invalid], kind)
+
 proc untyped(g: var Lower, p: ValueId): ValueId =
   ## Forms a byte view without changing the original pointer's storage type.
   g.emit(IrInstruction(op: OffsetAddressOp),
@@ -281,7 +293,8 @@ proc store(g: var Lower, p, v: ValueId) =
     let data = g.plan.module.storageTypes[storage - 1]
     if data.kind != ScalarStorage or data.scalar != g.kind(v):
       address = g.untyped(p)
-  discard g.emit(IrInstruction(op: StoreOp, alignment: 1), [address, v])
+  let stored = if g.rawFloatStorage: g.canonicalResult(v) else: v
+  discard g.emit(IrInstruction(op: StoreOp, alignment: 1), [address, stored])
 
 proc allocate(g: var Lower, bytes: int, align = 8,
     storage = 0'i32): ValueId =
@@ -390,6 +403,7 @@ proc hostCall(g: var Lower, host: NativeHost, receiver, args,
   g.plan.hosts.add(host)
   g.plan.module.hosts.add(IrHost(name: "nifty." & $id & "." &
     host.operation, binding: int32(id), failureMode: NoFailCall,
+    resetFloatMode: host.kind == EmbeddedHost,
     signature: IrSignature(parameters: @[AddressType, Int64Type,
       AddressType, AddressType, AddressType])))
   discard g.emit(IrInstruction(op: HostCallOp, target: int32(id)),
@@ -513,6 +527,8 @@ proc floatBits(g: var Lower, e: Expr): ValueId =
   result = g.emit(IrInstruction(op: ConvertOp, conversion: BitcastConversion),
     [source], target)
   if toInteger: result = g.convert(result, Int64Type)
+  else: result = g.canonicalResult(result)
+
 proc mathOperation(g: var Lower, name: string, value: ValueId): ValueId =
   ## Emits an exact IEEE operation. NaN signs differ between processors, so
   ## every NaN result becomes the positive quiet one.
@@ -520,7 +536,7 @@ proc mathOperation(g: var Lower, name: string, value: ValueId): ValueId =
   case name
   of "bits":
     return g.emit(IrInstruction(op: ConvertOp, conversion: BitcastConversion),
-      [value], Int64Type)
+      [g.canonicalResult(value)], Int64Type)
   of "fromBits":
     return g.emit(IrInstruction(op: ConvertOp, conversion: BitcastConversion),
       [value], Float64Type)
@@ -531,10 +547,7 @@ proc mathOperation(g: var Lower, name: string, value: ValueId): ValueId =
       of "floor": FloorOp
       else: RoundOp
     root = g.emit(IrInstruction(op: op), [value], kind)
-    invalid = g.constant(
-      if kind == Float32Type: 0x7FC00000'i64 else: 0x7FF8000000000000'i64, kind)
-  g.emit(IrInstruction(op: SelectOp),
-    [g.compare(EqualComparison, root, root), root, invalid], kind)
+  g.canonicalResult(root)
 
 proc floatInt(g: var Lower, value: ValueId): ValueId =
   ## Implements saturating truncation including NaN and infinities.
@@ -577,6 +590,35 @@ proc addressParam(g: Lower, p: Param): bool =
   # and later argument effects. Pass their storage just like other borrows;
   # copying it into the argument packet is unnecessary, even without inlining.
   g.source.mode(p.binding).isBorrow
+
+proc foreignBuffer(g: var Lower, address: ValueId, p: Param): ValueId =
+  ## Writable arguments retain their address. For a const array use a
+  ## bounded snapshot so this cannot write to shared or read-only storage.
+  let t = p.typ
+  if t.kind == FloatType:
+    g.store(address, g.canonicalResult(g.load(address, scalar(t))))
+    return address
+  result = if p.isVar: address else: g.allocType(t)
+  let
+    index = g.allocate(8)
+    test = g.blockId()
+    body = g.blockId()
+    done = g.blockId()
+  g.store(index, g.constant(0))
+  g.jump(test)
+  g.current = test
+  let i = g.load(index)
+  g.branch(g.compare(LessComparison, i, g.constant(t.len)), body, done)
+  g.current = body
+  let
+    offset = g.binary(MultiplyOp, i, g.constant(t.elem.width))
+    src = g.emit(IrInstruction(op: OffsetAddressOp), [address, offset], AddressType)
+    dst = if p.isVar: src else:
+      g.emit(IrInstruction(op: OffsetAddressOp), [result, offset], AddressType)
+  g.store(dst, g.canonicalResult(g.load(src, scalar(t.elem))))
+  g.store(index, g.binary(AddOp, i, g.constant(1)))
+  g.jump(test)
+  g.current = done
 
 proc statements(g: var Lower, body: seq[Stmt], scope: int)
 
@@ -830,18 +872,21 @@ proc routineCall(g: var Lower, e: Expr, dest = NoValue): ValueId =
         v = g.offset(args, offsets[i])
       else:
         v = g.load(g.offset(args, offsets[i]), scalar(p.typ))
-      values.add(v)
+      if not g.rawFloatStorage and (p.typ.floatBuffer or
+          (p.typ.kind == FloatType and p.isVar)):
+        v = g.foreignBuffer(v, p)
+      values.add(g.canonicalResult(v))
       parameters.add(g.kind(v))
     let id = g.plan.hosts.len
     g.plan.hosts.add(host)
     let returns = if r.ret.isNil: newSeq[IrType]() else: @[scalar(r.ret)]
     g.plan.module.hosts.add(IrHost(name: host.symbol, binding: int32(id),
-      failureMode: NoFailCall,
+      failureMode: NoFailCall, resetFloatMode: true,
       signature: IrSignature(parameters: parameters, returns: returns)))
     let v = g.emit(IrInstruction(op: HostCallOp, target: int32(id),
       results: Span(count: int32(returns.len))), values,
       if r.ret.isNil: Int64Type else: scalar(r.ret))
-    if not r.ret.isNil: g.copy(output, v, r.ret)
+    if not r.ret.isNil: g.copy(output, g.canonicalResult(v), r.ret)
   else:
     let zero = g.constant(0)
     g.patches.add(g.plan.module.functions[g.fn].instructions.len)
@@ -1032,8 +1077,8 @@ proc expression(g: var Lower, e: Expr): ValueId =
     result = g.constant(e.ival)
   of FloatExpr:
     result = if e.typ.width == 4:
-        g.constant(int64(cast[uint32](float32(e.fval))), Float32Type)
-      else: g.constant(cast[int64](e.fval), Float64Type)
+        g.constant(int64(cast[uint32](float32(canonicalFloat(e.fval)))), Float32Type)
+      else: g.constant(cast[int64](canonicalFloat(e.fval)), Float64Type)
   of BoolExpr:
     result = g.constant(int64(e.bval), irs.BoolType)
   of StrExpr:
@@ -2364,9 +2409,11 @@ proc lowerNative*(checked: Module, filename = "",
     portableIo = false, echoLibrary: Module = nil,
     optSpeed = false): NativePlan =
   ## Builds native IR, fixed layouts, and executable runtime metadata.
+  scopeFloats()
   checked.requireChecked()
   let source = lowerEcho(checked, filename, portableIo, echoLibrary)
-  var g = Lower(source: source, optSpeed: optSpeed)
+  var g = Lower(source: source, optSpeed: optSpeed,
+    rawFloatStorage: source.exposesFloatStorage())
   g.plan.module.pointerBytes = 8
   g.plan.module.files = if srcFiles.len > 0: srcFiles else: @[filename]
   let signature = IrSignature(parameters:

@@ -91,6 +91,7 @@ proc hashIrFunction*(module: ir.IrModule, index: int): uint64 =
     of ir.HostCallOp:
       if item.target >= 0 and item.target < module.hosts.len:
         result.mix(cast[uint64](int64(module.hosts[item.target].binding)))
+        result.mix(uint64(module.hosts[item.target].resetFloatMode))
         result.mixSig(module.hosts[item.target].signature)
     of ir.CallOp:
       if item.target >= 0 and item.target < module.functions.len:

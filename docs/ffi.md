@@ -18,6 +18,13 @@ current length. For an array, it proves the count is at most its fixed element
 count. Mutable foreign string and array parameters require a bound. The bound
 uses bytes for strings and elements for arrays.
 
+Float results are reproducible at the [foreign boundary](float-determinism.md).
+Nifty passes one quiet NaN representation per width and restores its rounding
+mode after the call. A read-only array of floats may be a temporary snapshot.
+Foreign code must use its contents during the call and cannot rely on pointer
+identity. Writable arguments keep their addresses. Results returned by foreign
+algorithms and bytes written by foreign code are inputs to the program.
+
 A growable string starts with zero capacity. Reserve space and check success
 before a foreign write:
 

@@ -2,6 +2,7 @@
 ## Named type shapes support forward references; routines retain source order.
 
 import std/[strutils, tables, sequtils, sets]
+import floatenv
 import common, diagnostics, lexer, types, assignmentupdates, packing, constants, mathbuiltins
 
 const
@@ -2089,6 +2090,7 @@ proc finishErrors(p: var Parser, m: Module, keepGoing: bool) =
 proc parse*(toks: seq[Token], keepGoing = false): Module =
   ## Parses a token stream into a Module AST. With `keepGoing`, a module that
   ## contains errors is returned too; only check() may use it, and it raises.
+  scopeFloats()
   var p = Parser(toks: toks, scope: SymbolScope(), errors: newErrorList())
   if toks.len > 0 and toks[^1].problems != nil:
     p.errors = toks[^1].problems
@@ -2129,6 +2131,7 @@ proc parse*(toks: seq[Token], keepGoing = false): Module =
 
 proc parseWithBase*(toks: seq[Token], base: Module, excludeName = ""): Module =
   ## Parse a snippet token stream using constants and named types already declared in `base`.
+  scopeFloats()
   var p = Parser(toks: toks, scope: SymbolScope(), errors: newErrorList())
   if base != nil:
     for c in base.consts:
@@ -2176,6 +2179,7 @@ proc parseInstance*(toks: seq[Token], consts: Table[string, int64],
     tables = initHashSet[string]()): Routine =
   ## Parse one substituted generic instantiation, with the consts and
   ## object types that were visible where the generic was declared.
+  scopeFloats()
   var p = Parser(toks: toks, consts: consts, literals: literals,
     tables: tables, types: otypes,
     genericObjects: genObjs, genericInsts: genInsts, instance: true)

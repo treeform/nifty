@@ -7,6 +7,7 @@
 import nifty/[common, parser, checker, codegen, report, loader, types]
 import nifty/[lowering, nativeunroll, wasmfiles, interpreterruntime]
 import nifty/scripting
+import nifty/floatenv
 
 export common, scripting, compileShaders
 
@@ -15,6 +16,7 @@ var lastExternLibs*: seq[string] ## non-libc libs of the last compile
 proc checkedModule*(src, moduleName: string, dir = "",
     portableIo = false, defines: seq[string] = @[]): Module =
   ## Checks imports and prepares shared semantics before backend selection.
+  scopeFloats()
   result = parse(loadTokens(src, moduleName, dir, portableIo, defines = defines),
     keepGoing = true)
   check(result)
@@ -62,6 +64,7 @@ when isMainModule:
   import std/[os, osproc, strutils]
   import nifty/[nativeruntime, nativereports, ctoolchains]
 
+  resetFloatMode()
   try:
     if tryRunEmbedded():
       quit(0)

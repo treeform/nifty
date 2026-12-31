@@ -1,5 +1,6 @@
 ## Prepares checked native IR while keeping runtime function indices stable.
 import nativeplans, nativemaths, backend/[irchecks, irinlines, iroptimizations]
+import floatenv
 
 type NativeOptimization* = enum
   NoOptimization, SpeedOptimization
@@ -9,6 +10,7 @@ proc optimizeNative*(plan: NativePlan,
     specializeMath = true, fastMultiplyHigh = false,
     directArm64Sqrt = false): NativePlan =
   ## Simplifies storage, expands bounded calls, then cleans the resulting CFG.
+  scopeFloats()
   result = plan
   verifyIr(result.module)
   if optimization == SpeedOptimization:

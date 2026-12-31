@@ -1,6 +1,7 @@
 ## Executes verified optimized IR directly, without executable code generation.
 import std/math
 import irs, irchecks, common, context, floatroundings
+import ../floatenv
 
 const
   ScalarWidths = block:
@@ -383,6 +384,8 @@ proc interpret*(plan: ptr IrInterpreterPlan, entry: int,
           host(context, int(item.target), frame.scratch.toOpenArray(0, count - 1),
             frame.registers.toOpenArray(destination,
               destination + int(item.results.count) - 1))
+          if plan.module.hosts[item.target].resetFloatMode:
+            resetFloatMode()
           for i in 0 ..< int(item.results.count):
             frame.registers[destination + i] = normalize(
               frame.registers[destination + i],

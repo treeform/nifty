@@ -1080,6 +1080,8 @@ proc emitArm64Ir*(module: ir.IrModule,
             code.loadDouble(X16, X19, offsetOf(RuntimeContext, hosts))
             code.loadDouble(X16, X16, inputModule[].hosts[item.target].binding * 8)
             code.callRegister(X16)
+            if inputModule[].hosts[item.target].resetFloatMode:
+              code.emit(0xd51b441f'u32) # msr fpcr, xzr
           if item.results.count > 1:
             var returned: seq[IrCopy]
             for i in 0 ..< int(item.results.count):

@@ -1,0 +1,86 @@
+# Compare storage through the C ABI. A pack/unpack round trip would hide
+# processor-dependent NaN signs and payloads in the arithmetic itself.
+extern "libc":
+  proc equal32 "memcmp"(x: array[1, float32] boundedBy 1, bits: array[1, uint32] boundedBy 1, n: int64): int32
+  proc equal64 "memcmp"(x: array[1, float64] boundedBy 1, bits: array[1, int64] boundedBy 1, n: int64): int32
+  proc scalar "memcmp"(x: var float64, bits: array[1, int64] boundedBy 1, n: int64): int32
+  proc buffer "memcmp"(x: var array[3, float32] boundedBy 3, bits: array[3, uint32] boundedBy 3, n: int64): int32
+
+proc check32(x: float32, bits: uint32) =
+  let values: array[1, float32] = [x]
+  let expected: array[1, uint32] = [bits]
+  if equal32(values, expected, 4) != 0:
+    echo "unexpected float32 bits for ", bits
+
+proc check64(x: float64, bits: int64) =
+  let values: array[1, float64] = [x]
+  let expected: array[1, int64] = [bits]
+  if equal64(values, expected, 8) != 0:
+    echo "unexpected float64 bits for ", bits
+
+const Invalid32 = 0x7fc00000
+const Invalid64 = 0x7ff8000000000000
+const Folded = 0.0 / 0.0
+const Table: array[2, float64] = [Folded, -Folded]
+
+proc arithmetic(z: float32, d: float64) =
+  let inf = 1.0f / z
+  let other = 1.0 / d
+  let nan = z / z
+  let wide = d / d
+  var cell = wide
+  let expected: array[1, int64] = [Invalid64]
+  if scalar(cell, expected, 8) != 0:
+    echo "unexpected scalar"
+  var cells: array[3, float32] = [nan, -z, z * inf]
+  let words: array[3, uint32] = [Invalid32, 0x80000000, Invalid32]
+  if buffer(cells, words, 12) != 0:
+    echo "unexpected mutable buffer"
+  check32((z + 1.0f) / 3, 0x3eaaaaab)
+  check64((d + 1.0) / 3, 0x3fd5555555555555)
+  check64((d + 2.2250738585072014e-308) / 2, 0x0008000000000000)
+  check32(nan, Invalid32)
+  check32(-nan, Invalid32)
+  check32(inf - inf, Invalid32)
+  check32(-inf + inf, Invalid32)
+  check32(z * inf, Invalid32)
+  check32(inf / inf, Invalid32)
+  check32(float32(-wide), Invalid32)
+  check32(0.0f / 0.0f, Invalid32)
+  check32(sqrt(-1.0f), Invalid32)
+  check32(min(-nan, nan), Invalid32)
+  check32(abs(-nan), Invalid32)
+  check32(-z, 0x80000000)
+  check32(-1.0f / inf, 0x80000000)
+  check64(wide, Invalid64)
+  check64(-wide, Invalid64)
+  check64(other - other, Invalid64)
+  check64(-other + other, Invalid64)
+  check64(d * other, Invalid64)
+  check64(other / other, Invalid64)
+  check64(float64(-nan), Invalid64)
+  check64(Folded, Invalid64)
+  check64(Table[0], Invalid64)
+  check64(Table[1], Invalid64)
+  check64(floor(wide), Invalid64)
+  check64(round(wide), Invalid64)
+  check64(log(-1.0), Invalid64)
+  check64(-d, -9223372036854775807 - 1)
+  check64(sqrt(-d), -9223372036854775807 - 1)
+
+thread main() =
+  arithmetic(0.0f, 0.0)
+  # Negative signaling and quiet NaNs from an external byte stream.
+  let payload: int64 = -4503599627370495
+  let narrow: uint32 = 0xffc01234
+  var bytes: string[12]
+  if bytes.pack(payload) and bytes.pack(narrow):
+    var at = 0
+    var x: float64
+    var y: float32
+    if bytes.unpack(at, x) and bytes.unpack(at, y):
+      check64(x, Invalid64)
+      check32(y, Invalid32)
+      check64(x + 1.0, Invalid64)
+      check32(y * 2.0, Invalid32)
+      echo "Raw float bits checked"

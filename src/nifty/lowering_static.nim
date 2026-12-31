@@ -14,8 +14,9 @@ proc writeStatic(g: var Lower, e: Expr, t: Typ, id, base: int) =
   case e.kind
   of IntExpr: writeInteger(at(0), layout, e.ival)
   of FloatExpr:
-    if layout.bytes == 4: cast[ptr float32](at(0))[] = float32(e.fval)
-    else: cast[ptr float64](at(0))[] = e.fval
+    let number = canonicalFloat(e.fval)
+    if layout.bytes == 4: cast[ptr float32](at(0))[] = float32(number)
+    else: cast[ptr float64](at(0))[] = number
   of BoolExpr: cast[ptr uint8](at(0))[] = uint8(e.bval)
   of StrExpr:
     cast[ptr int64](at(0))[] = int64(e.sval.len)

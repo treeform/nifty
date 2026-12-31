@@ -3,6 +3,7 @@
 import std/[monotimes, times, os, sequtils, sets, strutils, tables]
 import common, lexer, loader, parser, types, scripting, scriptlibraries
 import backend/[irs, ircache]
+import floatenv
 
 type
   FileStamp* = object
@@ -528,6 +529,7 @@ proc initHotProgram*(entryPath: string, provider: ScriptFileProvider,
     limits = defaultLimits(),
     backend = AutoScript): HotProgram =
   ## Compiles a multi-file script project and enables fast incremental hot-code reloads.
+  scopeFloats()
   let norm = normalizeVirtualPath(entryPath)
   if norm.len == 0:
     raise newException(ScriptError, "invalid entry script path: " & entryPath)
@@ -629,6 +631,7 @@ proc incrementalRecompile(hot: HotProgram,
 proc checkForChanges*(hot: HotProgram): ReloadStats =
   ## Checks all tracked files for modifications and incrementally recompiles
   ## only changed definitions and their transitive dependents.
+  scopeFloats()
   let t0 = getMonoTime()
   let hitsBefore = hot.codeCache.hits
   let missesBefore = hot.codeCache.misses

@@ -453,7 +453,8 @@ extern "libc":
   interpretation is appropriate for the API.
 - Pointers exist only at the boundary: `var` passes the address
   (scalars, objects), strings and arrays pass their data pointers
-  (`var` = writable, otherwise `const`). `type File = opaque` declares a
+  (`var` = writable, otherwise `const`). A read-only float array may use
+  a temporary snapshot with canonical NaNs. `type File = opaque` declares a
   distinct C pointer type that can only be passed on, compared, and
   tested with `.isNull`; see [docs/ffi.md](docs/ffi.md). Nifty strings are
   length-exact, not NUL-terminated — byte-count APIs (read, write,
@@ -662,6 +663,16 @@ otherwise a type. Declare a type alias before using it as an argument, so that
   literal beside a float, or stored into one, is that float: `x * 2`.
   This holds only for literals that the float type represents exactly.
   `%` is not defined for floats; `==` is IEEE equality (NaN never equals).
+- With the same inputs and order of effects, Nifty targets bit-identical
+  float results across AMD64, ARM64 and WASM64. Each basic operation
+  rounds to the declared width, nearest with ties to even, preserving
+  signed zeros and gradual underflow. A multiply followed by an add has
+  two rounding steps. Optimizations preserve the grouping of sums.
+  Observable NaNs use `7FC00000` or `7FF8000000000000`. These rules cover
+  Nifty operations, packing and scalar host interfaces. Foreign algorithms,
+  data written by foreign code, shader arithmetic and the order in which
+  threads run remain external inputs. See the [tests and measured
+  limits](docs/float-determinism.md).
 - Float maths needs no import and works in `func`, as `sqrt(x)` or
   `x.sqrt()`: `sqrt`, `sin`, `cos`, `tan`, `asin`, `acos`, `atan`,
   `atan2(y, x)`, `exp`, `log`, `log2`, `log10`, `pow`, `floor`, `ceil`,

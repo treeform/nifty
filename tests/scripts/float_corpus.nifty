@@ -1,0 +1,56 @@
+# Exact little-endian bytes. Each line covers one pair of unrelated
+# exponents and signs. Keep the product rounding separate from the sum.
+proc show(buffer: string) =
+  let digits: string[16] = "0123456789abcdef"
+  var line: string[256]
+  for item in buffer:
+    if line.len <= 254:
+      line.addByte(digits[item shr 4])
+      line.addByte(digits[item bitand 15])
+  echo line
+
+proc pair(a, b: $T) =
+  let results = [a + b, a - b, a * b, a / b, (a + b) - a, a * b + a,
+                 sqrt(abs(a)), -b]
+  var bytes: string[64]
+  if bytes.pack(results):
+    show(bytes)
+
+proc conversion(n: int64) =
+  var bytes: string[32]
+  let single = float32(n)
+  let wide = float64(n)
+  if bytes.pack(single) and bytes.pack(wide) and bytes.pack(float32(wide)) and
+      bytes.pack(single.toInt) and bytes.pack(wide.toInt):
+    show(bytes)
+
+thread main() =
+  # Integer conversions straddling halfway cases. Rounding to double first
+  # gives the wrong single for some of these.
+  for n in [16777217, 16777219, 9007199254740993, 9007199254740995,
+      4611686293305294847, 4611686293305294848, 4611686293305294849,
+      9223372036854775807]:
+    conversion(n)
+    conversion(-n)
+  # The first two words are float32. The next four form two float64s.
+  var state: uint32 = 0x53454544
+  for sample in 0 ..< 33:
+    var bytes: string[24]
+    for i in 0 ..< 6:
+      state = (state * 1664525 + 1013904223) bitand 4294967295
+      if not bytes.pack(state):
+        echo "generator failed"
+    var pos = 0
+    var a: float32
+    var b: float32
+    var x: float64
+    var y: float64
+    if bytes.unpack(pos, a) and bytes.unpack(pos, b) and
+        bytes.unpack(pos, x) and bytes.unpack(pos, y):
+      pair(a, b)
+      pair(x, y)
+  # Tie at half the minimum subnormal and carry to the next subnormal.
+  pair(1.401298464324817e-45f, 2.0f)
+  pair(-4.203895392974451e-45f, 2.0f)
+  pair(4.9406564584124654e-324, 2.0)
+  pair(-1.4821969375237396e-323, 2.0)

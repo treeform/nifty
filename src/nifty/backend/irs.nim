@@ -156,6 +156,8 @@ type
 
   IrHost* = object
     name*: string
+    resetFloatMode*: bool
+    ## Untrusted FP controls after a foreign function or embedding callback.
     failureMode*: IrFailureMode
     binding*: int32
     signature*: IrSignature

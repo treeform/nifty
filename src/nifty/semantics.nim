@@ -3,6 +3,30 @@
 import std/[sets, tables]
 import common, types
 
+proc floatBuffer*(t: Typ): bool =
+  t.kind == ArrayType and t.elem.kind == FloatType and not t.elem.opt
+
+proc exposesFloatStorage*(m: Module): bool =
+  ## Scalars and flat float arrays are normalized at the call. For arbitrary
+  ## nested storage (including tagged data) keep a canonical representation
+  ## at each write instead of guessing which fields are live at the boundary.
+  var seen: HashSet[pointer]
+  proc containsFloat(t: Typ): bool =
+    if t == nil or cast[pointer](t) in seen: return false
+    if t.kind == FloatType: return true
+    seen.incl(cast[pointer](t))
+    if containsFloat(t.elem) or containsFloat(t.val): return true
+    for field in t.fields:
+      if containsFloat(field.typ): return true
+    for member in t.members:
+      if containsFloat(member): return true
+  for r in m.routines:
+    if r.externLib.len == 0: continue
+    for param in r.params:
+      if param.typ.kind == FloatType or param.typ.floatBuffer: continue
+      if (param.isVar or param.typ.kind == ArrayType) and containsFloat(param.typ):
+        return true
+
 type
   Planner = object
     plan: SemanticPlan

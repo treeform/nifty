@@ -3,6 +3,7 @@
 ## forward prototypes: definitions appear in call order.
 
 import std/[math, strutils, tables, sets, sequtils]
+import floatenv
 import common, types, semantics, echolowering, standardbridges, bulkloops,
   packing, mathbuiltins, constants
 
@@ -25,6 +26,7 @@ type
     curRet: Typ                    # return type of the routine being emitted
     curFrame: int64                # current routine's arena frame bytes
     curThread: bool
+    rawFloatStorage: bool
     source: Module
     ownerPaths: Table[BindingId, string]
     tempDrops: seq[tuple[typ: Typ, path: string]]
@@ -112,9 +114,18 @@ proc cFloatBits(name, value: string): string =
   of "__float64Bits":
     "(((union { double f; int64_t u; }){ .f = (" & value & ") }).u)"
   of "__bitsFloat32":
-    "(((union { uint32_t u; float f; }){ .u = (uint32_t)(" & value & ") }).f)"
+    "ni_f32(((union { uint32_t u; float f; }){ .u = (uint32_t)(" & value & ") }).f)"
   else:
-    "(((union { int64_t u; double f; }){ .u = (" & value & ") }).f)"
+    "ni_f64(((union { int64_t u; double f; }){ .u = (" & value & ") }).f)"
+
+proc canonicalResult(t: Typ, expression: string): string =
+  if t == nil or t.kind != FloatType: return expression
+  (if t.width == 4: "ni_f32(" else: "ni_f64(") & expression & ")"
+
+proc arithmetic(g: Gen, t: Typ, expression: string): string =
+  ## Pure arithmetic cannot distinguish NaN payloads. Normalize eagerly if
+  ## a foreign routine can see the underlying storage through a pointer.
+  if g.rawFloatStorage: canonicalResult(t, expression) else: expression
 
 proc passByPtr(t: Typ): bool =
   ## var parameters pass by pointer, except arrays which already decay.
@@ -264,7 +275,7 @@ proc genExpr(g: var Gen, e: Expr): string =
           "p_" & e.sval
     if e.unwrapOpt: nm & ".m_val" else: nm
   of NegExpr:
-    "(-" & g.genExpr(e.kids[0]) & ")"
+    g.arithmetic(e.typ, "(-" & g.genExpr(e.kids[0]) & ")")
   of NotExpr:
     "(!" & g.genExpr(e.kids[0]) & ")"
   of BinExpr:
@@ -332,7 +343,7 @@ proc genExpr(g: var Gen, e: Expr): string =
           e.kids[1].rlo > 0 and e.kids[1].rhi >= e.kids[1].rlo:
         "((int64_t)((uint64_t)(" & a & ") " & e.sval & " (uint64_t)(" & b & ")))"
       elif isFloat or e.kids[0].typ.kind == OpaqueType:
-        "(" & a & " " & e.sval & " " & b & ")"
+        g.arithmetic(e.typ, "(" & a & " " & e.sval & " " & b & ")")
       else:
         "((int64_t)" & a & " " & e.sval & " (int64_t)" & b & ")"
   of IndexExpr:
@@ -350,10 +361,9 @@ proc genExpr(g: var Gen, e: Expr): string =
       g.genExpr(e.kids[0]) & "[" & g.genExpr(e.kids[1]) & "]" &
         (if e.unwrapOpt: ".m_val" else: "")
   of CallExpr:
-    if e.sval == "float32":
-      return "((float)(" & g.genExpr(e.kids[0]) & "))"
-    if e.sval == "float64":
-      return "((double)(" & g.genExpr(e.kids[0]) & "))"
+    if e.sval in ["float32", "float64"]:
+      let casted = "((" & cBase(e.typ) & ")(" & g.genExpr(e.kids[0]) & "))"
+      return g.arithmetic(e.typ, casted)
     if e.sval in FloatBits:
       return cFloatBits(e.sval, g.genExpr(e.kids[0]))
     if e.sval.mathOperation != "":
@@ -741,7 +751,7 @@ proc genOrdered(g: var Gen, e: Expr): string =
     else:
       g.tempFor(e, g.genPathOrdered(e))
   of NegExpr:
-    "(-" & g.genOrdered(e.kids[0]) & ")"
+    g.arithmetic(e.typ, "(-" & g.genOrdered(e.kids[0]) & ")")
   of NotExpr:
     "(!" & g.genOrdered(e.kids[0]) & ")"
   of BinExpr:
@@ -829,14 +839,13 @@ proc genOrdered(g: var Gen, e: Expr): string =
           e.kids[1].rlo > 0 and e.kids[1].rhi >= e.kids[1].rlo:
         "((int64_t)((uint64_t)(" & a & ") " & e.sval & " (uint64_t)(" & b & ")))"
       elif e.kids[0].typ != nil and e.kids[0].typ.kind in {FloatType, OpaqueType}:
-        "(" & a & " " & e.sval & " " & b & ")"
+        g.arithmetic(e.typ, "(" & a & " " & e.sval & " " & b & ")")
       else:
         "((int64_t)" & a & " " & e.sval & " (int64_t)" & b & ")"
   of CallExpr:
-    if e.sval == "float32":
-      return "((float)(" & g.genOrdered(e.kids[0]) & "))"
-    if e.sval == "float64":
-      return "((double)(" & g.genOrdered(e.kids[0]) & "))"
+    if e.sval in ["float32", "float64"]:
+      let casted = "((" & cBase(e.typ) & ")(" & g.genOrdered(e.kids[0]) & "))"
+      return g.arithmetic(e.typ, casted)
     if e.sval in FloatBits:
       return cFloatBits(e.sval, g.genOrdered(e.kids[0]))
     if e.sval.mathOperation != "":
@@ -1854,6 +1863,7 @@ static inline int64_t ni_ftoi(double f) {
 // Exact float operations. NaN signs differ between processors, so every NaN
 // result becomes the positive quiet one.
 static inline int64_t ni_bits(double f) {
+  if (f != f) return 0x7FF8000000000000LL;
   int64_t bits;
   memcpy(&bits, &f, 8);
   return bits;
@@ -1862,6 +1872,12 @@ static inline double ni_fromBits(int64_t bits) {
   double f;
   memcpy(&f, &bits, 8);
   return f;
+}
+static inline float ni_f32(float f) {
+  return f == f ? f : __builtin_nanf("");
+}
+static inline double ni_f64(double f) {
+  return f == f ? f : __builtin_nan("");
 }
 // The platform's round may add 0.5 first, which is wrong just below 0.5.
 static inline double ni_nearest(double f) {
@@ -2497,7 +2513,7 @@ proc generatePass(m: Module, src: string,
   requireChecked(m)
   let routines = backendRoutines(m)
   var g = Gen(src: src, source: m, exprOffsets: expressions,
-    exprBytes: expressionBytes)
+    exprBytes: expressionBytes, rawFloatStorage: m.exposesFloatStorage())
   for r in routines:
     g.routines[r.name] = r
   # Arena analysis: big locals leave the C stack for per-thread arenas,
@@ -2508,6 +2524,10 @@ proc generatePass(m: Module, src: string,
     var off = 0'i64
     var hiWater = 0'i64
     collectBig(r.body, offs, off, hiWater)
+    if r.externLib != "" and not g.rawFloatStorage:
+      for pm in r.params:
+        if not pm.isVar and pm.typ.floatBuffer:
+          hiWater = sizeAdd(sizeAlign(hiWater, 8, r.line), typeSize(pm.typ), r.line)
     g.bigOffs[r.name] = offs
     if r.name notin g.exprOffsets:
       g.exprOffsets[r.name] = initTable[pointer, int64]()
@@ -2531,6 +2551,7 @@ proc generatePass(m: Module, src: string,
       anyArena = true
   g.put "// Generated by nifty from " & src & ". Do not edit."
   g.o.add cPrelude
+  g.o.add FloatSetupC
   g.o.add consoleBridgeC
   if m.semantics.usesHeap:
     g.o.add cMemoryPrelude
@@ -2685,24 +2706,52 @@ proc generatePass(m: Module, src: string,
     if r.externLib != "":
       # Private identifiers avoid conflicts with incidental runtime header
       # prototypes. The linker still resolves the declared binary symbol.
-      var ps: seq[string]
-      for pm in r.params:
+      var ps, names, prepare: seq[string]
+      var scratch = 0'i64
+      for i, pm in r.params:
         let mutable = m.mode(pm.binding) == MutBorrowMode
         let qualifier = if mutable: "" else: "const "
         if pm.typ.kind in {StringType, CStringType}:
           ps.add qualifier & "uint8_t *"
         elif bigRet(pm.typ) and pm.typ.passByPtr:
-          ps.add "const " & cBase(pm.typ) & " *p_" & pm.name
+          ps.add "const " & cBase(pm.typ) & " *"
         elif pm.typ.kind == ArrayType:
           ps.add qualifier & cBase(pm.typ.elem) & " *"
         elif mutable:
           ps.add cBase(pm.typ) & " *"
         else:
           ps.add cBase(pm.typ)
+        let arg = "a" & $i
+        var name = if mutable: arg else: canonicalResult(pm.typ, arg)
+        if not g.rawFloatStorage:
+          if mutable and pm.typ.kind == FloatType:
+            prepare.add("*" & arg & " = " & canonicalResult(pm.typ, "*" & arg) & ";")
+          elif pm.typ.floatBuffer:
+            let elem = pm.typ.elem
+            if not mutable:
+              # A read-only array may live in constant or shared memory.
+              name = "copy" & $i
+              scratch = sizeAlign(scratch, 8, r.line)
+              prepare.add(cBase(elem) & " *" & name &
+                " = (void *)(ni_sp + " & $scratch & "LL);")
+              scratch = sizeAdd(scratch, typeSize(pm.typ), r.line)
+            prepare.add("for (int64_t j = 0; j < " & $pm.typ.len & "LL; ++j) " &
+              name & "[j] = " & canonicalResult(elem, arg & "[j]") & ";")
+        names.add(name)
+        ps[^1].add(" " & arg)
       let ret = if r.ret.isNil: "void" else: cBase(r.ret)
-      g.put "extern " & ret & " " & externSym(r) & "(" &
-        (if ps.len == 0: "void" else: ps.join(", ")) &
+      let params = if ps.len == 0: "void" else: ps.join(", ")
+      let symbol = "ni_raw_" & r.name
+      g.put "extern " & ret & " " & symbol & "(" & params &
         ") NI_EXTERN_SYMBOL(" & cQuote(externName(r)) & ");"
+      g.put "static inline " & ret & " " & externSym(r) & "(" & params & ") {"
+      for line in prepare: g.put "  " & line
+      let call = symbol & "(" & names.join(", ") & ");"
+      g.put "  " & (if r.ret.isNil: call else: ret & " result = " & call)
+      g.put "  ni_fp_reset();"
+      if not r.ret.isNil:
+        g.put "  return " & canonicalResult(r.ret, "result") & ";"
+      g.put "}"
       continue
     g.curOffsets = g.bigOffs[r.name]
     g.curRoutine = r.name
@@ -2715,6 +2764,7 @@ proc generatePass(m: Module, src: string,
       g.put "static void *t_" & r.name & "(void *ni_arg) {"
       inc g.ind
       g.put "(void)ni_arg;"
+      g.put "ni_fp_reset();"
       if g.needOf[r.name] > 0:
         # Each instance gets its own arena; main passes the base pointer.
         g.put "ni_sp = (uint8_t *)ni_arg;"
@@ -2848,6 +2898,7 @@ proc cArenaFrames*(m: Module): Table[string, int64] =
 
 proc generate*(source: Module, src: string): string =
   ## Plans expression storage, then emits C with exact arena frame sizes.
+  scopeFloats()
   for routine in source.routines:
     if routine.hostBinding:
       raise newException(NiftyError, "embedding callbacks require a scripting runtime")

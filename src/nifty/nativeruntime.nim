@@ -3,6 +3,7 @@ import std/[dynlib, os]
 import common, types, nativefiles, nativecontainers, nativebundles,
   nativeplatforms, standardbridges
 import backend/[context, memories]
+import floatenv
 export nativefiles, nativebundles, nativecontainers
 
 type
@@ -128,6 +129,7 @@ proc dispatchRuntime*(context: pointer, hostId: int64,
 
 proc enterThread(argument: pointer) =
   ## Enters one native thread with its own preallocated arena.
+  scopeFloats()
   setupForeignThreadGc()
   defer:
     tearDownForeignThreadGc()
@@ -210,6 +212,7 @@ proc runRuntime*(plan: NativePlan, functionEntries: seq[pointer] = @[],
       start: NativeThreadStart, argument: pointer): cint
       {.raises: [].} = startNativeThread) =
   ## Runs shared storage and host services without requiring executable code.
+  scopeFloats()
   validateNativePlan(plan, if executor == nil:
     functionEntries.len else: plan.module.functions.len)
   when defined(windows):

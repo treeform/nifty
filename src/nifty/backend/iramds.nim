@@ -1193,6 +1193,10 @@ proc emitAmd64Ir*(module: ir.IrModule, maxBytes: int,
             code.load(Rax, Rbx, offsetOf(RuntimeContext, hosts))
             code.load(Rax, Rax, inputModule[].hosts[item.target].binding * 8)
             code.call(Rax)
+            if inputModule[].hosts[item.target].resetFloatMode:
+              # ldmxcsr [rip+2] / jmp +4 / .long 0x1f80. Leave both the
+              # integer and floating return banks untouched.
+              code.emit(0x0f, 0xae, 0x15, 2, 0, 0, 0, 0xeb, 4, 0x80, 0x1f, 0, 0)
           if item.results.count > 1:
             var returned: seq[IrCopy]
             for i in 0 ..< int(item.results.count):

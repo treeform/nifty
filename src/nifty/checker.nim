@@ -12,6 +12,7 @@
 ## parameters require an exclusive borrow before facts can attach.
 
 import std/[algorithm, hashes, strutils, tables, sets]
+import floatenv
 import common, diagnostics, lexer, types, parser, semantics, progress, assignmentupdates,
   packing, mathbuiltins, callarguments, threadstacks, caselowering, borrows,
   constants, unused
@@ -6922,6 +6923,7 @@ proc checkModule(m: Module, skipChecked: HashSet[string], errors: ErrorList) =
 proc check*(m: Module, skipChecked: HashSet[string] = initHashSet[string]()) =
   ## Check the module and publish its shared semantic plan on success.
   ## Otherwise raise one NiftyError that lists every error found.
+  scopeFloats()
   let errors = if m.errors == nil: newErrorList() else: m.errors
   m.errors = nil # A live edit checks this module again.
   try:

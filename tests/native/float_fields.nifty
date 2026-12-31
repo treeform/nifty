@@ -1,0 +1,19 @@
+# A C struct containing floats can expose the bytes of nested fields.
+object State =
+  channels: array[3, float64]
+
+extern "libc":
+  proc compare "memcmp"(x: var State, bits: array[3, int64] boundedBy 3, n: int64): int32
+
+proc check(z: float64) =
+  let inf = 1.0 / z
+  var state: State
+  state.channels[0] = z / z
+  state.channels[1] = sqrt(-z)
+  state.channels[2] = inf
+  state.channels[2] -= inf
+  let expected: array[3, int64] = [0x7ff8000000000000, -9223372036854775807 - 1, 0x7ff8000000000000]
+  echo compare(state, expected, 24) == 0
+
+thread main() =
+  check(0.0)
