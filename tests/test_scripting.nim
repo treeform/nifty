@@ -401,7 +401,7 @@ thread main() =
     check defaults.maxGlobals == 10_000
     check defaults.maxRoutines == 10_000
     check defaults.maxTypes == 10_000
-    check defaults.maxConsts == 10_000
+    check defaults.maxConsts == 12_500
     check defaults.maxTokens == 250_000
     rejects(globals(10_001), defaults, "script global limit exceeded")
     var limits = defaultLimits()

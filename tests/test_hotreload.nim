@@ -42,6 +42,26 @@ thread main() =
 """
 
 suite "Hot-code reload and incremental script compilation":
+  test "compile and reload accept the same number of distinct script modules":
+    let store = newMemoryFileStore()
+    var host = initHost(allowImports = true)
+    var imports = ""
+    for i in 0 .. MaxScriptModules:
+      let name = "part" & $i
+      let source = "const value" & $i & " = " & $i & "\n"
+      host.addModule(name, source)
+      store.setFile(name & ".nifty", source)
+      if i < MaxScriptModules:
+        imports.add "import " & name & "\n"
+    let entry = imports & "thread main() =\n  echo value0\n"
+    discard compile(entry, host)
+    store.setFile("main.nifty", entry)
+    let hot = initHotProgram("main.nifty", store.provider())
+    let overflow = "import part" & $MaxScriptModules & "\n" & entry
+    store.setFile("main.nifty", overflow)
+    expect ScriptError: discard compile(overflow, host)
+    expect ScriptError: discard hot.checkForChanges()
+
   test "definition rewrites reuse namespaces across failed and reverted edits":
     const Library = "import helper as base\nexport calculate\n" &
       "forwarded = base.value\nfunc calculate(): int =\n" &

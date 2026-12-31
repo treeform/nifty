@@ -201,10 +201,11 @@ Pass a modified `defaultLimits()` to `compile` or `newContext`:
 | Globals (`maxGlobals`) | 10,000 |
 | Routines, including generic instances (`maxRoutines`) | 10,000 |
 | Types: objects, aliases, unions (`maxTypes`) | 10,000 |
-| Consts (`maxConsts`) | 10,000 |
+| Consts (`maxConsts`) | 12,500 |
+| Distinct imported script modules (`MaxScriptModules`, fixed) | 160 |
 
-Source also has limits on expression size, source lines, and imported module
-count. Token, global, routine, type and const counts are checked before the
+Source also has limits on expression size and source lines.
+Token, global, routine, type and const counts are checked before the
 checker runs, so an oversized script is rejected before it can use much
 compiler time or memory. They cover the script and its imported modules.
 Functions and data added by the host do not count against them. The routine

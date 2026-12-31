@@ -479,7 +479,7 @@ proc fullCompile(hot: HotProgram, existingSources: Table[string, string]): int =
       totalTokens += tokens.len
       if totalTokens > hot.limits.maxTokens:
         raise newException(ScriptError, "script token limit exceeded")
-      if seen.len > 128:
+      if seen.len > MaxScriptModules:
         raise newException(ScriptError, "script module limit exceeded")
       if fromProvider:
         let sp = splitTopDefs(tokens)

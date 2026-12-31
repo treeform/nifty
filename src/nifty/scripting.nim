@@ -14,6 +14,8 @@ when NativeSupported:
 export ExecutionLimitError, IrType
 export ShaderSource, ShaderStage, stopCompiling, Diagnostic, describe
 
+const MaxScriptModules* = 160 ## Distinct imported script modules, excluding the entry point and host prelude.
+
 type
   ScriptError* = object of NiftyError
   ScriptBackend* = enum
@@ -131,7 +133,7 @@ proc defaultLimits*(): Limits =
     maxMemoryBytes: 64 * 1024 * 1024, maxOutputBytes: 1024 * 1024,
     maxCallDepth: 64, maxAllocations: 4096, maxSyntaxDepth: 64,
     maxCodeInstructions: 200_000, maxTokens: 250_000, maxGlobals: 10_000,
-    maxRoutines: 10_000, maxTypes: 10_000, maxConsts: 10_000)
+    maxRoutines: 10_000, maxTypes: 10_000, maxConsts: 12_500)
 
 proc value*(number: SomeInteger): Value =
   Value(kind: IntValue, integer: int64(number))
@@ -541,7 +543,7 @@ proc compileSource(source: string, host: Host,
       tokens = validateScriptTokens(host.modules[path], limits, path)
       totalTokens += tokens.len
       if totalTokens > limits.maxTokens: fail("script token limit exceeded")
-      if seen.len > 128: fail("script module limit exceeded")
+      if seen.len > MaxScriptModules: fail("script module limit exceeded")
     ImportSource(identity: path, source: host.modules[path], tokens: move(tokens))
   let mainName = if filename == "host.nifty": "script.nifty" else: filename
   let (tokens, loaded) = loadProject("import host\n" & source, mainName, "",
