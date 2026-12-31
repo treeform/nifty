@@ -1,5 +1,8 @@
 # WASM64 control flow and narrow loads
 
+The [SIMD follow-up](#follow-up-on-signed-16-bit-reductions) covers the
+subsequent dot product optimization.
+
 On December 31, 2026, we compared Nifty `b3b40ff` and `eee2965` on a
 Ryzen 9 5900X running Windows AMD64 and Node.js 24.22.3. The compiler
 changes affect WASM64 only. The workload sources and input sizes were
@@ -82,9 +85,9 @@ backend's extra time over assembly.
   tiering contributes to the difference. These diagnostic runs are excluded
   from both tables.
 
-## Remaining gaps
+## Remaining gaps at `eee2965`
 
-The [dot product](KERNELS.md) still uses a scalar integer reduction in
+The [dot product](KERNELS.md) used a scalar integer reduction in
 WASM64. The assembly version uses packed SSE2 multiply-adds and sums with
 bounds specific to the benchmark inputs. A general SIMD implementation
 needs to preserve the language's integer semantics for all inputs.
@@ -95,3 +98,34 @@ The Nifty loop updates a single array and checks the count on each step.
 In [path filling](amd64/path_fill_hand.S), the reference uses SSE2 for
 the weighted checksum, while Nifty still checks and sums coverage values
 one pixel at a time.
+
+## Follow-up on signed 16-bit reductions
+
+On December 31, 2026, we compared `d717310` and `e7a5bd2` on the same
+Ryzen 9 5900X using Node.js 24.22.3 and the procedure above. One discarded
+warmup and 100 alternating measured samples per compiler gave the following
+minimum times in µs for 1,048,576 signed pairs. The reference columns came
+from a fresh run of the default suite with `d717310`.
+
+| Workload | AMD64 ASM | Hand C | Nifty → C | Nifty → AMD64 | WASM64 before | WASM64 after |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Dot product | 65.7 | 393.6 | 440.6 | 447.8 | 2,177.9 | 186.3 |
+
+WASM64 was **11.69× faster** on this reduction. The [selector](../src/nifty/backend/irwasmdots.nim)
+checks for a pure loop with two signed 16-bit loads, a two-byte stride,
+a constant bound and a 64-bit sum. The emitter processes eight pairs per
+vector, unrolls by four when the vector count permits, and runs the original
+loop for any remaining pairs. Shared memory and volatile loads stay scalar.
+
+A pair of signed products can sum to 2,147,483,648, one more than the largest
+signed 32-bit integer. Biasing each packed sum by 2,147,418,112 modulo 2³²
+puts every possible result in the unsigned 32-bit range. The emitter widens
+these values to 64 bits and removes the accumulated bias once at the end.
+This supports the full input range without assuming the benchmark's small
+values. The [selector tests](../tests/test_irwasm.nim) cover both extremes,
+separate arrays and offsets, nonzero seeds, unrolled groups and scalar tails.
+
+The dot module grew by 597 bytes. Comparing function bodies showed that
+only the standalone reduction and its inlined copy changed. The histogram
+and chain modules also contain the unused standalone reduction. Their hot
+loops stayed identical. The other benchmark modules were byte-identical.
