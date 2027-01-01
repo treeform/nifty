@@ -1343,3 +1343,115 @@ In the same 60-pair check the mixed and random Snappy minima fell
 chain's minimum fell 0.75% and its median rose 0.87%. These extra
 samples are separate from the table. The clearest benefit of this
 change is smaller game modules.
+
+## Compare with a computed right operand
+
+Game scripts frequently compare a saved counter with a limit read
+from memory. The WASM selector used to save a single-use limit in a
+temporary, read the counter and reload the limit. It can now keep the
+limit on the operand stack. For example, the following signed check
+branches to the same target when the counter reaches the limit.
+
+```wat
+;; Previous
+local.get $context
+i64.load offset=32
+local.set $limit
+local.get $counter
+local.get $limit
+i64.ge_s
+br_if $exit
+
+;; Current
+local.get $context
+i64.load offset=32
+local.get $counter
+i64.le_s
+br_if $exit
+```
+
+The new path requires a single-use right operand at the top of
+the stack. When both values are stacked, their original order
+already works. Reversing the relation is independent of inverting
+a branch for fallthrough. Equality and inequality are symmetric.
+The selector preserves signedness, keeps floating-point comparisons
+unchanged and leaves an adjacent select eligible for fusion.
+No memory access moves.
+
+### Game scripts
+
+We compared `b47d5d7` and the new emitter in one headless web player.
+Each scenario ran four alternating pairs in fresh Node processes.
+We timed batches of 300 VM steps after 120 warmup ticks. The steps
+include host callbacks and exclude compilation and GPU rendering.
+The observed command counts, reported memory and work, HUD numbers,
+sampled scalar state and text agreed across runs of each scenario.
+
+| Scenario | Before µs/tick | Now µs/tick | Change | WASM bytes before | WASM bytes now | Faster pairs |
+|---|---:|---:|---:|---:|---:|---:|
+| Driving | 982.25 | 989.19 | +0.71% | 869,470 | 864,454 | 1/4 |
+| Practice | 718.66 | 721.35 | +0.37% | 2,451,615 | 2,436,145 | 2/4 |
+| Local match without guest AI | 156.37 | 155.02 | −0.86% | 2,288,313 | 2,272,975 | 2/4 |
+| Four bots | 527.07 | 511.51 | −2.95% | 1,593,197 | 1,581,799 | 3/4 |
+
+The geometric mean of the minimum time ratios fell 0.69%. We also
+repeated the longer replays from the previous experiment. With 600
+warmup and 1,200 timed ticks in four pairs, driving went from 926.63
+to 930.63 µs (+0.43%) and the four-bot match from 644.46 to 657.26 µs
+(+1.99%). Both were faster in only one of four longer pairs.
+
+As a separate check, we alternated the old and new modules every ten
+ticks in an ABBA sequence within one player, reversing the schedule
+and varying instantiation order across four runs per scenario. Each
+version ran each measured tick twice. The four-bot workload was
+particularly sensitive to which ticks the module ran. Averaged over
+the balanced schedule, driving took 962.13 and 963.34 µs (+0.13%)
+and the four-bot match took 644.85 and 640.52 µs (−0.67%).
+All eight traces matched the original longer replays. These mixed
+measurements do not establish a consistent game speedup.
+
+Minimum cold compile times changed by +4.11%, −2.46%, −1.90% and
+−2.79% in table order. Each fresh Node process timed only
+`WebAssembly.compile` on bytes in memory. The new modules compiled
+faster in 34 of 48 pairs.
+
+The four game modules shrank from 7,202,595 to 7,155,373 bytes
+(0.66%). They lost 11,830 `local.set`, 11,830 `local.get` and
+21 `local.tee` instructions. After accounting for a uniform change
+to the private stack base in one scenario, 5,276 of 8,561 functions
+changed. We compared instructions after skipping local operations
+and grouping integer comparisons with their operand-reversed forms.
+All other opcodes and immediates, including floating-point and
+memory operations, matched. This checks structure. The runtime tests
+also exercise the comparison results.
+
+### Standard workloads
+
+The eight modules had identical IR. The generated bodies lost
+842 local writes and 842 local reads. Total module size fell from
+2,726,259 to 2,722,735 bytes.
+
+We used the [default batch counts](TIMING.md) and the same
+[measurement procedure](#measurement-details). Values are minimum µs
+per operation. The last two columns compare the new WASM64 time with
+assembly and with `b47d5d7`, respectively.
+
+| Workload | Assembly | Hand C | Nifty → C | Nifty → AMD64 | WASM64 before | WASM64 now | vs ASM | vs before |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| JSON tree | 332.5 | 415.2 | 492.8 | 818.7 | 1,623.3 | 1,638.1 | +392.7% | +0.9% |
+| Path filling | 10.2 | 110.0 | 36.5 | 52.8 | 48.4 | 49.2 | +383.3% | +1.6% |
+| Snappy repetitive | 35.5 | 46.4 | 64.3 | 89.3 | 134.3 | 135.3 | +281.3% | +0.7% |
+| Snappy random | 18.7 | 18.4 | 50.0 | 65.5 | 58.4 | 58.7 | +213.6% | +0.6% |
+| JSON document | 132.4 | 167.7 | 176.9 | 246.7 | 353.6 | 362.7 | +173.9% | +2.6% |
+| Snappy mixed | 203.2 | 237.9 | 436.6 | 519.3 | 500.0 | 499.3 | +145.7% | -0.1% |
+| Dot product | 63.1 | 392.7 | 442.8 | 449.4 | 149.5 | 150.2 | +138.0% | +0.5% |
+| Byte histogram | 226.4 | 453.7 | 472.6 | 455.0 | 454.7 | 459.4 | +102.9% | +1.0% |
+| Raytracing | 854.0 | 1,603.2 | 2,644.7 | 1,393.7 | 1,237.9 | 1,255.4 | +47.0% | +1.4% |
+| Indexed chain | 168.5 | 168.2 | 168.2 | 167.8 | 217.4 | 216.7 | +28.6% | -0.3% |
+
+The geometric mean of minimum time ratios rose 0.89%. The geometric
+mean of median ratios fell 0.06%. We repeated both JSON workloads
+using 60 alternating pairs of the same binaries. The document minimum
+rose 0.14% and the tree minimum fell 0.39%. Their medians rose 0.33%
+and 0.93% respectively. These follow-up samples are separate from
+the default table.

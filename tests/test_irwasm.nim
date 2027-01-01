@@ -809,9 +809,34 @@ proc parameters(fn: var IrFunction, count: int): seq[ValueId] =
     fn.values.add(IrValue(valueType: Int64Type))
 
 block:
+  # The single-use sum is the right operand. Keep it on the stack, then
+  # push 3 and reverse the relation. A stored Boolean still needs i64.
+  for kind in [Int64Type, UInt64Type]:
+    for predicate in IrComparison:
+      var m = moduleForTest()
+      var fn = m.functions[1]
+      let
+        left = fn.constant(kind, 3)
+        a = fn.constant(kind, uint64.high - 1)
+        b = fn.constant(kind, 1)
+        right = fn.emit(AddOp, [kind], [a, b])[0]
+        test = fn.emit(CompareOp, [BoolType], [left, right])[0]
+      fn.instructions[^1].comparison = predicate
+      let value = fn.emit(ConvertOp, [Int64Type], [test], conversion = ZeroExtendConversion)[0]
+      m.functions[1] = fn
+      m.storeResult(value)
+      let
+        code = emitWasmIr(m, runtime, 1, @[]).bodies[^1]
+        u = ord(kind == UInt64Type)
+        opcode = [0x51, 0x52, 0x55 + u, 0x59 + u, 0x53 + u, 0x57 + u][ord(predicate)]
+        less = kind == UInt64Type # 3 < uint64.high, but 3 > -1.
+      doAssert "\x7c\x42\x03" & char(opcode) & "\xad" in code
+      discard m.execute(int64([false, true, less, less, not less, not less][ord(predicate)]))
+
+block:
   # Only an adjacent, single-use comparison with available inputs can
   # consume its choices and predicate in WASM select order.
-  for stacked in [false, true]:
+  for computed in ["none", "left", "right", "both"]:
     for shared in [false, true]:
       for x in [2'u64, 9'u64]:
         var m = moduleForTest()
@@ -819,8 +844,13 @@ block:
         let
           a = fn.constant(Int64Type, x)
           b = fn.constant(Int64Type, 6)
-          value = if stacked: fn.emit(AddOp, [Int64Type], [a, a])[0] else: a
-          test = fn.emit(CompareOp, [BoolType], [value, b])[0]
+          zero = fn.constant(Int64Type, 0)
+          stacked = computed in ["left", "both"]
+          left = if stacked: fn.emit(AddOp, [Int64Type], [a, a])[0] else: a
+          right = if computed in ["right", "both"]:
+              fn.emit(AddOp, [Int64Type], [b, zero])[0]
+            else: b
+          test = fn.emit(CompareOp, [BoolType], [left, right])[0]
         fn.instructions[^1].comparison = LessComparison
         let pick = fn.emit(SelectOp, [Int64Type], [test, a, b])[0]
         let output = if shared:
@@ -929,12 +959,13 @@ block:
   # The true arm falls through. The false arm must branch when the original
   # predicate is false, including unordered floating-point comparisons.
   proc checkBranch(kind: IrType, predicate: IrComparison, a, b: uint64,
-      expected: int64, pattern: string) =
+      expected: int64, pattern: string, computeRight = false) =
     var m = moduleForTest()
     var fn = m.functions[1]
     let
       x = fn.constant(kind, a)
-      y = fn.constant(kind, b)
+      literal = fn.constant(kind, b)
+      y = if computeRight: fn.emit(AddOp, [kind], [literal, literal])[0] else: literal
       test = fn.emit(CompareOp, [BoolType], [x, y])[0]
     fn.instructions[^1].comparison = predicate
     fn.blocks[0].terminator = IrTerminator(kind: BranchTerminator,
@@ -957,6 +988,9 @@ block:
   checkBranch(Int64Type, LessEqualComparison, 3, 3, 1, "\x55")
   checkBranch(Int64Type, GreaterComparison, 3, 3, 0, "\x57")
   checkBranch(Int64Type, GreaterEqualComparison, 3, 4, 0, "\x53")
+  # Reverse the stacked comparison and complement it for the false arm.
+  checkBranch(Int64Type, LessComparison, 3, 2, 1, "\x7c\x42\x03\x57", true)
+  checkBranch(UInt64Type, GreaterComparison, 4, 2, 0, "\x7c\x42\x04\x5a", true)
   checkBranch(Float64Type, LessComparison, 0x7ff8000000000000'u64, 0, 0, "\x63\x45")
   checkBranch(Float32Type, GreaterEqualComparison, 0, 0x7fc00000'u64, 0, "\x60\x45")
 

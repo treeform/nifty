@@ -426,12 +426,15 @@ proc stackValues(fn: ir.IrFunction, contexts: seq[bool],
             consume()
             result.storeBases[start] = first + 1
           elif item.op in {ir.AddOp, ir.MultiplyOp, ir.AndOp, ir.OrOp,
-              ir.XorOp, ir.OffsetAddressOp} and
+              ir.XorOp, ir.OffsetAddressOp, ir.CompareOp} and
               not floating(fn.values[first].valueType) and
               pending[^1].value == int32(fn.operands[item.arguments.first + 1]):
-            # The existing top can be the right operand for commutative
-            # integer operations. Offset addresses use an i64.add too.
-            consume()
+            # Swap a stacked right operand into the left position. Integer
+            # comparisons reverse their relation. Leave the inputs available
+            # for an adjacent select to put its choices below the predicate.
+            if item.op != ir.CompareOp or i + 1 == data.instructions.first +
+                data.instructions.count or fn.instructions[i + 1].op != ir.SelectOp:
+              consume()
       if item.results.count == 1 and uses[item.results.first] == 1 and
           not contexts[item.results.first]:
         # Bound extra stack depth even for very wide generated expressions.
@@ -900,7 +903,14 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
         ir.NotEqualComparison, ir.EqualComparison,
         ir.GreaterEqualComparison, ir.GreaterComparison,
         ir.LessEqualComparison, ir.LessComparison]
-      let predicate = if invert: opposite[item.comparison] else: item.comparison
+      const swapped: array[ir.IrComparison, ir.IrComparison] = [
+        ir.EqualComparison, ir.NotEqualComparison,
+        ir.GreaterComparison, ir.GreaterEqualComparison,
+        ir.LessComparison, ir.LessEqualComparison]
+      var predicate = if invert: opposite[item.comparison] else: item.comparison
+      if stacked[int32(right)] and not stacked[int32(left)]:
+        # read(right) emits nothing, so read(left) puts the left operand on top.
+        predicate = swapped[predicate]
       if predicate in {ir.EqualComparison, ir.NotEqualComparison} and
           (literals[int32(left)] == 0 or literals[int32(right)] == 0):
         code.read(if literals[int32(left)] == 0: right else: left)
