@@ -2,7 +2,7 @@
 import
   std/bitops,
   common, context, wasmbinaries, wasmmodules,
-  irs as ir, irchecks, ircontexts, irbranches, irprocedures, irwasmdots
+  irs as ir, irchecks, ircontexts, irbranches, irprocedures, irwasmdots, irwasmsums
 
 type IrWasmImage* = object
   bodies*: seq[string]
@@ -144,6 +144,63 @@ proc emitDot(code: var string, dot: WasmDot, locations: seq[int],
     code.op(0x7c)
   code.constant(Bias * (dot.vectorBytes div 4))
   code.op(0x7d)
+  code.indexed(0x21, sum)
+
+proc emitWeightedSum(code: var string, reduction: WasmWeightedSum,
+    locations: seq[int], accumulator: int) {.raises: [].} =
+  ## Read exactly eight bytes per iteration. Zero out rejected bytes before
+  ## multiplying by one-based positions. Resume the original loop for the tail.
+  let
+    index = locations[reduction.index]
+    sum = locations[reduction.sum]
+    weights = accumulator + 1
+    values = accumulator + 2
+  code.vectorConstant(0)
+  code.indexed(0x21, accumulator)
+  code.vectorOp(0x0c) # v128.const
+  for i in 1 .. 8:
+    code.op(i)
+    code.op(0)
+  code.indexed(0x21, weights)
+  code.op(0x03) # loop
+  code.op(Empty)
+  code.indexed(0x20, locations[reduction.base])
+  code.indexed(0x20, index)
+  code.op(0x7c)
+  code.vectorOp(0x02) # v128.load8x8_u
+  code.unsigned(0)
+  code.unsigned(0)
+  code.indexed(0x22, values)
+  code.indexed(0x20, values)
+  code.constant(reduction.maxByte, false)
+  code.vectorOp(0x10) # i16x8.splat
+  code.vectorOp(0x33) # i16x8.le_s (both inputs are in 0..255)
+  code.vectorOp(0x4e) # v128.and
+  code.indexed(0x20, weights)
+  code.vectorOp(0xba) # i32x4.dot_i16x8_s
+  code.indexed(0x20, accumulator)
+  code.vectorOp(0xae) # i32x4.add
+  code.indexed(0x21, accumulator)
+  code.indexed(0x20, weights)
+  code.constant(8, false)
+  code.vectorOp(0x10)
+  code.vectorOp(0x8e) # i16x8.add
+  code.indexed(0x21, weights)
+  code.indexed(0x20, index)
+  code.constant(8)
+  code.op(0x7c)
+  code.indexed(0x22, index)
+  code.constant(reduction.vectorBytes)
+  code.op(0x54) # i64.lt_u
+  code.indexed(0x0d, 0)
+  code.op(0x0b)
+  code.indexed(0x20, sum)
+  for lane in 0 .. 3:
+    code.indexed(0x20, accumulator)
+    code.vectorOp(0x1b) # i32x4.extract_lane
+    code.op(lane)
+    code.op(0xad) # i64.extend_i32_u
+    code.op(0x7c)
   code.indexed(0x21, sum)
 
 proc wasmSignature(data: ir.IrSignature): WasmType {.raises: [].} =
@@ -428,6 +485,7 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
     var
       labelDepth: seq[int]
       dotAccumulator = -1
+      weightedAccumulator = -1
     locals.add(I64)
     if plan.direct:
       labelDepth.setLen(function.blocks.len)
@@ -471,6 +529,13 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
             dotAccumulator = ValueBase + locals.len
             locals.add([V128, V128])
           code.emitDot(dot, locations, dotAccumulator)
+        else:
+          let reduction = selectWeightedSum(function, source, literals)
+          if reduction.vectorBytes > 0:
+            if weightedAccumulator < 0:
+              weightedAccumulator = ValueBase + locals.len
+              locals.add([V128, V128, V128])
+            code.emitWeightedSum(reduction, locations, weightedAccumulator)
       if plan.direct:
         if target != source + 1:
           code.branchTo(0x0c, target, depth)
@@ -858,9 +923,25 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
           code.indexed(0x21, index)
         code.branchTo(0x0c, first, depth + 1)
         code.op(0x0b)
+      let terminal = data.terminator
+      if plan.direct and data.instructions.count == 1 and branches.comparisons[first] >= 0:
+        # Both arms pass one already-computed value to the next block.
+        # Select it directly without an if/else and two parameter transfers.
+        let
+          yes = function.edges[terminal.edges.first]
+          no = function.edges[terminal.edges.first + 1]
+        if int32(yes.target) == first + 1 and int32(no.target) == first + 1 and
+            yes.arguments.count == 1:
+          let param = function.blocks[first + 1].parameters.first
+          if not contexts[param] and wasmType(function.values[param].valueType) != V128:
+            code.read(function.operands[yes.arguments.first])
+            code.read(function.operands[no.arguments.first])
+            code.instruction(function.instructions[data.instructions.first])
+            code.op(0x1b) # select
+            code.writeResult(param)
+            return
       for i in data.instructions.indices:
         code.instruction(function.instructions[i])
-      let terminal = data.terminator
       case terminal.kind
       of ir.JumpTerminator:
         code.edge(int(terminal.edges.first), first, depth)

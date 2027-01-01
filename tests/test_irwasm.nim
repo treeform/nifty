@@ -571,6 +571,116 @@ for (count, separate, isVolatile) in [(7, true, false), (8, false, false),
   doAssert ("\xfd\xba\x01" in code) == (count >= 8 and not isVolatile)
   discard module.execute(expected)
 
+for left in [3'u64, 9'u64]:
+  # Select between two arguments on edges to the same successor.
+  var choice = moduleForTest()
+  var fn = choice.functions[1]
+  let
+    x = fn.constant(Int64Type, left)
+    y = fn.constant(Int64Type, 7)
+  fn.blocks[^1].terminator = IrTerminator(kind: JumpTerminator,
+    edges: Span(first: 0, count: 1))
+  fn.edge(1, [])
+  discard fn.parameters(0)
+  let less = fn.emit(CompareOp, [BoolType], [x, y])[0]
+  fn.instructions[^1].comparison = LessComparison
+  fn.blocks[^1].terminator = IrTerminator(kind: BranchTerminator,
+    arguments: fn.arguments([less]), edges: Span(first: 1, count: 2))
+  fn.edge(2, [x])
+  fn.edge(2, [y])
+  let value = fn.parameters(1)[0]
+  choice.functions[1] = fn
+  choice.storeResult(value)
+  let code = emitWasmIr(choice, runtime, 1, @[]).bodies[^1]
+  doAssert "\x53\x1b" in code
+  discard choice.execute(min(int64(left), 7))
+
+proc weightedModule(count: int, maxByte, ceiling: int64, isVolatile: bool):
+    tuple[module: IrModule, expected: int64] =
+  ## Compute a reference with both guards intact, including skipped bytes.
+  const seed = 13'i64
+  result.module = moduleForTest()
+  var fn = result.module.functions[1]
+  fn.slots.add(IrSlot(byteCount: int32(count), alignment: 1))
+  let
+    base = fn.emit(SlotAddressOp, [AddressType], [])[0]
+    zero = fn.constant(Int64Type, 0)
+    one = fn.constant(Int64Type, 1)
+    start = fn.constant(Int64Type, uint64(seed))
+    size = fn.constant(Int64Type, uint64(count))
+    threshold = fn.constant(Int64Type, uint64(maxByte))
+    limit = fn.constant(Int64Type, uint64(ceiling))
+  result.expected = seed
+  for i in 0 ..< count:
+    let
+      x = [0'i64, 1, 16, 17, 255, 128, 3, 15, 4, 5, 6][i mod 11]
+      v = fn.constant(UInt8Type, uint64(x))
+      next = result.expected + x * (i + 1)
+    discard fn.emit(StoreOp, [], [base, v])
+    fn.instructions[^1].offset = i
+    if x <= maxByte and next <= ceiling:
+      result.expected = next
+  fn.blocks[^1].terminator = IrTerminator(kind: JumpTerminator,
+    edges: Span(first: 0, count: 1))
+  fn.edge(1, [start, zero])
+  let
+    header = fn.parameters(2)
+    sum = header[0]
+    index = header[1]
+    more = fn.emit(CompareOp, [BoolType], [index, size])[0]
+  fn.instructions[^1].comparison = LessComparison
+  fn.blocks[^1].terminator = IrTerminator(kind: BranchTerminator,
+    arguments: fn.arguments([more]), edges: Span(first: 1, count: 2))
+  fn.edge(2, [])
+  fn.edge(5, [])
+  discard fn.parameters(0)
+  let
+    p = fn.emit(OffsetAddressOp, [AddressType], [base, index])[0]
+    value = fn.emit(LoadOp, [UInt8Type], [p])[0]
+  fn.instructions[^1].volatile = isVolatile
+  let
+    extended = fn.emit(ConvertOp, [Int64Type], [value],
+      conversion = ZeroExtendConversion)[0]
+    accepted = fn.emit(CompareOp, [BoolType], [extended, threshold])[0]
+  fn.instructions[^1].comparison = LessEqualComparison
+  fn.blocks[^1].terminator = IrTerminator(kind: BranchTerminator,
+    arguments: fn.arguments([accepted]), edges: Span(first: 3, count: 2))
+  fn.edge(3, [])
+  fn.edge(4, [sum])
+  discard fn.parameters(0)
+  let
+    operand = fn.emit(ConvertOp, [Int64Type], [value],
+      conversion = ZeroExtendConversion)[0]
+    weight = fn.emit(AddOp, [Int64Type], [index, one])[0]
+    product = fn.emit(MultiplyOp, [Int64Type], [operand, weight])[0]
+    candidate = fn.emit(AddOp, [Int64Type], [sum, product])[0]
+    fits = fn.emit(CompareOp, [BoolType], [candidate, limit])[0]
+  fn.instructions[^1].comparison = LessEqualComparison
+  fn.blocks[^1].terminator = IrTerminator(kind: BranchTerminator,
+    arguments: fn.arguments([fits]), edges: Span(first: 5, count: 2))
+  fn.edge(4, [candidate])
+  fn.edge(4, [sum])
+  let
+    updated = fn.parameters(1)[0]
+    step = fn.emit(AddOp, [Int64Type], [index, one])[0]
+  fn.blocks[^1].terminator = IrTerminator(kind: JumpTerminator,
+    edges: Span(first: 7, count: 1))
+  fn.edge(1, [updated, step])
+  discard fn.parameters(0)
+  result.module.functions[1] = fn
+  result.module.storeResult(sum)
+
+for (count, threshold, limit, volatileRead, vectorized) in [
+    (7, 16'i64, 10000'i64, false, false), (8, 16'i64, 589'i64, false, true),
+    (8, 16'i64, 588'i64, false, false), (15, 255'i64, 100000'i64, false, true),
+    (24, 0'i64, 13'i64, false, true), (33, 128'i64, 100000'i64, false, true),
+    (17, 16'i64, 110'i64, false, false), (16, 16'i64, 10000'i64, true, false)]:
+  let
+    (module, expected) = weightedModule(count, threshold, limit, volatileRead)
+    code = emitWasmIr(module, runtime, 1, @[]).bodies[^1]
+  doAssert ("\xfd\x02\x00\x00" in code) == vectorized
+  discard module.execute(expected)
+
 for sectionIndex in [4, 5]:
   var invalid = runtime
   invalid.sections[sectionIndex][if sectionIndex == 4: 2 else: 1] = char(1)

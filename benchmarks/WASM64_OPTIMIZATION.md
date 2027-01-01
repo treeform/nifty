@@ -254,3 +254,65 @@ The timing changes for these three workloads are inconclusive.
 The table uses a complete rerun of the four reference backends. An
 earlier run under heavy machine load stopped on a Windows lock-file
 sharing error. No samples from that interrupted run are included.
+
+## Weighted byte sums and conditional values
+
+The [WASM64 selector](../src/nifty/backend/irwasmsums.nim) recognizes a
+loop that adds `byte[i] * (i + 1)` when the byte and the new sum each
+pass an upper bound. It requires a zero starting index, unit stride,
+a nonnegative constant seed, and a private, nonvolatile byte stream.
+For a byte threshold `b` and length `n`, every contribution is
+nonnegative and their total cannot exceed `b * n * (n + 1) / 2`.
+The selector checks this bound against both the remaining sum budget
+and the range of an unsigned 32-bit accumulator. It also requires the
+weights to fit in signed 16-bit lanes.
+
+The [emitter](../src/nifty/backend/irwasms.nim) loads eight bytes with
+`v128.load8x8_u`, masks out values above the threshold, then uses
+`i32x4.dot_i16x8_s` to multiply by consecutive weights and sum pairs.
+After the last full group it widens the four lanes and adds them to
+the seed. The scalar loop handles up to seven remaining bytes. The
+[hand-written path digest](amd64/path_fill_hand.S) handles sixteen
+bytes at a time using separate contributions for the block offset and
+the weights within each block.
+
+A second change handles a comparison whose two outcomes pass different
+values to the same next block. If both values already exist, the emitter
+can use `select` without evaluating either arm speculatively. This
+replaced 19 conditional transfers across path filling, raytracing and
+the two JSON workloads. The path module grew by 259 bytes, and the other
+three shrank by 74 bytes in total. The Snappy, histogram, indexed chain
+and dot product modules were byte-identical across builds.
+
+We compared `c1efd45` and this change on the Ryzen 9 5900X running Windows
+and Node.js 24.22.3 using the [default batch counts](TIMING.md) and the
+[measurement procedure](#measurement-details). The table shows minimum
+µs per operation, sorted by the new WASM64 slowdown against assembly.
+Negative changes indicate less execution time.
+
+| Workload | Assembly | Hand C | Nifty → C | Nifty → AMD64 | WASM64 before | WASM64 now | vs ASM | vs before |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Path filling | 10.5 | 113.3 | 37.3 | 54.7 | 178.1 | 143.5 | +1,266.8% | -19.5% |
+| JSON tree | 340.2 | 425.9 | 509.5 | 859.6 | 3,177.5 | 3,172.8 | +832.7% | -0.1% |
+| Byte histogram | 232.8 | 466.4 | 485.9 | 467.8 | 1,816.9 | 1,814.1 | +679.1% | -0.2% |
+| Snappy repetitive | 36.2 | 47.1 | 64.9 | 92.0 | 231.7 | 233.0 | +543.9% | +0.5% |
+| JSON document | 137.6 | 173.9 | 180.5 | 251.4 | 458.9 | 458.6 | +233.3% | -0.1% |
+| Snappy random | 19.7 | 19.7 | 51.1 | 68.3 | 63.2 | 62.9 | +218.8% | -0.6% |
+| Snappy mixed | 207.9 | 239.6 | 459.4 | 543.2 | 540.8 | 531.2 | +155.5% | -1.8% |
+| Raytracing | 874.2 | 1,660.8 | 2,756.8 | 1,429.4 | 2,087.2 | 2,060.7 | +135.7% | -1.3% |
+| Dot product | 73.0 | 407.7 | 455.9 | 459.5 | 161.7 | 158.7 | +117.4% | -1.9% |
+| Indexed chain | 173.4 | 172.8 | 176.7 | 171.3 | 212.9 | 212.8 | +22.7% | -0.1% |
+
+Path filling improved in 94 of 100 sample pairs, with a 19.5% lower
+minimum and a 17.8% lower median. The [path runner](run_path_fill.nim)
+checked all 32 timed checksums and exact coverage for all 16 translations.
+The other changed modules showed small differences. The new build won
+11 of 20 raytracing pairs, 12 of 20 JSON tree pairs and 50 of 100 JSON
+document pairs. Timing changes in the byte-identical modules are
+measurement variation.
+
+The [selector tests](../tests/test_irwasm.nim) cover both outcomes of
+the conditional value, inclusive limits, the scalar fallback just below
+the required sum budget, skipped bytes, nonzero seeds and volatile loads.
+An additional check on Node and Wasmtime covered all eight tail lengths
+and the transition from 32,767 to 32,768 weights in both optimization modes.
