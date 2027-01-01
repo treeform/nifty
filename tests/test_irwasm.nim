@@ -454,6 +454,64 @@ block:
   discard m.execute(144)
 
 block:
+  # The destination precedes the entire expression, including both
+  # volatile loads. The large displacement stays on the final store.
+  var m = moduleForTest()
+  var fn = m.functions[1]
+  let ctx = ValueId(0)
+  for i, number in [5'u64, 9'u64]:
+    let initial = fn.constant(Int64Type, number)
+    discard fn.emit(StoreOp, [], [ctx, initial])
+    fn.instructions[^1].offset = 128 + i * 8
+  let a = fn.emit(LoadOp, [Int64Type], [ctx])[0]
+  fn.instructions[^1].offset = 128
+  fn.instructions[^1].volatile = true
+  let b = fn.emit(LoadOp, [Int64Type], [ctx])[0]
+  fn.instructions[^1].offset = 136
+  fn.instructions[^1].volatile = true
+  let
+    total = fn.emit(AddOp, [Int64Type], [a, b])[0]
+    scale = fn.constant(Int64Type, 3)
+    product = fn.emit(MultiplyOp, [Int64Type], [total, scale])[0]
+  discard fn.emit(StoreOp, [], [ctx, product])
+  fn.instructions[^1].offset = 144
+  fn.instructions[^1].volatile = true
+  let value = fn.emit(LoadOp, [Int64Type], [ctx])[0]
+  fn.instructions[^1].offset = 144
+  m.functions[1] = fn
+  m.storeResult(value)
+  let code = emitWasmIr(m, runtime, 1, @[]).bodies[^1]
+  doAssert ("\x20\x01\x20\x01\x29\x00\x80\x01\x20\x01\x29\x00\x88\x01" &
+    "\x7c\x42\x03\x7e\x37\x00\x90\x01") in code
+  discard m.execute(42)
+
+for delta in [0, 8]:
+  # The arena parameter is stable through a bitcast and a cancelling
+  # offset. Keep a real addition when the net displacement is nonzero.
+  var m = moduleForTest()
+  var fn = m.functions[1]
+  let
+    arena = ValueId(3)
+    increment = fn.constant(Int64Type, 9)
+    ptrValue = fn.emit(OffsetAddressOp, [AddressType], [arena, increment])[0]
+  fn.instructions[^1].offset = delta - 9
+  let
+    base = fn.emit(ConvertOp, [AddressType], [ptrValue])[0]
+    initial = fn.constant(Int64Type, 7)
+  discard fn.emit(StoreOp, [], [base, initial])
+  let
+    left = fn.emit(LoadOp, [Int64Type], [base])[0]
+    square = fn.emit(MultiplyOp, [Int64Type], [left, left])[0]
+  discard fn.emit(StoreOp, [], [base, square])
+  let value = fn.emit(LoadOp, [Int64Type], [arena])[0]
+  fn.instructions[^1].offset = delta
+  m.functions[1] = fn
+  m.storeResult(value)
+  let code = emitWasmIr(m, runtime, 1, @[]).bodies[^1]
+  doAssert ("\x20\x04\x42\x07\x37\x00\x00\x20\x04\x29" in code) == (delta == 0)
+  discard m.execute(49)
+
+block:
   # A stack slot behind padding and an address bitcast needs just one
   # frame read per access. Both memory immediates include the field offset.
   var m = moduleForTest()

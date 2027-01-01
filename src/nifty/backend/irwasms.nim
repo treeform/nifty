@@ -326,21 +326,62 @@ proc slotFor(direct: seq[int32], value: int32): int {.inline, raises: [].} =
   ## A negative index denotes an ordinary value.
   if direct.len == 0: -1 else: int(direct[value]) - 1
 
+proc addressParameters(fn: ir.IrFunction, module: ir.IrModule,
+    literals: seq[int64]): seq[int32] {.raises: [].} =
+  ## Entry parameters have dedicated WASM locals and no incoming edges.
+  ## Reuse the local through pointer operations that add exactly zero.
+  result = newSeq[int32](fn.values.len)
+  let entry = fn.blocks[0].parameters
+  for i in entry.indices:
+    if fn.values[i].valueType == ir.AddressType:
+      result[i] = 1 + int32(i) - entry.first
+  for data in fn.blocks:
+    for i in data.instructions.indices:
+      let item = fn.instructions[i]
+      if item.op notin {ir.OffsetAddressOp, ir.FieldAddressOp, ir.ConvertOp}:
+        continue
+      let source = int32(fn.operands[item.arguments.first])
+      if result[source] == 0:
+        continue
+      case item.op
+      of ir.OffsetAddressOp:
+        let offset = literals[int32(fn.operands[item.arguments.first + 1])]
+        if not immediate(offset) or offset +% item.offset != 0:
+          continue
+      of ir.FieldAddressOp:
+        if module.fields[item.target].offset +% item.offset != 0:
+          continue
+      of ir.ConvertOp:
+        if item.conversion != ir.BitcastConversion or
+            fn.values[item.results.first].valueType != ir.AddressType:
+          continue
+      else:
+        discard
+      result[item.results.first] = result[source]
+
 proc stackValues(fn: ir.IrFunction, contexts: seq[bool],
-    uses, direct: seq[int32], literals: seq[int64]): seq[bool] {.raises: [].} =
+    uses, direct, parameters: seq[int32], literals: seq[int64],
+    contextOffsets: bool): tuple[stacked: seq[bool], storeBases: seq[int32]] {.raises: [].} =
   ## Keep single-use intermediate results on the operand stack within a block.
   ## Match only the initial operands consumed in order by the instruction below.
   ## In particular, never move a load or arithmetic operation past another one.
-  result = newSeq[bool](fn.values.len)
-  var pending: seq[int32]
+  result.stacked = newSeq[bool](fn.values.len)
+  result.storeBases = newSeq[int32](fn.values.len)
+  var pending: seq[tuple[value, start: int32]]
   for data in fn.blocks:
     pending.setLen(0)
     for i in data.instructions.indices:
       let item = fn.instructions[i]
-      if item.results.count == 1 and direct.slotFor(item.results.first) >= 0:
+      if item.results.count == 1 and (parameters[item.results.first] != 0 or
+          direct.slotFor(item.results.first) >= 0):
         continue
       if item.op == ir.ConstantOp and immediate(literals[item.results.first]):
         continue
+      var start = item.results.first
+      template consume() =
+        let top = pending.pop()
+        result.stacked[top.value] = true
+        start = top.start
       if pending.len > 0:
         let prefix = case item.op
           of ir.AddOp, ir.SubtractOp, ir.MultiplyOp, ir.RemainderOp,
@@ -356,30 +397,38 @@ proc stackValues(fn: ir.IrFunction, contexts: seq[bool],
           else: 0 # Other expansions can insert, reorder or reread operands.
         if prefix > 0:
           let first = int32(fn.operands[item.arguments.first])
-          if prefix == 2 and pending.len >= 2 and pending[^2] == first and
-              pending[^1] == int32(fn.operands[item.arguments.first + 1]):
-            result[pending.pop()] = true
-            result[pending.pop()] = true
-          elif pending[^1] == first:
-            result[pending.pop()] = true
+          if prefix == 2 and pending.len >= 2 and pending[^2].value == first and
+              pending[^1].value == int32(fn.operands[item.arguments.first + 1]):
+            consume()
+            consume()
+          elif pending[^1].value == first:
+            consume()
+          elif item.op == ir.StoreOp and direct.slotFor(first) < 0 and
+              pending[^1].value == int32(fn.operands[item.arguments.first + 1]) and
+              (item.offset == 0 or (contextOffsets and contexts[first] and
+                item.offset in 1'i64 .. int32.high.int64)):
+            # A local read has no effects. Put the address below the entire
+            # single-use expression without moving any loads, stores or calls.
+            consume()
+            result.storeBases[start] = first + 1
           elif item.op in {ir.AddOp, ir.MultiplyOp, ir.AndOp, ir.OrOp,
               ir.XorOp, ir.OffsetAddressOp} and
               not floating(fn.values[first].valueType) and
-              pending[^1] == int32(fn.operands[item.arguments.first + 1]):
+              pending[^1].value == int32(fn.operands[item.arguments.first + 1]):
             # The existing top can be the right operand for commutative
             # integer operations. Offset addresses use an i64.add too.
-            result[pending.pop()] = true
+            consume()
       if item.results.count == 1 and uses[item.results.first] == 1 and
           not contexts[item.results.first]:
         # Bound extra stack depth even for very wide generated expressions.
         if pending.len == 64:
           pending.setLen(0)
-        pending.add(item.results.first)
+        pending.add((item.results.first, start))
       else:
         pending.setLen(0)
 
 proc allocateLocals(fn: ir.IrFunction, valueBase: int,
-    contexts, conditions, stacked: seq[bool], uses, direct: seq[int32],
+    contexts, conditions, stacked: seq[bool], uses, direct, parameters: seq[int32],
     literals: seq[int64]): tuple[locations, locals: seq[int]] {.raises: [].} =
   ## Allocate only active definitions. Keep parameters and values that can
   ## survive a block in dedicated locals, including across loop back edges.
@@ -393,6 +442,8 @@ proc allocateLocals(fn: ir.IrFunction, valueBase: int,
     ## Keep separate pools for integers, each float precision and vectors.
     if conditions[i] or stacked[i] or immediate(literals[i]) or direct.slotFor(int32(i)) >= 0:
       locations[i] = -1
+    elif parameters[i] != 0:
+      locations[i] = parameters[i]
     elif contexts[i]:
       locations[i] = 1
     else:
@@ -598,7 +649,9 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
     let branches = branchComparisons(function, uses)
     let literals = integerLiterals(function)
     let direct = directSlots(function, uses)
-    let stacked = stackValues(function, contexts, uses, direct, literals)
+    let parameters = addressParameters(function, module, literals)
+    let (stacked, storeBases) = stackValues(function, contexts, uses, direct,
+      parameters, literals, contextOffsets)
     let isEntry = index in entries
     if function.signature.parameters.len == 0 or
         function.signature.parameters[0] != ir.AddressType or
@@ -628,7 +681,7 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
     # The extra stack parameter is a WASM calling convention detail.
     let ValueBase = 1 + function.signature.parameters.len
     var (locations, locals) = allocateLocals(function, ValueBase, contexts,
-      branches.conditions, stacked, uses, direct, literals)
+      branches.conditions, stacked, uses, direct, parameters, literals)
     let
       frame = ValueBase + locals.len
       dispatchLocal = frame + 1
@@ -860,8 +913,12 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
       proc operandKind(i: int): ir.IrType =
         ## Reads the source type before choosing a typed WASM instruction.
         function.values[int32(operand(i))].valueType
-      if item.results.count == 1 and direct.slotFor(item.results.first) >= 0:
-        return
+      if item.results.count == 1:
+        let value = item.results.first
+        if parameters[value] != 0 or direct.slotFor(value) >= 0:
+          return
+        if storeBases[value] != 0:
+          code.read(ir.ValueId(storeBases[value] - 1))
       case item.op
       of ir.ConstantOp, ir.FrameSizeOp:
         let literal = literals[item.results.first]
@@ -931,7 +988,9 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
           else:
             code.addOffset(delta)
         else:
-          code.read(operand(0))
+          # A stacked store value already has its destination underneath it.
+          if item.op == ir.LoadOp or not stacked[int32(operand(1))]:
+            code.read(operand(0))
           if contextOffsets and contexts[base] and item.offset in 1'i64 .. int32.high.int64:
             offset = int(item.offset)
           else:
