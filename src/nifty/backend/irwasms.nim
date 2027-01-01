@@ -282,12 +282,16 @@ proc guardedDivision(fn: ir.IrFunction, item: ir.IrInstruction,
     literals[int32(fn.operands[item.arguments.first])] == NoLiteral and
     literals[int32(fn.operands[item.arguments.first + 1])] == NoLiteral
 
-proc directSlots(fn: ir.IrFunction, uses: seq[int32]): seq[int32] {.raises: [].} =
-  ## One-based slot IDs for addresses we can reconstruct from the immutable
-  ## frame. Keep materialized pointers for indexing, escapes and edge copies.
+type FrameAddress = object
+  slot, offset: int32 # One-based slot (zero for unknown) and byte offset inside it.
+
+proc directSlots(fn: ir.IrFunction, module: ir.IrModule,
+    uses: seq[int32]): seq[FrameAddress] {.raises: [].} =
+  ## Reconstruct fixed addresses from the immutable frame. Keep materialized
+  ## pointers for indexing, repeated calls, escapes and edge copies.
   if fn.slots.len == 0:
     return
-  result = newSeq[int32](fn.values.len)
+  result = newSeq[FrameAddress](fn.values.len)
   var remaining = uses
   for data in fn.blocks:
     for i in data.instructions.indices:
@@ -295,7 +299,16 @@ proc directSlots(fn: ir.IrFunction, uses: seq[int32]): seq[int32] {.raises: [].}
       case item.op
       of ir.SlotAddressOp:
         if not item.volatile:
-          result[item.results.first] = item.target + 1
+          result[item.results.first].slot = item.target + 1
+      of ir.FieldAddressOp:
+        let
+          source = int32(fn.operands[item.arguments.first])
+          base = result[source]
+        if base.slot != 0 and not item.volatile:
+          let delta = int64(base.offset) +% module.fields[item.target].offset +% item.offset
+          if delta >= 0 and delta < fn.slots[base.slot - 1].byteCount:
+            result[item.results.first] = FrameAddress(slot: base.slot, offset: int32(delta))
+            dec remaining[source]
       of ir.ConvertOp:
         let source = int32(fn.operands[item.arguments.first])
         if not item.volatile and item.conversion == ir.BitcastConversion and
@@ -305,10 +318,11 @@ proc directSlots(fn: ir.IrFunction, uses: seq[int32]): seq[int32] {.raises: [].}
       of ir.LoadOp, ir.StoreOp:
         dec remaining[int32(fn.operands[item.arguments.first])]
       of ir.CallOp:
-        # An address passed just once can be formed at the call site.
+        # Form an argument address at its last use. Keep the pointer
+        # when a helper fills a result that the caller reads afterwards.
         for arg in item.arguments.indices:
           let value = int32(fn.operands[arg])
-          if uses[value] == 1:
+          if remaining[value] == 1:
             dec remaining[value]
       else:
         discard
@@ -317,14 +331,14 @@ proc directSlots(fn: ir.IrFunction, uses: seq[int32]): seq[int32] {.raises: [].}
   var materialized = newSeq[bool](fn.slots.len + 1)
   for i, count in remaining:
     if count != 0:
-      materialized[result[i]] = true
-  for slot in result.mitems:
-    if materialized[slot]:
-      slot = 0
+      materialized[result[i].slot] = true
+  for address in result.mitems:
+    if materialized[address.slot]:
+      address = FrameAddress()
 
-proc slotFor(direct: seq[int32], value: int32): int {.inline, raises: [].} =
+proc slotFor(direct: seq[FrameAddress], value: int32): int {.inline, raises: [].} =
   ## A negative index denotes an ordinary value.
-  if direct.len == 0: -1 else: int(direct[value]) - 1
+  if direct.len == 0: -1 else: int(direct[value].slot) - 1
 
 proc addressParameters(fn: ir.IrFunction, module: ir.IrModule,
     literals: seq[int64]): seq[int32] {.raises: [].} =
@@ -360,7 +374,7 @@ proc addressParameters(fn: ir.IrFunction, module: ir.IrModule,
       result[item.results.first] = result[source]
 
 proc stackValues(fn: ir.IrFunction, contexts: seq[bool],
-    uses, direct, parameters: seq[int32], literals: seq[int64],
+    uses: seq[int32], direct: seq[FrameAddress], parameters: seq[int32], literals: seq[int64],
     contextOffsets: bool): tuple[stacked: seq[bool], storeBases: seq[int32]] {.raises: [].} =
   ## Keep single-use intermediate results on the operand stack within a block.
   ## Match only the initial operands consumed in order by the instruction below.
@@ -403,7 +417,7 @@ proc stackValues(fn: ir.IrFunction, contexts: seq[bool],
             consume()
           elif pending[^1].value == first:
             consume()
-          elif item.op == ir.StoreOp and direct.slotFor(first) < 0 and
+          elif item.op == ir.StoreOp and
               pending[^1].value == int32(fn.operands[item.arguments.first + 1]) and
               (item.offset == 0 or (contextOffsets and contexts[first] and
                 item.offset in 1'i64 .. int32.high.int64)):
@@ -428,7 +442,8 @@ proc stackValues(fn: ir.IrFunction, contexts: seq[bool],
         pending.setLen(0)
 
 proc allocateLocals(fn: ir.IrFunction, valueBase: int,
-    contexts, conditions, stacked: seq[bool], uses, direct, parameters: seq[int32],
+    contexts, conditions, stacked: seq[bool], uses: seq[int32],
+    direct: seq[FrameAddress], parameters: seq[int32],
     literals: seq[int64]): tuple[locations, locals: seq[int]] {.raises: [].} =
   ## Allocate only active definitions. Keep parameters and values that can
   ## survive a block in dedicated locals, including across loop back edges.
@@ -648,7 +663,7 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
     let uses = valueUseCounts(function)
     let branches = branchComparisons(function, uses)
     let literals = integerLiterals(function)
-    let direct = directSlots(function, uses)
+    let direct = directSlots(function, module, uses)
     let parameters = addressParameters(function, module, literals)
     let (stacked, storeBases) = stackValues(function, contexts, uses, direct,
       parameters, literals, contextOffsets)
@@ -718,7 +733,7 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
       let slot = direct.slotFor(int32(value))
       if slot >= 0:
         code.indexed(0x20, frame)
-        code.addOffset(slots[slot])
+        code.addOffset(slots[slot] + int(direct[int32(value)].offset))
         return
       let index = locations[int32(value)]
       doAssert index >= 0
@@ -918,7 +933,11 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
         if parameters[value] != 0 or direct.slotFor(value) >= 0:
           return
         if storeBases[value] != 0:
-          code.read(ir.ValueId(storeBases[value] - 1))
+          let base = storeBases[value] - 1
+          if direct.slotFor(base) >= 0:
+            code.indexed(0x20, frame) # The store itself carries the displacement.
+          else:
+            code.read(ir.ValueId(base))
       case item.op
       of ir.ConstantOp, ir.FrameSizeOp:
         let literal = literals[item.results.first]
@@ -979,17 +998,19 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
         let
           base = int32(operand(0))
           slot = direct.slotFor(base)
+          # A stacked store value already has its destination underneath it.
+          needsBase = item.op == ir.LoadOp or not stacked[int32(operand(1))]
         var offset = 0
         if slot >= 0:
-          code.indexed(0x20, frame)
-          let delta = int64(slots[slot]) +% item.offset
+          if needsBase:
+            code.indexed(0x20, frame)
+          let delta = int64(slots[slot]) +% direct[base].offset +% item.offset
           if delta >= 0 and delta < frameBytes:
             offset = int(delta)
           else:
             code.addOffset(delta)
         else:
-          # A stacked store value already has its destination underneath it.
-          if item.op == ir.LoadOp or not stacked[int32(operand(1))]:
+          if needsBase:
             code.read(operand(0))
           if contextOffsets and contexts[base] and item.offset in 1'i64 .. int32.high.int64:
             offset = int(item.offset)
@@ -1354,7 +1375,10 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
         first = function.instructions[start]
         base = int32(function.operands[first.arguments.first])
         slot = direct.slotFor(base)
-      if slot < 0 or first.offset < 0 or first.offset >= function.slots[slot].byteCount:
+      if slot < 0 or first.offset < 0:
+        return start
+      let available = function.slots[slot].byteCount - direct[base].offset
+      if first.offset >= available:
         return start
       var
         width = 0
@@ -1369,7 +1393,7 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
         if literals[value] != 0:
           break
         width += byteCount(function.values[value].valueType, 8)
-        if width > 8 or first.offset + width > function.slots[slot].byteCount:
+        if width > 8 or first.offset + width > available:
           break
         if i > start and width in [2, 4, 8]:
           opcode = if width == 8: 0x37 elif width == 4: 0x3e else: 0x3d
@@ -1379,7 +1403,7 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
       if result > start:
         code.indexed(0x20, frame)
         code.constant(0)
-        code.memory(opcode, slots[slot] + int(first.offset))
+        code.memory(opcode, slots[slot] + int(direct[base].offset) + int(first.offset))
     proc emitBlock(code: var string, first, depth: int) =
       ## Both control-flow layouts use identical SSA and terminator lowering.
       let data = function.blocks[first]

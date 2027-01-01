@@ -1239,3 +1239,107 @@ reproduce the slowdown. With the new module, restoring the previous
 With the old module, using the new caller raised it from 223.31
 to 227.16 µs. This isolates the effect to the caller in this test,
 but does not identify the engine-level cause.
+
+## Fixed fields of stack records
+
+The emitter used to turn a stack record into a pointer local and
+compute another pointer for each field. The selector now follows the
+slot and its byte offset through nested field addresses and pointer
+bitcasts. A load or store can use the frame local directly, with the
+combined displacement in its WASM memory operand. A computed store
+can leave that local below the value on the operand stack.
+
+We form the exact argument pointer at the call only when the call
+is its last use in emission order. An index, a later use of the
+same pointer or an edge copy keeps the slot materialized. We check
+field offsets against the slot size, limit packed zero stores to the
+remaining bytes and retain wrapping addition for accesses outside the
+checked frame. This changes no floating-point operations or
+evaluation order.
+
+### When to keep a pointer
+
+An earlier version also reconstructed addresses for records that a
+helper fills and the caller reads. Mixed Snappy slowed down in 47
+of 60 pairs. We exchanged just the `snappyUncompressBody` function
+between the original and experimental modules for 48 rounds in
+balanced order, checking the outputs each time. With the original
+module, the experimental function raised the median from 487.51 to
+489.97 µs. With the experimental module, restoring the original
+function lowered it from 491.44 to 486.63 µs. The caller reads the
+result of `snappyReadLittle` immediately after the call. The final
+version keeps that pointer. All three changed Snappy compression and
+decompression routines now match the original bodies byte for byte.
+
+### Game scripts
+
+We ran `06c675d` and the new emitter in one headless web player.
+Each scenario ran four alternating pairs in fresh Node processes.
+We timed a batch of 300 VM steps after 120 warmup ticks. The steps
+include host callbacks and exclude compilation and GPU rendering.
+Command counts, reported work and memory, HUD numbers, sampled
+scalar state and text agreed within each scenario.
+
+| Scenario | Before µs/tick | Now µs/tick | Change | WASM bytes before | WASM bytes now | Faster pairs |
+|---|---:|---:|---:|---:|---:|---:|
+| Driving | 964.68 | 1,002.17 | +3.89% | 887,216 | 869,470 | 1/4 |
+| Four bots | 520.76 | 524.26 | +0.67% | 1,624,798 | 1,593,197 | 1/4 |
+| Local match without guest AI | 156.73 | 156.13 | −0.38% | 2,343,448 | 2,288,313 | 4/4 |
+| Practice | 718.84 | 712.09 | −0.94% | 2,528,942 | 2,451,615 | 2/4 |
+
+The geometric mean of minimum tick time ratios rose 0.79%. We repeated
+the slower scenarios with 600 warmup and 1,200 timed ticks in four
+more pairs. Driving went from 896.94 to 909.81 µs (+1.44%) and the
+four-bot match from 628.83 to 633.88 µs (+0.80%). The new version
+won one pair in each case. The game measurements show a reduction
+in code size with mixed results for execution time.
+
+The four modules shrank from 7,384,404 to 7,202,595 bytes (2.46%).
+They contained 124,463 fewer instructions (3.53%), including 35,856
+fewer `i64.add` operations. The number of local declarations fell
+by 7,688. In 12 alternating pairs per module, minimum cold compile
+times changed by −2.03%, +0.73%, −1.96% and −5.48% in table order.
+Each fresh Node process timed only `WebAssembly.compile` on bytes
+in memory. The new version was faster in 27 of 48 pairs.
+
+A linear scan followed constant offsets from the stack pointer
+through local assignments in the 3,495 changed functions. It found
+matching offsets for 111,901 frame accesses, 62,481 bytes of zero
+stores and 66,903 frame arguments to calls. This checks the emitted
+instructions without exploring all control-flow paths.
+
+### Standard workloads
+
+The eight modules had identical IR. Their size fell from 2,729,724
+to 2,726,259 bytes. The generated functions had 556 fewer additions
+and 2,294 fewer instructions overall.
+
+We used the [default batch counts](TIMING.md) and the same
+[measurement procedure](#measurement-details). Values are minimum µs
+per operation. The last two columns compare the new WASM64 time with
+assembly and with `06c675d`, respectively.
+
+| Workload | Assembly | Hand C | Nifty → C | Nifty → AMD64 | WASM64 before | WASM64 now | vs ASM | vs before |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| JSON tree | 326.6 | 412.0 | 500.4 | 833.1 | 1,590.2 | 1,593.9 | +388.1% | +0.2% |
+| Path filling | 10.2 | 110.0 | 36.4 | 53.0 | 48.2 | 48.7 | +377.2% | +1.0% |
+| Snappy repetitive | 35.3 | 46.5 | 63.3 | 89.0 | 116.1 | 132.2 | +274.2% | +13.8% |
+| Snappy random | 17.9 | 17.9 | 49.9 | 65.6 | 57.6 | 58.6 | +227.5% | +1.8% |
+| JSON document | 131.6 | 168.1 | 177.4 | 241.7 | 358.0 | 359.9 | +173.5% | +0.5% |
+| Snappy mixed | 201.9 | 235.2 | 435.6 | 518.2 | 493.7 | 498.0 | +146.6% | +0.9% |
+| Dot product | 66.6 | 391.3 | 442.7 | 446.8 | 150.6 | 147.9 | +122.1% | -1.8% |
+| Byte histogram | 225.2 | 452.5 | 471.4 | 453.8 | 455.0 | 458.6 | +103.6% | +0.8% |
+| Raytracing | 852.9 | 1,598.0 | 2,669.7 | 1,380.3 | 1,239.7 | 1,236.3 | +45.0% | -0.3% |
+| Indexed chain | 167.9 | 167.7 | 168.2 | 167.4 | 217.5 | 216.6 | +29.0% | -0.4% |
+
+The geometric mean of the minimum time ratios rose 1.58% and
+that of the median ratios rose 0.47%. Repetitive Snappy accounted
+for most of the minimum difference. Its minimum rose 13.82% in ten
+pairs, but fell 2.34% in a separate 60-pair check of the same
+binaries. The latter median rose 0.22%.
+
+In the same 60-pair check the mixed and random Snappy minima fell
+0.03% and 0.63% while their medians rose 0.27% and 0.31%. Indexed
+chain's minimum fell 0.75% and its median rose 0.87%. These extra
+samples are separate from the table. The clearest benefit of this
+change is smaller game modules.

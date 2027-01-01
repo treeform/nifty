@@ -532,6 +532,68 @@ block:
   doAssert "\x37\x00\x83\x01" in code and "\x29\x00\x83\x01" in code
   discard m.execute(73)
 
+for variant in ["record", "field", "output", "indexed", "twice", "wrap"]:
+  # A nested field lives at frame + 128 + 16 + 8. The callee checks
+  # the passed pointer independently of the caller's field loads.
+  var m = moduleForTest()
+  m.storageTypes = @[
+    IrStorage(kind: ScalarStorage, scalar: Int64Type, byteCount: 8, alignment: 8),
+    IrStorage(name: "Pair", kind: StructStorage, byteCount: 16, alignment: 8,
+      fields: Span(count: 2)),
+    IrStorage(name: "Record", kind: StructStorage, byteCount: 32, alignment: 8,
+      fields: Span(first: 2, count: 2))]
+  m.fields = @[
+    IrField(name: "a", storage: 1), IrField(name: "b", storage: 1, offset: 8),
+    IrField(name: "x", storage: 2), IrField(name: "y", storage: 2, offset: 16)]
+  var callee = function(@[AddressType, AddressType], @[Int64Type])
+  let read = callee.emit(LoadOp, [Int64Type], [ValueId(1)])[0]
+  if variant notin ["field", "output"]:
+    callee.instructions[^1].offset = 24
+  callee.finish([read])
+  m.functions.add(callee)
+  var fn = m.functions[1]
+  fn.slots.add(IrSlot(byteCount: 128, alignment: 8))
+  fn.slots.add(IrSlot(byteCount: 32, alignment: 8, storage: 3))
+  let
+    slot = fn.emit(SlotAddressOp, [AddressType], [], target = 1)[0]
+    pair = fn.emit(FieldAddressOp, [AddressType], [slot], target = 3)[0]
+    field = fn.emit(FieldAddressOp, [AddressType], [pair], target = 1)[0]
+  if variant == "wrap":
+    # The two displacements cancel, but the intermediate pointer is
+    # outside the slot and requires wrapping arithmetic.
+    fn.instructions[^2].offset = int64.high
+    fn.instructions[^1].offset = -int64.high
+  fn.values[int32(slot)].storage = 3
+  fn.values[int32(pair)].storage = 2
+  fn.values[int32(field)].storage = 1
+  let
+    a = fn.constant(Int64Type, 0x01020304)
+    b = fn.constant(Int64Type, 5)
+    sum = fn.emit(AddOp, [Int64Type], [a, b])[0]
+  discard fn.emit(StoreOp, [], [field, sum])
+  var raw = fn.emit(ConvertOp, [AddressType], [field])[0]
+  if variant == "indexed":
+    let index = fn.constant(UInt64Type, 0)
+    raw = fn.emit(OffsetAddressOp, [AddressType], [raw, index])[0]
+  let zero = fn.constant(UInt8Type, 0)
+  for i in 1 .. 2:
+    discard fn.emit(StoreOp, [], [raw, zero])
+    fn.instructions[^1].offset = i
+  if variant == "twice":
+    discard fn.emit(CallOp, [Int64Type], [ValueId(0), slot], target = 2)
+  let
+    address = if variant in ["field", "output"]: field else: slot
+    loaded = fn.emit(LoadOp, [Int64Type], [field])[0]
+    called = fn.emit(CallOp, [Int64Type], [ValueId(0), address], target = 2)[0]
+    checked = if variant == "output": fn.emit(LoadOp, [Int64Type], [field])[0] else: loaded
+    combined = fn.emit(AddOp, [Int64Type], [called, checked])[0]
+  m.functions[1] = fn
+  m.storeResult(combined)
+  let code = emitWasmIr(m, runtime, 1, @[]).bodies[2]
+  for pattern in ["\x7c\x37\x00\x98\x01", "\x3d\x00\x99\x01", "\x29\x00\x98\x01"]:
+    doAssert (pattern in code) == (variant in ["record", "field"])
+  discard m.execute(2 * 0x01000009)
+
 for variant in ["clear", "gap", "volatile", "nonzero", "indexed"]:
   # Only the contiguous zero run can become one i64.store32. Leave the
   # surrounding bytes untouched, even for unaligned mixed-width stores.
