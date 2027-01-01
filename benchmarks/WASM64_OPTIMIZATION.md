@@ -982,3 +982,81 @@ Repetitive Snappy accounted for most of the gain. Its minimum fell
 14.5% and its median fell 3.3%, with lower times in eight of ten
 pairs. JSON document's minimum rose 4.6% and its median rose 0.4%.
 It had a lower time in 51 of 100 pairs.
+
+## Direct short-circuit branches and selects
+
+A short-circuit expression can pass the tested Boolean directly to a
+later block. The WASM64 emitter used an `if`, a local copy and a branch
+for that edge. In structured functions it now uses `local.tee` to save
+the Boolean in the forward target's dedicated parameter local and
+`br_if` to jump there. The other edge still performs its own parameter
+transfers. This preserves short-circuit evaluation, including a skipped
+operation that would trap. Back edges retain conditional copies so that
+a loop's current value survives when the branch is not taken.
+
+For an IR select, a single-use comparison immediately before the select
+can supply the i32 predicate directly. Both inputs must be available
+outside the operand stack because the choices have to go below the
+comparison. Otherwise the emitter reverses the two already-computed
+choices and uses one `i64.eqz` to test the original Boolean. Ordered
+floating-point predicates keep their NaN behavior in both paths.
+
+### Game scripts
+
+We compared `e8324a7` and the new emitter in the same headless web
+player on four workloads. Each ran four pairs of 300 measured ticks
+after 120 warmup ticks, alternating the order of the two builds.
+The new modules had lower minimum tick times in three workloads
+(−0.65%, −1.20%, −1.53%) and a higher minimum in one (+0.28%).
+The geometric mean of the minimum time ratios fell 0.78%. The first
+run of one workload was unusually slow at 205.12 µs per tick, compared
+with 157.45 µs before. A separate four-pair replay of that workload
+using 1,200 ticks after 600 warmup ticks lowered the minimum from
+133.68 to 130.75 µs. All runs for each scenario agreed on command
+counts, HUD numbers, reported memory and sampled scalar state and text.
+
+Across the four modules, 9,217 short-circuit edges became direct
+branches. All 8,176 selects lost the double Boolean test. The total
+instruction count fell from 3,787,033 to 3,716,184 (1.87%). Module
+size fell from 7,865,227 to 7,759,893 bytes (1.34%). The sequence
+of memory and call instructions, integer division, remainder and
+explicit traps matched in all 8,561 game functions.
+
+The new modules compiled faster in 31 of 48 alternating pairs of
+fresh Node processes. Minimum times fell by 0.55% to 4.62%. This
+measures only `WebAssembly.compile` on saved bytes, excluding file
+reads, Nifty compilation, instantiation and deferred optimization.
+
+### Standard workloads
+
+The eight standalone modules had identical IR in both versions.
+The WASM64 emitter changed the raytracing, JSON number and Snappy
+code. In path filling, dot product, byte histogram and indexed chain,
+only the helper for printing floating-point numbers changed. Their
+timed kernels had byte-identical instructions.
+
+We used the [default batch counts](TIMING.md) and the same
+[measurement procedure](#measurement-details). Values are minimum µs
+per operation. The last two columns compare the new WASM64 time with
+assembly and with `e8324a7`, respectively.
+
+| Workload | Assembly | Hand C | Nifty → C | Nifty → AMD64 | WASM64 before | WASM64 now | vs ASM | vs before |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| JSON tree | 328.3 | 417.8 | 500.6 | 832.4 | 1,594.8 | 1,606.6 | +389.4% | +0.7% |
+| Path filling | 10.2 | 110.1 | 36.5 | 52.7 | 48.9 | 48.3 | +375.4% | -1.2% |
+| Snappy repetitive | 35.3 | 46.6 | 63.9 | 90.6 | 129.9 | 120.7 | +242.0% | -7.1% |
+| Snappy random | 18.7 | 17.8 | 49.7 | 66.2 | 58.2 | 59.3 | +216.7% | +2.0% |
+| JSON document | 131.3 | 167.6 | 177.8 | 242.4 | 363.4 | 343.3 | +161.4% | -5.5% |
+| Snappy mixed | 202.1 | 234.6 | 434.3 | 516.0 | 506.5 | 504.5 | +149.6% | -0.4% |
+| Dot product | 61.9 | 390.8 | 440.7 | 447.5 | 156.0 | 148.9 | +140.5% | -4.6% |
+| Byte histogram | 225.9 | 453.5 | 472.3 | 454.4 | 463.2 | 460.1 | +103.7% | -0.7% |
+| Raytracing | 850.1 | 1,597.7 | 2,670.9 | 1,381.7 | 1,232.4 | 1,222.9 | +43.9% | -0.8% |
+| Indexed chain | 168.1 | 167.9 | 168.0 | 167.7 | 210.0 | 206.8 | +23.0% | -1.5% |
+
+Eight of the ten minimum times fell. The geometric mean of minimum
+time ratios fell 1.94%, compared with 0.26% for median ratios. Repetitive
+Snappy's minimum fell 7.1% while its median fell 0.5%, with lower times
+in five of ten pairs. JSON document's minimum fell 5.5% and its median
+fell 1.3%, with lower times in 51 of 100 pairs. Even the unchanged dot
+product kernel measured 4.6% lower at its minimum. These runs do not
+establish a speedup of that size from the new instructions.

@@ -622,6 +622,103 @@ proc parameters(fn: var IrFunction, count: int): seq[ValueId] =
     fn.values.add(IrValue(valueType: Int64Type))
 
 block:
+  # Only an adjacent, single-use comparison with available inputs can
+  # consume its choices and predicate in WASM select order.
+  for stacked in [false, true]:
+    for shared in [false, true]:
+      for x in [2'u64, 9'u64]:
+        var m = moduleForTest()
+        var fn = m.functions[1]
+        let
+          a = fn.constant(Int64Type, x)
+          b = fn.constant(Int64Type, 6)
+          value = if stacked: fn.emit(AddOp, [Int64Type], [a, a])[0] else: a
+          test = fn.emit(CompareOp, [BoolType], [value, b])[0]
+        fn.instructions[^1].comparison = LessComparison
+        let pick = fn.emit(SelectOp, [Int64Type], [test, a, b])[0]
+        let output = if shared:
+            fn.emit(SelectOp, [Int64Type], [test, pick, b])[0]
+          else: pick
+        m.functions[1] = fn
+        m.storeResult(output)
+        let code = emitWasmIr(m, runtime, 1, @[]).bodies[^1]
+        doAssert ("\x53\x1b" in code) == (not stacked and not shared)
+        doAssert ("\x50\x1b" in code) == (stacked or shared)
+        discard m.execute(if x == 2: 2 else: 6)
+
+block:
+  # Unordered predicates keep their original comparison. Select a SIMD
+  # value so the result still needs the typed form of select.
+  var m = moduleForTest()
+  var fn = m.functions[1]
+  let
+    nan = fn.constant(Float64Type, 0x7ff8000000000000'u64)
+    zero = fn.constant(Float64Type, 0)
+    yes = fn.constant(Float32x2Type, 0)
+    no = fn.constant(Float32x2Type, 0x4080000040400000'u64)
+    test = fn.emit(CompareOp, [BoolType], [nan, zero])[0]
+  fn.instructions[^1].comparison = LessComparison
+  let
+    pair = fn.emit(SelectOp, [Float32x2Type], [test, yes, no])[0]
+    sum = fn.emit(VectorSumOp, [Float32Type], [pair])[0]
+    resultValue = fn.emit(ConvertOp, [Int64Type], [sum], conversion = FloatIntegerConversion)[0]
+  m.functions[1] = fn
+  m.storeResult(resultValue)
+  let code = emitWasmIr(m, runtime, 1, @[]).bodies[^1]
+  doAssert "\x63\x1c\x01\x7b" in code
+  discard m.execute(7)
+
+block:
+  # Short-circuit either arm. A skipped right-hand side must never run.
+  for taken in [false, true]:
+    for input in [false, true]:
+      var m = moduleForTest()
+      var fn = m.functions[1]
+      let test = fn.constant(BoolType, uint64(input))
+      fn.blocks[0].terminator = IrTerminator(kind: BranchTerminator,
+        arguments: fn.arguments([test]), edges: Span(count: 2))
+      for arm in [true, false]:
+        if arm == taken: fn.edge(2, [test])
+        else: fn.edge(1, [])
+      discard fn.parameters(0)
+      if taken == input:
+        fn.blocks[^1].terminator.kind = UnreachableTerminator
+      else:
+        let other = fn.constant(BoolType, uint64(taken))
+        fn.blocks[^1].terminator = IrTerminator(kind: JumpTerminator,
+          edges: Span(first: 2, count: 1))
+        fn.edge(2, [other])
+      let arg = fn.parameters(1)[0]
+      fn.values[int32(arg)].valueType = BoolType
+      let value = fn.emit(ConvertOp, [Int64Type], [arg], conversion = ZeroExtendConversion)[0]
+      m.functions[1] = fn
+      m.storeResult(value)
+      let code = emitWasmIr(m, runtime, 1, @[]).bodies[^1]
+      let pattern = if taken: "\x22\x05\xa7\x0d" else: "\x22\x05\xa7\x45\x0d"
+      doAssert pattern in code
+      discard m.execute(int64(taken))
+
+block:
+  # The untaken back edge must leave its loop parameter intact for the exit.
+  var m = moduleForTest()
+  var fn = m.functions[1]
+  let initial = fn.constant(BoolType, 1)
+  fn.blocks[0].terminator = IrTerminator(kind: JumpTerminator, edges: Span(count: 1))
+  fn.edge(1, [initial])
+  let previous = fn.parameters(1)[0]
+  fn.values[int32(previous)].valueType = BoolType
+  let done = fn.constant(BoolType, 0)
+  fn.blocks[^1].terminator = IrTerminator(kind: BranchTerminator,
+    arguments: fn.arguments([done]), edges: Span(first: 1, count: 2))
+  fn.edge(1, [done])
+  fn.edge(2, [])
+  discard fn.parameters(0)
+  let value = fn.emit(ConvertOp, [Int64Type], [previous], conversion = ZeroExtendConversion)[0]
+  m.functions[1] = fn
+  m.storeResult(value)
+  discard m.execute(1)
+
+block:
   # A fallthrough edge can forward its first local. The next local's index
   # crosses the one-byte LEB boundary, so patch only its opcode.
   var m = moduleForTest()

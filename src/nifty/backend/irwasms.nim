@@ -793,7 +793,7 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
         of ir.GreaterComparison: 0x55 + ord(unsigned(source))
         of ir.GreaterEqualComparison: 0x59 + ord(unsigned(source)))
 
-    proc instruction(code: var string, item: ir.IrInstruction) =
+    proc instruction(code: var string, item: ir.IrInstruction, selectCompare = -1) =
       ## Encodes one portable scalar, memory, or call operation.
       let kind = if item.results.count == 0: ir.UInt64Type
         else: function.values[item.results.first].valueType
@@ -979,11 +979,17 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
           of ir.VectorMultiplyOp: 0xe6
           else: 0xe7)
       of ir.SelectOp:
-        code.read(operand(1))
-        code.read(operand(2))
-        code.read(operand(0))
-        code.op(0x50)
-        code.op(0x45)
+        if selectCompare >= 0:
+          code.read(operand(1))
+          code.read(operand(2))
+          code.comparison(function.instructions[selectCompare], false)
+        else:
+          # Reverse the choices so one i64.eqz suffices, even for a value
+          # with nonzero high bits. Both choices are already computed.
+          code.read(operand(2))
+          code.read(operand(1))
+          code.read(operand(0))
+          code.op(0x50) # i64.eqz
         if kind == ir.Float32x2Type:
           code.op(0x1c)
           code.unsigned(1)
@@ -1267,18 +1273,35 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
       # Defer an adjacent, single-use comparison until we know which arm
       # branches and which falls through.
       let branchCompare = branches.comparisons[first]
+      var selectCompare = -1
       for i in data.instructions.indices:
-        if i != branchCompare:
-          code.instruction(function.instructions[i])
+        if i == branchCompare:
+          continue
+        let item = function.instructions[i]
+        if item.op == ir.CompareOp and i + 1 < data.instructions.first + data.instructions.count:
+          # A select needs its choices below the i32 predicate. Delay an
+          # adjacent compare only when neither input is on the stack.
+          let next = function.instructions[i + 1]
+          if next.op == ir.SelectOp and uses[item.results.first] == 1 and
+              int32(function.operands[next.arguments.first]) == item.results.first and
+              not stacked[int32(function.operands[item.arguments.first])] and
+              not stacked[int32(function.operands[item.arguments.first + 1])]:
+            selectCompare = int(i)
+            continue
+        code.instruction(item, selectCompare)
+        selectCompare = -1
       case terminal.kind
       of ir.JumpTerminator:
         code.edge(int(terminal.edges.first), first, depth)
       of ir.BranchTerminator:
-        template condition(invert: bool) =
+        let test = function.operands[terminal.arguments.first]
+        template condition(invert: bool, forward = -1) =
           if branchCompare >= 0:
             code.comparison(function.instructions[branchCompare], invert)
           else:
-            code.read(function.operands[terminal.arguments.first])
+            code.read(test)
+            if forward >= 0:
+              code.indexed(0x22, forward) # local.tee
             code.op(0xa7)
             if invert:
               code.op(0x45) # i32.eqz
@@ -1290,11 +1313,21 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
               start = int(terminal.edges.first)
               taken = function.edges[start + arm]
               target = int(int32(taken.target))
-            if target != first + 1 and taken.arguments.count == 0:
-              condition(arm == 1)
-              code.branchTo(0x0d, target, depth)
-              code.edge(start + 1 - arm, first, depth)
-              return
+            if target == first + 1:
+              continue
+            var forward = -1
+            if taken.arguments.count != 0:
+              # Short-circuit AND/OR passes the tested Boolean to a forward
+              # join. Its dedicated parameter local is dead before the join.
+              # Never overwrite a loop parameter on an untaken back edge.
+              if target <= first or taken.arguments.count != 1 or
+                  int32(function.operands[taken.arguments.first]) != int32(test):
+                continue
+              forward = locations[function.blocks[target].parameters.first]
+            condition(arm == 1, forward)
+            code.branchTo(0x0d, target, depth)
+            code.edge(start + 1 - arm, first, depth)
+            return
         condition(false)
         code.op(0x04)
         code.op(Empty)
