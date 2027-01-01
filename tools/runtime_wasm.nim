@@ -14,6 +14,7 @@ when defined(niftyWasmMt):
       globals, hosts: pointer
       plan: ptr NativePlan
       memory: NativeMemory
+      operations: seq[HostOperation]
       channels: ptr UncheckedArray[WasmChannel]
       channelCount: int
     WasmEntry = proc(context, arena: pointer, entryIndex: int64,
@@ -42,6 +43,7 @@ else:
       globals, hosts: pointer
       plan: ptr NativePlan
       memory: NativeMemory
+      operations: seq[HostOperation]
     WasmEntry = proc(context, arena: pointer) {.cdecl.}
 
 proc getEntry(): pointer {.importc: "nf_get_entry", cdecl, raises: [].}
@@ -119,12 +121,12 @@ proc dispatch(context: pointer, hostId: int64,
         heapLock()
         try:
           executeContainer(host, runtime.plan.layouts, receiver, args, output,
-            runtime.memory)
+            runtime.memory, runtime.operations[int(hostId)])
         finally:
           heapUnlock()
     else:
       executeContainer(host, runtime.plan.layouts, receiver, args, output,
-        runtime.memory)
+        runtime.memory, runtime.operations[int(hostId)])
   of LockHost:
     when defined(niftyWasmMt):
       let lockWord = cast[ptr int32](receiver)
@@ -150,16 +152,20 @@ proc execute(plan: var NativePlan) =
   var globals = newSeq[byte](max(16, plan.globalBytes))
   if plan.initialData.len > 0:
     copyMem(addr globals[0], addr plan.initialData[0], plan.initialData.len)
+  # Resolve operation names once before starting any worker. The table
+  # stays read-only and the context outlives all calls to nifty_dispatch.
+  var runtime = WasmContext(globals: addr globals[0], plan: addr plan,
+    operations: newSeq[HostOperation](plan.hosts.len))
+  for i, host in plan.hosts:
+    if host.kind == ContainerHost:
+      runtime.operations[i] = hostOperation(host.operation)
   when defined(niftyWasmMt):
     var channels: seq[WasmChannel]
     for offset in plan.channelOffsets:
       channels.add(WasmChannel(address: ptrOffset(addr globals[0], offset)))
-    var runtime = WasmContext(
-      globals: addr globals[0],
-      plan: addr plan,
-      channels: if channels.len > 0: cast[ptr UncheckedArray[WasmChannel]](addr channels[0]) else: nil,
-      channelCount: channels.len,
-    )
+    if channels.len > 0:
+      runtime.channels = cast[ptr UncheckedArray[WasmChannel]](addr channels[0])
+      runtime.channelCount = channels.len
     defer:
       for i in countdown(plan.ownedGlobals.high, 0):
         let owned = plan.ownedGlobals[i]
@@ -207,9 +213,7 @@ proc execute(plan: var NativePlan) =
     if total > 1:
       waitThreads()
   else:
-    var
-      arena = newSeq[byte](max(16, plan.threads[0].arenaBytes))
-      runtime = WasmContext(globals: addr globals[0], plan: addr plan)
+    var arena = newSeq[byte](max(16, plan.threads[0].arenaBytes))
     defer:
       for i in countdown(plan.ownedGlobals.high, 0):
         let owned = plan.ownedGlobals[i]

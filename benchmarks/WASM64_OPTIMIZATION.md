@@ -371,3 +371,60 @@ all 16 translations with the point-in-polygon oracle. The module grew
 by 661 bytes. The other seven modules, covering nine workloads, were
 byte-identical in the two builds. Their timing differences reflect
 measurement variation.
+
+## Resolve container operations once and inline ownership transfers
+
+Profiling JSON tree pointed to `nifty_dispatch`. Each container call
+looked up its operation by comparing its name with the names in
+`HostOperation`. Both WASM runtimes now resolve those names once per
+program, before starting any workers. In a 12-pair experiment with that
+change alone, the JSON tree minimum fell from 2,956.8 to 2,385.6 µs.
+
+At `--opt:speed` with private memory, the selector also emits direct
+instructions for three operations on validated dynamic descriptors.
+
+- A string or sequence with no owned elements can clear its length.
+- A pop transfers the last owned element and zeros its old slot.
+- A move into a sequence with spare capacity transfers the argument,
+  zeros the source and reports success. The dispatcher still handles
+  growth and allocation failure.
+
+Copies that require new owners and clears that must destroy elements
+remain in the runtime. Shared memory retains the runtime's locking.
+The [selector tests](../tests/test_irwasm.nim) check the transferred
+bytes, source cleanup, returned status and fallback to the dispatcher.
+
+For one complete JSON tree invocation, including setup and reporting,
+instrumented builds counted 118,243 calls to the dispatcher before and
+29,983 after. Direct code eliminated 19,200 clears, 26,890 pops and
+42,170 of 47,370 move appends. We timed uninstrumented builds.
+
+We compared `2662332` with this change on Windows, a Ryzen 9 5900X and
+Node.js 24.22.3 using the [default batch counts](TIMING.md) and
+[measurement procedure](#measurement-details). Each time is a minimum
+in µs per operation. Rows are sorted by WASM64 slowdown against assembly.
+
+| Workload | Assembly | Hand C | Nifty → C | Nifty → AMD64 | WASM64 before | WASM64 now | vs ASM | vs before |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Byte histogram | 230.8 | 459.8 | 479.4 | 462.9 | 1,789.3 | 1,761.9 | +663.4% | -1.5% |
+| JSON tree | 358.1 | 451.4 | 540.4 | 839.8 | 3,213.4 | 2,273.2 | +534.8% | -29.3% |
+| Path filling | 10.6 | 116.0 | 38.1 | 56.0 | 67.0 | 66.9 | +528.0% | -0.2% |
+| Snappy repetitive | 37.3 | 48.3 | 66.0 | 91.3 | 229.3 | 225.7 | +504.9% | -1.6% |
+| JSON document | 142.8 | 175.5 | 190.0 | 259.3 | 487.4 | 485.8 | +240.2% | -0.3% |
+| Snappy random | 19.7 | 19.6 | 51.6 | 69.0 | 60.3 | 60.2 | +205.2% | -0.1% |
+| Snappy mixed | 210.1 | 246.6 | 464.0 | 553.2 | 528.6 | 527.3 | +151.0% | -0.3% |
+| Dot product | 70.1 | 416.2 | 461.4 | 476.3 | 192.9 | 164.5 | +134.7% | -14.7% |
+| Raytracing | 901.8 | 1,666.4 | 2,866.1 | 1,464.1 | 2,028.3 | 2,041.9 | +126.4% | +0.7% |
+| Indexed chain | 170.3 | 170.8 | 170.2 | 169.7 | 222.6 | 221.0 | +29.8% | -0.7% |
+
+JSON tree improved in all 20 pairs. Its minimum fell 29.3% and its median
+fell from 3,463.5 to 2,460.8 µs. The module grew by 2,150 bytes, including
+978 bytes for the runtime. JSON document improved in 51 of 100 pairs,
+with little change in its minimum or median.
+
+The selector changed functions in JSON tree, JSON document, Snappy and
+the path filling driver. With the same cached runtime, enabling the
+selector changes produced identical binaries for dot product, histogram,
+indexed chain and raytracing. In particular, the lower dot product minimum
+is inconclusive. Its median moved less than 1% and its sixth-fastest
+sample went from 199.9 to 198.7 µs.

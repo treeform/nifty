@@ -5,6 +5,14 @@ import
   irs as ir, irchecks, ircontexts, irbranches, irprocedures, irwasmdots, irwasmsums,
   irwasmspans
 
+type WasmContainerKind* = enum
+  DispatchContainer, ClearLength, PopOwned, MoveOwned
+
+type WasmContainer* = object
+  ## Layout facts for a verified dynamic descriptor. The default dispatches.
+  kind*: WasmContainerKind
+  elementBytes*: int64
+
 type IrWasmImage* = object
   bodies*: seq[string]
   types*: seq[WasmType]
@@ -363,7 +371,8 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
     entryFunction: int, hostSymbols: seq[string],
     stackBytes = 4 * 1024 * 1024,
     maxBytes = 64 * 1024 * 1024,
-    entryFunctions: seq[int] = @[]): IrWasmImage {.raises: [BackendError].} =
+    entryFunctions: seq[int] = @[],
+    containers: seq[WasmContainer] = @[]): IrWasmImage {.raises: [BackendError].} =
   ## Selects WASM instructions after checking the complete portable IR module.
   verifyIr(module)
   verifyReturnAbi(module)
@@ -488,6 +497,7 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
       dotAccumulator = -1
       weightedAccumulator = -1
       spanAddress = -1
+      containerSlot = -1
     locals.add(I64)
     if plan.direct:
       labelDepth.setLen(function.blocks.len)
@@ -544,6 +554,93 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
       else:
         code.constant(int32(edge.target), false)
         code.indexed(0x21, dispatchLocal)
+    proc hostCall(code: var string, item: ir.IrInstruction, kind: ir.IrType) =
+      ## Host arguments are never stacked, so both paths can read them by ID.
+      template operand(i: int): ir.ValueId =
+        function.operands[int(item.arguments.first) + i]
+      template dispatch() =
+        for i in 0 ..< int(item.arguments.count):
+          code.read(operand(i))
+        code.indexed(0x10, hostFunctions[item.target])
+        if item.results.count > 0:
+          code.normalize(kind)
+      # Shared containers need the runtime's heap lock. For private memory
+      # require the same context and constant host ID as the layout facts.
+      if runtime.sharedMemory or item.volatile or item.target >= containers.len or
+          containers[item.target].kind == DispatchContainer or
+          hostSymbols[item.target] != "nifty_dispatch" or
+          module.hosts[item.target].binding != item.target or
+          item.arguments.count != 5 or item.results.count != 0 or
+          not contexts[int32(operand(0))] or literals[int32(operand(1))] != item.target:
+        dispatch()
+        return
+      let operation = containers[item.target]
+      template receiver() = code.read(operand(2))
+      template length() =
+        receiver()
+        code.memory(0x29)
+      template endSlot() =
+        receiver()
+        code.memory(0x29, 16)
+        length()
+        code.constant(operation.elementBytes)
+        code.op(0x7e)
+        code.op(0x7c)
+      template transfer() =
+        # Copy the owner, then erase the source to avoid a second live owner.
+        if containerSlot < 0:
+          containerSlot = ValueBase + locals.len
+          locals.add(I64)
+        code.indexed(0x22, containerSlot)
+        code.constant(operation.elementBytes)
+        code.op(0xfc)
+        code.unsigned(10) # memory.copy
+        code.unsigned(0)
+        code.unsigned(0)
+        code.indexed(0x20, containerSlot)
+        code.constant(0, false)
+        code.constant(operation.elementBytes)
+        code.op(0xfc)
+        code.unsigned(11) # memory.fill
+        code.unsigned(0)
+      case operation.kind
+      of ClearLength:
+        receiver()
+        code.constant(0)
+        code.memory(0x37)
+      of PopOwned:
+        # The checker proves nonempty. Decrement first to address the old tail.
+        receiver()
+        length()
+        code.constant(1)
+        code.op(0x7d)
+        code.memory(0x37)
+        code.read(operand(4))
+        endSlot()
+        transfer()
+      of MoveOwned:
+        length()
+        receiver()
+        code.memory(0x29, 8)
+        code.op(0x54) # i64.lt_u
+        code.op(0x04)
+        code.op(Empty)
+        endSlot()
+        code.read(operand(3))
+        transfer()
+        receiver()
+        length()
+        code.constant(1)
+        code.op(0x7c)
+        code.memory(0x37)
+        code.read(operand(4))
+        code.constant(1)
+        code.memory(0x3c)
+        code.op(0x05)
+        dispatch() # Growth, allocation failure and cleanup stay together.
+        code.op(0x0b)
+      of DispatchContainer:
+        discard
     proc instruction(code: var string, item: ir.IrInstruction) =
       ## Encodes one portable scalar, memory, or call operation.
       let kind = if item.results.count == 0: ir.UInt64Type
@@ -693,11 +790,7 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
           code.unsigned(indirectTypes[item.target])
           code.unsigned(0)
       of ir.HostCallOp:
-        for i in 0 ..< int(item.arguments.count):
-          code.read(operand(i))
-        code.indexed(0x10, hostFunctions[item.target])
-        if item.results.count > 0:
-          code.normalize(kind)
+        code.hostCall(item, kind)
       of ir.PackOp:
         code.vectorConstant(0)
         code.read(operand(0))

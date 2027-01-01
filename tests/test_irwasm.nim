@@ -54,7 +54,12 @@ proc runtimeBytes(): string =
   code.memory(0x29)
   section = "\x05"
   section.add(body("", []))
-  section.add(body("", []))
+  # Mark the output whenever a call reaches the mock dispatcher.
+  var dispatch = ""
+  dispatch.indexed(0x20, 4)
+  dispatch.constant(99)
+  dispatch.memory(0x37)
+  section.add(body(dispatch, []))
   section.add(body("\x00", []))
   section.add(body(code, []))
   code = ""
@@ -120,9 +125,9 @@ let runner = findExe("wasmtime")
 var sequence = 0
 
 proc execute(module: IrModule, expected: int64,
-    symbols: seq[string] = @[]): string =
+    symbols: seq[string] = @[], containers: seq[WasmContainer] = @[]): string =
   ## Validates and executes the filled binary with a real WASM64 engine.
-  let image = emitWasmIr(module, runtime, 1, symbols)
+  let image = emitWasmIr(module, runtime, 1, symbols, containers = containers)
   result = filledModule(runtime, image.bodies, "", image.types,
     image.indirectTypes)
   if runner.len == 0:
@@ -308,6 +313,55 @@ try:
 except BackendError:
   rejected = true
 doAssert rejected
+
+proc checkContainer(kind: WasmContainerKind, length, capacity, expected: int,
+    binding = 0) =
+  ## Encode length, argument, second slot and output as base-100 digits.
+  ## Test the last word of a multiword owner at a nonzero index.
+  var module = moduleForTest()
+  module.hosts.add(IrHost(name: "container", failureMode: NoFailCall,
+    signature: IrSignature(parameters: @[AddressType, Int64Type,
+      AddressType, AddressType, AddressType])))
+  var fn = module.functions[1]
+  proc storage(bytes: int32): ValueId =
+    let index = fn.slots.len
+    fn.slots.add(IrSlot(byteCount: bytes, alignment: 8))
+    result = fn.emit(SlotAddressOp, [AddressType], [], target = index)[0]
+    discard fn.emit(ClearBytesOp, [], [result], byteCount = bytes)
+  proc store(base: ValueId, offset: int, value: ValueId) =
+    discard fn.emit(StoreOp, [], [base, value])
+    fn.instructions[^1].offset = offset
+  let
+    receiver = storage(24)
+    data = storage(48)
+    args = storage(24)
+    output = storage(24)
+    id = fn.constant(Int64Type, uint64(binding))
+  store(receiver, 0, fn.constant(Int64Type, uint64(length)))
+  store(receiver, 8, fn.constant(Int64Type, uint64(capacity)))
+  store(receiver, 16, data)
+  store(data, 40, fn.constant(Int64Type, 23))
+  store(args, 16, fn.constant(Int64Type, 17))
+  discard fn.emit(HostCallOp, [], [ValueId(0), id, receiver, args, output])
+  var resultValue = fn.emit(LoadOp, [Int64Type], [receiver])[0]
+  let radix = fn.constant(Int64Type, 100)
+  for (base, offset) in [(args, 16), (data, 40),
+      (output, if kind == PopOwned: 16 else: 0)]:
+    let digit = fn.emit(LoadOp, [Int64Type], [base])[0]
+    fn.instructions[^1].offset = offset
+    let shifted = fn.emit(MultiplyOp, [Int64Type], [resultValue, radix])[0]
+    resultValue = fn.emit(AddOp, [Int64Type], [shifted, digit])[0]
+  module.functions[1] = fn
+  module.storeResult(resultValue)
+  discard module.execute(expected, @["nifty_dispatch"],
+    @[WasmContainer(kind: kind, elementBytes: 24)])
+
+checkContainer(MoveOwned, 1, 2, 2_00_17_01)
+checkContainer(PopOwned, 2, 2, 1_17_00_23)
+checkContainer(ClearLength, 2, 2, 0_17_23_00)
+checkContainer(MoveOwned, 2, 2, 2_17_23_99) # Growth must dispatch.
+checkContainer(MoveOwned, 1, 2, 1_17_23_99, binding = 1)
+checkContainer(DispatchContainer, 1, 2, 1_17_23_99)
 
 var bulk = moduleForTest()
 bulk.functions[1].slots.add(IrSlot(byteCount: 16, alignment: 8))

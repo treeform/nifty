@@ -35,6 +35,33 @@ proc validateWasmPlan(plan: NativePlan): seq[int] =
   if plan.hosts.len != plan.module.hosts.len:
     raise newException(NiftyError, "wasm64 host metadata does not match IR")
 
+proc wasmContainer(host: NativeHost, layouts: seq[NativeLayout]): WasmContainer =
+  ## Called only after metadata validation. Inline the common operations
+  ## whose exact byte semantics follow from the receiver and argument types.
+  if host.kind != ContainerHost:
+    return
+  let layout = layouts[host.receiverType]
+  if not layout.dynamic or layout.optional:
+    return
+  let op = hostOperation(host.operation)
+  if op == ClearOperation and host.paramTypes.len == 0 and
+      (layout.kind == StringType or not layouts[layout.elem].owned):
+    return WasmContainer(kind: ClearLength)
+  # Lowering already handles non-owning appends and pops directly. Only
+  # ownership transfers can bypass dispatch here, never a deep copy.
+  if layout.kind != SeqType:
+    return
+  let element = layouts[layout.elem]
+  if not element.owned or element.bytes <= 0:
+    return
+  if op == PopOperation and host.paramTypes.len == 0 and host.resultType == layout.elem:
+    result = WasmContainer(kind: PopOwned, elementBytes: element.bytes)
+  elif op == PushMoveOperation and host.paramTypes.len == 1 and
+      host.paramTypes[0] == layout.elem and host.paramOffsets[0] == 0 and
+      host.resultType >= 0 and layouts[host.resultType].kind == BoolType and
+      layouts[host.resultType].bytes == 1:
+    result = WasmContainer(kind: MoveOwned, elementBytes: element.bytes)
+
 proc buildWasmProgram*(plan: NativePlan,
     optimization = SpeedOptimization): WasmProgram =
   ## Emits memory64 instructions with the precompiled portable runtime.
@@ -42,7 +69,9 @@ proc buildWasmProgram*(plan: NativePlan,
   let mt = isMultiThreadPlan(plan)
   result.multiThread = mt
   result.plan = optimizeNative(plan, optimization, specializeMath = false)
-  var symbols: seq[string]
+  var
+    symbols: seq[string]
+    containers: seq[WasmContainer]
   for i, host in result.plan.hosts:
     case host.kind
     of ContainerHost, LockHost:
@@ -54,11 +83,14 @@ proc buildWasmProgram*(plan: NativePlan,
       raise newException(NiftyError, "embedding callbacks require a scripting runtime")
     of ReservedHost:
       raise newException(NiftyError, "wasm64 unsupported legacy host service")
+  let metadata = serializeWasmMetadata(result.plan)
+  if optimization == SpeedOptimization and not mt:
+    for host in result.plan.hosts:
+      containers.add(wasmContainer(host, result.plan.layouts))
   let
     runtime = parseModule(if mt: wasmRuntimeMt() else: wasmRuntime())
     image = emitWasmIr(result.plan.module, runtime, entries[0], symbols,
-      stackBytes = WasmStackBytes, entryFunctions = entries)
-    metadata = serializeWasmMetadata(result.plan)
+      stackBytes = WasmStackBytes, entryFunctions = entries, containers = containers)
   result.bytes = filledModule(runtime, image.bodies, metadata,
     image.types, image.indirectTypes)
   result.codeBytes = image.codeBytes
