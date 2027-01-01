@@ -2893,3 +2893,207 @@ chains of up to 128 terms against the previous emitter. All 2,070
 rows from the floating-point reference corpus matched on Node,
 Wasmtime, AMD64, generated C and the interpreter, with both
 optimization settings.
+
+## Emit compact two-use constants and put integer bounds first in selects
+
+A coordinate helper in a game clamps each input to the interval
+from −1,000,000 to 1,000,000. Each limit occurs twice in the IR,
+once in an integer comparison and once in the corresponding select.
+Previously both limits went into locals. For a single-byte local
+index, one set and two gets take six bytes before tee folding.
+Repeating an `i64.const` that has at most four signed LEB128 payload
+bytes costs at most five extra bytes.
+
+The emitter now places these integers directly at both uses when
+both occur in the defining block. That keeps a constant defined
+before a loop from moving inside it. The existing rules still
+handle single-use literals and small integers with more uses.
+The cutoff uses the normalized value of the signed or unsigned
+integer.
+
+We also tested the two equivalent ways of selecting an integer
+bound. When the same two values are compared and selected, we
+put the constant in the true arm. For example, `lo <= x ? x : lo`
+becomes `lo > x ? lo : x`. This only applies to ordered integer
+relations. It preserves equality at the boundary and leaves the
+evaluation of both choices unchanged.
+
+The helper already used that order, so only the constant change
+applied there. It shrank from 74 instructions to 70 and from
+157 bytes to 153. The stack check, call-depth check, memory limit
+and peak accounting stayed in place. We compared the new emitter with
+`4acb4b4` on a Ryzen 9 5900X running Windows AMD64 and Node 24.22.3.
+
+### Clamp scan
+
+We measured a loop that sums 262,144 signed 64-bit coordinates
+clamped to ±1,000,000. The inputs were shuffled with random signs.
+We generated both forms of the loop from verified IR. With the new
+emitter their WASM binaries were byte-identical.
+
+An earlier experiment put the fresh input first to use `local.tee`.
+It saved two more WASM instructions in the loop but slowed the scan.
+In V8's optimized x64 output the order changed the destination of
+the conditional moves and the surrounding register copies. The
+faster version kept the input as the default and conditionally moved
+the bound into the result. We discarded the earlier experiment.
+
+Each form ran in ten fresh Node processes. Each process alternated
+32 warmup pairs and ten measured pairs per distribution. We checked
+every sum against a reference. Times are µs per scan. The order in
+the first column describes the input to the compiler.
+
+| True choice | Outside | Min before | Min now | Change | Median before | Median now | Faster pairs |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Bound | 50% | 131.0 | 132.1 | +0.84% | 137.50 | 137.70 | 49/100 |
+| Bound | 0% | 132.7 | 132.0 | −0.53% | 137.30 | 137.40 | 49/100 |
+| Bound | 100% | 132.2 | 130.9 | −0.98% | 138.75 | 137.55 | 57/100 |
+| Bound | 1% | 132.0 | 130.0 | −1.52% | 136.55 | 136.10 | 53/100 |
+| Variable | 50% | 150.3 | 130.2 | −13.37% | 154.70 | 135.45 | 100/100 |
+| Variable | 1% | 149.1 | 129.0 | −13.48% | 154.80 | 135.85 | 98/100 |
+| Variable | 0% | 153.6 | 132.2 | −13.93% | 156.55 | 136.70 | 100/100 |
+| Variable | 100% | 151.6 | 129.7 | −14.45% | 155.95 | 136.65 | 99/100 |
+
+The new code won 397 of 400 pairs for the form that previously put
+the variable first. For the form already used by the coordinate
+helper it won 208 of 400 pairs.
+
+### Game replays
+
+We ran the previous and new versions in alternating order over four
+pairs of fresh processes per game. The same headless web player ran
+each scenario for 120 warmup ticks and 300 measured ticks including
+host callbacks. The timer excluded compilation and GPU rendering.
+We report the minimum of the four batch means in µs per tick.
+
+| Scenario | Before µs/tick | Now µs/tick | Change | WASM bytes before | WASM bytes now | Faster pairs |
+|---|---:|---:|---:|---:|---:|---:|
+| Practice | 717.27 | 719.17 | +0.26% | 2,337,459 | 2,337,268 | 1/4 |
+| Four bots | 527.38 | 524.31 | −0.58% | 1,505,819 | 1,505,064 | 3/4 |
+| Local match without guest AI | 152.21 | 151.00 | −0.80% | 2,179,890 | 2,179,880 | 3/4 |
+| Driving | 996.51 | 980.36 | −1.62% | 815,653 | 815,431 | 2/4 |
+
+The geometric mean of minimum time ratios fell 0.69%. Minimum cold
+compilation times changed by +0.80%, −1.45%, −1.59% and −0.25% in
+table order. The cold measurements timed only `WebAssembly.compile`
+on bytes already in memory in fresh Node processes, with 12
+measured pairs per scenario.
+
+For a second comparison we alternated modules in the same running
+player. We randomly chose the first version in each two-tick pair
+and reversed the choices in the next replay. We repeated this
+with another seed and the opposite instantiation order. After 600
+warmup ticks, both versions ran each of the next 1,200 ticks twice.
+These are the means for the matched ticks.
+
+| Scenario | Before µs/tick | Now µs/tick | Change |
+|---|---:|---:|---:|
+| Four bots | 772.99 | 789.60 | +2.15% |
+| Driving | 1,035.85 | 1,039.55 | +0.36% |
+| Practice | 805.85 | 807.04 | +0.15% |
+| Local match without guest AI | 157.16 | 157.35 | +0.12% |
+
+Four further runs of the four-bot scenario with two new seeds gave
+690.74 µs before and 685.70 µs after (−0.73%). Across all eight runs,
+the means were 731.87 and 737.65 µs (+0.79%). The short-run minima and
+longer runs do not establish a consistent game speedup.
+
+The four binaries shrank by 1,178 bytes in total. Of the 8,561
+game functions, 533 changed. Of these, 366 used fewer instructions,
+41 used the same number and 126 used more. Putting the bound first
+can cost an extra local read when the alternative allowed a tee.
+The total fell by 1,645 instructions and 215 local declarations.
+The order of memory accesses, calls and integer divisions in the
+emitted code stayed the same.
+
+To count executed instructions we instrumented both versions of the
+game functions in separate replays. We counted original WASM opcodes
+between control transfers over ticks 600 through 1,799. The counts
+exclude block and loop markers, else and end markers, the entry
+wrapper, host code and the counters themselves. Both instrumented
+runs matched the uninstrumented traces. No instrumented runs
+contributed to the timing tables.
+
+| Scenario | Opcodes before | Opcodes now | Change | Reordered selects executed |
+|---|---:|---:|---:|---:|
+| Driving | 2,203,291,169 | 2,203,026,326 | −0.012% | 0 |
+| Four bots | 1,993,401,627 | 1,991,944,424 | −0.073% | 0 |
+| Local match without guest AI | 927,995,552 | 925,904,948 | −0.225% | 138,720 |
+| Practice | 7,316,293,112 | 7,222,853,742 | −1.277% | 6,259,445 |
+
+In practice mode the coordinate helper saved four instructions on
+each of 19,766,816 calls, accounting for 79,067,264 of the
+93,439,370 fewer instructions. The engine can resolve local traffic
+during compilation, so these counts do not measure CPU work.
+
+### Standard workloads
+
+Both compilers produced byte-identical input IR for all eight
+modules. The WASM binaries shrank by 828 bytes and the generated
+functions used 812 fewer instructions and 70 fewer locals. The
+changes were confined to the drivers, timing headers and output
+helpers.
+
+We also tried placing constants at their two uses across block
+boundaries. The indexed chain minimum rose 10.67%, then 10.53%
+in 100 more pairs. The median rose 10.64% in the repeat. The
+opcodes between the timing calls stayed the same but local indices
+changed after a constant moved from a loop preheader into the loop.
+With the defining-block restriction, both the chain function and
+its caller match the previous emitter byte for byte. Over 40 pairs
+the minimum went from 197.80 to 195.99 µs and the median from
+205.28 to 206.12 µs.
+
+We used the [default batch counts](TIMING.md) and the same
+[measurement procedure](#measurement-details). Times are minimum µs
+per operation. The final columns compare the new WASM64 time with
+assembly and with `4acb4b4`, respectively.
+
+| Workload | Assembly | Hand C | Nifty → C | Nifty → AMD64 | WASM64 before | WASM64 now | vs ASM | vs before |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Path filling | 10.2 | 110.0 | 36.5 | 53.1 | 48.6 | 48.0 | +370.0% | -1.4% |
+| JSON tree | 345.6 | 432.9 | 540.9 | 874.7 | 1,595.5 | 1,579.5 | +357.0% | -1.0% |
+| Snappy repetitive | 35.7 | 57.4 | 64.4 | 91.5 | 110.6 | 116.6 | +226.6% | +5.4% |
+| Snappy random | 18.6 | 18.7 | 50.1 | 66.7 | 58.0 | 58.8 | +216.1% | +1.4% |
+| JSON document | 133.6 | 169.2 | 177.7 | 243.3 | 347.5 | 337.0 | +152.3% | -3.0% |
+| Snappy mixed | 201.6 | 246.9 | 453.4 | 538.8 | 492.6 | 489.9 | +143.0% | -0.6% |
+| Dot product | 68.6 | 421.2 | 469.3 | 470.8 | 148.9 | 150.7 | +119.7% | +1.2% |
+| Byte histogram | 240.9 | 491.6 | 514.4 | 485.8 | 463.8 | 463.0 | +92.2% | -0.2% |
+| Raytracing | 850.9 | 1,603.8 | 2,600.5 | 1,403.2 | 1,230.5 | 1,222.2 | +43.6% | -0.7% |
+| Indexed chain | 178.7 | 180.2 | 179.7 | 178.8 | 197.0 | 197.3 | +10.4% | +0.1% |
+
+The geometric mean of the minimum time ratios rose 0.11%. The
+corresponding figure for medians fell 2.11%. We ran 100 additional
+pairs for the following workloads, separately from the table above.
+
+| Workload | Minimum change | Median change | Faster pairs |
+|---|---:|---:|---:|
+| Dot product | +2.76% | +1.61% | 53/100 |
+| Snappy random | +1.62% | +0.31% | 46/100 |
+| Snappy mixed | −0.53% | +1.21% | 41/100 |
+| Snappy repetitive | −0.73% | −0.67% | 51/100 |
+| Path filling | −4.49% | −1.60% | 57/100 |
+
+The repeat reversed the 5.38% increase in the repetitive compression
+minimum. The dot product median fell 10.35% in the first run but
+rose 1.61% in the repeat, even though both compilers emitted the same
+dot product kernel. Path filling had a lower minimum and median in
+both comparisons.
+
+### Correctness checks
+
+The selector tests cover both ends of the four-byte signed LEB128
+range, values just beyond them, a literal shared by three uses,
+uses in other blocks and clamping at, above and below each limit.
+The clamp test checks the integer comparison opcodes as well as
+executing the result.
+
+We also tested 624 pairs of modules covering signed and unsigned
+comparisons, all six integer relations, both operand orders and
+both orders of choices. Every one of 2,555,904 results matched
+the previous emitter and an independent BigInt reference.
+
+The floating-point corpus matched all 2,070 reference rows in Node,
+Wasmtime, AMD64, generated C and the interpreter with optimization
+both disabled and set to speed. A separate raw-bit check matched
+43,712 outputs including 10,926 NaNs.

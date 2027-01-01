@@ -267,7 +267,9 @@ proc constantOperands(fn: ir.IrFunction, uses: seq[int32]):
   result.inputs = newSeq[int32](fn.values.len)
   for value in result.literals.mitems:
     value = NoLiteral
+  var localUses: seq[int32]
   for data in fn.blocks:
+    var counted = false
     for i in data.instructions.indices:
       let item = fn.instructions[i]
       if item.op == ir.ConstantOp and not item.volatile:
@@ -285,12 +287,26 @@ proc constantOperands(fn: ir.IrFunction, uses: seq[int32]):
           of ir.Int32Type: bits shl 32 shr 32
           of ir.Int64Type, ir.UInt64Type: bits
           else: NoLiteral
-        # A single-use literal can be placed at its operand without spilling
-        # another expression to a local. Only small integers qualify at multiple uses.
         let literal = result.literals[value]
-        if immediate(literal) or (uses[value] == 1 and
-            (literal != NoLiteral or floating(kind))):
+        if immediate(literal) or
+            (uses[value] == 1 and (literal != NoLiteral or floating(kind))):
           result.inputs[value] = int32(i) + 1
+        elif uses[value] == 2 and literal in -134_217_728'i64 .. 134_217_727'i64:
+          # A second i64.const costs at most five bytes versus six for
+          # a set and two gets before tee folding. Keep both uses in the
+          # defining block to avoid moving a constant into a loop.
+          if not counted:
+            if localUses.len == 0:
+              localUses.setLen(fn.values.len)
+            for j in data.instructions.indices:
+              let other = fn.instructions[j]
+              if other.op == ir.ConstantOp:
+                localUses[other.results.first] = 0
+              for k in other.arguments.indices:
+                inc localUses[int32(fn.operands[k])]
+            counted = true
+          if localUses[value] == 2:
+            result.inputs[value] = int32(i) + 1
 
 proc guardedDivision(fn: ir.IrFunction, item: ir.IrInstruction,
     literals: seq[int64]): bool {.raises: [].} =
@@ -1566,9 +1582,21 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
           else: 0xe7)
       of ir.SelectOp:
         if selectCompare >= 0:
-          code.read(operand(1))
-          code.read(operand(2))
-          code.comparison(function.instructions[selectCompare], false)
+          let
+            test = function.instructions[selectCompare]
+            left = int32(function.operands[test.arguments.first])
+            right = int32(function.operands[test.arguments.first + 1])
+            yes = int32(operand(1))
+            no = int32(operand(2))
+            # For integer min/max, select the bound on true. V8 can keep
+            # the variable in the destination and conditionally move the
+            # bound into it, even when the source wrote the opposite test.
+            reverse = literals[no] != NoLiteral and literals[yes] == NoLiteral and
+              test.comparison notin {ir.EqualComparison, ir.NotEqualComparison} and
+              ((left == yes and right == no) or (left == no and right == yes))
+          code.read(operand(1 + ord(reverse)))
+          code.read(operand(2 - ord(reverse)))
+          code.comparison(test, reverse)
         else:
           # Reverse the choices so one i64.eqz suffices, even for a value
           # with nonzero high bits. Both choices are already computed.

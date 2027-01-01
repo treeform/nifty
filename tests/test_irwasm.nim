@@ -403,7 +403,11 @@ for (kind, bits, expected) in [
     (CharType, 511'u64, 255'i64), (UInt8Type, 257'u64, 1'i64),
     (Int8Type, 128'u64, -128'i64), (Int16Type, 0xe000'u64, -8192'i64),
     (UInt16Type, 0x11fff'u64, 8191'i64), (Int32Type, 0xffffdfff'u64, -8193'i64),
-    (UInt32Type, 8192'u64, 8192'i64), (UInt32Type, uint64.high, 4294967295'i64)]:
+    (UInt32Type, 8192'u64, 8192'i64), (UInt32Type, uint64.high, 4294967295'i64),
+    (Int32Type, 0xf8000000'u64, -134_217_728'i64),
+    (Int32Type, 0xf7ffffff'u64, -134_217_729'i64),
+    (UInt32Type, 134_217_727'u64, 134_217_727'i64),
+    (UInt32Type, 134_217_728'u64, 134_217_728'i64)]:
   var module = moduleForTest()
   var fn = module.functions[1]
   let
@@ -417,8 +421,52 @@ for (kind, bits, expected) in [
   let code = emitWasmIr(module, runtime, 1, @[]).bodies[^1]
   var encoded = ""
   encoded.constant(expected)
-  doAssert code.count(encoded) == (if expected in -8192'i64 .. 8191'i64: 2 else: 1)
+  # The encoding includes the opcode plus the signed LEB128 payload.
+  doAssert code.count(encoded) == (if encoded.len <= 5: 2 else: 1)
   discard module.execute(expected * 2)
+
+block:
+  # Three uses still share a four-byte payload in a local.
+  var m = moduleForTest()
+  var fn = m.functions[1]
+  let
+    value = fn.constant(Int64Type, 10_000_000)
+    twice = fn.emit(AddOp, [Int64Type], [value, value])[0]
+    total = fn.emit(AddOp, [Int64Type], [twice, value])[0]
+  m.functions[1] = fn
+  m.storeResult(total)
+  var encoded = ""
+  encoded.constant(10_000_000)
+  doAssert emitWasmIr(m, runtime, 1, @[]).bodies[^1].count(encoded) == 1
+  discard m.execute(30_000_000)
+
+block:
+  # A clamp reads each bound once for the comparison and once for the
+  # select. Both bounds start in the false arm. Put each bound first
+  # and complement the integer predicate to preserve the result.
+  for input in [-1_000_001'i64, -1_000_000, 0, 1_000_000, 1_000_001]:
+    var m = moduleForTest()
+    var fn = m.functions[1]
+    let
+      address = fn.emit(GlobalAddressOp, [AddressType], [])[0]
+      initial = fn.constant(Int64Type, cast[uint64](input))
+    discard fn.emit(StoreOp, [], [address, initial])
+    let
+      x = fn.emit(LoadOp, [Int64Type], [address])[0]
+      lo = fn.constant(Int64Type, cast[uint64](-1_000_000'i64))
+      hi = fn.constant(Int64Type, 1_000_000)
+      atLeastLo = fn.emit(CompareOp, [BoolType], [lo, x])[0]
+    fn.instructions[^1].comparison = LessEqualComparison
+    let
+      lower = fn.emit(SelectOp, [Int64Type], [atLeastLo, x, lo])[0]
+      atMostHi = fn.emit(CompareOp, [BoolType], [hi, lower])[0]
+    fn.instructions[^1].comparison = GreaterEqualComparison
+    let bounded = fn.emit(SelectOp, [Int64Type], [atMostHi, lower, hi])[0]
+    m.functions[1] = fn
+    m.storeResult(bounded)
+    let code = emitWasmIr(m, runtime, 1, @[]).bodies[^1]
+    doAssert "\x55\x1b" in code and "\x53\x1b" in code
+    discard m.execute(clamp(input, -1_000_000'i64, 1_000_000'i64))
 
 # Combine static displacements with wrapping i64 arithmetic, even if
 # the folded address would not be a valid memory access.
@@ -1109,6 +1157,26 @@ block:
         less = kind == UInt64Type # 3 < uint64.high, but 3 > -1.
       doAssert "\x7c\x42\x03" & char(opcode) & "\xad" in code
       discard m.execute(int64([false, true, less, less, not less, not less][ord(predicate)]))
+
+block:
+  # Keep a larger literal in its defining block if either use escapes.
+  for bothAfter in [false, true]:
+    var m = moduleForTest()
+    var fn = m.functions[1]
+    let
+      x = fn.constant(Int64Type, 65536)
+      one = fn.constant(Int64Type, 1)
+      a = if bothAfter: x else: fn.emit(AddOp, [Int64Type], [x, one])[0]
+    fn.blocks[^1].terminator = IrTerminator(kind: JumpTerminator, edges: Span(count: 1))
+    fn.edge(1, [])
+    discard fn.parameters(0)
+    let total = fn.emit(AddOp, [Int64Type], [a, x])[0]
+    m.functions[1] = fn
+    m.storeResult(total)
+    var encoded = ""
+    encoded.constant(65536)
+    doAssert emitWasmIr(m, runtime, 1, @[]).bodies[^1].count(encoded) == 1
+    discard m.execute(if bothAfter: 131072 else: 131073)
 
 block:
   # Only an adjacent, single-use comparison with available inputs can
