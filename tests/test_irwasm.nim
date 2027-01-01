@@ -644,6 +644,81 @@ for indirectCall in [false, true]:
   doAssert "\x42\x11\x7c\x29\x00\x00" in code
   discard m.execute(32) # -1 + 17 wraps to the globals pointer at 16.
 
+for variant in ["slots", "small", "raw", "indirect", "public"]:
+  # A field of a caller's frame can use a memory immediate only when
+  # every path into the callee gives it a large enough slot.
+  var m = moduleForTest()
+  var callee = function(@[AddressType, AddressType], @[Int64Type],
+    directOnly = variant != "public")
+  let
+    delta = callee.constant(Int64Type, 17)
+    field = callee.emit(OffsetAddressOp, [AddressType], [ValueId(1), delta])[0]
+    value = callee.emit(LoadOp, [Int64Type], [field])[0]
+  callee.instructions[^1].volatile = true
+  callee.finish([value])
+  m.functions.add(callee)
+  var fn = m.functions[1]
+  fn.slots.add(IrSlot(byteCount: 40, alignment: 8))
+  fn.slots.add(IrSlot(byteCount: (if variant == "small": 17 else: 32), alignment: 8))
+  let
+    slot = fn.emit(SlotAddressOp, [AddressType], [])[0]
+    other = fn.emit(SlotAddressOp, [AddressType], [], target = 1)[0]
+    input = fn.constant(Int64Type, 75)
+  discard fn.emit(StoreOp, [], [slot, input])
+  fn.instructions[^1].offset = 17
+  let first = fn.emit(CallOp, [Int64Type], [ValueId(0), slot], target = 2)[0]
+  let second = if variant in ["raw", "indirect"]:
+      # -1 + 17 wraps to the globals pointer at 16.
+      let raw = fn.constant(AddressType, uint64.high)
+      if variant == "indirect":
+        m.signatures.add(callee.signature)
+        let index = fn.constant(AddressType, uint64(runtime.tableSize + 2))
+        fn.emit(IndirectCallOp, [Int64Type], [index, ValueId(0), raw])[0]
+      else:
+        fn.emit(CallOp, [Int64Type], [ValueId(0), raw], target = 2)[0]
+    else:
+      if variant != "small":
+        discard fn.emit(StoreOp, [], [other, input])
+        fn.instructions[^1].offset = 17
+      fn.emit(CallOp, [Int64Type], [ValueId(0), other], target = 2)[0]
+  let sum = fn.emit(AddOp, [Int64Type], [first, second])[0]
+  m.functions[1] = fn
+  m.storeResult(sum)
+  let code = emitWasmIr(m, runtime, 1, @[]).bodies[^1]
+  doAssert ("\x20\x02\x29\x00\x11" in code) == (variant == "slots")
+  if variant != "small": # Do not execute an out-of-slot read.
+    discard m.execute(if variant in ["raw", "indirect"]: 107 else: 150)
+
+block:
+  # The store has its own displacement. Combine it with the field
+  # offset, including wrapping, before checking the caller's slot.
+  var m = moduleForTest()
+  var callee = function(@[AddressType, AddressType], @[], directOnly = true)
+  let
+    delta = callee.constant(Int64Type, uint64.high - 3)
+    field = callee.emit(OffsetAddressOp, [AddressType], [ValueId(1), delta])[0]
+    input = callee.constant(Int64Type, 42)
+  discard callee.emit(StoreOp, [], [field, input])
+  callee.instructions[^1].offset = 20
+  callee.instructions[^1].volatile = true
+  let x = callee.emit(LoadOp, [Int64Type], [ValueId(1)])[0]
+  callee.instructions[^1].offset = 16
+  discard callee.emit(StoreOp, [], [ValueId(1), x])
+  callee.instructions[^1].offset = 8
+  callee.finish()
+  m.functions.add(callee)
+  var fn = m.functions[1]
+  fn.slots.add(IrSlot(byteCount: 24, alignment: 8))
+  let slot = fn.emit(SlotAddressOp, [AddressType], [])[0]
+  discard fn.emit(CallOp, [], [ValueId(0), slot], target = 2)
+  let y = fn.emit(LoadOp, [Int64Type], [slot])[0]
+  fn.instructions[^1].offset = 8
+  m.functions[1] = fn
+  m.storeResult(y)
+  let code = emitWasmIr(m, runtime, 1, @[]).bodies[^1]
+  doAssert "\x37\x00\x10" in code and "\x29\x00\x10" in code and "\x37\x00\x08" in code
+  discard m.execute(42)
+
 for shared in [false, true]:
   # An intervening store normally forces the field address into a local.
   # Read the parameter at the load itself unless the address is shared.

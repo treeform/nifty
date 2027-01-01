@@ -3097,3 +3097,216 @@ The floating-point corpus matched all 2,070 reference rows in Node,
 Wasmtime, AMD64, generated C and the interpreter with optimization
 both disabled and set to speed. A separate raw-bit check matched
 43,712 outputs including 10,926 NaNs.
+
+## Fold field offsets for records passed by address
+
+A helper in a game multiplies two fields of an input record. Given
+the address in local 2, the old and new instruction sequences for
+the multiplication are
+
+```wat
+;; Before
+local.get 2
+i64.const 32
+i64.add
+i64.load align=1
+local.get 2
+i64.const 16
+i64.add
+i64.load align=1
+i64.mul
+
+;; After
+local.get 2
+i64.load offset=32 align=1
+local.get 2
+i64.load offset=16 align=1
+i64.mul
+```
+
+An explicit `i64.add` wraps. A WASM memory offset can trap on the
+same operands. For example, adding 17 to the maximum unsigned address
+produces 16 with wrapping arithmetic. The emitter must preserve this
+behavior for arbitrary pointers.
+
+The emitter now checks the direct calls to each private function.
+For each parameter it records the smallest frame slot passed at
+any call site. An unknown argument at even one call site rules out
+that parameter. The entry wrapper supplies its own arguments, so
+entry points are excluded. Modules with an indirect call keep the
+previous behavior because raw IR can use a table index.
+
+Every caller has already checked the frame containing its slot.
+A positive displacement below the smallest slot size cannot wrap.
+The emitter uses that displacement in the memory instruction,
+including when a single-use field address and the access both
+contribute an offset. It combines the two terms with wrapping
+arithmetic before testing the result. The memory operation still
+checks the entire access at its original position.
+
+### Reading a record
+
+We compared `25f15f8` with the new emitter on a Ryzen 9 5900X running
+Windows AMD64 and Node 24.22.3. A loop updates the first measured
+field of a 72-byte stack record from random input and calls a helper
+to sum one, two, four or eight fields. The helper computes the field
+addresses before reading them. Each scan makes 262,144 calls.
+
+Ten fresh Node processes alternated the two versions for 32 warmup
+pairs and ten measured pairs at each width. We checked every sum
+against an independent reference. Times are µs per scan. The last
+column counts pairs in which the new version was faster.
+
+| Fields | Helper bytes before → now | Min before | Min now | Change | Median before | Median now | Faster pairs |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 1 | 27 → 24 | 115.5 | 115.8 | +0.26% | 123.0 | 122.7 | 43/100 |
+| 2 | 46 → 30 | 158.0 | 143.7 | −9.05% | 165.7 | 151.0 | 98/100 |
+| 4 | 54 → 42 | 217.8 | 178.1 | −18.23% | 225.2 | 184.6 | 99/100 |
+| 8 | 91 → 66 | 523.3 | 321.8 | −38.51% | 541.9 | 332.0 | 100/100 |
+
+The only differing WASM function in each pair was the helper. In
+a separate diagnostic run with `--no-liftoff --print-wasm-code`,
+V8 inlined the eight-field helper. The optimized x64 caller went
+from 748 to 604 bytes. Eight `lea` instructions, eight comparisons
+and their conditional branches disappeared. The caller still
+checked its stores, and the loads reused the same base and offsets.
+The normal timings above used Node's default compilation settings.
+
+### Game replays
+
+The same headless web player compiled identical game snapshots with
+each emitter. Each version ran four times per game in fresh processes,
+alternating which ran first. The times below are the minimum mean µs
+per tick across 300-tick batches following 120 warmup ticks. Timing
+includes callbacks to the host and excludes compilation, GPU drawing
+and presentation.
+
+| Scenario | Before | Now | Change | WASM bytes before | WASM bytes now | Faster pairs |
+|---|---:|---:|---:|---:|---:|---:|
+| Four bots | 520.13 | 537.20 | +3.28% | 1,505,064 | 1,501,268 | 2/4 |
+| Local match without guest AI | 152.00 | 156.85 | +3.19% | 2,179,880 | 2,171,613 | 1/4 |
+| Practice | 719.66 | 732.23 | +1.75% | 2,337,268 | 2,328,082 | 0/4 |
+| Driving | 975.94 | 976.00 | +0.01% | 815,431 | 813,937 | 2/4 |
+
+The geometric mean of the minimum time ratios rose 2.05%. Timing
+varied substantially between processes. For example, the driving
+scenario ranged from 976 to 1,385 µs per tick with the new emitter.
+
+We also loaded both modules into the same player and alternated
+versions in random order within pairs of ticks. We repeated the
+replay with the opposite order on every tick, then with a second
+seed and the opposite module instantiation order. After 600 warmup
+ticks, each version ran each of the next 1,200 ticks twice.
+
+| Scenario | Mean before µs/tick | Mean now µs/tick | Change |
+|---|---:|---:|---:|
+| Local match without guest AI | 170.15 | 171.30 | +0.68% |
+| Driving | 987.47 | 984.82 | −0.27% |
+| Four bots | 711.98 | 709.81 | −0.30% |
+| Practice | 780.45 | 773.02 | −0.95% |
+
+All differences in these matched means were under 1%. Neither
+set of game measurements showed a consistent speedup across games.
+The isolated scan benefits from repeated reads of the same fields
+the caller has just written. A game spends only some of its time
+in helpers of that form.
+
+We separately timed `WebAssembly.compile` on bytes already in memory
+in fresh Node processes. Across 12 pairs per game the minimum times
+changed by +3.47%, +0.08%, −0.97% and +0.37% in matched table order.
+
+The four binaries shrank by 22,743 bytes. After accounting for the
+player's stack placement, 1,907 of 8,561 functions changed. Together
+they used 14,892 fewer instructions and 64 fewer local declarations.
+We removed 7,302 constant additions and 144 pairs of local reads and
+writes. The order of memory accesses, calls and divisions stayed
+the same.
+
+To count executed instructions we instrumented both versions of the
+game functions in separate replays. We counted original WASM opcodes
+between control transfers over ticks 600 through 1,799. The counts
+exclude block and loop markers, else and end markers, the entry
+wrapper, host code and the counters themselves. Both instrumented
+runs matched the uninstrumented traces. No instrumented runs
+contributed to the timing tables.
+
+| Scenario | Opcodes before | Opcodes now | Change | Accesses using the new offsets |
+|---|---:|---:|---:|---:|
+| Four bots | 1,991,944,424 | 1,979,082,142 | −0.646% | 6,082,865 |
+| Local match without guest AI | 925,904,948 | 914,140,636 | −1.271% | 5,838,956 |
+| Driving | 2,203,026,326 | 2,173,952,072 | −1.320% | 12,386,177 |
+| Practice | 7,222,853,742 | 7,017,517,628 | −2.843% | 102,620,575 |
+
+The two loads in the example above each ran 5,671,614 times in
+practice mode. They accounted for 22,686,456 fewer WASM instructions.
+The two versions executed each changed memory access the same number
+of times. WASM instruction counts do not predict the number of CPU
+instructions that the optimizing engine executes.
+
+### Standard workloads
+
+Both compilers produced byte-identical input IR for all eight
+modules. The WASM binaries shrank by 902 bytes and the functions
+used 600 fewer instructions. The changed helpers include
+`jsonStringScanBody` in both JSON workloads, `snappyReadLittle`,
+`naturalColor` and the text output helper. The binaries for path
+filling, dot product, byte histogram and indexed chain were identical
+between builds. Differences in their times measure run-to-run variation.
+
+We used the [default batch counts](TIMING.md) and the same
+[measurement procedure](#measurement-details). Times are minimum µs
+per operation. The last columns compare the new WASM64 time with the
+assembly reference and with `25f15f8`, respectively.
+
+| Workload | Assembly | Hand C | Nifty → C | Nifty → AMD64 | WASM64 before | WASM64 now | vs ASM | vs before |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| JSON tree | 331.6 | 431.6 | 513.7 | 860.2 | 1,607.0 | 1,654.9 | +399.0% | +3.0% |
+| Path filling | 10.2 | 110.1 | 36.5 | 53.0 | 48.7 | 49.5 | +386.1% | +1.7% |
+| Snappy repetitive | 35.7 | 46.8 | 63.7 | 89.7 | 133.5 | 115.4 | +223.5% | -13.6% |
+| Snappy random | 18.9 | 18.7 | 49.8 | 66.6 | 58.8 | 59.4 | +214.1% | +1.0% |
+| JSON document | 131.8 | 167.2 | 177.3 | 240.7 | 340.4 | 353.3 | +168.0% | +3.8% |
+| Snappy mixed | 203.5 | 235.4 | 441.3 | 520.7 | 505.6 | 503.9 | +147.6% | -0.3% |
+| Dot product | 65.6 | 387.4 | 442.9 | 448.5 | 149.1 | 148.4 | +126.2% | -0.5% |
+| Byte histogram | 226.3 | 453.5 | 471.8 | 456.8 | 464.8 | 456.9 | +101.9% | -1.7% |
+| Raytracing | 852.5 | 1,593.1 | 3,156.6 | 1,386.0 | 1,251.2 | 1,222.7 | +43.4% | -2.3% |
+| Indexed chain | 168.4 | 168.8 | 168.2 | 168.1 | 196.6 | 196.8 | +16.8% | +0.1% |
+
+The geometric mean of the ten minimum time ratios fell 0.99%.
+The 13.61% drop in repetitive Snappy was based on ten pairs.
+We repeated all six workloads with changed binaries for another
+100 pairs each, keeping these results separate from the default run.
+
+| Workload | Min before | Min now | Minimum change | Median change | Faster pairs |
+|---|---:|---:|---:|---:|---:|
+| JSON tree | 1,571.04 | 1,581.45 | +0.66% | +1.73% | 41/100 |
+| Raytracing | 1,207.38 | 1,212.79 | +0.45% | -0.28% | 54/100 |
+| Snappy mixed | 476.84 | 478.34 | +0.31% | -0.21% | 53/100 |
+| JSON document | 355.23 | 350.87 | -1.23% | -0.43% | 56/100 |
+| Snappy random | 57.22 | 56.39 | -1.45% | +0.24% | 46/100 |
+| Snappy repetitive | 116.98 | 113.00 | -3.40% | -0.21% | 53/100 |
+
+Across the six repeats the geometric mean of the minimum time
+ratios fell 0.79% and that of the median time ratios rose 0.14%.
+The JSON tree minimum was higher in both runs. The JSON document
+minimum reversed direction in the repeat. The multi-field scan
+shows a clear improvement, while differences in the larger programs
+are small compared with the variation across runs.
+
+### Correctness checks
+
+The selector tests cover slots of different sizes, an argument
+that wraps to a valid address, a table call, a non-private callee,
+volatile accesses and a store whose two offsets combine to a
+positive displacement. They check the emitted memory immediates
+and execute the valid cases in Wasmtime.
+
+A differential test generated 702 module pairs using 13 scalar
+and vector types, six address forms and nine offsets. Both versions
+matched an independent byte-level reference on 359,424 full
+256-byte records, including overlapping source and destination
+ranges, unaligned fields, signed offsets and arbitrary float bits.
+
+We also checked the 2,070-row floating-point reference corpus with
+optimization off and on in Node, Wasmtime, AMD64, generated C and the
+interpreter. All outputs matched. A raw-bit check verified 43,712
+outputs including 10,926 NaNs.

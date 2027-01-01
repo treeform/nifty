@@ -407,9 +407,40 @@ proc addressParameters(fn: ir.IrFunction, module: ir.IrModule,
         discard
       result[item.results.first] = result[source]
 
+proc frameArguments(module: ir.IrModule): seq[seq[int32]] {.raises: [].} =
+  ## A private parameter can name a caller's frame slot. Intersect the
+  ## known sizes across all call sites. Any other argument loses the proof.
+  result.setLen(module.functions.len)
+  for fn in module.functions:
+    var sizes: seq[int32]
+    for data in fn.blocks:
+      for i in data.instructions.indices:
+        let item = fn.instructions[i]
+        if item.op == ir.SlotAddressOp:
+          if sizes.len == 0:
+            sizes.setLen(fn.values.len)
+          sizes[item.results.first] = fn.slots[item.target].byteCount
+        elif item.op == ir.CallOp and module.functions[item.target].directOnly:
+          let first = result[item.target].len == 0
+          if first:
+            result[item.target].setLen(item.arguments.count)
+          for j in 0 ..< item.arguments.count:
+            let value = int32(fn.operands[item.arguments.first + j])
+            let bytes = if sizes.len == 0: 0'i32 else: sizes[value]
+            if first or bytes < result[item.target][j]:
+              result[item.target][j] = bytes
+        elif item.op == ir.IndirectCallOp:
+          # Raw IR can call a table index, even for a private signature.
+          return newSeq[seq[int32]](module.functions.len)
+
+proc fitsSlot(bounds: seq[int32], parameter: int32, delta: int64): bool {.inline.} =
+  ## Slot addresses lie in a checked frame. Adding an in-slot offset
+  ## cannot wrap, so the memory instruction can carry it directly.
+  parameter > 0 and parameter <= bounds.len and delta > 0 and delta < bounds[parameter - 1]
+
 proc addressOffsets(fn: ir.IrFunction, module: ir.IrModule, uses: seq[int32],
-    inputs: var seq[int32],
-    literals: seq[int64], direct: seq[FrameAddress], parameters: seq[int32]): seq[int64] =
+    inputs: var seq[int32], literals: seq[int64], direct: seq[FrameAddress],
+    parameters: var seq[int32], bounds: seq[int32]): seq[int64] =
   ## Combine the constant terms in a single-use address chain. For example,
   ## globals + arrayOffset + index * stride + fieldOffset needs just one
   ## constant addition. Keep every load and dynamic index in its original
@@ -457,6 +488,15 @@ proc addressOffsets(fn: ir.IrFunction, module: ir.IrModule, uses: seq[int32],
             (field.op == ir.FieldAddressOp or (field.op == ir.OffsetAddressOp and
               inputs[int32(fn.operands[field.arguments.first + 1])] != 0)) and
             parameters[int32(fn.operands[field.arguments.first])] != 0:
+          let
+            parameter = parameters[int32(fn.operands[field.arguments.first])]
+            delta = result[previous] +% offset
+          if bounds.fitsSlot(parameter, delta):
+            # Its sole access now reads the parameter and carries the
+            # displacement. The field itself needs no instruction.
+            parameters[base] = parameter
+            result[i] = delta
+            continue
           inputs[base] = previous + 1
           if item.op == ir.LoadOp:
             if loads == 0:
@@ -1055,6 +1095,7 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
     let data = wasmSignature(declared)
     result.indirectTypes.add(data)
     indirectTypes.add(types.internType(data))
+  let frameSizes = module.frameArguments()
   for index, original in module.functions:
     # Inlining can leave a helper after its continuation. Its return edge
     # then looks like a loop with a second entrance. Try a loop-contiguous
@@ -1077,8 +1118,11 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
     let ranges = rangeBranches(function, plan, uses, literals, branches.conditions)
     let predicates = predicateChains(function, plan, uses, inputs, ranges, branches.conditions)
     let direct = directSlots(function, module, uses)
-    let parameters = addressParameters(function, module, literals)
-    let offsets = addressOffsets(function, module, uses, inputs, literals, direct, parameters)
+    var parameters = addressParameters(function, module, literals)
+    # The entry wrapper supplies its own arguments outside the IR.
+    let bounds = if index == entryFunction or index in entries: @[] else: frameSizes[index]
+    let offsets = addressOffsets(function, module, uses, inputs, literals, direct,
+      parameters, bounds)
     let (stacked, storeBases, teeStores) = stackValues(function, contexts, uses, direct,
       parameters, inputs, literals, contextOffsets)
     let teeInputs = teeBranchInputs(function, branches, stacked, uses)
@@ -1468,7 +1512,9 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
         else:
           if needsBase:
             code.read(operand(0))
-          if contextOffsets and contexts[base] and item.offset in 1'i64 .. int32.high.int64:
+          if bounds.fitsSlot(parameters[base], offsets[at]):
+            offset = int(offsets[at])
+          elif contextOffsets and contexts[base] and item.offset in 1'i64 .. int32.high.int64:
             offset = int(item.offset)
           else:
             code.addOffset(offsets[at])
