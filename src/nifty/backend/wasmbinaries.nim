@@ -89,11 +89,20 @@ proc signature*(parameters: openArray[int], returns = Empty): string
 
 proc body*(code: string, locals: openArray[int]): string {.raises: [].} =
   ## Prefixes typed local declarations and terminates a function body.
+  # A declaration specifies a run length and a type. Merge only adjacent
+  # locals so the indices already used by the instructions stay valid.
+  var groups = 0
+  for i, kind in locals:
+    if i == 0 or locals[i - 1] != kind:
+      inc groups
   var payload = ""
-  payload.unsigned(locals.len)
-  for local in locals:
-    payload.unsigned(1)
-    payload.op(local)
+  payload.unsigned(groups)
+  var first = 0
+  for i, kind in locals:
+    if i == locals.high or locals[i + 1] != kind:
+      payload.unsigned(i - first + 1)
+      payload.op(kind)
+      first = i + 1
   payload.add(code)
   payload.op(0x0b)
   result.name(payload)

@@ -500,6 +500,25 @@ proc parameters(fn: var IrFunction, count: int): seq[ValueId] =
     fn.values.add(IrValue(valueType: Int64Type))
 
 block:
+  # Preserve local indices around a change of type and across LEB128
+  # boundaries in both the run length and the number of declarations.
+  doAssert body("", []) == "\x02\x00\x0b"
+  var locals: seq[int]
+  for i in 0 ..< 128: locals.add(I64)
+  locals.add([F32, F32, I64])
+  doAssert body("\x01", locals) ==
+    "\x0a\x03\x80\x01\x7e\x02\x7d\x01\x7e\x01\x0b"
+  locals.setLen(0)
+  for i in 0 ..< 128: locals.add(if i mod 2 == 0: I64 else: F64)
+  var reader = WasmReader(bytes: body("", locals))
+  doAssert reader.unsigned() == 259
+  doAssert reader.unsigned() == 128
+  for kind in locals:
+    doAssert reader.unsigned() == 1
+    doAssert reader.byte() == kind
+  doAssert reader.byte() == 0x0b
+
+block:
   proc localCount(module: IrModule): int =
     ## Count declared locals independently of how the encoder groups them.
     var reader = WasmReader(bytes: emitWasmIr(module, runtime, 1, @[]).bodies[^1])

@@ -754,3 +754,86 @@ the new WASM64 minimum.
 | Byte histogram | 234.0 | 468.3 | 487.7 | 468.3 | 467.7 | 473.3 | +102.3% | +1.2% |
 | Raytracing | 858.1 | 1,625.2 | 2,708.7 | 1,414.4 | 1,247.5 | 1,304.4 | +52.0% | +4.6% |
 | Indexed chain | 173.7 | 173.8 | 173.0 | 172.5 | 213.7 | 213.9 | +23.2% | +0.1% |
+
+## Smaller guarded calls and WASM local declarations
+
+Guarded script helpers used to write the current call depth and memory
+on entry, then read and restore both on return. A leaf that cannot
+observe the private runtime context has no use for those intermediate
+values. The [guard builder](../src/nifty/scriptnativeir.nim) still checks
+both limits, rejects calls at the same boundaries and updates peak memory.
+It keeps the full counter updates for direct, indirect and host calls,
+invokes and explicit uses of the context. This change applies to guarded
+scripts in both the web player and native scripting.
+
+The [WASM encoder](../src/nifty/backend/wasmbinaries.nim) now describes
+each consecutive run of locals of the same type with a single count and
+type. It preserves the original local indices. Rebuilding both embedded
+runtimes changed only their source stamps.
+
+The [guard tests](../tests/test_scriptnativeir.nim) check explicit context
+reads and the depth and memory seen inside callbacks. The
+[encoder tests](../tests/test_irwasm.nim) cover empty, mixed and repeated
+types, including multi-byte counts for both runs and groups. A separate
+Wasmtime check exercised 576 combinations of guarded calls with and
+without optimization, including exact limits and pre-existing peaks.
+
+### Game workloads
+
+We compared `eb2bf7d` with both changes enabled using the same headless
+web player on Windows, a Ryzen 9 5900X and Node.js 24.22.3. Four local
+game scenarios each ran in four pairs of fresh processes with alternating
+order. Each process discarded 120 warmup ticks, then measured the next
+300 VM steps at fixed 16 ms input intervals. The timings include host
+calls and exclude startup, compilation and GPU rendering. The web player
+could not launch a guest bot in one scenario, so both versions ran that
+match without the bot.
+
+The modules shrank from 9,830,166 to 8,965,124 bytes (8.8%). Compared
+with the counter optimization alone, local declaration groups fell from
+210,940 to 13,974. Decoding all 8,561 game functions confirmed that the
+expanded local types and instruction bytes stayed identical.
+
+The smaller guard sequences also changed which calls fit the inlining
+budget. Across the four game modules we counted 14,889 fewer scalar loads,
+28,083 fewer scalar stores and 1,649 fewer direct calls in the binaries.
+These are static counts.
+
+The combined change lowered time in 14 of 16 pairs. Minimum µs per tick
+fell by 0.46%, 3.88%, 4.91% and 6.03%. The smallest change is within
+the variation between runs. The geometric mean of the four minimum
+ratios fell by 3.84%. All eight runs of each workload agreed on command
+counts, HUD numbers and reported memory per tick, as well as sampled
+scalar state and canvas text every ten ticks.
+
+### Standard workloads
+
+The eight standalone benchmark modules do not use the script guards.
+Total binary size fell from 2,916,753 to 2,895,603 bytes. We decoded
+all 2,747 function bodies, including the embedded runtimes, and checked
+that the local types and order, instruction bytes, and other sections
+were unchanged. The time differences here include run variation.
+
+We compared `eb2bf7d` with both changes on the same machine using the
+[default batch counts](TIMING.md) and the
+[measurement procedure](#measurement-details). Times are minimum µs
+per operation. The last two columns compare the new WASM64 time with
+assembly and the previous WASM64 time, respectively.
+
+| Workload | Assembly | Hand C | Nifty → C | Nifty → AMD64 | WASM64 before | WASM64 now | vs ASM | vs before |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| JSON tree | 330.8 | 417.7 | 502.1 | 840.4 | 1,629.0 | 1,618.9 | +389.4% | -0.6% |
+| Path filling | 10.2 | 110.2 | 36.5 | 52.7 | 48.6 | 49.0 | +381.1% | +0.8% |
+| Snappy random | 18.0 | 18.4 | 50.3 | 65.4 | 59.1 | 58.7 | +225.4% | -0.7% |
+| Snappy repetitive | 35.7 | 46.5 | 63.2 | 90.0 | 117.9 | 111.7 | +212.5% | -5.3% |
+| JSON document | 132.4 | 166.4 | 172.9 | 240.0 | 333.3 | 357.0 | +169.7% | +7.1% |
+| Snappy mixed | 199.5 | 235.8 | 437.3 | 518.0 | 510.5 | 509.3 | +155.3% | -0.3% |
+| Dot product | 64.0 | 392.3 | 443.1 | 446.6 | 152.0 | 152.1 | +137.7% | +0.1% |
+| Byte histogram | 226.3 | 454.2 | 472.4 | 455.7 | 461.8 | 463.6 | +104.9% | +0.4% |
+| Raytracing | 848.0 | 1,592.2 | 2,634.1 | 1,386.0 | 1,253.9 | 1,247.2 | +47.1% | -0.5% |
+| Indexed chain | 168.1 | 168.4 | 168.2 | 167.6 | 209.0 | 211.6 | +25.8% | +1.2% |
+
+The minimum for JSON document rose 7.1% while its median rose 0.9%.
+Repetitive Snappy's minimum fell 5.3% while its median rose 3.3%.
+These measurements show no consistent execution speedup for the
+standalone workloads.

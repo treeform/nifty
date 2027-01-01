@@ -3,7 +3,11 @@ import std/tables
 import nifty/scriptnativeir
 import nifty/backend/[engine, memories, irchecks]
 
+var callbackDepth, callbackMemory: int64
+
 proc callbackFailure(context: ptr ScriptNativeContext) {.cdecl, raises: [].} =
+  callbackDepth = context.depth
+  callbackMemory = context.memory[]
   if context.user != nil:
     context.failure = 2
 
@@ -25,6 +29,25 @@ function.blocks = @[IrBlock(parameters: Span(count: 4),
 let input = IrModule(pointerBytes: 8, functions: @[function])
 verifyIr(input)
 let original = input.dumpModule()
+block:
+  # Even without a call, an explicit read of the private context must see
+  # the active frame. The ordinary leaf needs no depth stores at all.
+  var observer = function
+  observer.operands.add(ValueId(0))
+  observer.instructions[0] = IrInstruction(op: LoadOp, alignment: 8,
+    offset: offsetOf(ScriptNativeContext, depth), location: NoLocation,
+    arguments: Span(first: 2, count: 1), results: Span(first: 4, count: 1))
+  let guarded = guardScriptModule(IrModule(pointerBytes: 8,
+    functions: @[function, observer]),
+    ScriptGuards(guarded: true, frameCharges: @[64'i64, 64]))
+  verifyIr(guarded)
+  for index, fn in guarded.functions:
+    var writesDepth = false
+    for item in fn.instructions:
+      if item.op == StoreOp and item.offset == offsetOf(ScriptNativeContext, depth):
+        writesDepth = true
+    doAssert writesDepth == (index == 1)
+
 var cache: Table[uint64, IrFunction]
 var codeCaches: array[NativeTarget, NativeCodeCache]
 for guarded in [false, true, false, true]:
@@ -205,7 +228,12 @@ block:
                   memory: addr memory, peakMemory: addr peak, maxMemory: 1024,
                   user: (if fail: addr output else: nil))
                 context.prefix.hosts = bindings.addr
+                callbackDepth = -1
+                callbackMemory = -1
                 entry(addr context, nil, addr output, nil)
+                if withCallback:
+                  doAssert callbackDepth == (if guarded: 3 else: 0)
+                  doAssert callbackMemory == (if guarded: 465 else: 17)
                 let stopped = fail and withCallback
                 doAssert output == (if stopped: 5'i64 else: 44'i64)
                 doAssert context.failure == (if stopped: 2'i64 else: 0'i64)

@@ -159,7 +159,21 @@ proc account(builder: var Builder, field: int): tuple[address, value: ValueId] =
   result.address = builder.load(builder.context, field, AddressType, volatile = false)
   result.value = builder.load(result.address)
 
-proc enter(builder: var Builder, charge: int64, refused: BlockId) =
+proc needsActiveFrame(fn: IrFunction, context: ValueId): bool =
+  ## Only a nested call or a use of the private script context can observe
+  ## the current depth and memory between a successful entry and its return.
+  for item in fn.instructions:
+    if item.op in {CallOp, IndirectCallOp, HostCallOp}:
+      return true
+  for blk in fn.blocks:
+    if blk.terminator.kind in {InvokeTerminator, InvokeHostTerminator}:
+      return true
+  for operand in fn.operands:
+    if int32(operand) == int32(context):
+      return true
+
+proc enter(builder: var Builder, charge: int64, refused: BlockId,
+    trackFrame: bool) =
   ## Charges one activation exactly as the interpreter pushes a frame.
   let tooDeep = builder.newBlock()
   let tooLarge = builder.newBlock()
@@ -174,12 +188,14 @@ proc enter(builder: var Builder, charge: int64, refused: BlockId) =
     [maxMemory, memory.value], Int64Type)
   let bytes = builder.constant(charge)
   builder.guard(builder.compare(available, bytes, GreaterEqualComparison), tooLarge)
-  let one = builder.constant(1)
-  builder.store(builder.context,
-    builder.define(IrInstruction(op: AddOp), [depth, one], Int64Type),
-    offsetOf(ScriptNativeContext, depth))
+  # A leaf still checks both limits and contributes to peak memory.
+  if trackFrame:
+    let one = builder.constant(1)
+    builder.store(builder.context,
+      builder.define(IrInstruction(op: AddOp), [depth, one], Int64Type),
+      offsetOf(ScriptNativeContext, depth))
   let used = builder.define(IrInstruction(op: AddOp), [memory.value, bytes], Int64Type)
-  builder.store(memory.address, used)
+  if trackFrame: builder.store(memory.address, used)
   let peak = builder.account(offsetOf(ScriptNativeContext, peakMemory))
   let raisePeak = builder.newBlock()
   let entered = builder.newBlock()
@@ -263,7 +279,8 @@ proc guardFunction(source: IrFunction, guards: ScriptGuards,
   builder.zero = builder.constant(0)
   builder.stopped = builder.newBlock()
   let refused = builder.newBlock()
-  if guards.guarded: builder.enter(frameCharge, refused)
+  let trackFrame = guards.guarded and source.needsActiveFrame(builder.context)
+  if guards.guarded: builder.enter(frameCharge, refused, trackFrame)
   let body = builder.current
   for i, blk in source.blocks:
     builder.current = if i == 0: body else: int32(i)
@@ -274,11 +291,11 @@ proc guardFunction(source: IrFunction, guards: ScriptGuards,
         let failure = builder.load(builder.context, offsetOf(ScriptNativeContext, failure))
         let succeeded = builder.compare(failure, builder.zero, EqualComparison)
         builder.guard(succeeded, builder.stopped)
-    if guards.guarded and blk.terminator.kind == ReturnTerminator:
+    if trackFrame and blk.terminator.kind == ReturnTerminator:
       builder.leave(frameCharge)
     builder.fn.blocks[builder.current].terminator = blk.terminator
   builder.current = int32(builder.stopped)
-  if guards.guarded: builder.leave(frameCharge)
+  if trackFrame: builder.leave(frameCharge)
   builder.terminate(JumpTerminator, [], [refused])
   builder.current = int32(refused)
   var returns: seq[ValueId]
