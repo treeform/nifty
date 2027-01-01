@@ -18,12 +18,18 @@ doAssert choice.kind == IfStmt and choice.elifs.len == 1
 doAssert choice.elifs[0].cond.kind == IdentExpr
 doAssert choice.elifs[0].body[0].value.ival == 12
 doAssert choice.elseBody[0].value.ival == -3
-let expanded = main.body[4]
+# Echo blocks expansion by design. Exercise the same expressions in a pure
+# loop as well, so the unrolled constants and branch selection stay covered.
+doAssert main.body[4].kind == ForStmt
+let pure = checkedModule(Source.replace("echo ", "discard "), "ast_optimizations.nifty")
+let expanded = unrollNative(pure).routines[^1].body[4]
 doAssert expanded.kind == BlockStmt and expanded.body.len == 3
 for index, expected in [12'i64, 99, 14]:
   let selected = expanded.body[index].body[0]
   doAssert selected.kind == BlockStmt
-  doAssert selected.body[0].args[0].ival == expected
+  doAssert selected.body[0].kind == DiscardStmt
+  doAssert selected.body[0].value.kind == IntExpr
+  doAssert selected.body[0].value.ival == expected
 # The false RHS does not make the effectful LHS disappear.
 let effect = main.body[6].elifs[0].cond
 doAssert effect.kind == BinExpr and effect.kids[0].kind == CallExpr
@@ -48,10 +54,13 @@ block:
   doAssert generate(original, "ast_locals.nifty") == before
   let body = folded.routines[^1].body
   doAssert body[1].init.kind == IntExpr and body[1].init.ival == 3
-  doAssert body[2].kind == BlockStmt and body[2].body.len == 3
-  for index, iteration in body[2].body:
-    doAssert iteration.body[1].args[0].kind == IntExpr
-    doAssert iteration.body[1].args[0].ival == int64(index * 2)
+  doAssert body[2].kind == ForStmt
+  let pure = checkedModule(text.replace("echo doubled", "discard doubled"), "ast_locals.nifty")
+  let expanded = unrollNative(pure).routines[^1].body[2]
+  doAssert expanded.kind == BlockStmt and expanded.body.len == 3
+  for index, iteration in expanded.body:
+    doAssert iteration.body[1].value.kind == IntExpr
+    doAssert iteration.body[1].value.ival == int64(index * 2)
   doAssert body[4].kind == BlockStmt
   doAssert body[4].body[0].args[0].ival == 3
   doAssert body[5].body[1].args[0].ival == 5

@@ -371,7 +371,12 @@ thread main() =
       let stats = hot.checkForChanges()
       check stats.recompiledDefs == 1
       when NativeSupported:
-        if backend == AutoScript: check stats.nativeCacheMisses == 1
+        if backend == AutoScript:
+          # An inlined setter also invalidates the caller's machine code.
+          when defined(niftyNoScriptInlining) or defined(niftyNoScriptLocalOptimization):
+            check stats.nativeCacheMisses == 1
+          else:
+            check stats.nativeCacheMisses == 2
       check hot.syncRuntime(rt)
       discard rt.run()
       check rt.getGlobal("resultValue").asInt() == 7
