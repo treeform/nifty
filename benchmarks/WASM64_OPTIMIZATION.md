@@ -623,3 +623,71 @@ are excluded from the table.
   (all three distributions) fell from 163.1 to 158.3 ms, improving in 24
   pairs. Path filling fell from 108.6 to 106.2 ms, improving in 23 pairs.
   These process times include work outside the benchmark timers.
+
+## Fold WASM64 constants and address offsets
+
+The [WASM64 emitter](../src/nifty/backend/irwasms.nim) now sign-extends
+or masks narrow integer literals at compile time. Values from −8,192
+through 8,191 can go straight on the operand stack in at most two signed
+LEB128 bytes. Larger constants keep the usual storage policy. The emitter
+also skips zero address additions and combines fixed field or immediate
+offsets with signed displacements using wrapping 64-bit arithmetic.
+Floating-point operations are unchanged.
+
+Across eight benchmark modules, the generated functions contained 8,114
+fewer `i64.add` instructions and 22,662 fewer local reads and writes.
+Instruction bytes fell from 755,571 to 701,874 (7.1%). The full binaries,
+including their runtimes, shrank from 2,971,394 to 2,916,753 bytes (1.8%).
+These are counts of emitted instructions and bytes, independent of how
+frequently each function runs.
+
+The [selector tests](../tests/test_irwasm.nim) check signed and unsigned
+narrow values, the immediate cutoff, boolean low bits, cancelling offsets
+and both directions of signed overflow. All eight sources produced
+byte-identical optimized IR for WASM64, AMD64 and ARM64, and identical C,
+when compared with the previous compiler.
+
+We also tried SIMD comparisons for loops that check four consecutive
+64-bit words and exit on the first mismatch. One inline version was
+slower on mixed Snappy in 23 of 25 pairs. A separate helper did not
+consistently improve the repetitive case. Neither experiment is included.
+
+We compared `187b3ab` with this change on Windows, a Ryzen 9 5900X and
+Node.js 24.22.3 using the [default batch counts](TIMING.md) and
+[measurement procedure](#measurement-details). Times are minima in µs
+per operation, sorted by WASM64 slowdown against assembly.
+
+| Workload | Assembly | Hand C | Nifty → C | Nifty → AMD64 | WASM64 before | WASM64 now | vs ASM | vs before |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Path filling | 10.3 | 111.2 | 36.8 | 53.4 | 50.5 | 49.1 | +376.4% | -2.7% |
+| JSON tree | 341.2 | 424.2 | 510.9 | 852.5 | 1,677.4 | 1,611.1 | +372.2% | -3.9% |
+| Snappy repetitive | 35.9 | 46.6 | 64.3 | 90.5 | 135.4 | 140.0 | +289.8% | +3.5% |
+| Snappy random | 19.1 | 19.1 | 50.6 | 66.0 | 59.4 | 60.9 | +218.3% | +2.6% |
+| JSON document | 134.6 | 170.5 | 179.5 | 246.0 | 350.8 | 374.0 | +177.8% | +6.6% |
+| Snappy mixed | 203.8 | 237.2 | 454.0 | 524.3 | 512.6 | 515.4 | +152.9% | +0.5% |
+| Dot product | 79.9 | 402.0 | 451.5 | 457.5 | 162.3 | 164.3 | +105.6% | +1.2% |
+| Byte histogram | 230.9 | 465.0 | 483.3 | 464.2 | 460.1 | 465.7 | +101.7% | +1.2% |
+| Raytracing | 860.0 | 1,616.4 | 2,650.2 | 1,395.8 | 1,268.8 | 1,278.2 | +48.6% | +0.7% |
+| Indexed chain | 171.2 | 171.4 | 170.7 | 170.6 | 212.2 | 212.9 | +24.4% | +0.4% |
+
+Path filling and JSON tree had lower minima. The other eight minima
+increased. The geometric mean of the ten after/before ratios was 0.97%
+higher for minima and 1.06% higher for medians. This change reduces
+generated code size but does not show an overall execution speedup.
+
+We ran three separate diagnostics, excluded from the table.
+
+- With the starting order reversed and 40 pairs per workload, the
+  geometric mean rose 0.81% for minima and 0.16% for medians. The JSON
+  document minimum increased 0.6% on this repeat. Repetitive Snappy's
+  minimum rose 7.5%, though its median fell 1.8%.
+- With `node --no-liftoff` (16 pairs per workload), the minimum time
+  for repetitive Snappy rose 0.4%. The change in compiler settings
+  affects when V8 compiles functions inside the timed interval.
+- To measure eager compilation alone, we loaded the eight binaries
+  into memory before timing `new WebAssembly.Module` for each one
+  with `node --no-wasm-lazy-compilation --liftoff-only`. We rotated
+  module order and alternated builds in fresh processes. After one
+  discarded warmup per build, median time per set fell from 56.76 to
+  55.03 ms (3.0%), improving in 26 of 40 pairs. This configuration
+  compiles every function up front, unlike the default Node runs.

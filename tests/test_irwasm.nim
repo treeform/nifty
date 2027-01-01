@@ -288,6 +288,49 @@ let
 signedByte.storeResult(widenedSigned)
 discard signedByte.execute(-1)
 
+# Use each narrow value twice so the code distinguishes rematerialization
+# from storing a shared constant in a local. Include noncanonical high bits.
+for (kind, bits, expected) in [
+    (BoolType, 2'u64, 0'i64), (BoolType, uint64.high, 1'i64),
+    (CharType, 511'u64, 255'i64), (UInt8Type, 257'u64, 1'i64),
+    (Int8Type, 128'u64, -128'i64), (Int16Type, 0xe000'u64, -8192'i64),
+    (UInt16Type, 0x11fff'u64, 8191'i64), (Int32Type, 0xffffdfff'u64, -8193'i64),
+    (UInt32Type, 8192'u64, 8192'i64), (UInt32Type, uint64.high, 4294967295'i64)]:
+  var module = moduleForTest()
+  var fn = module.functions[1]
+  let
+    value = fn.constant(kind, bits)
+    conversion = if expected < 0: SignExtendConversion else: ZeroExtendConversion
+    a = fn.emit(ConvertOp, [Int64Type], [value], conversion = conversion)[0]
+    b = fn.emit(ConvertOp, [Int64Type], [value], conversion = conversion)[0]
+    total = fn.emit(AddOp, [Int64Type], [a, b])[0]
+  module.functions[1] = fn
+  module.storeResult(total)
+  let code = emitWasmIr(module, runtime, 1, @[]).bodies[^1]
+  var encoded = ""
+  encoded.constant(expected)
+  doAssert code.count(encoded) == (if expected in -8192'i64 .. 8191'i64: 2 else: 1)
+  discard module.execute(expected * 2)
+
+# Combine static displacements with wrapping i64 arithmetic, even if
+# the folded address would not be a valid memory access.
+for (index, displacement, expected) in [
+    (7'i64, -7'i64, 0'i64), (-5'i64, 12'i64, 7'i64),
+    (1'i64, int64.high, int64.low), (-1'i64, int64.low, int64.high)]:
+  var module = moduleForTest()
+  var fn = module.functions[1]
+  let
+    base = fn.constant(AddressType, 0)
+    delta = fn.constant(Int64Type, cast[uint64](index))
+    address = fn.emit(OffsetAddressOp, [AddressType], [base, delta])[0]
+  fn.instructions[^1].offset = displacement
+  let value = fn.emit(ConvertOp, [Int64Type], [address])[0]
+  module.functions[1] = fn
+  module.storeResult(value)
+  let code = emitWasmIr(module, runtime, 1, @[]).bodies[^1]
+  doAssert code.count("\x7c") == int(expected != 0)
+  discard module.execute(expected)
+
 # A single memory access must preserve the declared signedness. A bool
 # stored as a noncanonical byte still needs its low bit extracted.
 for (kind, expected) in [(Int8Type, -2'i64), (Int16Type, -2'i64),

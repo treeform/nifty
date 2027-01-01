@@ -249,7 +249,7 @@ proc normalize(code: var string, kind: ir.IrType) {.raises: [].} =
 const NoLiteral = int64.low
 
 proc integerLiterals(fn: ir.IrFunction): seq[int64] {.raises: [].} =
-  ## Record full-width integer constants from live instruction spans.
+  ## Record integer constants with the same extension as a WASM load.
   ## Reserve int64.low for unknown values, which use the normal local path.
   result = newSeq[int64](fn.values.len)
   for value in result.mitems:
@@ -257,9 +257,18 @@ proc integerLiterals(fn: ir.IrFunction): seq[int64] {.raises: [].} =
   for data in fn.blocks:
     for i in data.instructions.indices:
       let item = fn.instructions[i]
-      if item.op == ir.ConstantOp and not item.volatile and
-          fn.values[item.results.first].valueType in {ir.Int64Type, ir.UInt64Type}:
-        result[item.results.first] = cast[int64](item.bits)
+      if item.op == ir.ConstantOp and not item.volatile:
+        let bits = cast[int64](item.bits)
+        result[item.results.first] = case fn.values[item.results.first].valueType
+          of ir.BoolType: bits and 1
+          of ir.CharType, ir.UInt8Type: bits and 255
+          of ir.UInt16Type: bits and 65535
+          of ir.UInt32Type: bits and 0xffffffff'i64
+          of ir.Int8Type: bits shl 56 shr 56
+          of ir.Int16Type: bits shl 48 shr 48
+          of ir.Int32Type: bits shl 32 shr 32
+          of ir.Int64Type, ir.UInt64Type: bits
+          else: NoLiteral
 
 proc immediate(value: int64): bool =
   ## At most two signed LEB128 bytes, comparable to a local index.
@@ -709,15 +718,24 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
       proc operandKind(i: int): ir.IrType =
         ## Reads the source type before choosing a typed WASM instruction.
         function.values[int32(operand(i))].valueType
+      proc addOffset(code: var string, offset: int64) =
+        ## Pointer addition wraps at 64 bits, unlike a WASM memory immediate.
+        if offset != 0:
+          code.constant(offset)
+          code.op(0x7c)
       proc address(code: var string) =
         ## Places a full-width memory address with a signed displacement.
         code.read(operand(0))
-        if item.offset != 0:
-          code.constant(item.offset)
-          code.op(0x7c)
+        code.addOffset(item.offset)
       case item.op
       of ir.ConstantOp, ir.FrameSizeOp:
-        if immediate(literals[item.results.first]):
+        let literal = literals[item.results.first]
+        if immediate(literal):
+          return
+        if literal != NoLiteral:
+          # Large constants still get locals, already extended at compile time.
+          code.constant(literal)
+          code.writeResult(item.results.first)
           return
         let bits = if item.op == ir.FrameSizeOp: uint64(frameBytes)
           else: item.bits
@@ -734,23 +752,21 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
           code.normalize(kind)
       of ir.SlotAddressOp:
         code.indexed(0x20, frame)
-        code.constant(slots[item.target])
-        code.op(0x7c)
+        code.addOffset(slots[item.target])
       of ir.GlobalAddressOp:
         code.indexed(0x20, 1)
         code.memory(0x29, offsetOf(RuntimeContext, globals))
-        code.constant(module.globals[item.target].offset)
-        code.op(0x7c)
+        code.addOffset(module.globals[item.target].offset)
       of ir.OffsetAddressOp, ir.FieldAddressOp:
         code.read(operand(0))
         if item.op == ir.FieldAddressOp:
-          code.constant(module.fields[item.target].offset)
+          code.addOffset(module.fields[item.target].offset +% item.offset)
+        elif immediate(literals[int32(operand(1))]):
+          code.addOffset(literals[int32(operand(1))] +% item.offset)
         else:
           code.read(operand(1))
-        code.op(0x7c)
-        if item.offset != 0:
-          code.constant(item.offset)
           code.op(0x7c)
+          code.addOffset(item.offset)
       of ir.MoveBytesOp, ir.ClearBytesOp:
         if item.byteCount == 0:
           return
