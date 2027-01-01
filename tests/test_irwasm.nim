@@ -147,6 +147,36 @@ let changed = edited.functions[1].constant(Int64Type, 5678)
 edited.storeResult(changed)
 doAssert arena.execute(1234) != edited.execute(5678)
 
+block:
+  # A tree of single-use values needs no intermediate local.set/local.get.
+  var arithmetic = moduleForTest()
+  var fn = arithmetic.functions[1]
+  let
+    a = fn.constant(Int64Type, 7)
+    b = fn.constant(Int64Type, 3)
+    diff = fn.emit(SubtractOp, [Int64Type], [a, b])[0]
+    factor = fn.constant(Int64Type, 2)
+    product = fn.emit(MultiplyOp, [Int64Type], [diff, factor])[0]
+  arithmetic.functions[1] = fn
+  arithmetic.storeResult(product)
+  let code = emitWasmIr(arithmetic, runtime, 1, @[]).bodies[^1]
+  doAssert "\x42\x07\x42\x03\x7d\x42\x02\x7e" in code
+  discard arithmetic.execute(8)
+
+block:
+  # Preserve operand order when only the right side is on top. The reused
+  # value must still be available after the subtraction.
+  var order = moduleForTest()
+  var fn = order.functions[1]
+  let
+    base = fn.constant(Int64Type, 9)
+    sub = fn.constant(Int64Type, 4)
+    diff = fn.emit(SubtractOp, [Int64Type], [base, sub])[0]
+    product = fn.emit(MultiplyOp, [Int64Type], [base, diff])[0]
+  order.functions[1] = fn
+  order.storeResult(product)
+  discard order.execute(45)
+
 var division = moduleForTest()
 let
   minimum = division.functions[1].constant(Int64Type, cast[uint64](int64.low))
@@ -366,6 +396,75 @@ for enterBody in [false, true]:
   doAssert ("\x45\x0d" in code) == not enterBody # i32.eqz, br_if
   doAssert ("\x41\x02\x49" in code) == enterBody
   discard module.execute(17)
+
+proc guardedModule(start, limit, step: int64, isVolatile: bool): IrModule =
+  ## Increment one memory counter only on even iterations. Each update must
+  ## see the previous one, including transitions between groups and the tail.
+  result = moduleForTest()
+  var fn = result.functions[1]
+  fn.slots.add(IrSlot(byteCount: 8, alignment: 8))
+  let
+    addrCount = fn.emit(SlotAddressOp, [AddressType], [])[0]
+    zero = fn.constant(Int64Type, 0)
+    one = fn.constant(Int64Type, 1)
+    first = fn.constant(Int64Type, cast[uint64](start))
+    stop = fn.constant(Int64Type, uint64(limit))
+    stride = fn.constant(Int64Type, uint64(step))
+  discard fn.emit(StoreOp, [], [addrCount, zero])
+  fn.blocks[^1].terminator = IrTerminator(kind: JumpTerminator,
+    edges: Span(first: 0, count: 1))
+  fn.edge(1, [first])
+  let
+    index = fn.parameters(1)[0]
+    more = fn.emit(CompareOp, [BoolType], [index, stop])[0]
+  fn.instructions[^1].comparison = LessComparison
+  fn.blocks[^1].terminator = IrTerminator(kind: BranchTerminator,
+    arguments: fn.arguments([more]), edges: Span(first: 1, count: 2))
+  fn.edge(2, [])
+  fn.edge(5, [])
+  discard fn.parameters(0)
+  let
+    lowBit = fn.emit(AndOp, [Int64Type], [index, one])[0]
+    even = fn.emit(CompareOp, [BoolType], [lowBit, zero])[0]
+  fn.blocks[^1].terminator = IrTerminator(kind: BranchTerminator,
+    arguments: fn.arguments([even]), edges: Span(first: 3, count: 2))
+  fn.edge(3, [])
+  fn.edge(4, [])
+  discard fn.parameters(0)
+  let count = fn.emit(LoadOp, [Int64Type], [addrCount])[0]
+  fn.instructions[^1].volatile = isVolatile
+  let plusOne = fn.emit(AddOp, [Int64Type], [count, one])[0]
+  discard fn.emit(StoreOp, [], [addrCount, plusOne])
+  fn.blocks[^1].terminator = IrTerminator(kind: JumpTerminator,
+    edges: Span(first: 5, count: 1))
+  fn.edge(4, [])
+  discard fn.parameters(0)
+  let next = fn.emit(AddOp, [Int64Type], [index, stride])[0]
+  fn.blocks[^1].terminator = IrTerminator(kind: JumpTerminator,
+    edges: Span(first: 6, count: 1))
+  fn.edge(1, [next])
+  discard fn.parameters(0)
+  let finalCount = fn.emit(LoadOp, [Int64Type], [addrCount])[0]
+  result.functions[1] = fn
+  result.storeResult(finalCount)
+
+for (start, limit, step, isVolatile) in [
+    (0'i64, 64'i64, 1'i64, false), (-3'i64, 70'i64, 1'i64, false),
+    (62'i64, 65'i64, 1'i64, false), (72'i64, 71'i64, 1'i64, false),
+    (int64.high - 10, int64.high, 1'i64, false),
+    (0'i64, 63'i64, 1'i64, false), (0'i64, 70'i64, 2'i64, false),
+    (0'i64, 70'i64, 1'i64, true)]:
+  let
+    module = guardedModule(start, limit, step, isVolatile)
+    code = emitWasmIr(module, runtime, 1, @[]).bodies[^1]
+  doAssert ("\x57\x04\x40" in code) == (limit >= 64 and step == 1 and not isVolatile)
+  var i = start
+  var expected = 0'i64
+  while i < limit:
+    if (i and 1) == 0:
+      inc expected
+    i += step
+  discard module.execute(expected)
 
 proc dotModule(count: int, separate, isVolatile: bool): tuple[
     module: IrModule, expected: int64] =

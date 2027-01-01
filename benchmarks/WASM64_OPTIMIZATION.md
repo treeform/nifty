@@ -1,7 +1,8 @@
 # WASM64 control flow and narrow loads
 
-The [SIMD follow-up](#follow-up-on-signed-16-bit-reductions) covers the
-subsequent dot product optimization.
+See the [SIMD dot product](#follow-up-on-signed-16-bit-reductions) and
+[operand stack and guarded updates](#operand-stack-and-guarded-updates)
+sections for subsequent optimizations and timings.
 
 On December 31, 2026, we compared Nifty `b3b40ff` and `eee2965` on a
 Ryzen 9 5900X running Windows AMD64 and Node.js 24.22.3. The compiler
@@ -129,3 +130,66 @@ The dot module grew by 597 bytes. Comparing function bodies showed that
 only the standalone reduction and its inlined copy changed. The histogram
 and chain modules also contain the unused standalone reduction. Their hot
 loops stayed identical. The other benchmark modules were byte-identical.
+
+## Operand stack and guarded updates
+
+The [WASM64 emitter](../src/nifty/backend/irwasms.nim) now keeps a
+single-use intermediate on the operand stack when its consumer can use
+it directly in the same basic block. Each value still gets computed at
+its original position. A commutative integer operation can take its
+right operand from the stack first. Floating-point operand order stays
+unchanged. Uses on branches, return paths and argument transfers count
+when deciding whether a local can be omitted.
+
+Small loops with a signed 64-bit counter, a constant upper bound and a
+conditional update can process eight iterations per loop test. A group
+starts only when all eight indices are in range. Each update checks its
+own condition and observes every earlier write, including repeated hits
+on one histogram bucket. The original loop handles the tail. This pass
+leaves shared memory, volatile accesses and calls alone.
+
+We compared the compiler at `eb0ba3c` with these changes on the same
+Windows AMD64 machine with Node.js 24.22.3, following the
+[measurement procedure](#measurement-details).
+The [default batch counts](TIMING.md) apply to both compilers. Each cell
+is the minimum time in µs per operation. The final columns show the new
+WASM64 time relative to AMD64 assembly and to the previous WASM64 time,
+with negative changes indicating less time.
+
+| Workload | Assembly | Hand C | Nifty → C | Nifty → AMD64 | WASM64 before | WASM64 now | vs ASM | vs before |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Path filling | 10.3 | 111.1 | 36.7 | 54.4 | 230.5 | 179.9 | +1,648.6% | -21.9% |
+| Byte histogram | 228.3 | 456.5 | 477.5 | 458.9 | 3,294.1 | 2,400.4 | +951.3% | -27.1% |
+| JSON tree | 374.8 | 447.8 | 567.7 | 1,008.9 | 3,338.1 | 2,995.5 | +699.2% | -10.3% |
+| Snappy repetitive | 35.6 | 46.9 | 64.4 | 91.2 | 275.8 | 255.5 | +617.1% | -7.4% |
+| JSON document | 141.9 | 176.4 | 204.8 | 258.2 | 586.7 | 515.7 | +263.4% | -12.1% |
+| Snappy random | 19.0 | 18.9 | 50.3 | 67.2 | 59.9 | 59.5 | +213.2% | -0.7% |
+| Snappy mixed | 202.0 | 238.0 | 445.1 | 531.5 | 519.8 | 519.9 | +157.4% | +0.04% |
+| Dot product | 74.7 | 399.0 | 445.4 | 452.2 | 165.4 | 175.2 | +134.5% | +5.9% |
+| Raytracing | 893.5 | 1,682.0 | 2,780.8 | 1,415.8 | 2,337.7 | 2,016.2 | +125.7% | -13.8% |
+| Indexed chain | 170.3 | 169.1 | 169.2 | 169.4 | 231.7 | 248.1 | +45.6% | +7.1% |
+
+All eight modules shrank. Together they went from 3,257,805 to 3,163,781
+bytes, including the embedded runtime. The generated functions had 23.0%
+fewer declared locals and 11.5% fewer local reads and writes.
+
+The histogram improved in 100 of 100 sample pairs and path filling in
+98 of 100. The [AMD64 histogram](amd64/kernels_hand.S) still has an
+advantage from splitting updates across four counter arrays. WASM64
+retains the original array and the check on each update.
+
+We kept the original minima above and repeated the two slower kernels
+separately with the compiler order reversed, again using 100 measured
+samples each. The indexed chain slowdown repeated (235.8 to 250.8 µs,
++6.3%). Its median also rose in both runs. Each load determines the next
+address. The exact cause of the slowdown is still open.
+
+Dot product went from 151.9 to 152.9 µs on the repeat (+0.7%). The new
+build won 49 of 100 pairs in the original run and 50 of 100 in the repeat.
+After renumbering locals, the SIMD loop instructions and constants matched
+in both the standalone function and the inlined copy.
+
+[Selector tests](../tests/test_irwasm.nim) cover operand order, reused
+values, grouped updates, scalar tails and rejection of volatile or
+non-unit-stride loops. Both optimization modes passed the WASM64 corpus
+and the [floating-point matrix](../tests/test_float_matrix.nim).

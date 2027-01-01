@@ -179,6 +179,113 @@ proc normalize(code: var string, kind: ir.IrType) {.raises: [].} =
   else:
     discard
 
+proc stackValues(fn: ir.IrFunction, contexts: seq[bool],
+    uses: seq[int32]): seq[bool] {.raises: [].} =
+  ## Keep single-use intermediate results on the operand stack within a block.
+  ## Match only the initial operands consumed in order by the instruction below.
+  ## In particular, never move a load or arithmetic operation past another one.
+  result = newSeq[bool](fn.values.len)
+  var pending: seq[int32]
+  for data in fn.blocks:
+    pending.setLen(0)
+    for i in data.instructions.indices:
+      let item = fn.instructions[i]
+      if pending.len > 0:
+        let prefix = case item.op
+          of ir.AddOp, ir.SubtractOp, ir.MultiplyOp, ir.RemainderOp,
+              ir.AndOp, ir.OrOp, ir.XorOp, ir.ShiftLeftOp, ir.ArithmeticRightOp,
+              ir.CompareOp, ir.OffsetAddressOp, ir.VectorAddOp, ir.VectorSubtractOp,
+              ir.VectorMultiplyOp, ir.VectorDivideOp: 2
+          of ir.StoreOp: (if item.offset == 0: 2 else: 1)
+          of ir.LoadOp, ir.FieldAddressOp, ir.FloorOp, ir.SqrtOp, ir.NotOp,
+              ir.ExtractOp, ir.ShiftRightOp: 1
+          of ir.ConvertOp:
+            if fn.values[item.results.first].valueType == ir.Float32x2Type: 0 else: 1
+          else: 0 # Other expansions can insert, reorder or reread operands.
+        if prefix > 0:
+          let first = int32(fn.operands[item.arguments.first])
+          if prefix == 2 and pending.len >= 2 and pending[^2] == first and
+              pending[^1] == int32(fn.operands[item.arguments.first + 1]):
+            result[pending.pop()] = true
+            result[pending.pop()] = true
+          elif pending[^1] == first:
+            result[pending.pop()] = true
+          elif item.op in {ir.AddOp, ir.MultiplyOp, ir.AndOp, ir.OrOp,
+              ir.XorOp, ir.OffsetAddressOp} and
+              not floating(fn.values[first].valueType) and
+              pending[^1] == int32(fn.operands[item.arguments.first + 1]):
+            # The existing top can be the right operand for commutative
+            # integer operations. Offset addresses use an i64.add too.
+            result[pending.pop()] = true
+      if item.results.count == 1 and uses[item.results.first] == 1 and
+          not contexts[item.results.first]:
+        # Bound extra stack depth even for very wide generated expressions.
+        if pending.len == 64:
+          pending.setLen(0)
+        pending.add(item.results.first)
+      else:
+        pending.setLen(0)
+
+proc guardedLimits(fn: ir.IrFunction, branches: IrBranchPlan): seq[int64] {.raises: [].} =
+  ## Find small counted loops whose body has a single optional update.
+  ## Match H(i < limit) -> test -> [update] -> increment -> H(i + 1).
+  result = newSeq[int64](fn.blocks.len)
+  var literals: seq[int64]
+  for h in 0 ..< fn.blocks.len - 3:
+    let
+      header = fn.blocks[h]
+      test = fn.blocks[h + 1]
+      update = fn.blocks[h + 2]
+      advance = fn.blocks[h + 3]
+    if header.parameters.count != 1 or header.instructions.count != 1 or
+        branches.comparisons[h] < 0 or branches.comparisons[h + 1] < 0 or
+        test.parameters.count != 0 or update.parameters.count != 0 or
+        advance.parameters.count != 0 or advance.instructions.count != 1 or
+        update.terminator.kind != ir.JumpTerminator or
+        advance.terminator.kind != ir.JumpTerminator or
+        test.instructions.count + update.instructions.count > 16:
+      continue
+    template edge(data, arm: untyped): ir.IrEdge =
+      fn.edges[data.terminator.edges.first + arm]
+    let back = edge(advance, 0)
+    if int32(edge(header, 0).target) != h + 1 or int32(back.target) != h or
+        int32(edge(test, 0).target) != h + 2 or int32(edge(test, 1).target) != h + 3 or
+        int32(edge(update, 0).target) != h + 3:
+      continue
+    # Avoid duplicating calls, volatile accesses and expensive expansions.
+    var small = true
+    for part in [test, update]:
+      for i in part.instructions.indices:
+        let item = fn.instructions[i]
+        if item.volatile or item.op notin {ir.ConstantOp, ir.CompareOp,
+            ir.LoadOp, ir.StoreOp, ir.ConvertOp, ir.OffsetAddressOp,
+            ir.FieldAddressOp, ir.AddOp, ir.SubtractOp, ir.MultiplyOp,
+            ir.AndOp, ir.OrOp, ir.XorOp, ir.ShiftLeftOp, ir.ShiftRightOp}:
+          small = false
+    if not small:
+      continue
+    if literals.len == 0:
+      literals = newSeq[int64](fn.values.len)
+      for data in fn.blocks:
+        for i in data.instructions.indices:
+          let item = fn.instructions[i]
+          if item.op == ir.ConstantOp:
+            literals[item.results.first] = cast[int64](item.bits)
+    let
+      index = header.parameters.first
+      check = fn.instructions[header.instructions.first]
+      add = fn.instructions[advance.instructions.first]
+    template arg(item, n: untyped): int32 =
+      int32(fn.operands[item.arguments.first + n])
+    if fn.values[index].valueType != ir.Int64Type or check.volatile or add.volatile or
+        check.comparison != ir.LessComparison or arg(check, 0) != index or
+        add.op != ir.AddOp or arg(add, 0) != index or literals[arg(add, 1)] != 1 or
+        int32(fn.operands[back.arguments.first]) != add.results.first:
+      continue
+    let bound = literals[arg(check, 1)]
+    if bound >= 64:
+      result[h] = bound
+
 proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
     entryFunction: int, hostSymbols: seq[string],
     stackBytes = 4 * 1024 * 1024,
@@ -257,7 +364,9 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
     indirectTypes.add(types.internType(data))
   for index, function in module.functions:
     let contexts = contextAliases(function, module.pointerBytes)
-    let branches = branchComparisons(function)
+    let uses = valueUseCounts(function)
+    let branches = branchComparisons(function, uses)
+    let stacked = stackValues(function, contexts, uses)
     let isEntry = index in entries
     if function.signature.parameters.len == 0 or
         function.signature.parameters[0] != ir.AddressType or
@@ -289,7 +398,7 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
     # The extra stack parameter is a WASM calling convention detail.
     let ValueBase = 1 + function.signature.parameters.len
     for i, value in function.values:
-      if branches.conditions[i]:
+      if branches.conditions[i] or stacked[i]:
         locations.add(-1)
       elif contexts[i]:
         locations.add(1)
@@ -309,7 +418,9 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
     else:
       locals.add(I32)
     proc read(code: var string, value: ir.ValueId) =
-      ## Pushes one typed SSA value from its function-local WASM local.
+      ## A stacked operand is already in position. Otherwise fetch its local.
+      if stacked[int32(value)]:
+        return
       doAssert locations[int32(value)] >= 0
       code.indexed(0x20, locations[int32(value)])
     proc branchTo(code: var string, opcode, target, depth: int) =
@@ -680,10 +791,37 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
           code.normalize(kind)
       for value in countdown(int(item.results.first + item.results.count) - 1,
           int(item.results.first)):
-        code.indexed(0x21, locations[value])
+        if not stacked[value]:
+          code.indexed(0x21, locations[value])
+    let limits = if plan.direct and not runtime.sharedMemory:
+        guardedLimits(function, branches) else: @[]
     proc emitBlock(code: var string, first, depth: int) =
       ## Both control-flow layouts use identical SSA and terminator lowering.
       let data = function.blocks[first]
+      if limits.len > 0 and limits[first] > 0:
+        # Run a whole group only when all iterations are in range. Keep
+        # the scalar loop for the final few iterations and its original exit.
+        const group = 8
+        let index = locations[data.parameters.first]
+        code.indexed(0x20, index)
+        code.constant(limits[first] - group)
+        code.op(0x57) # i64.le_s
+        code.op(0x04)
+        code.op(Empty)
+        for lane in 0 ..< group:
+          for i in function.blocks[first + 1].instructions.indices:
+            code.instruction(function.instructions[i])
+          code.op(0x04)
+          code.op(Empty)
+          for i in function.blocks[first + 2].instructions.indices:
+            code.instruction(function.instructions[i])
+          code.op(0x0b)
+          code.indexed(0x20, index)
+          code.constant(1)
+          code.op(0x7c)
+          code.indexed(0x21, index)
+        code.branchTo(0x0c, first, depth + 1)
+        code.op(0x0b)
       for i in data.instructions.indices:
         code.instruction(function.instructions[i])
       let terminal = data.terminator

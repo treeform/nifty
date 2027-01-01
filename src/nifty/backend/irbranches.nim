@@ -8,6 +8,19 @@ type IrSelectPlan* = object
   comparisons*: seq[int32]
   conditions*: seq[bool]
 
+proc valueUseCounts*(function: IrFunction): seq[int32] {.raises: [].} =
+  ## Count live operand spans only. Rewritten IR can retain old pooled operands.
+  result = newSeq[int32](function.values.len)
+  template observe(span: Span) =
+    for i in span.indices:
+      inc result[int32(function.operands[i])]
+  for data in function.blocks:
+    for i in data.instructions.indices:
+      observe(function.instructions[i].arguments)
+    observe(data.terminator.arguments)
+    for edge in data.terminator.edges.indices:
+      observe(function.edges[edge].arguments)
+
 proc selectComparisons*(function: IrFunction,
     preserves: set[IrOpcode]): IrSelectPlan {.raises: [].} =
   ## Finds comparison results used only by selects in one preserved region.
@@ -15,17 +28,7 @@ proc selectComparisons*(function: IrFunction,
   result.conditions = newSeq[bool](function.values.len)
   for comparison in result.comparisons.mitems:
     comparison = -1
-  var uses = newSeq[int](function.values.len)
-  template observe(span: Span) =
-    ## Counts actual spans so discarded pooled operands do not create users.
-    for i in span.indices:
-      inc uses[int32(function.operands[i])]
-  for data in function.blocks:
-    for i in data.instructions.indices:
-      observe(function.instructions[i].arguments)
-    observe(data.terminator.arguments)
-    for edge in data.terminator.edges.indices:
-      observe(function.edges[edge].arguments)
+  let uses = valueUseCounts(function)
   for data in function.blocks:
     for index in data.instructions.indices:
       let item = function.instructions[index]
@@ -47,23 +50,12 @@ proc selectComparisons*(function: IrFunction,
         for following in selected:
           result.comparisons[following] = int32(index)
 
-proc selectBranches(function: IrFunction): IrBranchPlan {.raises: [].} =
+proc selectBranches(function: IrFunction, uses: seq[int32]): IrBranchPlan {.raises: [].} =
   ## Selects adjacent comparisons whose boolean result only feeds one branch.
   result.comparisons = newSeq[int32](function.blocks.len)
   result.conditions = newSeq[bool](function.values.len)
   for comparison in result.comparisons.mitems:
     comparison = -1
-  var uses = newSeq[int32](function.values.len)
-  template observe(span: Span) =
-    ## Counts actual operand spans rather than obsolete pooled operands.
-    for i in span.indices:
-      inc uses[int32(function.operands[i])]
-  for data in function.blocks:
-    for i in data.instructions.indices:
-      observe(function.instructions[i].arguments)
-    observe(data.terminator.arguments)
-    for i in data.terminator.edges.indices:
-      observe(function.edges[i].arguments)
   for owner, data in function.blocks:
     let terminal = data.terminator
     if terminal.kind != BranchTerminator or terminal.arguments.count != 1 or
@@ -80,7 +72,8 @@ proc selectBranches(function: IrFunction): IrBranchPlan {.raises: [].} =
         result.comparisons[owner] = index
         result.conditions[value] = true
 
-proc branchComparisons*(function: IrFunction): IrBranchPlan {.raises: [].} =
+proc branchComparisons*(function: IrFunction,
+    uses = valueUseCounts(function)): IrBranchPlan {.raises: [].} =
   ## Shares compare-and-branch selection before target-specific flag lowering.
   when defined(nimkeyNoCompareBranches):
     result.comparisons = newSeq[int32](function.blocks.len)
@@ -88,4 +81,4 @@ proc branchComparisons*(function: IrFunction): IrBranchPlan {.raises: [].} =
     for comparison in result.comparisons.mitems:
       comparison = -1
   else:
-    result = selectBranches(function)
+    result = selectBranches(function, uses)
