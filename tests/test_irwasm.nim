@@ -371,6 +371,88 @@ for (index, displacement, expected) in [
   doAssert code.count("\x7c") == int(expected != 0)
   discard module.execute(expected)
 
+block:
+  # Store and reload through a bit-preserving context alias. The memory
+  # offset has two LEB bytes. A negative offset must still use i64.add.
+  var m = moduleForTest()
+  var fn = m.functions[1]
+  let
+    bits = fn.emit(ConvertOp, [UInt64Type], [ValueId(0)])[0]
+    ctx = fn.emit(ConvertOp, [AddressType], [bits])[0]
+    input = fn.constant(Int64Type, 123)
+  for offset in [136'i64, -8]:
+    discard fn.emit(StoreOp, [], [ctx, input])
+    fn.instructions[^1].offset = offset
+    fn.instructions[^1].volatile = true
+  let a = fn.emit(LoadOp, [Int64Type], [ctx])[0]
+  fn.instructions[^1].offset = 136
+  let b = fn.emit(LoadOp, [Int64Type], [ctx])[0]
+  fn.instructions[^1].offset = -8
+  let total = fn.emit(AddOp, [Int64Type], [a, b])[0]
+  m.functions[1] = fn
+  m.storeResult(total)
+  let code = emitWasmIr(m, runtime, 1, @[]).bodies[^1]
+  doAssert "\x37\x00\x88\x01" in code
+  doAssert "\x29\x00\x88\x01" in code
+  doAssert code.count("\x42\x78\x7c") == 2
+  discard m.execute(246)
+
+block:
+  # SIMD loads and stores have their own memory immediate and lane layout.
+  var m = moduleForTest()
+  var fn = m.functions[1]
+  let value = fn.constant(Float32x2Type, 0x4080000040400000'u64)
+  discard fn.emit(StoreOp, [], [ValueId(0), value])
+  fn.instructions[^1].offset = 24
+  let pair = fn.emit(LoadOp, [Float32x2Type], [ValueId(0)])[0]
+  fn.instructions[^1].offset = 24
+  let
+    sum = fn.emit(VectorSumOp, [Float32Type], [pair])[0]
+    x = fn.emit(ConvertOp, [Int64Type], [sum], conversion = FloatIntegerConversion)[0]
+  m.functions[1] = fn
+  m.storeResult(x)
+  let code = emitWasmIr(m, runtime, 1, @[]).bodies[^1]
+  doAssert "\xfd\x5b\x00\x18\x00" in code
+  doAssert "\xfd\x5d\x00\x18" in code
+  discard m.execute(7)
+
+for indirectCall in [false, true]:
+  # Passing an arbitrary address as the callee's first argument must not
+  # change wrapping addition into an out-of-bounds memory immediate.
+  var m = moduleForTest()
+  var callee = function(@[AddressType], @[Int64Type])
+  let loaded = callee.emit(LoadOp, [Int64Type], [ValueId(0)])[0]
+  callee.instructions[^1].offset = 17
+  callee.finish([loaded])
+  m.functions.add(callee)
+  var fn = m.functions[1]
+  let address = fn.constant(AddressType, uint64.high)
+  let resultValue = if indirectCall:
+      m.signatures.add(callee.signature)
+      let index = fn.constant(AddressType, uint64(runtime.tableSize + 2))
+      fn.emit(IndirectCallOp, [Int64Type], [index, address])[0]
+    else:
+      fn.emit(CallOp, [Int64Type], [address], target = 2)[0]
+  m.functions[1] = fn
+  m.storeResult(resultValue)
+  let code = emitWasmIr(m, runtime, 1, @[]).bodies[^1]
+  doAssert "\x42\x11\x7c\x29\x00\x00" in code
+  discard m.execute(32) # -1 + 17 wraps to the globals pointer at 16.
+
+block:
+  # Only the first read can consume the copy left by local.tee.
+  var m = moduleForTest()
+  var fn = m.functions[1]
+  let
+    x = fn.constant(Int64Type, 6)
+    plus = fn.emit(AddOp, [Int64Type], [x, x])[0]
+    square = fn.emit(MultiplyOp, [Int64Type], [plus, plus])[0]
+  m.functions[1] = fn
+  m.storeResult(square)
+  let code = emitWasmIr(m, runtime, 1, @[]).bodies[^1]
+  doAssert "\x7c\x22\x05\x20\x05\x7e" in code
+  discard m.execute(144)
+
 # A single memory access must preserve the declared signedness. A bool
 # stored as a noncanonical byte still needs its low bit extracted.
 for (kind, expected) in [(Int8Type, -2'i64), (Int16Type, -2'i64),
@@ -538,6 +620,26 @@ proc parameters(fn: var IrFunction, count: int): seq[ValueId] =
   for i in 0 ..< count:
     result.add(ValueId(fn.values.len))
     fn.values.add(IrValue(valueType: Int64Type))
+
+block:
+  # A fallthrough edge can forward its first local. The next local's index
+  # crosses the one-byte LEB boundary, so patch only its opcode.
+  var m = moduleForTest()
+  var fn = m.functions[1]
+  let x = fn.constant(Int64Type, 3)
+  var inputs: array[123, ValueId]
+  for v in inputs.mitems: v = x
+  fn.blocks[0].terminator = IrTerminator(kind: JumpTerminator, edges: Span(count: 1))
+  fn.edge(1, inputs)
+  let
+    args = fn.parameters(inputs.len)
+    plus = fn.emit(AddOp, [Int64Type], [args[0], args[^1]])[0]
+    square = fn.emit(MultiplyOp, [Int64Type], [plus, plus])[0]
+  m.functions[1] = fn
+  m.storeResult(square)
+  let code = emitWasmIr(m, runtime, 1, @[]).bodies[^1]
+  doAssert "\x22\x05\x20\x7f\x7c\x22\x80\x01\x20\x80\x01\x7e" in code
+  discard m.execute(36)
 
 block:
   # The true arm falls through. The false arm must branch when the original

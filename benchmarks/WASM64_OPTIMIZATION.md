@@ -908,3 +908,77 @@ minimum and 2.2% at the median. JSON tree and random Snappy had lower
 minima but slightly higher medians. Repetitive Snappy's minimum rose
 3.0% while its median fell 22.1%. These samples give little evidence
 of a consistent speedup across the standalone workloads.
+
+## Context memory offsets and local.tee
+
+Two WASM64 instruction patterns were common in the game scripts.
+Calls check depth, memory use and failure state through a live runtime
+context. Each access used a separate integer constant and address
+addition. The emitter now uses the load or store's memory offset when
+the base is exactly the context, the positive displacement fits signed
+32 bits, and every direct and indirect call forwards the context
+unchanged. Other addresses retain explicit wrapping addition. This
+matters because a WASM memory offset does not wrap at 64 bits.
+
+The emitter also replaces an immediately adjacent `local.set` and
+`local.get` of the same local with `local.tee`. This keeps the value
+both in its local and on the operand stack. Tracking the exact start
+and end of the write prevents matching inside an immediate or across
+an intervening instruction or control label.
+
+### Game scripts
+
+Compared with `221c9e2`, the four game modules used 226,277 memory
+offsets and 117,205 fused local operations in place of the longer
+sequences. Expanding those changes reproduced the original bytes of
+all 8,561 game function bodies. The number of instructions dropped
+from 4,356,792 to 3,787,033 (13.08%). Total module size fell from
+8,786,042 to 7,865,227 bytes (10.48%).
+
+To isolate engine compilation cost, we timed `WebAssembly.compile`
+on the saved bytes in fresh Node processes, excluding file reads,
+instantiation and deferred optimization. After one discarded warmup,
+the new modules compiled faster in 38 of 48 alternating pairs. The
+four minimum times fell by 4.08%, 7.76%, 9.46% and 9.63%.
+
+We used the same headless player and input traces for both versions.
+Each game ran four pairs of 300 measured ticks after 120 warmup ticks.
+The geometric mean of the minimum time ratios fell 0.21%. One game
+improved in all four pairs (minimum −1.29%). Two split their pairs
+evenly (−0.79% and +0.58%). The fourth was slower in all four pairs
+(+0.67%). In four longer pairs on that workload, its minimum rose
+0.21% and median rose 0.72% over 1,200 ticks after a 600-tick warmup.
+All runs for each scenario agreed on command counts, HUD numbers,
+reported memory and sampled scalar state and canvas text.
+
+### Standard workloads
+
+The standalone workloads used 8,057 additional `local.tee` instructions.
+All eight modules had identical IR before and after. The 2,747 function
+bodies matched after expanding the fused operations. Total module
+size fell from 2,893,475 to 2,875,738 bytes.
+
+We used the [default batch counts](TIMING.md) and the same
+[measurement procedure](#measurement-details). Values are minimum µs
+per operation. The last two columns compare the new WASM64 time with
+assembly and with `221c9e2`, respectively.
+
+| Workload | Assembly | Hand C | Nifty → C | Nifty → AMD64 | WASM64 before | WASM64 now | vs ASM | vs before |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| JSON tree | 328.9 | 414.1 | 487.2 | 820.7 | 1,637.0 | 1,630.6 | +395.7% | -0.4% |
+| Path filling | 10.2 | 109.9 | 36.4 | 52.8 | 48.5 | 48.5 | +375.4% | -0.2% |
+| Snappy random | 17.8 | 17.8 | 50.0 | 65.5 | 58.9 | 58.7 | +229.4% | -0.3% |
+| Snappy repetitive | 35.5 | 46.5 | 63.0 | 88.8 | 134.8 | 115.3 | +224.8% | -14.5% |
+| JSON document | 131.0 | 168.0 | 175.8 | 240.0 | 342.9 | 358.6 | +173.7% | +4.6% |
+| Snappy mixed | 199.9 | 233.4 | 436.2 | 516.6 | 501.3 | 505.6 | +152.9% | +0.8% |
+| Byte histogram | 225.5 | 452.9 | 470.6 | 455.1 | 460.7 | 459.9 | +104.0% | -0.2% |
+| Dot product | 75.0 | 391.4 | 441.0 | 448.2 | 153.8 | 149.6 | +99.5% | -2.7% |
+| Raytracing | 909.6 | 1,602.0 | 2,704.1 | 1,393.9 | 1,230.4 | 1,241.5 | +36.5% | +0.9% |
+| Indexed chain | 168.2 | 168.2 | 167.7 | 167.6 | 209.7 | 210.3 | +25.0% | +0.3% |
+
+Six of the ten minima fell. The geometric mean of the minimum time
+ratios fell 1.28%, compared with 0.28% for the median time ratios.
+Repetitive Snappy accounted for most of the gain. Its minimum fell
+14.5% and its median fell 3.3%, with lower times in eight of ten
+pairs. JSON document's minimum rose 4.6% and its median rose 0.4%.
+It had a lower time in 51 of 100 pairs.

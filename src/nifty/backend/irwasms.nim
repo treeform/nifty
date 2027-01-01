@@ -440,6 +440,21 @@ proc guardedLimits(fn: ir.IrFunction, branches: IrBranchPlan,
     if bound >= 64:
       result[h] = bound
 
+proc forwardsContext(module: ir.IrModule): bool {.raises: [].} =
+  ## The runtime passes a live context address to each entry. Only rely on
+  ## this ABI inside the module if all calls forward that argument unchanged.
+  ## Raw IR can pass an arbitrary address in the same position.
+  for fn in module.functions:
+    for data in fn.blocks:
+      for i in data.instructions.indices:
+        let item = fn.instructions[i]
+        if item.op in {ir.CallOp, ir.IndirectCallOp}:
+          let first = int32(item.op == ir.IndirectCallOp)
+          if item.arguments.count <= first or
+              int32(fn.operands[item.arguments.first + first]) != fn.blocks[0].parameters.first:
+            return false
+  true
+
 proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
     entryFunction: int, hostSymbols: seq[string],
     stackBytes = 4 * 1024 * 1024,
@@ -449,6 +464,7 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
   ## Selects WASM instructions after checking the complete portable IR module.
   verifyIr(module)
   verifyReturnAbi(module)
+  let contextOffsets = module.forwardsContext()
   let entries = if entryFunctions.len > 0: entryFunctions else: @[entryFunction]
   if module.pointerBytes != 8 or module.functions.len == 0 or maxBytes < 1:
     error("WASM IR requires memory64, an entry, and a positive code limit")
@@ -581,6 +597,12 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
       labelDepth.setLen(function.blocks.len)
     else:
       locals.add(I32)
+    var lastSet = (start: 0, stop: -1, index: -1)
+    proc setLocal(code: var string, index: int) =
+      ## Remember exact instruction boundaries, including multi-byte indices.
+      let start = code.len
+      code.indexed(0x21, index)
+      lastSet = (start, code.len, index)
     proc read(code: var string, value: ir.ValueId) =
       ## A stacked operand is already in position. Small constants have no local.
       if stacked[int32(value)]:
@@ -588,12 +610,18 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
       if immediate(literals[int32(value)]):
         code.constant(literals[int32(value)])
         return
-      doAssert locations[int32(value)] >= 0
-      code.indexed(0x20, locations[int32(value)])
+      let index = locations[int32(value)]
+      doAssert index >= 0
+      if lastSet.stop == code.len and lastSet.index == index:
+        # local.tee both saves the value and keeps it for this first read.
+        code[lastSet.start] = char(0x22)
+        lastSet.stop = -1
+      else:
+        code.indexed(0x20, index)
     proc writeResult(code: var string, value: int) =
       ## Keep the result on the stack only when its consumer expects it there.
       if not stacked[value]:
-        code.indexed(0x21, locations[value])
+        code.setLocal(locations[value])
     proc branchTo(code: var string, opcode, target, depth: int) =
       ## WASM counts labels outwards from the innermost active scope.
       doAssert labelDepth[target] in 1 .. depth
@@ -609,7 +637,7 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
           code.read(function.operands[int(edge.arguments.first) + i])
       for i in countdown(int(parameters.count) - 1, 0):
         if not contexts[int(parameters.first) + i]:
-          code.indexed(0x21, locations[int(parameters.first) + i])
+          code.setLocal(locations[int(parameters.first) + i])
       # Vector reads may reorder the two streams. Use them only in private
       # memory, after the entry edge has installed the scalar initial values.
       if not runtime.sharedMemory and parameters.count == 2 and target > source:
@@ -780,10 +808,6 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
         if offset != 0:
           code.constant(offset)
           code.op(0x7c)
-      proc address(code: var string) =
-        ## Places a full-width memory address with a signed displacement.
-        code.read(operand(0))
-        code.addOffset(item.offset)
       case item.op
       of ir.ConstantOp, ir.FrameSizeOp:
         let literal = literals[item.results.first]
@@ -839,7 +863,13 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
         if item.op == ir.MoveBytesOp:
           code.unsigned(0)
       of ir.LoadOp, ir.StoreOp:
-        code.address()
+        # A small positive displacement from a live context cannot wrap.
+        # Keep explicit wrapping addition for arbitrary bases and offsets.
+        let offset = if contextOffsets and contexts[int32(operand(0))] and
+            item.offset in 1'i64 .. int32.high.int64: int(item.offset) else: 0
+        code.read(operand(0))
+        if offset == 0:
+          code.addOffset(item.offset)
         let stored = if item.op == ir.LoadOp: kind else: operandKind(1)
         if item.op == ir.StoreOp:
           code.read(operand(1))
@@ -863,11 +893,11 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
         if stored == ir.Float32x2Type:
           code.vectorOp(if item.op == ir.LoadOp: 0x5d else: 0x5b)
           code.unsigned(0)
-          code.unsigned(0)
+          code.unsigned(offset)
           if item.op == ir.StoreOp:
             code.op(0)
         else:
-          code.memory(if item.op == ir.LoadOp: opcode else: store)
+          code.memory((if item.op == ir.LoadOp: opcode else: store), offset)
         # Narrow loads already extend to i64. Only bool needs a bit mask.
         if item.op == ir.LoadOp and stored == ir.BoolType:
           code.normalize(stored)
