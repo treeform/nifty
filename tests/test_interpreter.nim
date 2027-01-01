@@ -8,10 +8,6 @@ type
   Result = tuple[output: string, code: int]
   Snapshot = seq[tuple[path, hash: string]]
 
-proc drain(input: tuple[handle: FileHandle, output: ptr string]) {.thread.} =
-  ## Drains output concurrently while the parent enforces a deadline.
-  input.output[] = input.handle.readHandleToEnd()
-
 proc run(compiler, source, optimization, work: string): Result =
   ## Executes a source file without compiler tools on the executable path.
   var environment = newStringTable(
@@ -23,16 +19,7 @@ proc run(compiler, source, optimization, work: string): Result =
     args = @["interpret", source, optimization], env = environment,
     options = {poStdErrToStdOut})
   defer: process.close()
-  # Drain concurrently so output larger than a pipe buffer cannot deadlock.
-  # The worker uses only a raw handle; Stream's Windows reader copies refs
-  # internally and would touch another thread's ORC cycle-collector state.
-  var reader: Thread[tuple[handle: FileHandle, output: ptr string]]
-  createThread(reader, drain, (process.outputHandle, addr result.output))
-  result.code = process.waitForExit(60_000)
-  if result.code == -1:
-    process.kill()
-    discard process.waitForExit()
-  joinThread(reader)
+  result = process.captureOutput(60_000)
 
 proc normalized(value: string): string =
   ## Matches golden files while preserving meaningful internal whitespace.

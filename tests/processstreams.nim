@@ -1,5 +1,5 @@
 ## Captures process pipes through EOF, including short Windows ReadFile results.
-import std/streams
+import std/[osproc, streams]
 when defined(windows):
   import std/[os, winlean]
 else:
@@ -42,3 +42,18 @@ proc readHandleToEnd*(handle: FileHandle): string =
     let previous = result.len
     result.setLen(previous + count)
     copyMem(addr result[previous], addr buffer[0], count)
+
+proc drainPipe(input: tuple[handle: FileHandle, output: ptr string]) {.thread.} =
+  ## Use the raw handle so a worker never shares the parent's stream refs.
+  input.output[] = input.handle.readHandleToEnd()
+
+proc captureOutput*(process: Process, timeoutMs: int): tuple[output: string, code: int] =
+  ## Read while waiting so a child can write more than a pipe buffer.
+  ## The caller owns the process and must merge stderr or drain it separately.
+  var reader: Thread[tuple[handle: FileHandle, output: ptr string]]
+  createThread(reader, drainPipe, (process.outputHandle, addr result.output))
+  result.code = process.waitForExit(timeoutMs)
+  if result.code == -1:
+    process.kill()
+    discard process.waitForExit()
+  joinThread(reader)

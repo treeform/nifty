@@ -1,37 +1,26 @@
 ## Exercise standalone WASM64 artifacts in Node and Wasmtime.
 ## Run: nim r tests/test_wasm.nim /absolute/path/to/nifty [--opt:none|speed].
 import std/[algorithm, os, osproc, strtabs, strutils, times]
+import processstreams
 
 type Result = tuple[output: string, code: int]
 
 var
-  serial = 0
   passed = 0
   failed = 0
 
 proc run(executable: string, args: seq[string], isolated = false): Result =
   ## Capture binary output without filling a pipe while enforcing a deadline.
-  inc serial
-  let output = getTempDir() / ("nifty_wasm_output_" &
-    $getCurrentProcessId() & "_" & $serial)
   var environment = newStringTable(
     when defined(windows): modeCaseInsensitive else: modeCaseSensitive)
   for key, value in envPairs():
     environment[key] = value
   if isolated:
     environment["PATH"] = "/nifty-test-no-compilers"
-  environment["NIFTY_WASM_TEST_OUTPUT"] = output
-  let process = startProcess("/bin/sh", args = @[
-    "-c", "exec \"$@\" > \"$NIFTY_WASM_TEST_OUTPUT\" 2>&1",
-    "nifty-wasm-test", executable] & args, env = environment)
-  result.code = process.waitForExit(60_000)
-  if result.code == -1:
-    process.kill()
-    discard process.waitForExit()
-  process.close()
-  if fileExists(output):
-    result.output = readFile(output)
-    removeFile(output)
+  let process = startProcess(executable, args = args, env = environment,
+    options = {poStdErrToStdOut})
+  defer: process.close()
+  result = process.captureOutput(60_000)
 
 proc normalized(value: string): string =
   ## Match the existing golden suite's newline and trailing whitespace rules.
@@ -65,8 +54,8 @@ proc copyFixtures(source, destination: string) =
 
 proc isMultiThreadFixture(directory, name: string): bool =
   directory == "scripts" and name in [
-    "channels", "locks", "queue", "thread_count",
-    "union_containers", "union_defaults"
+    "borrow_lock", "channels", "const_threads", "generic_globals", "locks",
+    "pack_lock", "queue", "thread_count", "union_containers", "union_defaults"
   ]
 
 proc exclusion(directory, name: string): string =
@@ -170,6 +159,18 @@ proc main() =
           inc excluded
           continue
         let built = build(source, output, mode)
+        # These macOS libraries import host APIs outside the WASI surface.
+        # Check the diagnostic and ensure no runnable artifact was published.
+        if directory == "scripts" and name in ["core_http", "core_net",
+            "core_request", "core_os", "core_time"]:
+          let symbol = case name
+            of "core_os": "libc.fopen"
+            of "core_time": "libc.usleep"
+            else: "libc.signal"
+          verify(built.code notin [0, -1] and not fileExists(output) and
+            "wasm64 unsupported extern ABI: " & symbol in built.output,
+            label & "/unsupported-host", built.output)
+          continue
         verify(built.code == 0 and fileExists(output), label & "/build",
           built.output)
         if built.code != 0 or not fileExists(output):
@@ -193,7 +194,7 @@ proc main() =
       let
         source = root / "examples" / (name & ".nifty")
         label = mode & "/examples/" & name
-        native = work / (name & "_" & mode)
+        native = work / (name & "_" & mode).addFileExt(ExeExt)
         output = native & ".wasm"
         referenceBuild = run(compiler, @["build", source, "--backend:c",
           "--opt:" & mode, "-o", native])

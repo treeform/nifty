@@ -1,15 +1,12 @@
 ## Explicit operating system requirements for binary FFI golden fixtures.
-import std/[os, osproc, streams, strutils]
+import std/[os, osproc, strutils]
+import processstreams
 
 proc runFixture*(path: string): tuple[output: string, exitCode: int] =
   ## Captures binary output without treating embedded zero bytes as lines.
   let process = startProcess(absolutePath(path), options = {poStdErrToStdOut})
   defer: process.close()
-  result.exitCode = process.waitForExit(30_000)
-  if result.exitCode == -1:
-    process.kill()
-    discard process.waitForExit()
-  result.output = process.outputStream.readAll()
+  (result.output, result.exitCode) = process.captureOutput(30_000)
 
 proc withoutExcerpts*(output: string): string =
   ## Compile errors without the source line and caret that the command line adds.

@@ -1,5 +1,5 @@
 ## A fragmented process pipe must preserve bytes across short reads.
-import std/[os, osproc, streams]
+import std/[os, osproc, streams, strutils]
 import processstreams
 
 const
@@ -28,21 +28,16 @@ proc readFragment(stream: Stream, buffer: pointer, length: int): int =
 let stream = FragmentedStream(data: Expected, readDataImpl: readFragment)
 doAssert stream.readToEnd() == Expected
 
-proc drain(input: tuple[handle: FileHandle, output: ptr string]) {.thread.} =
-  ## Exercises the same raw-handle worker boundary as the corpus harness.
-  input.output[] = input.handle.readHandleToEnd()
+let large = ChildExpected.repeat(16384)
+if paramCount() == 1 and paramStr(1) == "--large":
+  stdout.write(large)
+  quit(0)
 
-let process = startProcess(getAppFilename(), args = @["--fragments"],
-  options = {poStdErrToStdOut})
-var output: string
-var reader: Thread[tuple[handle: FileHandle, output: ptr string]]
-createThread(reader, drain, (process.outputHandle, addr output))
-let status = process.waitForExit(10_000)
-if status == -1:
-  process.kill()
-  discard process.waitForExit()
-joinThread(reader)
-process.close()
-doAssert status == 0
-doAssert output == ChildExpected
+for (mode, expected) in [("--fragments", ChildExpected), ("--large", large)]:
+  let process = startProcess(getAppFilename(), args = @[mode],
+    options = {poStdErrToStdOut})
+  let (output, status) = process.captureOutput(10_000)
+  process.close()
+  doAssert status == 0
+  doAssert output == expected
 echo "Fragmented process output preserved through EOF"
