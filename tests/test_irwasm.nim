@@ -1053,6 +1053,65 @@ block:
       discard m.execute(int64(taken))
 
 block:
+  # A short-circuit edge can bypass a Boolean join used only by a branch.
+  # The skipped side would trap. The evaluated side must perform its store.
+  for short in [true, false]:
+    for left in [true, false]:
+      for right in [true, false]:
+        for reuse in [false, true]:
+          var m = moduleForTest()
+          var fn = m.functions[1]
+          let
+            zero = fn.constant(Int64Type, 0)
+            x = fn.constant(Int64Type, uint64(left))
+            y = fn.constant(Int64Type, uint64(right))
+            divisor = fn.constant(Int64Type, uint64(left != short))
+            flag = fn.emit(GlobalAddressOp, [AddressType], [])[0]
+          discard fn.emit(StoreOp, [], [flag, zero])
+          let first = fn.emit(CompareOp, [BoolType], [x, zero])[0]
+          fn.instructions[^1].comparison = NotEqualComparison
+          fn.blocks[0].terminator = IrTerminator(kind: BranchTerminator,
+            arguments: fn.arguments([first]), edges: Span(count: 2))
+          for arm in [true, false]:
+            if arm == short: fn.edge(2, [first])
+            else: fn.edge(1, [])
+          discard fn.parameters(0)
+          let quotient = fn.emit(DivideOp, [Int64Type], [y, divisor])[0]
+          discard fn.emit(StoreOp, [], [flag, divisor])
+          fn.instructions[^1].volatile = true
+          let second = fn.emit(CompareOp, [BoolType], [quotient, zero])[0]
+          fn.instructions[^1].comparison = NotEqualComparison
+          fn.blocks[^1].terminator = IrTerminator(kind: JumpTerminator,
+            edges: Span(first: 2, count: 1))
+          fn.edge(2, [second])
+          let joined = fn.parameters(1)[0]
+          fn.values[int32(joined)].valueType = BoolType
+          fn.blocks[^1].terminator = IrTerminator(kind: BranchTerminator,
+            arguments: fn.arguments([joined]), edges: Span(first: 3, count: 2))
+          fn.edge(3, [])
+          fn.edge(4, [])
+          m.functions[1] = fn
+          for arm in [true, false]:
+            discard m.functions[1].parameters(0)
+            let
+              seen = m.functions[1].emit(LoadOp, [Int64Type], [flag])[0]
+              mark = m.functions[1].constant(Int64Type, if arm: 10 else: 20)
+              value = m.functions[1].emit(AddOp, [Int64Type], [seen, mark])[0]
+            if reuse:
+              let
+                saved = m.functions[1].emit(ConvertOp, [Int64Type], [joined],
+                  conversion = ZeroExtendConversion)[0]
+                sum = m.functions[1].emit(AddOp, [Int64Type], [value, saved])[0]
+              m.storeResult(sum)
+            else:
+              m.storeResult(value)
+          let
+            code = emitWasmIr(m, runtime, 1, @[]).bodies[^1]
+            take = if left == short: left else: right
+          doAssert ("\xad\x22" in code) == reuse, code.toHex()
+          discard m.execute((if take: 10 else: 20) + int64(left != short) + int64(reuse and take))
+
+block:
   # The untaken back edge must leave its loop parameter intact for the exit.
   var m = moduleForTest()
   var fn = m.functions[1]

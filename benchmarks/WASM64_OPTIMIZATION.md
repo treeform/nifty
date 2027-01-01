@@ -2253,3 +2253,150 @@ For example, JSON document rose 4.40% at the minimum, fell 1.76%
 at the median and split the 100 pairs evenly. The two runs executed
 identical bytes. The isolated scan and the game scenarios above
 exercise the new code.
+
+## Branch directly from short-circuit Boolean tests
+
+In a short-circuit OR the first test can take the true exit immediately.
+In an AND it can take the false exit. The previous WASM64 emitter often
+forwarded that result to a Boolean block parameter, then tested the
+parameter to decide which exit to take. This required a local and a
+round trip between WASM's i32 predicates and the IR's i64 carriers.
+
+The emitter now sends the short-circuit edge directly to the known
+exit. The remaining path evaluates the right-hand side and branches
+on its result. This also lets adjacent comparisons feed branches
+directly. The lowering leaves loads, calls and potential traps on the
+same paths as before.
+
+The rewrite requires a private right-hand side and a join with just
+two incoming edges. The join must do nothing except branch on its
+only parameter. The direct exit must be forward and need no argument
+copies. The emitter leaves candidate bounds checks for the earlier
+[unsigned range optimization](#fold-short-circuit-integer-bounds-into-one-wasm64-branch).
+It rebuilds the structured labels and retains the original layout if
+the new edges would require a dispatcher.
+
+We compared `b3a01c6` and the new emitter on Windows AMD64 with a
+Ryzen 9 5900X and Node 24.22.3.
+
+### Isolated short-circuit loop
+
+We built a loop from the same verified IR with both emitters. It
+counts pairs of signed 32-bit integers matching `x < 0 or y > 262143`.
+The load of `y` must happen only when `x` is nonnegative. We varied
+the fraction of negative first fields, chose the second field above
+the threshold about one eighth of the time and shuffled the pairs.
+
+Ten fresh Node processes instantiated both versions. Each process
+discarded 32 pairs per distribution and measured ten alternating
+pairs, checking every result against a reference count. The timer
+covered one call scanning 262,144 pairs, excluding setup and input
+generation. Times are in µs per scan.
+
+We first tested skip rates of 0%, 1%, 50% and 100%. The minimum
+time fell by 9.20%, 8.37% and 9.13% for the three skewed cases,
+respectively. It rose 1.38% for the even split. We repeated the
+test with different seeds and four more distributions.
+
+| Second reads skipped | Min before | Min now | Min change | Median change | Faster pairs |
+|---|---:|---:|---:|---:|---:|
+| 50% | 855.6 | 867.0 | +1.33% | +1.17% | 21/100 |
+| 25% | 627.3 | 622.2 | −0.81% | −0.06% | 43/100 |
+| 75% | 542.5 | 524.9 | −3.24% | −3.51% | 98/100 |
+| 10% | 470.3 | 452.0 | −3.89% | −3.98% | 93/100 |
+| 90% | 307.3 | 288.1 | −6.25% | −8.82% | 94/100 |
+| 1% | 387.9 | 356.8 | −8.02% | −8.41% | 96/100 |
+| 100% | 157.5 | 142.8 | −9.33% | −9.11% | 93/100 |
+| 0% | 372.7 | 337.6 | −9.42% | −9.41% | 98/100 |
+
+The small regression on randomly balanced inputs repeated. The
+largest gains came when the first test usually took the same path.
+
+### Game replays
+
+Each time is the minimum of four means in µs per tick. We
+alternated versions, starting the same headless web player in a
+fresh process with 120 warmup ticks and 300 measured ticks per
+run. The timer includes host callbacks and excludes compilation
+and GPU rendering.
+
+| Scenario | Before µs/tick | Now µs/tick | Change | WASM bytes before | WASM bytes now | Faster pairs |
+|---|---:|---:|---:|---:|---:|---:|
+| Four bots | 514.15 | 525.45 | +2.20% | 1,524,530 | 1,516,617 | 1/4 |
+| Local match without guest AI | 153.21 | 153.94 | +0.48% | 2,206,607 | 2,195,753 | 2/4 |
+| Driving | 974.45 | 967.64 | −0.70% | 821,685 | 819,086 | 3/4 |
+| Practice | 721.65 | 714.98 | −0.92% | 2,366,025 | 2,354,862 | 1/4 |
+
+The geometric mean of minimum time ratios rose 0.25%. All 32
+runs agreed within each scenario on command counts, numeric HUD
+values, reported peak memory and work, sampled globals and text.
+
+Minimum cold compilation times changed by +1.59%, +2.36%, −1.62%
+and −6.26% in table order. Each fresh Node process measured only
+`WebAssembly.compile` on bytes in memory, with 12 measured pairs
+per scenario.
+
+We also alternated versions every ten ticks within one player.
+Four runs per scenario varied the schedule and instantiation order.
+After 600 warmup ticks, each version executed each of the next 1,200
+ticks twice. The table shows means for those matched samples.
+
+| Scenario | Before µs/tick | Now µs/tick | Change |
+|---|---:|---:|---:|
+| Driving | 952.09 | 952.70 | +0.06% |
+| Local match without guest AI | 144.69 | 144.01 | −0.47% |
+| Four bots | 690.35 | 682.84 | −1.09% |
+| Practice | 715.60 | 704.35 | −1.57% |
+
+All four longer runs of each scenario produced the same recorded
+traces. Practice improved in three runs. In the other scenarios the
+winner switched with the tick schedule. The apparent slowdown with
+four bots in the short runs did not repeat.
+
+Of 8,561 functions, 1,397 changed. The four modules shrank from
+6,918,847 to 6,886,318 bytes (0.47%). They lost 20,668 instructions,
+including 3,529 i32 wraps and 3,529 unsigned extensions, plus 3,522
+local declarations. We decoded both sets of functions and compared
+the ordered load, store, division and call instructions. These matched.
+
+A separate test checked 2,954,880 branch decisions across 432
+modules with signed, unsigned and floating-point inputs. It checked
+whether the right-hand side ran by observing a volatile store.
+The test covered both short-circuit directions, both branch layouts,
+all six comparisons on each side and 285,188 cases involving
+unordered floating-point comparisons.
+
+We also generated chains of two to 128 short-circuit tests with
+shared exits. The previous and new emitters both matched the
+reference result and the precise set of evaluated operands on
+112,000 inputs.
+
+### Standard workloads
+
+All eight standard modules had byte-identical input IR and
+byte-identical WASM64 output between builds. The two WASM64 columns
+below measure the same code independently.
+
+We used the [default batch counts](TIMING.md) and the same
+[measurement procedure](#measurement-details). Times are minimum µs
+per operation. The last two columns compare the new WASM64 time with
+assembly and with `b3a01c6`, respectively.
+
+| Workload | Assembly | Hand C | Nifty → C | Nifty → AMD64 | WASM64 before | WASM64 now | vs ASM | vs before |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Path filling | 10.2 | 110.1 | 36.4 | 52.8 | 48.0 | 48.5 | +376.6% | +1.0% |
+| JSON tree | 332.6 | 415.5 | 492.3 | 850.6 | 1,598.4 | 1,585.0 | +376.6% | -0.8% |
+| Snappy repetitive | 35.4 | 46.2 | 63.7 | 89.9 | 126.8 | 113.5 | +220.9% | -10.5% |
+| Snappy random | 18.4 | 17.9 | 49.7 | 65.8 | 59.6 | 58.1 | +216.5% | -2.5% |
+| JSON document | 132.2 | 168.2 | 179.8 | 242.9 | 345.9 | 348.8 | +163.8% | +0.8% |
+| Snappy mixed | 202.5 | 234.2 | 435.9 | 516.7 | 501.5 | 498.3 | +146.0% | -0.7% |
+| Dot product | 64.5 | 392.9 | 442.9 | 448.3 | 155.4 | 155.1 | +140.5% | -0.2% |
+| Byte histogram | 225.6 | 453.1 | 473.4 | 455.5 | 466.4 | 462.0 | +104.8% | -0.9% |
+| Raytracing | 851.4 | 1,603.2 | 2,945.3 | 1,384.6 | 1,230.0 | 1,255.7 | +47.5% | +2.1% |
+| Indexed chain | 169.2 | 168.0 | 168.0 | 168.2 | 197.5 | 196.2 | +16.0% | -0.7% |
+
+Treat these differences as measurement variation. For example,
+the minimum for repetitive compression fell 10.51% even though the
+binaries were identical. The median fell 0.88%, and the second
+version was faster in four of ten pairs. The game replays and
+the isolated loop above exercise the new lowering.

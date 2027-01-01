@@ -538,6 +538,73 @@ proc teeBranchInputs(fn: ir.IrFunction, branches: IrBranchPlan,
         break
       dec i
 
+proc threadShortCircuits(fn: ir.IrFunction, plan: var ControlPlan): ir.IrFunction =
+  ## In a short-circuit AND/OR, the edge carrying the first test already
+  ## knows which exit the Boolean join will take. Branch there directly.
+  ## Keep the right-hand side on its original path, next to the final test.
+  if not plan.direct:
+    return
+  var
+    incoming: seq[int]
+    uses: seq[int32]
+    lastJoin = -1
+  for h in 0 ..< fn.blocks.len - 2:
+    let
+      head = fn.blocks[h]
+      tail = fn.blocks[h + 1]
+      join = fn.blocks[h + 2]
+    if h <= lastJoin or head.terminator.kind != ir.BranchTerminator or
+        tail.terminator.kind != ir.JumpTerminator or tail.parameters.count != 0 or
+        join.parameters.count != 1 or join.instructions.count != 0 or
+        join.terminator.kind != ir.BranchTerminator or
+        int32(fn.operands[join.terminator.arguments.first]) != join.parameters.first:
+      continue
+    let
+      finish = fn.edges[tail.terminator.edges.first]
+      start = head.terminator.edges.first
+      arm = ord(int32(fn.edges[start].target) != h + 2)
+      short = fn.edges[start + arm]
+      exit = fn.edges[join.terminator.edges.first + arm]
+    if int32(short.target) != h + 2 or int32(fn.edges[start + 1 - arm].target) != h + 1 or
+        int32(finish.target) != h + 2 or tail.terminator.edges.first == start + arm or
+        int32(exit.target) <= h + 2 or
+        exit.arguments.count != 0 or int32(fn.operands[short.arguments.first]) !=
+        int32(fn.operands[head.terminator.arguments.first]):
+      continue
+    # Leave possible bounds on the same value for the single unsigned test.
+    if head.instructions.count > 0 and tail.instructions.count in 1 .. 2:
+      let
+        a = fn.instructions[head.instructions.first + head.instructions.count - 1]
+        b = fn.instructions[tail.instructions.first + tail.instructions.count - 1]
+      if a.op == ir.CompareOp and b.op == ir.CompareOp and
+          a.comparison in {ir.LessComparison, ir.GreaterEqualComparison} and
+          int32(fn.operands[a.arguments.first]) == int32(fn.operands[b.arguments.first]):
+        continue
+    if incoming.len == 0:
+      incoming.setLen(fn.blocks.len)
+      for data in fn.blocks:
+        for e in data.terminator.edges.indices:
+          inc incoming[int32(fn.edges[e].target)]
+      uses = valueUseCounts(fn)
+    if incoming[h + 1] != 1 or incoming[h + 2] != 2 or uses[join.parameters.first] != 1:
+      continue
+    if result.blocks.len == 0:
+      result = fn
+    result.edges[start + arm] = exit
+    # Keep block IDs stable. The now empty middle block falls through.
+    result.blocks[h + 2].instructions = tail.instructions
+    result.blocks[h + 2].parameters.count = 0
+    result.operands[join.terminator.arguments.first] = fn.operands[finish.arguments.first]
+    result.blocks[h + 1].instructions.count = 0
+    result.edges[tail.terminator.edges.first].arguments.count = 0
+    lastJoin = h + 2
+  if result.blocks.len > 0:
+    let updated = controlPlan(result)
+    if updated.direct:
+      plan = updated
+    else:
+      result = default(ir.IrFunction)
+
 type RangeBranch = object
   value: int32 # One-based, zero means no match.
   lower, width: int64
@@ -843,8 +910,10 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
       ordered = original
       if ordered.orderBlocks():
         plan = controlPlan(ordered)
-    let function {.cursor.} =
+    let layout {.cursor.} =
       if plan.direct and ordered.blocks.len > 0: ordered else: original
+    let threaded = threadShortCircuits(layout, plan)
+    let function {.cursor.} = if threaded.blocks.len > 0: threaded else: layout
     let contexts = contextAliases(function, module.pointerBytes)
     let uses = valueUseCounts(function)
     var branches = branchComparisons(function, uses)
