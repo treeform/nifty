@@ -1060,3 +1060,90 @@ in five of ten pairs. JSON document's minimum fell 5.5% and its median
 fell 1.3%, with lower times in 51 of 100 pairs. Even the unchanged dot
 product kernel measured 4.6% lower at its minimum. These runs do not
 establish a speedup of that size from the new instructions.
+
+## Frame-relative memory operations and contiguous zero stores
+
+Local aggregates often start as a stack slot address, an untyped
+bitcast, then a series of field accesses. The WASM64 emitter now
+tracks fixed slots through address bitcasts. For loads and stores
+within the frame, it uses the immutable frame local with the combined
+slot and field offset as a memory immediate. An address passed once to
+a direct call can be formed there. If any address of a slot is indexed
+or escapes, all its definitions retain their original lowering.
+Offsets outside the frame still use wrapping addition because WASM
+memory immediates do not wrap.
+
+When adjacent integer zero stores cover exactly 2, 4 or 8 contiguous
+bytes in one known slot, the emitter can use one wider store. The
+scan stops at gaps, overlap, changes of base, volatile writes,
+unknown values, nonzero values and the slot boundary. It leaves
+shared memory and floating-point stores alone.
+
+The first experiment replaced runs of three or more stores with
+`memory.fill`, including runs of full-width stores. That made the
+code smaller but slowed down raytracing. Over 60 alternating pairs
+its median rose 4.36% and it lost 50 pairs. A second version kept
+full-width writes but still folded offsets for array initialization.
+Its median rose 2.40%. Keeping indexed slots on their original path
+restored the entire trace function byte for byte. Over 60 pairs this
+version's minimum rose 0.62% and its median rose 1.39%.
+
+### Game scripts
+
+Against `dc5b99e`, four game modules shrank from 7,759,893 to
+7,722,998 bytes (0.48%). The 8,561 functions contained 20,084 fewer
+instructions (0.54%), including 3,689 fewer `i64.add` instructions.
+The numbers of loads, stores and fills stayed the same. The savings
+here came from address calculations and local variables.
+
+We ran four alternating pairs per game in the same headless web
+player. Each process timed 300 ticks after 120 warmup ticks. The
+traces agreed on command counts, HUD numbers, reported memory and
+sampled scalar state and text. Minimum tick times changed by +1.78%,
++0.78%, +0.25% and −2.32%. The geometric mean rose 0.11%, with ten
+of sixteen pairs faster. In fresh Node processes the new modules
+compiled faster in 20 of 48 pairs. Minimum `WebAssembly.compile` time
+changed by −0.39% to +4.73%. Neither set of measurements shows a
+consistent speedup.
+
+### Standard workloads
+
+All eight standalone workloads had identical IR before and after.
+Their modules shrank from 2,875,234 to 2,738,577 bytes (4.75%).
+There were 12,450 fewer scalar stores. The benchmark drivers named
+`run*`, the header function and the echo helpers accounted for
+124,002 of the 136,657 bytes saved. The raytracing, path filling,
+dot product, byte histogram and indexed chain kernels themselves
+were byte-identical.
+
+We used the [default batch counts](TIMING.md) and the same
+[measurement procedure](#measurement-details). Values are minimum µs
+per operation. The last two columns compare the new WASM64 time with
+assembly and with `dc5b99e`, respectively. The four reference
+columns come from one run of the unchanged backends during this
+comparison.
+
+| Workload | Assembly | Hand C | Nifty → C | Nifty → AMD64 | WASM64 before | WASM64 now | vs ASM | vs before |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| JSON tree | 336.3 | 419.4 | 505.9 | 845.8 | 1,632.9 | 1,633.3 | +385.7% | +0.0% |
+| Path filling | 10.2 | 110.5 | 36.5 | 53.2 | 48.8 | 48.0 | +371.5% | -1.7% |
+| Snappy repetitive | 35.3 | 46.5 | 64.5 | 89.5 | 134.1 | 113.0 | +219.7% | -15.7% |
+| Snappy random | 18.6 | 18.7 | 49.9 | 66.0 | 59.2 | 59.0 | +217.7% | -0.4% |
+| JSON document | 132.6 | 168.1 | 177.1 | 240.4 | 359.1 | 372.3 | +180.9% | +3.7% |
+| Snappy mixed | 201.1 | 238.4 | 437.0 | 515.1 | 508.1 | 504.3 | +150.8% | -0.7% |
+| Dot product | 68.0 | 395.9 | 443.0 | 449.1 | 156.5 | 152.4 | +124.1% | -2.6% |
+| Byte histogram | 227.2 | 454.7 | 474.0 | 457.1 | 459.6 | 458.2 | +101.6% | -0.3% |
+| Raytracing | 856.9 | 1,610.0 | 2,619.8 | 1,392.5 | 1,229.7 | 1,262.8 | +47.4% | +2.7% |
+| Indexed chain | 168.8 | 169.1 | 168.2 | 167.6 | 210.7 | 211.0 | +25.0% | +0.2% |
+
+The geometric mean of minimum time ratios fell 1.63%. Without
+repetitive Snappy it rose 0.08%. Across all ten rows the geometric
+mean of median ratios fell 0.55%. Even unchanged kernels moved in
+both directions, so small differences should be treated cautiously.
+
+Repetitive Snappy's minimum fell 15.74%, but its median rose 3.34%
+and it was faster in only two of ten pairs. In a separate 60-pair
+check with identical binaries, the minimum fell 11.05% and the median
+fell 1.02%, with 27 faster pairs. Mixed Snappy was more consistent.
+It was faster in 45 of those 60 pairs and its median fell 1.31%.
+Random Snappy's median changed by −0.07%.

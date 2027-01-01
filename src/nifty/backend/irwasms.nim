@@ -282,8 +282,52 @@ proc guardedDivision(fn: ir.IrFunction, item: ir.IrInstruction,
     literals[int32(fn.operands[item.arguments.first])] == NoLiteral and
     literals[int32(fn.operands[item.arguments.first + 1])] == NoLiteral
 
+proc directSlots(fn: ir.IrFunction, uses: seq[int32]): seq[int32] {.raises: [].} =
+  ## One-based slot IDs for addresses we can reconstruct from the immutable
+  ## frame. Keep materialized pointers for indexing, escapes and edge copies.
+  if fn.slots.len == 0:
+    return
+  result = newSeq[int32](fn.values.len)
+  var remaining = uses
+  for data in fn.blocks:
+    for i in data.instructions.indices:
+      let item = fn.instructions[i]
+      case item.op
+      of ir.SlotAddressOp:
+        if not item.volatile:
+          result[item.results.first] = item.target + 1
+      of ir.ConvertOp:
+        let source = int32(fn.operands[item.arguments.first])
+        if not item.volatile and item.conversion == ir.BitcastConversion and
+            fn.values[item.results.first].valueType == ir.AddressType:
+          result[item.results.first] = result[source]
+          dec remaining[source]
+      of ir.LoadOp, ir.StoreOp:
+        dec remaining[int32(fn.operands[item.arguments.first])]
+      of ir.CallOp:
+        # An address passed just once can be formed at the call site.
+        for arg in item.arguments.indices:
+          let value = int32(fn.operands[arg])
+          if uses[value] == 1:
+            dec remaining[value]
+      else:
+        discard
+  # Keep all definitions of an indexed or escaping slot on the same
+  # lowering path. Rebuilding its address can cost more than reusing it.
+  var materialized = newSeq[bool](fn.slots.len + 1)
+  for i, count in remaining:
+    if count != 0:
+      materialized[result[i]] = true
+  for slot in result.mitems:
+    if materialized[slot]:
+      slot = 0
+
+proc slotFor(direct: seq[int32], value: int32): int {.inline, raises: [].} =
+  ## A negative index denotes an ordinary value.
+  if direct.len == 0: -1 else: int(direct[value]) - 1
+
 proc stackValues(fn: ir.IrFunction, contexts: seq[bool],
-    uses: seq[int32], literals: seq[int64]): seq[bool] {.raises: [].} =
+    uses, direct: seq[int32], literals: seq[int64]): seq[bool] {.raises: [].} =
   ## Keep single-use intermediate results on the operand stack within a block.
   ## Match only the initial operands consumed in order by the instruction below.
   ## In particular, never move a load or arithmetic operation past another one.
@@ -293,6 +337,8 @@ proc stackValues(fn: ir.IrFunction, contexts: seq[bool],
     pending.setLen(0)
     for i in data.instructions.indices:
       let item = fn.instructions[i]
+      if item.results.count == 1 and direct.slotFor(item.results.first) >= 0:
+        continue
       if item.op == ir.ConstantOp and immediate(literals[item.results.first]):
         continue
       if pending.len > 0:
@@ -333,7 +379,7 @@ proc stackValues(fn: ir.IrFunction, contexts: seq[bool],
         pending.setLen(0)
 
 proc allocateLocals(fn: ir.IrFunction, valueBase: int,
-    contexts, conditions, stacked: seq[bool], uses: seq[int32],
+    contexts, conditions, stacked: seq[bool], uses, direct: seq[int32],
     literals: seq[int64]): tuple[locations, locals: seq[int]] {.raises: [].} =
   ## Allocate only active definitions. Keep parameters and values that can
   ## survive a block in dedicated locals, including across loop back edges.
@@ -345,7 +391,7 @@ proc allocateLocals(fn: ir.IrFunction, valueBase: int,
     temporary = newSeq[bool](fn.values.len)
   proc allocate(i: int, reuse: bool) =
     ## Keep separate pools for integers, each float precision and vectors.
-    if conditions[i] or stacked[i] or immediate(literals[i]):
+    if conditions[i] or stacked[i] or immediate(literals[i]) or direct.slotFor(int32(i)) >= 0:
       locations[i] = -1
     elif contexts[i]:
       locations[i] = 1
@@ -551,7 +597,8 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
     let uses = valueUseCounts(function)
     let branches = branchComparisons(function, uses)
     let literals = integerLiterals(function)
-    let stacked = stackValues(function, contexts, uses, literals)
+    let direct = directSlots(function, uses)
+    let stacked = stackValues(function, contexts, uses, direct, literals)
     let isEntry = index in entries
     if function.signature.parameters.len == 0 or
         function.signature.parameters[0] != ir.AddressType or
@@ -581,7 +628,7 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
     # The extra stack parameter is a WASM calling convention detail.
     let ValueBase = 1 + function.signature.parameters.len
     var (locations, locals) = allocateLocals(function, ValueBase, contexts,
-      branches.conditions, stacked, uses, literals)
+      branches.conditions, stacked, uses, direct, literals)
     let
       frame = ValueBase + locals.len
       dispatchLocal = frame + 1
@@ -603,12 +650,22 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
       let start = code.len
       code.indexed(0x21, index)
       lastSet = (start, code.len, index)
+    proc addOffset(code: var string, offset: int64) =
+      ## Pointer addition wraps at 64 bits, unlike a WASM memory immediate.
+      if offset != 0:
+        code.constant(offset)
+        code.op(0x7c)
     proc read(code: var string, value: ir.ValueId) =
       ## A stacked operand is already in position. Small constants have no local.
       if stacked[int32(value)]:
         return
       if immediate(literals[int32(value)]):
         code.constant(literals[int32(value)])
+        return
+      let slot = direct.slotFor(int32(value))
+      if slot >= 0:
+        code.indexed(0x20, frame)
+        code.addOffset(slots[slot])
         return
       let index = locations[int32(value)]
       doAssert index >= 0
@@ -803,11 +860,8 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
       proc operandKind(i: int): ir.IrType =
         ## Reads the source type before choosing a typed WASM instruction.
         function.values[int32(operand(i))].valueType
-      proc addOffset(code: var string, offset: int64) =
-        ## Pointer addition wraps at 64 bits, unlike a WASM memory immediate.
-        if offset != 0:
-          code.constant(offset)
-          code.op(0x7c)
+      if item.results.count == 1 and direct.slotFor(item.results.first) >= 0:
+        return
       case item.op
       of ir.ConstantOp, ir.FrameSizeOp:
         let literal = literals[item.results.first]
@@ -863,13 +917,25 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
         if item.op == ir.MoveBytesOp:
           code.unsigned(0)
       of ir.LoadOp, ir.StoreOp:
-        # A small positive displacement from a live context cannot wrap.
-        # Keep explicit wrapping addition for arbitrary bases and offsets.
-        let offset = if contextOffsets and contexts[int32(operand(0))] and
-            item.offset in 1'i64 .. int32.high.int64: int(item.offset) else: 0
-        code.read(operand(0))
-        if offset == 0:
-          code.addOffset(item.offset)
+        # The frame and live context have non-wrapping field addresses.
+        # Preserve wrapping addition for arbitrary pointers and displacements.
+        let
+          base = int32(operand(0))
+          slot = direct.slotFor(base)
+        var offset = 0
+        if slot >= 0:
+          code.indexed(0x20, frame)
+          let delta = int64(slots[slot]) +% item.offset
+          if delta >= 0 and delta < frameBytes:
+            offset = int(delta)
+          else:
+            code.addOffset(delta)
+        else:
+          code.read(operand(0))
+          if contextOffsets and contexts[base] and item.offset in 1'i64 .. int32.high.int64:
+            offset = int(item.offset)
+          else:
+            code.addOffset(item.offset)
         let stored = if item.op == ir.LoadOp: kind else: operandKind(1)
         if item.op == ir.StoreOp:
           code.read(operand(1))
@@ -1222,6 +1288,39 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
       code.op(0x0b)
     let limits = if plan.direct and not runtime.sharedMemory:
         guardedLimits(function, branches, literals) else: @[]
+    proc zeroStore(code: var string, start, stop: int): int =
+      ## Pack adjacent integer zeroes into one store in a checked private
+      ## slot. Only exact widths qualify. Never write padding or overlap.
+      let
+        first = function.instructions[start]
+        base = int32(function.operands[first.arguments.first])
+        slot = direct.slotFor(base)
+      if slot < 0 or first.offset < 0 or first.offset >= function.slots[slot].byteCount:
+        return start
+      var
+        width = 0
+        opcode = 0
+      result = start
+      for i in start ..< stop:
+        let store = function.instructions[i]
+        if store.op != ir.StoreOp or store.volatile or store.offset != first.offset + width or
+            int32(function.operands[store.arguments.first]) != base:
+          break
+        let value = int32(function.operands[store.arguments.first + 1])
+        if literals[value] != 0:
+          break
+        width += byteCount(function.values[value].valueType, 8)
+        if width > 8 or first.offset + width > function.slots[slot].byteCount:
+          break
+        if i > start and width in [2, 4, 8]:
+          opcode = if width == 8: 0x37 elif width == 4: 0x3e else: 0x3d
+          result = i + 1
+        if width == 8:
+          break
+      if result > start:
+        code.indexed(0x20, frame)
+        code.constant(0)
+        code.memory(opcode, slots[slot] + int(first.offset))
     proc emitBlock(code: var string, first, depth: int) =
       ## Both control-flow layouts use identical SSA and terminator lowering.
       let data = function.blocks[first]
@@ -1274,10 +1373,15 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
       # branches and which falls through.
       let branchCompare = branches.comparisons[first]
       var selectCompare = -1
+      var clearedUntil = -1
       for i in data.instructions.indices:
-        if i == branchCompare:
+        if i == branchCompare or i < clearedUntil:
           continue
         let item = function.instructions[i]
+        if item.op == ir.StoreOp and not runtime.sharedMemory:
+          clearedUntil = code.zeroStore(i, data.instructions.first + data.instructions.count)
+          if i < clearedUntil:
+            continue
         if item.op == ir.CompareOp and i + 1 < data.instructions.first + data.instructions.count:
           # A select needs its choices below the i32 predicate. Delay an
           # adjacent compare only when neither input is on the stack.

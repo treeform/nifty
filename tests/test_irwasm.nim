@@ -453,6 +453,73 @@ block:
   doAssert "\x7c\x22\x05\x20\x05\x7e" in code
   discard m.execute(144)
 
+block:
+  # A stack slot behind padding and an address bitcast needs just one
+  # frame read per access. Both memory immediates include the field offset.
+  var m = moduleForTest()
+  var fn = m.functions[1]
+  fn.slots.add(IrSlot(byteCount: 128, alignment: 8))
+  fn.slots.add(IrSlot(byteCount: 16, alignment: 8))
+  let
+    slot = fn.emit(SlotAddressOp, [AddressType], [], target = 1)[0]
+    base = fn.emit(ConvertOp, [AddressType], [slot])[0]
+    number = fn.constant(Int64Type, 73)
+  discard fn.emit(StoreOp, [], [base, number])
+  fn.instructions[^1].offset = 3
+  let value = fn.emit(LoadOp, [Int64Type], [base])[0]
+  fn.instructions[^1].offset = 3
+  m.functions[1] = fn
+  m.storeResult(value)
+  let code = emitWasmIr(m, runtime, 1, @[]).bodies[^1]
+  doAssert "\x37\x00\x83\x01" in code and "\x29\x00\x83\x01" in code
+  discard m.execute(73)
+
+for variant in ["clear", "gap", "volatile", "nonzero", "indexed"]:
+  # Only the contiguous zero run can become one i64.store32. Leave the
+  # surrounding bytes untouched, even for unaligned mixed-width stores.
+  var m = moduleForTest()
+  var fn = m.functions[1]
+  fn.slots.add(IrSlot(byteCount: 8, alignment: 8))
+  let
+    base = fn.emit(SlotAddressOp, [AddressType], [])[0]
+    sentinel = fn.constant(UInt64Type, uint64.high)
+    small = fn.constant(UInt8Type, 0)
+    word = fn.constant(UInt16Type, uint64(variant == "nonzero"))
+  discard fn.emit(StoreOp, [], [base, sentinel])
+  discard fn.emit(StoreOp, [], [base, small])
+  fn.instructions[^1].offset = 1
+  discard fn.emit(StoreOp, [], [base, word])
+  fn.instructions[^1].offset = 2
+  fn.instructions[^1].volatile = variant == "volatile"
+  discard fn.emit(StoreOp, [], [base, small])
+  fn.instructions[^1].offset = if variant == "gap": 5 else: 4
+  var source = base
+  if variant == "indexed":
+    # A second, indexed address of the same slot keeps it materialized.
+    let
+      alias = fn.emit(SlotAddressOp, [AddressType], [])[0]
+      index = fn.constant(UInt64Type, 0)
+    source = fn.emit(OffsetAddressOp, [AddressType], [alias, index])[0]
+  let value = fn.emit(LoadOp, [Int64Type], [source])[0]
+  m.functions[1] = fn
+  m.storeResult(value)
+  let code = emitWasmIr(m, runtime, 1, @[]).bodies[^1]
+  doAssert ("\x3e\x00\x01" in code) == (variant == "clear")
+  let expected = case variant
+    of "gap": 0xffff00ff000000ff'u64
+    of "nonzero": 0xffffff00000100ff'u64
+    else: 0xffffff00000000ff'u64
+  discard m.execute(cast[int64](expected))
+  if variant == "clear":
+    # Check the selector alone for shared memory and a run which would
+    # exceed its slot. Neither is a private, in-bounds clear.
+    var shared = runtime
+    shared.sharedMemory = true
+    shared.stackLimitGlobal = 0
+    doAssert "\x3e\x00\x01" notin emitWasmIr(m, shared, 1, @[]).bodies[^1]
+    m.functions[1].slots[0].byteCount = 4
+    doAssert "\x3e\x00\x01" notin emitWasmIr(m, runtime, 1, @[]).bodies[^1]
+
 # A single memory access must preserve the declared signedness. A bool
 # stored as a noncanonical byte still needs its low bit extracted.
 for (kind, expected) in [(Int8Type, -2'i64), (Int16Type, -2'i64),
