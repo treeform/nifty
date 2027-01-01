@@ -316,3 +316,58 @@ the conditional value, inclusive limits, the scalar fallback just below
 the required sum budget, skipped bytes, nonzero seeds and volatile loads.
 An additional check on Node and Wasmtime covered all eight tail lengths
 and the transition from 32,767 to 32,768 weights in both optimization modes.
+
+## Checked byte increments inside a span
+
+The [byte-span selector](../src/nifty/backend/irwasmspans.nim) recognizes
+an inclusive range with special endpoint handling and a constant positive
+increment in the interior. It follows the successful path through the IR
+and checks that each iteration reads and writes the same byte, the address
+advances by one, and no other effects would be skipped. It rejects volatile
+accesses and varying displacements. The [emitter](../src/nifty/backend/irwasms.nim)
+uses this path only for structured control flow in private memory.
+
+The [hand-written assembly](amd64/path_fill_hand.S) checks a whole group
+before updating any bytes. The WASM64 loop now follows the same approach.
+It handles 16, 8 or 4 interior bytes at a time. Every lane must be at
+most `ceiling - increment` for the vector store to proceed. This proves
+both scalar bounds checks and rules out byte overflow. A failing group
+resumes at its first scalar iteration, preserving earlier writes and
+the original failure behavior. Both endpoints and shorter tails remain
+scalar. Near the end of linear memory the loop requires room for a full
+16-byte load even for smaller groups, so a speculative read cannot trap
+past an earlier scalar exit.
+
+The [selector tests](../tests/test_irwasm.nim) check each group width,
+fallback after a failed check, non-unit strides, volatile loads, varying
+offsets and an early exit three bytes from the end of memory. A separate
+400-case local test compared every byte and return value against a
+one-subsample-at-a-time reference in Node and Wasmtime, with and without
+optimization. All cases matched, including 252 early exits.
+
+We compared `479c377` with this change on the Ryzen 9 5900X running
+Windows and Node.js 24.22.3. The table uses the [default batch counts](TIMING.md)
+and [measurement procedure](#measurement-details), with minimum times
+in µs per operation. Rows are sorted by the new WASM64 slowdown
+against assembly.
+
+| Workload | Assembly | Hand C | Nifty → C | Nifty → AMD64 | WASM64 before | WASM64 now | vs ASM | vs before |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| JSON tree | 346.6 | 430.7 | 522.5 | 851.6 | 2,935.7 | 2,914.2 | +740.9% | -0.7% |
+| Byte histogram | 235.0 | 472.0 | 488.2 | 469.9 | 1,791.5 | 1,794.4 | +663.6% | +0.2% |
+| Path filling | 10.5 | 113.6 | 37.7 | 54.9 | 144.4 | 66.6 | +535.6% | -53.9% |
+| Snappy repetitive | 36.9 | 47.7 | 67.3 | 92.7 | 227.8 | 231.4 | +527.0% | +1.6% |
+| JSON document | 135.8 | 174.6 | 181.5 | 252.2 | 447.6 | 463.9 | +241.5% | +3.6% |
+| Snappy random | 19.7 | 19.8 | 51.7 | 67.7 | 61.9 | 62.4 | +217.0% | +0.9% |
+| Snappy mixed | 208.8 | 244.7 | 466.6 | 548.0 | 535.2 | 528.4 | +153.1% | -1.3% |
+| Raytracing | 859.5 | 1,614.9 | 2,785.6 | 1,414.3 | 2,080.4 | 2,124.5 | +147.2% | +2.1% |
+| Dot product | 83.1 | 412.0 | 457.2 | 458.2 | 155.5 | 154.8 | +86.3% | -0.5% |
+| Indexed chain | 173.7 | 173.0 | 172.8 | 171.3 | 209.1 | 209.9 | +20.8% | +0.4% |
+
+Path filling ran faster in all 100 pairs. Its minimum fell by 53.9%
+and its median fell from 153.7 to 72.4 µs. The [runner](run_path_fill.nim)
+verified every timed checksum and compared the exact pixel coverage of
+all 16 translations with the point-in-polygon oracle. The module grew
+by 661 bytes. The other seven modules, covering nine workloads, were
+byte-identical in the two builds. Their timing differences reflect
+measurement variation.

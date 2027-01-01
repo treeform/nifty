@@ -681,6 +681,120 @@ for (count, threshold, limit, volatileRead, vectorized) in [
   doAssert ("\xfd\x02\x00\x00" in code) == vectorized
   discard module.execute(expected)
 
+proc byteSpanModule(count: int, failAt = -1, poison = 13, stride = 1,
+    isVolatile = false, varyingOffset = false, room = 64):
+    tuple[module: IrModule, expected: int64] =
+  ## The first and last bytes get different increments. Return a weighted
+  ## digest of every byte plus a flag for taking either early exit.
+  result.module = moduleForTest()
+  var fn = result.module.functions[1]
+  let
+    base = fn.constant(AddressType, uint64(runtime.memoryPages * 65536 - room))
+    zero = fn.constant(Int64Type, 0)
+    one = fn.constant(Int64Type, 1)
+    step = fn.constant(Int64Type, uint64(stride))
+    last = fn.constant(Int64Type, uint64(count - 1))
+    middle = fn.constant(Int64Type, 4)
+    endDelta = fn.constant(Int64Type, 2)
+    ceiling = fn.constant(Int64Type, 16)
+    failure = fn.constant(Int64Type, 1000000)
+  if failAt >= 0:
+    let bad = fn.constant(UInt8Type, uint64(poison))
+    discard fn.emit(StoreOp, [], [base, bad])
+    fn.instructions[^1].offset = failAt
+
+  template jump(dest: int, args: untyped) =
+    fn.blocks[^1].terminator = IrTerminator(kind: JumpTerminator,
+      edges: Span(first: int32(fn.edges.len), count: 1))
+    fn.edge(dest, args)
+  template branch(a, b, predicate, yes, yesValues, no, noValues: untyped) =
+    let condition = fn.emit(CompareOp, [BoolType], [a, b])[0]
+    fn.instructions[^1].comparison = predicate
+    fn.blocks[^1].terminator = IrTerminator(kind: BranchTerminator,
+      arguments: fn.arguments([condition]),
+      edges: Span(first: int32(fn.edges.len), count: 2))
+    fn.edge(yes, yesValues)
+    fn.edge(no, noValues)
+
+  jump(1, [zero])
+  let index = fn.parameters(1)[0]
+  branch(index, last, LessEqualComparison, 2, [], 10, [zero])
+  discard fn.parameters(0)
+  branch(index, zero, EqualComparison, 3, [one], 3, [middle])
+  let left = fn.parameters(1)[0]
+  branch(index, last, EqualComparison, 4, [endDelta], 4, [left])
+  let
+    delta = fn.parameters(1)[0]
+    prefix = fn.emit(MultiplyOp, [Int64Type],
+      [if varyingOffset: index else: one, zero])[0]
+    offset = fn.emit(AddOp, [Int64Type], [prefix, index])[0]
+  branch(delta, zero, GreaterComparison, 5, [], 8, [])
+  discard fn.parameters(0)
+  let
+    source = fn.emit(OffsetAddressOp, [AddressType], [base, offset])[0]
+    current = fn.emit(LoadOp, [UInt8Type], [source])[0]
+  fn.instructions[^1].volatile = isVolatile
+  let old = fn.emit(ConvertOp, [Int64Type], [current],
+    conversion = ZeroExtendConversion)[0]
+  branch(old, ceiling, LessComparison, 6, [], 10, [failure])
+  discard fn.parameters(0)
+  let
+    value = fn.emit(ConvertOp, [Int64Type], [current],
+      conversion = ZeroExtendConversion)[0]
+    updated = fn.emit(AddOp, [Int64Type], [value, delta])[0]
+  branch(updated, ceiling, LessEqualComparison, 7, [], 10, [failure])
+  discard fn.parameters(0)
+  let
+    dest = fn.emit(OffsetAddressOp, [AddressType], [base, offset])[0]
+    byteValue = fn.emit(ConvertOp, [UInt8Type], [updated],
+      conversion = TruncateConversion)[0]
+  discard fn.emit(StoreOp, [], [dest, byteValue])
+  jump(8, [])
+  discard fn.parameters(0)
+  branch(index, last, EqualComparison, 10, [zero], 9, [])
+  discard fn.parameters(0)
+  let next = fn.emit(AddOp, [Int64Type], [index, step])[0]
+  jump(1, [next])
+
+  var digest = fn.parameters(1)[0]
+  for i in 0 ..< min(count + 1, room):
+    let v = fn.emit(LoadOp, [UInt8Type], [base])[0]
+    fn.instructions[^1].offset = i
+    let
+      wide = fn.emit(ConvertOp, [Int64Type], [v], conversion = ZeroExtendConversion)[0]
+      weight = fn.constant(Int64Type, uint64(i + 1))
+      term = fn.emit(MultiplyOp, [Int64Type], [wide, weight])[0]
+    digest = fn.emit(AddOp, [Int64Type], [digest, term])[0]
+  result.module.functions[1] = fn
+  result.module.storeResult(digest)
+
+  var data = newSeq[int](room)
+  if failAt >= 0:
+    data[failAt] = poison
+  for i in countup(0, count - 1, stride):
+    let amount = if i == count - 1: 2 elif i == 0: 1 else: 4
+    if data[i] + amount > 16:
+      result.expected = 1000000
+      break
+    data[i] += amount
+  for i, n in data:
+    result.expected += int64(n * (i + 1))
+
+proc checkSpan(sample: tuple[module: IrModule, expected: int64], vectorized: bool) =
+  let code = emitWasmIr(sample.module, runtime, 1, @[]).bodies[^1]
+  doAssert ("\xfd\x28\xfd\x53" in code) == vectorized
+  discard sample.module.execute(sample.expected)
+
+for count in [1, 5, 6, 10, 18, 33, 39]:
+  checkSpan(byteSpanModule(count), true)
+for at in [1, 8, 16, 19, 26, 28]:
+  checkSpan(byteSpanModule(30, at), true)
+checkSpan(byteSpanModule(30, 7, poison = 12), true)
+checkSpan(byteSpanModule(30, 2, poison = 255, room = 3), true)
+checkSpan(byteSpanModule(30, stride = 2), false)
+checkSpan(byteSpanModule(30, isVolatile = true), false)
+checkSpan(byteSpanModule(30, varyingOffset = true), false)
+
 for sectionIndex in [4, 5]:
   var invalid = runtime
   invalid.sections[sectionIndex][if sectionIndex == 4: 2 else: 1] = char(1)

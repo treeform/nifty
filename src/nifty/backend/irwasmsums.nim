@@ -1,5 +1,5 @@
 ## Select guarded, position-weighted byte sums in verified IR.
-import irs
+import irs, irwasmblocks
 
 type WasmWeightedSum* = object
   base*, index*, sum*: int32
@@ -18,20 +18,6 @@ proc selectWeightedSum*(fn: IrFunction, entry: int,
   template output(item: untyped): int32 =
     item.results.first
 
-  proc matches(data: IrBlock, parameters: int, term: IrTerminatorKind,
-      ops: openArray[IrOpcode]): bool =
-    if data.parameters.count != parameters or data.terminator.kind != term or
-        data.instructions.count != ops.len:
-      return false
-    for i, op in ops:
-      let item = instr(data, i)
-      if item.op != op or item.volatile:
-        return false
-    if term == BranchTerminator and
-        arg(data.terminator, 0) != output(instr(data, ops.high)):
-      return false
-    true
-
   let pre = fn.blocks[entry]
   if pre.terminator.kind != JumpTerminator:
     return
@@ -39,7 +25,7 @@ proc selectWeightedSum*(fn: IrFunction, entry: int,
     initial = edge(pre, 0)
     h = int32(initial.target)
     header = fn.blocks[h]
-  if not header.matches(2, BranchTerminator, [CompareOp]):
+  if not fn.matches(header, 2, BranchTerminator, [CompareOp]):
     return
   let
     check = instr(header, 0)
@@ -55,7 +41,7 @@ proc selectWeightedSum*(fn: IrFunction, entry: int,
     seed = literals[arg(initial, 1 - slot)]
     test = fn.blocks[int32(edge(header, 0).target)]
   if fn.values[sum].valueType != Int64Type or seed < 0 or
-      not test.matches(0, BranchTerminator,
+      not fn.matches(test, 0, BranchTerminator,
         [OffsetAddressOp, LoadOp, ConvertOp, CompareOp]):
     return
   let
@@ -77,9 +63,9 @@ proc selectWeightedSum*(fn: IrFunction, entry: int,
     update = fn.blocks[int32(edge(test, 0).target)]
     skip = edge(test, 1)
     advance = fn.blocks[int32(skip.target)]
-  if not update.matches(0, BranchTerminator,
+  if not fn.matches(update, 0, BranchTerminator,
       [ConvertOp, AddOp, MultiplyOp, AddOp, CompareOp]) or
-      not advance.matches(1, JumpTerminator, [AddOp]):
+      not fn.matches(advance, 1, JumpTerminator, [AddOp]):
     return
   let
     value = instr(update, 0)

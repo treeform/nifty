@@ -2,7 +2,8 @@
 import
   std/bitops,
   common, context, wasmbinaries, wasmmodules,
-  irs as ir, irchecks, ircontexts, irbranches, irprocedures, irwasmdots, irwasmsums
+  irs as ir, irchecks, ircontexts, irbranches, irprocedures, irwasmdots, irwasmsums,
+  irwasmspans
 
 type IrWasmImage* = object
   bodies*: seq[string]
@@ -486,6 +487,7 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
       labelDepth: seq[int]
       dotAccumulator = -1
       weightedAccumulator = -1
+      spanAddress = -1
     locals.add(I64)
     if plan.direct:
       labelDepth.setLen(function.blocks.len)
@@ -894,11 +896,93 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
       for value in countdown(int(item.results.first + item.results.count) - 1,
           int(item.results.first)):
         code.writeResult(value)
+    proc emitSpan(code: var string, span: WasmByteSpan, header, depth: int) =
+      ## Leave both endpoints and every failed group to the scalar loop.
+      ## The unsigned distance is valid even across zero once index < last.
+      if spanAddress < 0:
+        spanAddress = ValueBase + locals.len
+        locals.add([I64, V128, I64])
+      let
+        index = locations[span.index]
+        bytes = spanAddress + 1
+        remaining = spanAddress + 2
+      code.op(0x02) # block
+      code.op(Empty)
+      code.read(ir.ValueId(span.last))
+      code.indexed(0x20, index)
+      code.op(0x7d)
+      code.indexed(0x22, remaining)
+      code.constant(4)
+      code.op(0x54) # i64.lt_u
+      code.indexed(0x0d, 0)
+      code.indexed(0x20, index)
+      code.read(ir.ValueId(span.first))
+      code.op(0x57) # i64.le_s
+      code.indexed(0x20, index)
+      code.read(ir.ValueId(span.last))
+      code.op(0x59) # i64.ge_s
+      code.op(0x72)
+      code.indexed(0x0d, 0)
+      for i in span.addressOps.indices:
+        code.instruction(function.instructions[i])
+      code.read(ir.ValueId(span.base))
+      code.read(ir.ValueId(span.offset))
+      code.op(0x7c)
+      code.indexed(0x22, spanAddress)
+      # Never speculate a trapping load past an earlier scalar exit.
+      code.indexed(0x3f, 0) # memory.size
+      code.constant(16)
+      code.op(0x86)
+      code.constant(16)
+      code.op(0x7d)
+      code.op(0x56) # i64.gt_u
+      code.indexed(0x0d, 0)
+      # Narrow loads zero the unused lanes. Store only the matching lane.
+      for (width, load, store) in [(16, 0x00, 0x0b), (8, 0x5d, 0x5b), (4, 0x5c, 0x5a)]:
+        let nested = ord(width > 4)
+        if width > 4:
+          code.indexed(0x20, remaining)
+          code.constant(width)
+          code.op(0x5a) # i64.ge_u
+          code.op(0x04)
+          code.op(Empty)
+        code.indexed(0x20, spanAddress)
+        code.vectorOp(load)
+        code.unsigned(0)
+        code.unsigned(0)
+        code.indexed(0x22, bytes)
+        code.constant(span.ceiling - span.increment, false)
+        code.vectorOp(0x0f) # i8x16.splat
+        code.vectorOp(0x28) # i8x16.gt_u
+        code.vectorOp(0x53) # v128.any_true
+        code.indexed(0x0d, nested)
+        code.indexed(0x20, spanAddress)
+        code.indexed(0x20, bytes)
+        code.constant(span.increment, false)
+        code.vectorOp(0x0f)
+        code.vectorOp(0x6e) # i8x16.add
+        code.vectorOp(store)
+        code.unsigned(0)
+        code.unsigned(0)
+        if width < 16:
+          code.op(0) # lane 0
+        code.indexed(0x20, index)
+        code.constant(width)
+        code.op(0x7c)
+        code.indexed(0x21, index)
+        code.branchTo(0x0c, header, depth + 1 + nested)
+        if width > 4:
+          code.op(0x0b)
+      code.op(0x0b)
     let limits = if plan.direct and not runtime.sharedMemory:
         guardedLimits(function, branches, literals) else: @[]
     proc emitBlock(code: var string, first, depth: int) =
       ## Both control-flow layouts use identical SSA and terminator lowering.
       let data = function.blocks[first]
+      if plan.direct and not runtime.sharedMemory and data.parameters.count == 1:
+        let span = selectByteSpan(function, first, literals)
+        if span.increment > 0:
+          code.emitSpan(span, first, depth)
       if limits.len > 0 and limits[first] > 0:
         # Run a whole group only when all iterations are in range. Keep
         # the scalar loop for the final few iterations and its original exit.
