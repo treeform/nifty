@@ -2561,3 +2561,152 @@ change in median time with 100 fresh pairs each. The same binaries
 gave minimum changes of −1.28% for JSON document, +0.18% for path
 filling and +0.95% for dot product. The new version won 51, 54 and
 50 pairs respectively. The initial differences did not repeat.
+
+## Compute single-use parameter field addresses at the memory access
+
+A function reading several fields often calculated all their addresses
+before loading any of them. The first address could not stay on top
+of the WASM operand stack while the function computed the second.
+The emitter saved them to locals and read them back later.
+
+Entry parameters already have dedicated, immutable locals. When a
+fixed field address has a single use in a load or store in the same
+block, the emitter can read the parameter and add the displacement
+at that use. For a store it can also prepare the address underneath
+the expression that computes the value. This keeps the load and
+store order intact, including volatile accesses. The address still
+uses wrapping `i64.add`.
+
+A shared address or a dynamic index stays on the original path.
+The [address chain optimization](#combine-constant-displacements-in-wasm64-address-chains)
+can carry a constant through a dynamic index, so a known displacement
+alone is insufficient. The emitter checks the instruction that
+defines the memory operand.
+
+We compared `00a71b7` with the new emitter on Windows AMD64 using
+a Ryzen 9 5900X and Node 24.22.3.
+
+### Reading fields through an argument
+
+A small loop calls a helper that reads 2, 4, 8 or 16 signed 32-bit
+fields from its argument. The input IR computes all field addresses
+before reading the first. The helper sums squared differences of
+adjacent pairs with wrapping 64-bit arithmetic. A scan processes
+262,144 pairs regardless of the number of fields per call.
+
+The first attempt delayed every eligible address. The minimum time
+for two fields rose 25.45%. With a new seed, reversed instantiation
+order and 60 warmup pairs it rose 25.56%. In V8's optimized machine
+code, the two address calculations originally preceded both loads.
+The second calculation moved after the first load in the slower
+version.
+
+The final emitter preserves the original schedule when a block has
+just two eligible field loads and both addresses are ready before
+the first load. This makes the two-field module byte-identical to
+the baseline. The other modules kept the smaller code.
+
+Ten fresh Node processes each discarded 32 warmup pairs and timed
+ten alternating pairs per width. We checked every scan against a
+BigInt reference. Times are µs per scan.
+
+| Fields per call | Min before | Min now | Min change | Median change | Faster pairs |
+|---|---:|---:|---:|---:|---:|
+| 2 | 176.5 | 175.3 | −0.68% | +0.11% | 47/100 |
+| 8 | 168.8 | 163.0 | −3.44% | −3.94% | 98/100 |
+| 4 | 186.3 | 172.2 | −7.57% | −7.54% | 98/100 |
+| 16 | 177.9 | 158.6 | −10.85% | −10.75% | 100/100 |
+
+A separate test generated 1,024 modules with shared and private
+addresses, constant and dynamic indices, split blocks and wrapping
+displacements. All 525,312 in-bounds results and 4,096 expected
+traps matched the reference. We also checked that an earlier
+volatile store took effect before any out-of-bounds trap.
+
+### Game replays
+
+We ran the previous and new versions in alternating order over four
+pairs of fresh processes per game. The same headless web player ran
+each scenario for 120 warmup ticks and 300 measured ticks including
+host callbacks. The timer excluded compilation and GPU rendering.
+We report the minimum of the four batch means in µs per tick.
+
+| Scenario | Before µs/tick | Now µs/tick | Change | WASM bytes before | WASM bytes now | Faster pairs |
+|---|---:|---:|---:|---:|---:|---:|
+| Practice | 704.31 | 725.44 | +3.00% | 2,341,704 | 2,340,098 | 2/4 |
+| Four bots | 513.83 | 520.83 | +1.36% | 1,508,116 | 1,506,694 | 2/4 |
+| Driving | 977.28 | 963.63 | −1.40% | 817,340 | 815,958 | 4/4 |
+| Local match without guest AI | 155.11 | 151.77 | −2.16% | 2,183,299 | 2,181,575 | 3/4 |
+
+The geometric mean of minimum time ratios rose 0.18%. Minimum cold
+compilation times changed by +0.29%, −3.66%, +0.38% and +1.59% in
+table order. The cold measurements timed only `WebAssembly.compile`
+on bytes already in memory in fresh Node processes, with 12
+measured pairs per scenario.
+
+For a second comparison we alternated modules in the same running
+player. We randomly chose the first version in each two-tick pair
+and reversed the choices in the next replay. We repeated this
+with another seed and the opposite instantiation order. After 600
+warmup ticks, both versions ran each of the next 1,200 ticks twice.
+These are the means for the matched ticks.
+
+| Scenario | Before µs/tick | Now µs/tick | Change |
+|---|---:|---:|---:|
+| Practice | 851.60 | 856.12 | +0.53% |
+| Driving | 995.31 | 1,000.32 | +0.50% |
+| Local match without guest AI | 152.04 | 152.20 | +0.10% |
+| Four bots | 649.65 | 647.86 | −0.28% |
+
+The short runs and the longer comparison agree on the direction of
+change only for practice. Even there, one replay averaged around
+1,100 µs per tick and another around 700 µs for both versions.
+We saw a consistent improvement in the isolated scans of larger
+records, while the effect on total tick time remains uncertain.
+
+For each scenario the recorded outputs matched across the eight
+short runs and separately across the four long runs. We compared
+command counts, numeric HUD values, reported peak memory and work,
+sampled globals and text.
+
+The four modules shrank from 6,850,459 to 6,844,325 bytes. Of
+8,561 functions, 742 changed. We removed 854 local declarations
+and 3,079 instructions, including 1,539 fewer `local.set` and
+1,539 fewer `local.get` instructions. Decoding the changed functions
+showed the same ordered memory accesses, calls and integer divisions.
+In all four games, a drawing helper that used several argument
+fields shrank from 231 instructions to 209.
+
+### Standard workloads
+
+The two builds produced byte-identical input IR for the eight
+standard modules. Together the modules shrank by 28 bytes. Only
+14 instructions disappeared. Each module saved one instruction in
+an output helper. The only other changes were in `jsonLiteral` in
+the two JSON workloads and `getPoint` in the ray tracer.
+
+We used the [default batch counts](TIMING.md) and the same
+[measurement procedure](#measurement-details). Times are minimum µs
+per operation. The final columns compare the new WASM64 time with
+assembly and with `00a71b7`, respectively.
+
+| Workload | Assembly | Hand C | Nifty → C | Nifty → AMD64 | WASM64 before | WASM64 now | vs ASM | vs before |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| JSON tree | 329.8 | 409.9 | 502.5 | 827.8 | 1,578.6 | 1,582.5 | +379.8% | +0.2% |
+| Path filling | 10.2 | 110.0 | 36.5 | 52.6 | 48.3 | 47.6 | +368.5% | -1.3% |
+| Snappy repetitive | 35.5 | 46.5 | 63.1 | 89.3 | 128.9 | 128.9 | +263.5% | +0.0% |
+| Snappy random | 18.3 | 18.0 | 50.6 | 65.9 | 57.9 | 59.0 | +222.9% | +1.9% |
+| JSON document | 133.2 | 168.1 | 176.7 | 242.9 | 343.4 | 337.3 | +153.3% | -1.8% |
+| Snappy mixed | 201.3 | 235.1 | 434.8 | 516.3 | 498.7 | 499.4 | +148.2% | +0.1% |
+| Dot product | 66.8 | 390.1 | 441.3 | 446.3 | 150.3 | 150.9 | +125.9% | +0.4% |
+| Byte histogram | 226.3 | 453.8 | 473.4 | 454.3 | 460.3 | 462.5 | +104.3% | +0.5% |
+| Raytracing | 849.8 | 1,594.2 | 2,826.0 | 1,381.3 | 1,211.4 | 1,238.3 | +45.7% | +2.2% |
+| Indexed chain | 168.7 | 168.2 | 167.7 | 167.8 | 197.0 | 198.3 | +17.5% | +0.6% |
+
+The geometric mean of minimum time ratios rose 0.28%. We repeated
+raytracing and all three compression inputs with the same binaries
+over 100 new pairs. Raytracing's minimum rose 1.33% and its median
+rose 0.56%. The new version was faster in 48 pairs. Minimum times
+for repetitive, mixed and random compression fell by 0.66%, 0.01%
+and 1.03%, respectively. Results for random input changed direction
+from the default run. The compression loop itself was unchanged.

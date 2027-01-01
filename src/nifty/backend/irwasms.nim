@@ -391,7 +391,8 @@ proc addressParameters(fn: ir.IrFunction, module: ir.IrModule,
         discard
       result[item.results.first] = result[source]
 
-proc addressOffsets(fn: ir.IrFunction, module: ir.IrModule, uses, inputs: seq[int32],
+proc addressOffsets(fn: ir.IrFunction, module: ir.IrModule, uses: seq[int32],
+    inputs: var seq[int32],
     literals: seq[int64], direct: seq[FrameAddress], parameters: seq[int32]): seq[int64] =
   ## Combine the constant terms in a single-use address chain. For example,
   ## globals + arrayOffset + index * stride + fieldOffset needs just one
@@ -400,6 +401,10 @@ proc addressOffsets(fn: ir.IrFunction, module: ir.IrModule, uses, inputs: seq[in
   result = newSeq[int64](fn.instructions.len)
   var pending = newSeq[int32](fn.values.len) # One-based instruction with a constant.
   for data in fn.blocks:
+    var
+      loads = 0
+      firstLoad = -1
+      pair: array[2, int32]
     for i in data.instructions.indices:
       let item = fn.instructions[i]
       var offset = item.offset
@@ -413,8 +418,7 @@ proc addressOffsets(fn: ir.IrFunction, module: ir.IrModule, uses, inputs: seq[in
         if inputs[index] != 0:
           offset = literals[index] +% offset
       of ir.LoadOp, ir.StoreOp:
-        if offset == 0:
-          continue
+        discard
       else:
         continue
       result[i] = offset
@@ -427,6 +431,23 @@ proc addressOffsets(fn: ir.IrFunction, module: ir.IrModule, uses, inputs: seq[in
         previous = pending[int32(fn.operands[item.arguments.first])] - 1
       if previous < data.instructions.first or previous >= i:
         previous = -1
+      elif not address:
+        # Rebuild a fixed field of an immutable entry parameter at its
+        # sole load or store. A dynamic index may have forwarded an
+        # earlier displacement, so check the actual defining instruction.
+        let field = fn.instructions[previous]
+        let base = int32(fn.operands[item.arguments.first])
+        if field.results.first == base and
+            (field.op == ir.FieldAddressOp or (field.op == ir.OffsetAddressOp and
+              inputs[int32(fn.operands[field.arguments.first + 1])] != 0)) and
+            parameters[int32(fn.operands[field.arguments.first])] != 0:
+          inputs[base] = previous + 1
+          if item.op == ir.LoadOp:
+            if loads == 0:
+              firstLoad = i
+            if loads < pair.len:
+              pair[loads] = base
+            inc loads
       if offset != 0:
         if previous >= 0:
           result[i] = result[previous] +% offset
@@ -434,6 +455,12 @@ proc addressOffsets(fn: ir.IrFunction, module: ir.IrModule, uses, inputs: seq[in
         previous = int32(i)
       if address and uses[item.results.first] == 1:
         pending[item.results.first] = previous + 1
+    # With just two precomputed fields, keep both addresses ahead of
+    # the first load. Moving the second behind it can serialize the
+    # bounds checks. Larger groups benefit from freeing more locals.
+    if loads == 2 and inputs[pair[1]] - 1 < firstLoad:
+      for base in pair:
+        inputs[base] = 0
 
 proc stackValues(fn: ir.IrFunction, contexts: seq[bool],
     uses: seq[int32], direct: seq[FrameAddress], parameters, inputs: seq[int32],
@@ -456,7 +483,7 @@ proc stackValues(fn: ir.IrFunction, contexts: seq[bool],
       if item.results.count == 1 and (parameters[item.results.first] != 0 or
           direct.slotFor(item.results.first) >= 0):
         continue
-      if item.op == ir.ConstantOp and inputs[item.results.first] != 0:
+      if item.results.count == 1 and inputs[item.results.first] != 0:
         continue
       var start = item.results.first
       template consume() =
@@ -961,7 +988,7 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
     let contexts = contextAliases(function, module.pointerBytes)
     let uses = valueUseCounts(function)
     var branches = branchComparisons(function, uses)
-    let (literals, inputs) = constantOperands(function, uses)
+    var (literals, inputs) = constantOperands(function, uses)
     let ranges = rangeBranches(function, plan, uses, literals, branches.conditions)
     let direct = directSlots(function, module, uses)
     let parameters = addressParameters(function, module, literals)
@@ -1038,7 +1065,12 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
       let input = inputs[int32(value)]
       if input != 0:
         let kind = function.values[int32(value)].valueType
-        if floating(kind):
+        if kind == ir.AddressType:
+          let field = function.instructions[input - 1]
+          let source = int32(function.operands[field.arguments.first])
+          code.indexed(0x20, parameters[source])
+          code.addOffset(offsets[input - 1])
+        elif floating(kind):
           code.floatingBits(function.instructions[input - 1].bits, kind == ir.Float32Type)
         else:
           code.constant(literals[int32(value)])
@@ -1277,7 +1309,7 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
         function.values[int32(operand(i))].valueType
       if item.results.count == 1:
         let value = item.results.first
-        if parameters[value] != 0 or direct.slotFor(value) >= 0:
+        if inputs[value] != 0 or parameters[value] != 0 or direct.slotFor(value) >= 0:
           return
         if storeBases[value] != 0:
           let base = storeBases[value] - 1
@@ -1288,8 +1320,6 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
       case item.op
       of ir.ConstantOp, ir.FrameSizeOp:
         let literal = literals[item.results.first]
-        if inputs[item.results.first] != 0:
-          return
         if literal != NoLiteral:
           # Shared large integers are already extended at compile time.
           code.constant(literal)

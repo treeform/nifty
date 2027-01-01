@@ -596,6 +596,88 @@ for indirectCall in [false, true]:
   doAssert "\x42\x11\x7c\x29\x00\x00" in code
   discard m.execute(32) # -1 + 17 wraps to the globals pointer at 16.
 
+for shared in [false, true]:
+  # An intervening store normally forces the field address into a local.
+  # Read the parameter at the load itself unless the address is shared.
+  var m = moduleForTest()
+  var fn = m.functions[1]
+  let
+    base = ValueId(3)
+    delta = fn.constant(Int64Type, 144)
+    field = fn.emit(OffsetAddressOp, [AddressType], [base, delta])[0]
+    input = fn.constant(Int64Type, 71)
+  discard fn.emit(StoreOp, [], [base, input])
+  fn.instructions[^1].offset = 144
+  fn.instructions[^1].volatile = true
+  let x = fn.emit(LoadOp, [Int64Type], [field])[0]
+  if shared:
+    discard fn.emit(StoreOp, [], [field, delta])
+    fn.instructions[^1].volatile = true
+  m.functions[1] = fn
+  m.storeResult(x)
+  let code = emitWasmIr(m, runtime, 1, @[]).bodies[^1]
+  doAssert ("\x20\x04\x42\x90\x01\x7c\x29\x00\x00" in code) == not shared
+  discard m.execute(71)
+
+for count in [2, 4]:
+  # Keep an independent pair of address calculations ahead of both
+  # loads. A larger group should no longer need one local per field.
+  var m = moduleForTest()
+  var fn = m.functions[1]
+  let base = ValueId(3)
+  for i in 1 .. count:
+    let value = fn.constant(Int64Type, uint64(i))
+    discard fn.emit(StoreOp, [], [base, value])
+    fn.instructions[^1].offset = 8 * i
+  var fields: seq[ValueId]
+  for i in 1 .. count:
+    let offset = fn.constant(Int64Type, uint64(8 * i))
+    fields.add(fn.emit(OffsetAddressOp, [AddressType], [base, offset])[0])
+  var total = fn.emit(LoadOp, [Int64Type], [fields[0]])[0]
+  for i in 1 ..< count:
+    let x = fn.emit(LoadOp, [Int64Type], [fields[i]])[0]
+    total = fn.emit(AddOp, [Int64Type], [total, x])[0]
+  m.functions[1] = fn
+  m.storeResult(total)
+  let code = emitWasmIr(m, runtime, 1, @[]).bodies[^1]
+  for i in 1 .. count:
+    let load = "\x20\x04\x42" & char(8 * i) & "\x7c\x29\x00\x00"
+    doAssert (load in code) == (count == 4)
+  discard m.execute(count * (count + 1) div 2)
+
+block:
+  # Prepare the parameter field below a shared expression. Its address
+  # wraps to 16 even when the caller passes the largest possible pointer.
+  var m = moduleForTest()
+  var callee = function(@[AddressType, AddressType], @[Int64Type])
+  let
+    delta = callee.constant(Int64Type, 17)
+    field = callee.emit(OffsetAddressOp, [AddressType], [ValueId(1), delta])[0]
+    input = callee.constant(Int64Type, 3)
+  discard callee.emit(StoreOp, [], [ValueId(0), input])
+  callee.instructions[^1].offset = 64
+  let
+    x = callee.emit(LoadOp, [Int64Type], [ValueId(0)])[0]
+    sum = callee.emit(AddOp, [Int64Type], [x, input])[0]
+  discard callee.emit(StoreOp, [], [field, sum])
+  callee.instructions[^1].volatile = true
+  let
+    y = callee.emit(LoadOp, [Int64Type], [ValueId(0)])[0]
+    total = callee.emit(AddOp, [Int64Type], [sum, y])[0]
+  discard callee.emit(StoreOp, [], [ValueId(0), x])
+  callee.finish([total])
+  m.functions.add(callee)
+  var fn = m.functions[1]
+  let
+    pointer = fn.constant(AddressType, uint64.high)
+    value = fn.emit(CallOp, [Int64Type], [ValueId(0), pointer], target = 2)[0]
+  m.functions[1] = fn
+  m.storeResult(value)
+  let code = emitWasmIr(m, runtime, 1, @[]).bodies[^1]
+  doAssert "\x20\x02\x42\x11\x7c" in code
+  doAssert "\x7c\x22" in code
+  discard m.execute(70)
+
 block:
   # Only the first read can consume the copy left by local.tee.
   var m = moduleForTest()
