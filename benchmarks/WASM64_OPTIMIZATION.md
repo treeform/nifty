@@ -2099,3 +2099,157 @@ The times are minimum µs per operation.
 The large improvement for repetitive compression and the higher
 minima for path filling and JSON tree did not repeat. The reliable
 benefit here is smaller modules, especially for guarded game code.
+
+## Fold short-circuit integer bounds into one WASM64 branch
+
+A common guard tests whether a signed index falls outside a range.
+The previous emitter compared against the lower bound, passed the
+result to a Boolean parameter and branched around the upper test if
+the index was already too small. Both paths widened the comparison
+result to i64. The final branch narrowed the Boolean back to i32.
+
+When the lower bound is zero, the unsigned representation of every
+negative index exceeds any nonnegative signed upper bound. The
+fall-through version of `x < 0 or x > 262143` can therefore branch
+to the valid case with just four instructions.
+
+```wat
+local.get $x
+i64.const 262143
+i64.le_u
+br_if $valid
+```
+
+For other lower bounds the emitter compares the wrapping difference
+`x - lo` with `hi - lo` as unsigned 64-bit values. It also handles
+the complementary AND and exclusive upper bounds. Unknown bounds
+and empty intervals retain the original code.
+
+Both tests must use the same signed value. Only the comparison and
+an optional constant used solely by it can occupy the second block.
+The emitter checks incoming edges and all uses of the Boolean results
+before dropping the short-circuit scope and its two Boolean locals. A read,
+store, call, additional predecessor or extra use keeps the original
+control flow. The dispatcher and floating-point comparisons are
+unchanged.
+
+We compared `8d3336b` with the new emitter on Windows AMD64, using
+a Ryzen 9 5900X and Node 24.22.3.
+
+### Isolated range check
+
+To measure the check itself we built a loop directly in the verified
+IR used by the selector tests. The same input went to both emitters.
+The loop counts out-of-range values in an array of 262,144 signed
+64-bit indices. Valid indices are 0 through 262,143 inclusive.
+Invalid inputs were split approximately equally between negative
+values and values above the upper bound. We shuffled the inputs
+with a different deterministic seed for each process.
+
+Each of ten fresh Node processes instantiated both modules. For
+each input distribution it discarded 32 warmup pairs, then measured
+ten pairs with alternating order. The timer covered one call to the
+exported function per sample, excluding data generation and result
+checks. We checked every returned count against the input array.
+Times are µs per scan of the full array.
+
+| Rejected indices | Min before | Min now | Min change | Median before | Median now | Faster pairs |
+|---|---:|---:|---:|---:|---:|---:|
+| 131,072 (50%) | 861.90 | 751.90 | −12.76% | 914.95 | 793.60 | 100/100 |
+| 2,621 (about 1%) | 211.10 | 135.00 | −36.05% | 216.05 | 138.55 | 100/100 |
+| 0 | 190.70 | 120.20 | −36.97% | 199.70 | 123.95 | 98/100 |
+
+The loop executes the same check on every element. That makes it
+sensitive to the cost of the branch. Whole game ticks also spend
+time on unrelated work, including host calls.
+
+### Game replays
+
+Both versions used the same headless web player. Each time is
+the minimum of four means in µs per tick. We alternated versions,
+using a fresh process, 120 warmup ticks and 300 measured ticks per
+run. The timer includes host callbacks and excludes compilation
+and GPU rendering.
+
+| Scenario | Before µs/tick | Now µs/tick | Change | WASM bytes before | WASM bytes now | Faster pairs |
+|---|---:|---:|---:|---:|---:|---:|
+| Driving | 974.85 | 984.54 | +0.99% | 821,685 | 821,685 | 0/4 |
+| Four bots | 525.26 | 527.30 | +0.39% | 1,525,956 | 1,524,530 | 2/4 |
+| Local match without guest AI | 153.19 | 152.68 | −0.33% | 2,211,141 | 2,206,607 | 4/4 |
+| Practice | 739.06 | 718.94 | −2.72% | 2,370,083 | 2,366,025 | 2/4 |
+
+The driving modules were byte-identical. The difference in driving
+time gives some context for the small timing shifts here. The
+geometric mean of the four minimum time ratios fell 0.43%. All 32
+runs agreed within each scenario on command counts, numeric HUD
+values, reported peak memory and work, sampled globals and text.
+
+Minimum cold compilation times changed by +2.48%, −0.28%, +3.75%
+and +1.26% in table order. Each fresh Node process measured only
+`WebAssembly.compile` on bytes in memory, with 12 measured pairs
+per scenario.
+
+We also alternated versions every ten ticks within one player.
+Four runs per scenario varied the schedule and instantiation order.
+After 600 warmup ticks, each version executed each of the next 1,200
+ticks twice. The following times are the means of those matched
+samples.
+
+| Scenario | Before µs/tick | Now µs/tick | Change |
+|---|---:|---:|---:|
+| Driving | 929.93 | 932.60 | +0.29% |
+| Local match without guest AI | 150.25 | 149.88 | −0.24% |
+| Practice | 704.19 | 698.69 | −0.78% |
+| Four bots | 650.28 | 642.69 | −1.17% |
+
+All four long runs in each scenario produced the same recorded traces.
+Practice improved in three of four runs. The local match improved in
+only one of four. With four bots the winner switched when we reversed
+the tick schedule. Small changes in these means should be interpreted
+with caution.
+
+The emitter combined 435 range checks in 341 functions. Across the
+four modules it eliminated 435 branch instructions, 435 block scopes,
+870 local declarations and 6,386 instructions in total. The modules
+shrank from 6,928,865 to 6,918,847 bytes (0.14%). A helper for tile
+indices went from 190 to 175 instructions.
+
+We decoded all 8,561 functions and checked that the ordered sequences
+of load, store and call instructions were unchanged. For each changed
+function we independently derived the bounds, predicate and branch
+target from the old checks and compared them with the emitted unsigned
+tests. All 435 matched. A separate test compared 10,524,672 decisions
+from 512 generated modules against a BigInt reference. It covered
+both branch layouts, all signed widths, inclusive and exclusive
+bounds, and intervals crossing zero.
+
+### Standard workloads
+
+None of the eight standard modules contained an eligible range
+branch. All eight had byte-identical input IR and byte-identical
+WASM64 output between builds. The two WASM64 columns below are
+independent measurements of that same code.
+
+We used the [default batch counts](TIMING.md) and the same
+[measurement procedure](#measurement-details). Times are minimum µs
+per operation. The last two columns compare the new WASM64 time with
+assembly and with `8d3336b`, respectively.
+
+| Workload | Assembly | Hand C | Nifty → C | Nifty → AMD64 | WASM64 before | WASM64 now | vs ASM | vs before |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| JSON tree | 344.5 | 432.2 | 511.8 | 868.6 | 1,611.8 | 1,591.9 | +362.1% | -1.2% |
+| Path filling | 10.4 | 112.8 | 37.1 | 53.6 | 49.1 | 47.9 | +360.7% | -2.4% |
+| Snappy repetitive | 36.1 | 47.0 | 65.6 | 92.4 | 114.0 | 115.1 | +219.3% | +1.0% |
+| Snappy random | 19.1 | 18.8 | 50.8 | 67.6 | 59.3 | 59.4 | +211.3% | +0.1% |
+| JSON document | 138.0 | 173.6 | 181.4 | 247.1 | 343.3 | 358.5 | +159.7% | +4.4% |
+| Snappy mixed | 207.5 | 238.6 | 455.2 | 544.0 | 502.5 | 503.9 | +142.9% | +0.3% |
+| Dot product | 67.2 | 398.0 | 445.1 | 453.1 | 148.2 | 148.4 | +120.8% | +0.1% |
+| Byte histogram | 227.1 | 455.3 | 474.4 | 456.9 | 463.8 | 460.4 | +102.8% | -0.7% |
+| Raytracing | 893.0 | 1,672.0 | 2,796.0 | 1,424.3 | 1,272.1 | 1,270.1 | +42.2% | -0.2% |
+| Indexed chain | 168.5 | 168.4 | 168.2 | 167.6 | 196.6 | 197.0 | +16.9% | +0.2% |
+
+The minimum time differences here reflect run-to-run variation.
+For example, JSON document rose 4.40% at the minimum, fell 1.76%
+at the median and split the 100 pairs evenly. The two runs executed
+identical bytes. The isolated scan and the game scenarios above
+exercise the new code.

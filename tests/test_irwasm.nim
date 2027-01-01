@@ -1184,6 +1184,73 @@ for shape in ["limit", "peak", "unrelated"]:
       discard m.execute(if less: first else: first + 3)
 
 block:
+  # Short-circuit OR and AND forward the first result or the upper test
+  # to a Boolean join. Only the join's final branch needs a predicate.
+  proc checkRange(x, lo, hi: int64, outside, strict: bool, extra = "") =
+    var m = moduleForTest()
+    var fn = m.functions[1]
+    let
+      value = fn.constant(Int64Type, cast[uint64](x))
+      low = fn.constant(Int64Type, cast[uint64](lo))
+      first = fn.emit(CompareOp, [BoolType], [value, low])[0]
+    fn.instructions[^1].comparison = if outside: LessComparison else: GreaterEqualComparison
+    fn.blocks[0].terminator = IrTerminator(kind: BranchTerminator,
+      arguments: fn.arguments([first]), edges: Span(count: 2))
+    if outside:
+      fn.edge(2, [first])
+      fn.edge(1, [])
+    else:
+      fn.edge(1, [])
+      fn.edge(2, [first])
+    discard fn.parameters(0)
+    if extra == "volatile":
+      discard fn.emit(LoadOp, [Int64Type], [ValueId(0)])
+      fn.instructions[^1].volatile = true
+    let
+      high = fn.constant(Int64Type, cast[uint64](hi))
+      second = fn.emit(CompareOp, [BoolType], [value, high])[0]
+    fn.instructions[^1].comparison = if outside:
+        (if strict: GreaterEqualComparison else: GreaterComparison)
+      else:
+        (if strict: LessComparison else: LessEqualComparison)
+    fn.blocks[^1].terminator = IrTerminator(kind: JumpTerminator,
+      edges: Span(first: 2, count: 1))
+    fn.edge(2, [second])
+    let joined = fn.parameters(1)[0]
+    fn.values[int32(joined)].valueType = BoolType
+    fn.blocks[^1].terminator = IrTerminator(kind: BranchTerminator,
+      arguments: fn.arguments([joined]), edges: Span(first: 3, count: 2))
+    fn.edge(3, [])
+    fn.edge(4, [])
+    m.functions[1] = fn
+    for answer in [1'u64, 0]:
+      discard m.functions[1].parameters(0)
+      let v = m.functions[1].constant(Int64Type, answer)
+      m.storeResult(v)
+    if extra == "edge":
+      # A third predecessor can supply a different Boolean.
+      discard m.functions[1].parameters(0)
+      let flag = m.functions[1].constant(BoolType, 0)
+      m.functions[1].blocks[^1].terminator = IrTerminator(kind: JumpTerminator,
+        edges: Span(first: 5, count: 1))
+      m.functions[1].edge(2, [flag])
+    let
+      code = emitWasmIr(m, runtime, 1, @[]).bodies[^1]
+      inRange = x >= lo and (if strict: x < hi else: x <= hi)
+      op = if outside: "\x58" else: "\x56" # true falls through
+    doAssert (op & "\x0d" in code) == (extra.len == 0), code.toHex()
+    discard m.execute(int64(inRange xor outside))
+
+  for outside in [true, false]:
+    for x in [-1'i64, 0, 262143, 262144, int64.low, int64.high]:
+      checkRange(x, 0, 262143, outside, false)
+    for x in [-4'i64, -3, 1, 2]:
+      checkRange(x, -3, 2, outside, true)
+    checkRange(int64.high, -3, int64.high, outside, false)
+    checkRange(1, 0, 2, outside, false, "volatile")
+    checkRange(1, 0, 2, outside, false, "edge")
+
+block:
   # The true arm falls through. The false arm must branch when the original
   # predicate is false, including unordered floating-point comparisons.
   proc checkBranch(kind: IrType, predicate: IrComparison, a, b: uint64,

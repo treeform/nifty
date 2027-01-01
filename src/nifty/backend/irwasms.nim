@@ -538,6 +538,88 @@ proc teeBranchInputs(fn: ir.IrFunction, branches: IrBranchPlan,
         break
       dec i
 
+type RangeBranch = object
+  value: int32 # One-based, zero means no match.
+  lower, width: int64
+  outside: bool
+
+proc rangeBranches(fn: ir.IrFunction, plan: var ControlPlan, uses: seq[int32],
+    literals: seq[int64], conditions: var seq[bool]): seq[RangeBranch] =
+  ## Fold x < lo or x > hi (and the complementary AND) at the final branch.
+  ## Both comparisons must use the same signed SSA value. Only a private
+  ## constant and the upper comparison may execute on the short-circuit path.
+  if not plan.direct:
+    return
+  var incoming: seq[int]
+  for h in 0 ..< fn.blocks.len - 2:
+    let
+      head = fn.blocks[h]
+      tail = fn.blocks[h + 1]
+      join = fn.blocks[h + 2]
+    if head.terminator.kind != ir.BranchTerminator or head.instructions.count == 0 or
+        tail.terminator.kind != ir.JumpTerminator or tail.parameters.count != 0 or
+        tail.instructions.count notin 1 .. 2 or join.parameters.count != 1 or
+        join.instructions.count != 0 or join.terminator.kind != ir.BranchTerminator:
+      continue
+    let
+      a = fn.instructions[head.instructions.first + head.instructions.count - 1]
+      b = fn.instructions[tail.instructions.first + tail.instructions.count - 1]
+    if a.op != ir.CompareOp or b.op != ir.CompareOp or a.volatile or b.volatile or
+        a.comparison notin {ir.LessComparison, ir.GreaterEqualComparison}:
+      continue
+    let
+      outside = a.comparison == ir.LessComparison
+      short = fn.edges[head.terminator.edges.first + ord(not outside)]
+      full = fn.edges[head.terminator.edges.first + ord(outside)]
+      finish = fn.edges[tail.terminator.edges.first]
+      param = join.parameters.first
+    template arg(item: untyped): int32 = int32(fn.operands[item.arguments.first])
+    if int32(short.target) != h + 2 or int32(full.target) != h + 1 or
+        int32(finish.target) != h + 2 or arg(head.terminator) != a.results.first or
+        arg(short) != a.results.first or arg(finish) != b.results.first or
+        arg(join.terminator) != param or uses[a.results.first] != 2 or
+        uses[b.results.first] != 1 or uses[param] != 1:
+      continue
+    let
+      x = arg(a)
+      lower = literals[int32(fn.operands[a.arguments.first + 1])]
+      upper = int32(fn.operands[b.arguments.first + 1])
+      bound = literals[upper]
+    if x != arg(b) or fn.values[x].valueType notin
+        {ir.Int8Type, ir.Int16Type, ir.Int32Type, ir.Int64Type} or
+        lower == NoLiteral or bound == NoLiteral:
+      continue
+    if tail.instructions.count == 2:
+      let literal = fn.instructions[tail.instructions.first]
+      if literal.op != ir.ConstantOp or literal.results.first != upper or uses[upper] != 1:
+        continue
+    let inclusive = b.comparison == (if outside: ir.GreaterComparison else: ir.LessEqualComparison)
+    if not inclusive and b.comparison != (if outside: ir.GreaterEqualComparison else: ir.LessComparison):
+      continue
+    let high = if inclusive: bound else: bound - 1
+    if high < lower:
+      continue
+    # No other edge may enter the second test or supply the joined Boolean.
+    if incoming.len == 0:
+      incoming.setLen(fn.blocks.len)
+      for data in fn.blocks:
+        for e in data.terminator.edges.indices:
+          inc incoming[int32(fn.edges[e].target)]
+    if incoming[h + 1] != 1 or incoming[h + 2] != 2:
+      continue
+    let scope = plan.opens[h].find((h + 2, false))
+    if scope < 0:
+      continue
+    plan.opens[h].delete(scope)
+    dec plan.closes[h + 2]
+    for value in [a.results.first, b.results.first, param]:
+      conditions[value] = true
+    if result.len == 0:
+      result.setLen(fn.blocks.len + 2)
+    # A wrapping difference also handles intervals wider than int64.high.
+    result[h + 2] = RangeBranch(value: x + 1, lower: lower,
+      width: high -% lower, outside: outside)
+
 proc allocateLocals(fn: ir.IrFunction, valueBase: int,
     contexts, conditions, stacked: seq[bool], uses: seq[int32],
     direct: seq[FrameAddress], parameters, inputs: seq[int32]):
@@ -765,8 +847,9 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
       if plan.direct and ordered.blocks.len > 0: ordered else: original
     let contexts = contextAliases(function, module.pointerBytes)
     let uses = valueUseCounts(function)
-    let branches = branchComparisons(function, uses)
+    var branches = branchComparisons(function, uses)
     let (literals, inputs) = constantOperands(function, uses)
+    let ranges = rangeBranches(function, plan, uses, literals, branches.conditions)
     let direct = directSlots(function, module, uses)
     let parameters = addressParameters(function, module, literals)
     let (stacked, storeBases, teeStores) = stackValues(function, contexts, uses, direct,
@@ -1554,6 +1637,9 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
     proc emitBlock(code: var string, first, depth: int) =
       ## Both control-flow layouts use identical SSA and terminator lowering.
       let data = function.blocks[first]
+      # The join emits the range test. Preserve the head's other instructions.
+      if ranges.len != 0 and ranges[first + 1].value != 0:
+        return
       if plan.direct and not runtime.sharedMemory and data.parameters.count == 1:
         let span = selectByteSpan(function, first, literals)
         if span.increment > 0:
@@ -1601,7 +1687,9 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
             return
       # Defer an adjacent, single-use comparison until we know which arm
       # branches and which falls through.
-      let branchCompare = branches.comparisons[first]
+      let rangeHead = ranges.len != 0 and ranges[first + 2].value != 0
+      let branchCompare = if rangeHead: data.instructions.first + data.instructions.count - 1
+        else: branches.comparisons[first]
       var selectCompare = -1
       var clearedUntil = -1
       for i in data.instructions.indices:
@@ -1624,13 +1712,23 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
             continue
         code.instruction(i, selectCompare)
         selectCompare = -1
+      if rangeHead:
+        return
       case terminal.kind
       of ir.JumpTerminator:
         code.edge(int(terminal.edges.first), first, depth)
       of ir.BranchTerminator:
         let test = function.operands[terminal.arguments.first]
         template condition(invert: bool, forward = -1) =
-          if branchCompare >= 0:
+          if ranges.len != 0 and ranges[first].value != 0:
+            let span = ranges[first]
+            code.read(ir.ValueId(span.value - 1))
+            if span.lower != 0:
+              code.constant(span.lower)
+              code.op(0x7d) # i64.sub
+            code.constant(span.width)
+            code.op(if span.outside xor invert: 0x56 else: 0x58) # i64.gt_u or i64.le_u
+          elif branchCompare >= 0:
             code.comparison(function.instructions[branchCompare], invert)
           else:
             code.read(test)
