@@ -837,3 +837,74 @@ The minimum for JSON document rose 7.1% while its median rose 0.9%.
 Repetitive Snappy's minimum fell 5.3% while its median rose 3.3%.
 These measurements show no consistent execution speedup for the
 standalone workloads.
+
+## Signed division and branch conditions
+
+The WASM64 emitter used to push the operands of every signed division,
+drop both values and reload them for the overflow check and the division.
+Only `int64.low / -1` can overflow `i64.div_s`. Narrow signed values have
+already been extended to i64 and the quotient is normalized to its
+declared width. A known dividend other than the minimum or a divisor
+other than -1 also rules out overflow.
+
+The emitter now uses wrapping multiplication for a literal -1. When
+overflow is still possible, it checks the divisor alone and uses
+wrapping negation for -1. Zero still reaches the WASM divide-by-zero
+trap. Divisions that need no guard can consume operands directly from
+the stack.
+
+A single-use comparison immediately before a branch can now emit the
+opposite integer predicate when the true arm falls through. Testing
+against zero uses `i64.eqz`, including when only the high bits are set.
+Floating-point branches still invert the comparison result explicitly
+so unordered comparisons retain their NaN behavior.
+
+### Game scripts
+
+We compared `3505add` and the new emitter in one headless web player
+using the same four workloads and alternating order. Each version ran
+four times per workload. We discarded the first 120 ticks of each run
+and took the lowest mean over the following 300 simulation ticks.
+The measurements include host callbacks and exclude compilation and
+GPU rendering. All eight runs per workload agreed on command counts,
+HUD numbers, reported memory and the sampled scalar state and text.
+
+Across 8,561 game functions the static instruction count fell from
+4,473,473 to 4,356,792 (2.61%). The modules shrank from 8,965,124 to
+8,786,042 bytes (2.00%). All 1,210 redundant drops disappeared. One
+frequently executed drawing function with 24 signed divisions shrank
+from 10,200 to 8,847 body bytes, excluding the size prefix.
+
+Minimum time per tick fell by 0.22%, 0.28%, 2.02% and 3.85%. Only
+the last workload improved in all four pairs. Its median fell from
+752.31 to 731.61 µs. Each of the other workloads improved in two
+pairs, so the smaller differences are inconclusive.
+
+### Standard workloads
+
+The eight standalone modules had byte-identical IR before and after
+this change. Total WASM64 size fell from 2,895,603 to 2,893,475 bytes.
+We used the [default batch counts](TIMING.md) and the
+[measurement procedure](#measurement-details) on the same machine.
+Values are minimum µs per operation. The last two columns compare
+the new WASM64 time with assembly and with `3505add`, respectively.
+
+| Workload | Assembly | Hand C | Nifty → C | Nifty → AMD64 | WASM64 before | WASM64 now | vs ASM | vs before |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| JSON tree | 329.9 | 412.3 | 501.6 | 826.6 | 1,645.3 | 1,595.3 | +383.5% | -3.0% |
+| Path filling | 10.2 | 110.2 | 36.3 | 52.9 | 49.0 | 48.6 | +377.3% | -0.8% |
+| Snappy repetitive | 35.7 | 46.0 | 63.6 | 89.2 | 130.8 | 134.7 | +277.2% | +3.0% |
+| Snappy random | 18.2 | 18.0 | 49.7 | 64.2 | 59.7 | 58.3 | +220.3% | -2.3% |
+| JSON document | 131.4 | 167.6 | 174.7 | 240.0 | 363.8 | 356.2 | +171.1% | -2.1% |
+| Snappy mixed | 199.9 | 235.7 | 436.4 | 519.6 | 511.6 | 509.4 | +154.8% | -0.4% |
+| Dot product | 71.7 | 391.3 | 442.9 | 445.1 | 154.2 | 154.3 | +115.2% | +0.1% |
+| Byte histogram | 226.6 | 454.2 | 473.7 | 455.3 | 459.2 | 461.4 | +103.6% | +0.5% |
+| Raytracing | 850.8 | 1,592.2 | 2,570.3 | 1,390.6 | 1,233.7 | 1,237.8 | +45.5% | +0.3% |
+| Indexed chain | 167.8 | 168.2 | 167.9 | 167.6 | 209.2 | 211.3 | +25.9% | +1.0% |
+
+The geometric mean of the ten minimum time ratios fell 0.40%. Five
+minima rose and five fell. JSON document improved by 2.1% at the
+minimum and 2.2% at the median. JSON tree and random Snappy had lower
+minima but slightly higher medians. Repetitive Snappy's minimum rose
+3.0% while its median fell 22.1%. These samples give little evidence
+of a consistent speedup across the standalone workloads.

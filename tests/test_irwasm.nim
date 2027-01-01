@@ -157,7 +157,8 @@ block:
     doAssert plan.optimizeNative(SpeedOptimization).calls == 0
 
 proc execute(module: IrModule, expected: int64,
-    symbols: seq[string] = @[], containers: seq[WasmContainer] = @[]): string =
+    symbols: seq[string] = @[], containers: seq[WasmContainer] = @[],
+    divideByZero = false): string =
   ## Validates and executes the filled binary with a real WASM64 engine.
   let image = emitWasmIr(module, runtime, 1, symbols, containers = containers)
   result = filledModule(runtime, image.bodies, "", image.types,
@@ -171,6 +172,10 @@ proc execute(module: IrModule, expected: int64,
   defer: removeFile(path)
   let execution = execCmdEx(quoteShell(runner) & " run --invoke _start " &
     quoteShell(path))
+  if divideByZero:
+    doAssert execution.exitCode != 0 and "integer divide by zero" in execution.output,
+      execution.output
+    return
   doAssert execution.exitCode == 0, execution.output
   doAssert execution.output.strip().splitLines()[^1] == $expected,
     execution.output
@@ -253,6 +258,41 @@ let
     [minimum, negative])[0]
 division.storeResult(quotient)
 discard division.execute(int64.low)
+
+block:
+  # An add hides a literal from the selector without changing its value.
+  proc checkDivide(a, b, expected: int64, dynamicLeft, dynamicRight: bool,
+      kind = Int64Type) =
+    var m = moduleForTest()
+    var fn = m.functions[1]
+    let zero = fn.constant(kind, 0)
+    var
+      x = fn.constant(kind, cast[uint64](a))
+      y = fn.constant(kind, cast[uint64](b))
+    if dynamicLeft: x = fn.emit(AddOp, [kind], [x, zero])[0]
+    if dynamicRight: y = fn.emit(AddOp, [kind], [y, zero])[0]
+    var q = fn.emit(DivideOp, [kind], [x, y])[0]
+    if kind != Int64Type:
+      q = fn.emit(ConvertOp, [Int64Type], [q], conversion = SignExtendConversion)[0]
+    m.functions[1] = fn
+    m.storeResult(q)
+    let code = emitWasmIr(m, runtime, 1, @[]).bodies[^1]
+    doAssert "\x1a\x1a" notin code
+    doAssert ("\x42\x7f\x51\x04\x7e" in code) ==
+      (kind == Int64Type and (dynamicRight or b == int64.low) and
+       (dynamicLeft or a == int64.low))
+    if dynamicLeft and not dynamicRight and b == -1:
+      doAssert "\x7c\x42\x7f\x7e" in code
+    discard m.execute(expected, divideByZero = b == 0)
+
+  for dynamic in [false, true]:
+    checkDivide(int64.low, -1, int64.low, true, dynamic)
+    checkDivide(-17, 3, -5, true, dynamic)
+    checkDivide(17, -3, -5, dynamic, true)
+    checkDivide(7, 0, 0, true, dynamic)
+  checkDivide(int64.low, -1, int64.low, false, true)
+  checkDivide(int64.low, int64.low, 1, true, false)
+  checkDivide(int32.low, -1, int32.low, true, true, Int32Type)
 
 var highProduct = moduleForTest()
 var differences = highProduct.functions[1].constant(UInt64Type, 0)
@@ -498,6 +538,41 @@ proc parameters(fn: var IrFunction, count: int): seq[ValueId] =
   for i in 0 ..< count:
     result.add(ValueId(fn.values.len))
     fn.values.add(IrValue(valueType: Int64Type))
+
+block:
+  # The true arm falls through. The false arm must branch when the original
+  # predicate is false, including unordered floating-point comparisons.
+  proc checkBranch(kind: IrType, predicate: IrComparison, a, b: uint64,
+      expected: int64, pattern: string) =
+    var m = moduleForTest()
+    var fn = m.functions[1]
+    let
+      x = fn.constant(kind, a)
+      y = fn.constant(kind, b)
+      test = fn.emit(CompareOp, [BoolType], [x, y])[0]
+    fn.instructions[^1].comparison = predicate
+    fn.blocks[0].terminator = IrTerminator(kind: BranchTerminator,
+      arguments: fn.arguments([test]), edges: Span(count: 2))
+    fn.edge(1, [])
+    fn.edge(2, [])
+    m.functions[1] = fn
+    for answer in [1'u64, 0]:
+      discard m.functions[1].parameters(0)
+      let value = m.functions[1].constant(Int64Type, answer)
+      m.storeResult(value)
+    let code = emitWasmIr(m, runtime, 1, @[]).bodies[^1]
+    doAssert pattern & "\x0d" in code, code.toHex()
+    discard m.execute(expected)
+
+  checkBranch(Int64Type, EqualComparison, 0, 1'u64 shl 32, 0, "\x50\x45")
+  checkBranch(Int64Type, NotEqualComparison, 1'u64 shl 32, 0, 1, "\x50")
+  checkBranch(Int64Type, LessComparison, uint64.high, 2, 1, "\x59")
+  checkBranch(UInt64Type, LessComparison, uint64.high, 2, 0, "\x5a")
+  checkBranch(Int64Type, LessEqualComparison, 3, 3, 1, "\x55")
+  checkBranch(Int64Type, GreaterComparison, 3, 3, 0, "\x57")
+  checkBranch(Int64Type, GreaterEqualComparison, 3, 4, 0, "\x53")
+  checkBranch(Float64Type, LessComparison, 0x7ff8000000000000'u64, 0, 0, "\x63\x45")
+  checkBranch(Float32Type, GreaterEqualComparison, 0, 0x7fc00000'u64, 0, "\x60\x45")
 
 block:
   # Preserve local indices around a change of type and across LEB128

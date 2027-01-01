@@ -274,6 +274,14 @@ proc immediate(value: int64): bool =
   ## At most two signed LEB128 bytes, comparable to a local index.
   value in -8192'i64 .. 8191'i64
 
+proc guardedDivision(fn: ir.IrFunction, item: ir.IrInstruction,
+    literals: seq[int64]): bool {.raises: [].} =
+  ## Only i64.low / -1 can overflow i64.div_s. Narrow operands are
+  ## extended before division. NoLiteral also covers a literal i64.low.
+  fn.values[item.results.first].valueType == ir.Int64Type and
+    literals[int32(fn.operands[item.arguments.first])] == NoLiteral and
+    literals[int32(fn.operands[item.arguments.first + 1])] == NoLiteral
+
 proc stackValues(fn: ir.IrFunction, contexts: seq[bool],
     uses: seq[int32], literals: seq[int64]): seq[bool] {.raises: [].} =
   ## Keep single-use intermediate results on the operand stack within a block.
@@ -293,6 +301,7 @@ proc stackValues(fn: ir.IrFunction, contexts: seq[bool],
               ir.AndOp, ir.OrOp, ir.XorOp, ir.ShiftLeftOp, ir.ArithmeticRightOp,
               ir.CompareOp, ir.OffsetAddressOp, ir.VectorAddOp, ir.VectorSubtractOp,
               ir.VectorMultiplyOp, ir.VectorDivideOp: 2
+          of ir.DivideOp: (if fn.guardedDivision(item, literals): 0 else: 2)
           of ir.StoreOp: (if item.offset == 0: 2 else: 1)
           of ir.LoadOp, ir.FieldAddressOp, ir.FloorOp, ir.SqrtOp, ir.NotOp,
               ir.ExtractOp, ir.ShiftRightOp: 1
@@ -719,6 +728,43 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
         code.op(0x0b)
       of DispatchContainer:
         discard
+    proc comparison(code: var string, item: ir.IrInstruction, invert: bool) =
+      ## Leave an i32 predicate. Only integer relations have exact complements
+      ## in the presence of unordered floating-point operands.
+      let
+        left = function.operands[item.arguments.first]
+        right = function.operands[item.arguments.first + 1]
+        source = function.values[int32(left)].valueType
+      if floating(source):
+        code.read(left)
+        code.read(right)
+        code.op((if source == ir.Float32Type: 0x5b else: 0x61) +
+          [0, 1, 2, 4, 3, 5][ord(item.comparison)])
+        if invert:
+          code.op(0x45) # i32.eqz
+        return
+      const opposite: array[ir.IrComparison, ir.IrComparison] = [
+        ir.NotEqualComparison, ir.EqualComparison,
+        ir.GreaterEqualComparison, ir.GreaterComparison,
+        ir.LessEqualComparison, ir.LessComparison]
+      let predicate = if invert: opposite[item.comparison] else: item.comparison
+      if predicate in {ir.EqualComparison, ir.NotEqualComparison} and
+          (literals[int32(left)] == 0 or literals[int32(right)] == 0):
+        code.read(if literals[int32(left)] == 0: right else: left)
+        code.op(0x50) # i64.eqz
+        if predicate == ir.NotEqualComparison:
+          code.op(0x45) # i32.eqz
+        return
+      code.read(left)
+      code.read(right)
+      code.op(case predicate
+        of ir.EqualComparison: 0x51
+        of ir.NotEqualComparison: 0x52
+        of ir.LessComparison: 0x53 + ord(unsigned(source))
+        of ir.LessEqualComparison: 0x57 + ord(unsigned(source))
+        of ir.GreaterComparison: 0x55 + ord(unsigned(source))
+        of ir.GreaterEqualComparison: 0x59 + ord(unsigned(source)))
+
     proc instruction(code: var string, item: ir.IrInstruction) =
       ## Encodes one portable scalar, memory, or call operation.
       let kind = if item.results.count == 0: ir.UInt64Type
@@ -915,21 +961,7 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
         else:
           code.op(0x1b)
       of ir.CompareOp:
-        let source = operandKind(0)
-        code.read(operand(0))
-        code.read(operand(1))
-        let opcode = if floating(source):
-            (if source == ir.Float32Type: 0x5b else: 0x61) +
-              [0, 1, 2, 4, 3, 5][ord(item.comparison)]
-          else:
-            case item.comparison
-            of ir.EqualComparison: 0x51
-            of ir.NotEqualComparison: 0x52
-            of ir.LessComparison: 0x53 + ord(unsigned(source))
-            of ir.LessEqualComparison: 0x57 + ord(unsigned(source))
-            of ir.GreaterComparison: 0x55 + ord(unsigned(source))
-            of ir.GreaterEqualComparison: 0x59 + ord(unsigned(source))
-        code.op(opcode)
+        code.comparison(item, false)
         if branches.conditions[item.results.first]:
           return
         code.op(0xad)
@@ -1008,6 +1040,20 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
                 code.op(0x86) # i64.shl
               code.writeResult(item.results.first)
               return
+        let checkMinusOne = item.op == ir.DivideOp and
+          function.guardedDivision(item, literals)
+        if checkMinusOne:
+          # Dividing by -1 is wrapping negation for every dividend.
+          # Keep the ordinary division, including its zero trap, in the else.
+          code.read(operand(1))
+          code.constant(-1)
+          code.op(0x51) # i64.eq
+          code.op(0x04) # if
+          code.op(I64)
+          code.constant(0)
+          code.read(operand(0))
+          code.op(0x7d) # i64.sub
+          code.op(0x05) # else
         if item.op == ir.NegateOp and not floating(kind):
           code.constant(0)
         code.read(operand(0))
@@ -1035,28 +1081,14 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
             code.constant(-1)
             code.op(0x85)
           of ir.DivideOp, ir.RemainderOp:
-            if not unsigned(kind) and item.op == ir.DivideOp:
-              # Avoid WASM's signed minimum divided by minus one trap.
-              code.op(0x1a)
-              code.op(0x1a)
-              code.read(operand(0))
-              code.constant(int64.low)
-              code.op(0x51)
-              code.read(operand(1))
-              code.constant(-1)
-              code.op(0x51)
-              code.op(0x71)
-              code.op(0x04)
-              code.op(I64)
-              code.constant(int64.low)
-              code.op(0x05)
-              code.read(operand(0))
-              code.read(operand(1))
-              code.op(0x7f)
-              code.op(0x0b)
+            if kind == ir.Int64Type and item.op == ir.DivideOp and
+                literals[int32(operand(1))] == -1:
+              code.op(0x7e) # i64.mul by -1 wraps and accepts stacked operands
             else:
               code.op((if item.op == ir.DivideOp: 0x7f else: 0x81) +
                 ord(unsigned(kind)))
+            if checkMinusOne:
+              code.op(0x0b) # end
           else:
             code.op(case item.op
               of ir.AddOp: 0x7c
@@ -1202,15 +1234,24 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
             code.op(0x1b) # select
             code.writeResult(param)
             return
+      # Defer an adjacent, single-use comparison until we know which arm
+      # branches and which falls through.
+      let branchCompare = branches.comparisons[first]
       for i in data.instructions.indices:
-        code.instruction(function.instructions[i])
+        if i != branchCompare:
+          code.instruction(function.instructions[i])
       case terminal.kind
       of ir.JumpTerminator:
         code.edge(int(terminal.edges.first), first, depth)
       of ir.BranchTerminator:
-        if branches.comparisons[first] < 0:
-          code.read(function.operands[terminal.arguments.first])
-          code.op(0xa7)
+        template condition(invert: bool) =
+          if branchCompare >= 0:
+            code.comparison(function.instructions[branchCompare], invert)
+          else:
+            code.read(function.operands[terminal.arguments.first])
+            code.op(0xa7)
+            if invert:
+              code.op(0x45) # i32.eqz
         if plan.direct:
           # A branch without edge copies can consume the condition directly.
           # Emit the other arm inline, including any parameter transfers.
@@ -1220,11 +1261,11 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
               taken = function.edges[start + arm]
               target = int(int32(taken.target))
             if target != first + 1 and taken.arguments.count == 0:
-              if arm == 1:
-                code.op(0x45) # i32.eqz
+              condition(arm == 1)
               code.branchTo(0x0d, target, depth)
               code.edge(start + 1 - arm, first, depth)
               return
+        condition(false)
         code.op(0x04)
         code.op(Empty)
         code.edge(int(terminal.edges.first), first, depth + 1)
