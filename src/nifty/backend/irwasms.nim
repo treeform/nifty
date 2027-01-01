@@ -391,6 +391,50 @@ proc addressParameters(fn: ir.IrFunction, module: ir.IrModule,
         discard
       result[item.results.first] = result[source]
 
+proc addressOffsets(fn: ir.IrFunction, module: ir.IrModule, uses, inputs: seq[int32],
+    literals: seq[int64], direct: seq[FrameAddress], parameters: seq[int32]): seq[int64] =
+  ## Combine the constant terms in a single-use address chain. For example,
+  ## globals + arrayOffset + index * stride + fieldOffset needs just one
+  ## constant addition. Keep every load and dynamic index in its original
+  ## position and preserve the wrapping semantics of explicit pointer math.
+  result = newSeq[int64](fn.instructions.len)
+  var pending = newSeq[int32](fn.values.len) # One-based instruction with a constant.
+  for data in fn.blocks:
+    for i in data.instructions.indices:
+      let item = fn.instructions[i]
+      var offset = item.offset
+      case item.op
+      of ir.GlobalAddressOp:
+        offset = module.globals[item.target].offset
+      of ir.FieldAddressOp:
+        offset = module.fields[item.target].offset +% offset
+      of ir.OffsetAddressOp:
+        let index = int32(fn.operands[item.arguments.first + 1])
+        if inputs[index] != 0:
+          offset = literals[index] +% offset
+      of ir.LoadOp, ir.StoreOp:
+        if offset == 0:
+          continue
+      else:
+        continue
+      result[i] = offset
+      let address = item.op notin {ir.LoadOp, ir.StoreOp}
+      if address and (item.volatile or direct.slotFor(item.results.first) >= 0 or
+          parameters[item.results.first] != 0):
+        continue
+      var previous = -1'i32
+      if item.op != ir.GlobalAddressOp:
+        previous = pending[int32(fn.operands[item.arguments.first])] - 1
+      if previous < data.instructions.first or previous >= i:
+        previous = -1
+      if offset != 0:
+        if previous >= 0:
+          result[i] = result[previous] +% offset
+          result[previous] = 0
+        previous = int32(i)
+      if address and uses[item.results.first] == 1:
+        pending[item.results.first] = previous + 1
+
 proc stackValues(fn: ir.IrFunction, contexts: seq[bool],
     uses: seq[int32], direct: seq[FrameAddress], parameters, inputs: seq[int32],
     literals: seq[int64], contextOffsets: bool):
@@ -921,6 +965,7 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
     let ranges = rangeBranches(function, plan, uses, literals, branches.conditions)
     let direct = directSlots(function, module, uses)
     let parameters = addressParameters(function, module, literals)
+    let offsets = addressOffsets(function, module, uses, inputs, literals, direct, parameters)
     let (stacked, storeBases, teeStores) = stackValues(function, contexts, uses, direct,
       parameters, inputs, literals, contextOffsets)
     let teeInputs = teeBranchInputs(function, branches, stacked, uses)
@@ -1265,17 +1310,13 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
       of ir.GlobalAddressOp:
         code.indexed(0x20, 1)
         code.memory(0x29, offsetOf(RuntimeContext, globals))
-        code.addOffset(module.globals[item.target].offset)
+        code.addOffset(offsets[at])
       of ir.OffsetAddressOp, ir.FieldAddressOp:
         code.read(operand(0))
-        if item.op == ir.FieldAddressOp:
-          code.addOffset(module.fields[item.target].offset +% item.offset)
-        elif immediate(literals[int32(operand(1))]):
-          code.addOffset(literals[int32(operand(1))] +% item.offset)
-        else:
+        if item.op == ir.OffsetAddressOp and inputs[int32(operand(1))] == 0:
           code.read(operand(1))
           code.op(0x7c)
-          code.addOffset(item.offset)
+        code.addOffset(offsets[at])
       of ir.MoveBytesOp, ir.ClearBytesOp:
         if item.byteCount == 0:
           return
@@ -1314,7 +1355,7 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
           if contextOffsets and contexts[base] and item.offset in 1'i64 .. int32.high.int64:
             offset = int(item.offset)
           else:
-            code.addOffset(item.offset)
+            code.addOffset(offsets[at])
         let stored = if item.op == ir.LoadOp: kind else: operandKind(1)
         if item.op == ir.StoreOp:
           code.read(operand(1))

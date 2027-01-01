@@ -439,6 +439,95 @@ for (index, displacement, expected) in [
   doAssert code.count("\x7c") == int(expected != 0)
   discard module.execute(expected)
 
+for shared in [false, true]:
+  # Sink the array displacement past a dynamic index only if the array
+  # pointer is private. Read back via an independently addressed load.
+  var m = moduleForTest()
+  var fn = m.functions[1]
+  let
+    ctx = ValueId(0)
+    input = fn.constant(Int64Type, 73)
+    step = fn.constant(Int64Type, 8)
+  discard fn.emit(StoreOp, [], [ctx, step])
+  fn.instructions[^1].offset = 128
+  let index = fn.emit(LoadOp, [Int64Type], [ctx])[0]
+  fn.instructions[^1].offset = 128
+  fn.instructions[^1].volatile = true
+  let
+    delta = fn.constant(Int64Type, 64)
+    base = fn.emit(OffsetAddressOp, [AddressType], [ctx, delta])[0]
+  if shared:
+    discard fn.emit(StoreOp, [], [base, step])
+    fn.instructions[^1].volatile = true
+  let row = fn.emit(OffsetAddressOp, [AddressType], [base, index])[0]
+  discard fn.emit(StoreOp, [], [row, input])
+  fn.instructions[^1].offset = 88
+  let value = fn.emit(LoadOp, [Int64Type], [ctx])[0]
+  fn.instructions[^1].offset = 160
+  m.functions[1] = fn
+  m.storeResult(value)
+  let code = emitWasmIr(m, runtime, 1, @[]).bodies[^1]
+  doAssert ("\x42\xc0\x00\x7c" in code) == shared
+  doAssert ("\x42\xd8\x00\x7c" in code) == shared
+  doAssert ("\x42\x98\x01\x7c" in code) == not shared
+  discard m.execute(73)
+
+block:
+  # Two large displacements wrap to +16, the address of the output word
+  # relative to the context. The index is a single-use, long literal.
+  var m = moduleForTest()
+  var fn = m.functions[1]
+  let
+    input = fn.constant(Int64Type, 42)
+    delta = fn.constant(Int64Type, uint64(int64.high))
+    base = fn.emit(OffsetAddressOp, [AddressType], [ValueId(0), delta])[0]
+  fn.instructions[^1].offset = 18
+  discard fn.emit(StoreOp, [], [ValueId(0), input])
+  fn.instructions[^1].offset = 16
+  let value = fn.emit(LoadOp, [Int64Type], [base])[0]
+  fn.instructions[^1].offset = int64.high
+  m.functions[1] = fn
+  m.storeResult(value)
+  let code = emitWasmIr(m, runtime, 1, @[]).bodies[^1]
+  doAssert code.count("\x42\x10\x7c") == 1
+  discard m.execute(42)
+
+block:
+  # Fold a global offset and a field offset, keeping the original
+  # globals pointer even if the context changes between the two.
+  var m = moduleForTest()
+  m.storageTypes = @[
+    IrStorage(kind: ScalarStorage, scalar: Int64Type, byteCount: 8, alignment: 8),
+    IrStorage(name: "Pair", kind: StructStorage, byteCount: 16, alignment: 8,
+      fields: Span(count: 2))]
+  m.fields = @[
+    IrField(name: "a", storage: 1), IrField(name: "b", storage: 1, offset: 8)]
+  m.data.setLen(24)
+  m.globals.add(IrGlobal(bytes: Span(first: 8, count: 16), alignment: 8,
+    offset: 8, storage: 2))
+  var fn = m.functions[1]
+  let
+    ctx = ValueId(0)
+    input = fn.constant(Int64Type, 91)
+    other = fn.constant(Int64Type, 256)
+    globals = fn.constant(Int64Type, 32)
+  discard fn.emit(StoreOp, [], [ctx, input])
+  fn.instructions[^1].offset = 32
+  let base = fn.emit(GlobalAddressOp, [AddressType], [], target = 1)[0]
+  fn.values[int32(base)].storage = 2
+  discard fn.emit(StoreOp, [], [ctx, other])
+  fn.instructions[^1].volatile = true
+  let field = fn.emit(FieldAddressOp, [AddressType], [base], target = 1)[0]
+  fn.values[int32(field)].storage = 1
+  let value = fn.emit(LoadOp, [Int64Type], [field])[0]
+  discard fn.emit(StoreOp, [], [ctx, globals])
+  m.functions[1] = fn
+  m.storeResult(value)
+  let code = emitWasmIr(m, runtime, 1, @[]).bodies[^1]
+  doAssert "\x42\x08\x7c" notin code
+  doAssert "\x42\x10\x7c" in code
+  discard m.execute(91)
+
 block:
   # Store and reload through a bit-preserving context alias. The memory
   # offset has two LEB bytes. A negative offset must still use i64.add.

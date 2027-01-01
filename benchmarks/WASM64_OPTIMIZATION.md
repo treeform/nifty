@@ -2400,3 +2400,164 @@ the minimum for repetitive compression fell 10.51% even though the
 binaries were identical. The median fell 0.88%, and the second
 version was faster in four of ten pairs. The game replays and
 the isolated loop above exercise the new lowering.
+
+## Combine constant displacements in WASM64 address chains
+
+An indexed field in a global array often involves two constant
+offsets. One locates the array and the other selects a field in
+the indexed record. For example, one game calculated the address
+of a floating-point load like this.
+
+```text
+before    ((globals + 1024) + (index << 7)) + 72
+now       (globals + (index << 7)) + 1096
+```
+
+This saves one `i64.const` and one `i64.add`. The emitter tracks the
+preceding displacement through single-use address calculations in
+the same basic block. It combines constants at the later addition,
+including constant indices already scheduled for emission at their
+use. It leaves the globals pointer load, dynamic indices and memory
+operations in their original order. A shared pointer retains its
+full value.
+
+Address arithmetic wraps modulo 2⁶⁴. Folding a positive displacement
+into the memory instruction itself could trap on an address that
+should wrap. We keep explicit wrapping addition for arbitrary
+pointers. The existing frame and context rules still apply.
+
+We compared `8b06613` with the new emitter on Windows AMD64 using a
+Ryzen 9 5900X and Node 24.22.3.
+
+### Isolated address calculations
+
+We repeated the [short-circuit scan](#isolated-short-circuit-loop)
+with an array offset of 1,024 and field offsets of 72 and 76.
+Each field access computed its own address from the same base and
+index. The input layout, predicate and number of reads were the
+same in both versions.
+
+Ten fresh Node processes each ran 32 warmup pairs and ten measured
+pairs per distribution. Execution order alternated and every result
+matched an independent reference count. Times are µs per scan of
+262,144 pairs.
+
+| Second reads skipped | Min before | Min now | Min change | Median change | Faster pairs |
+|---|---:|---:|---:|---:|---:|
+| 50% | 1,059.1 | 1,018.0 | −3.88% | −3.85% | 99/100 |
+| 1% | 489.8 | 444.5 | −9.25% | −9.12% | 94/100 |
+| 0% | 475.1 | 430.0 | −9.49% | −8.98% | 97/100 |
+| 100% | 191.6 | 153.5 | −19.89% | −19.44% | 98/100 |
+
+The minimum and median fell for every distribution. The largest
+gain came when the loop only had to check the first field.
+
+### Game replays
+
+We alternated versions over four pairs per scenario, each run in a
+fresh process using the same headless web player. After 120 warmup
+ticks we timed 300 ticks, including host callbacks and excluding
+compilation and GPU rendering. The table shows the lowest of four batch
+means in µs per tick, sorted by largest slowdown first.
+
+| Scenario | Before µs/tick | Now µs/tick | Change | WASM bytes before | WASM bytes now | Faster pairs |
+|---|---:|---:|---:|---:|---:|---:|
+| Local match without guest AI | 153.07 | 156.06 | +1.95% | 2,195,753 | 2,183,299 | 2/4 |
+| Four bots | 525.88 | 533.34 | +1.42% | 1,516,617 | 1,508,116 | 2/4 |
+| Practice | 715.67 | 714.91 | −0.11% | 2,354,862 | 2,341,704 | 1/4 |
+| Driving | 978.82 | 975.03 | −0.39% | 819,086 | 817,340 | 3/4 |
+
+The geometric mean of minimum time ratios rose 0.71%. Across all 32
+runs, each scenario matched on command counts, numeric HUD values,
+reported peak memory and work, sampled globals and text.
+
+Minimum cold compilation times changed by +0.06%, +2.78%, +1.35%
+and −3.38% in table order. Each fresh Node process measured only
+`WebAssembly.compile` on bytes in memory, with 12 measured pairs per
+scenario.
+
+We also ran four longer replays of each scenario. The player
+alternated versions every ten ticks. We varied the starting version
+and instantiation order. After 600 warmup ticks each version ran
+each of the next 1,200 ticks twice. These are the matched means.
+
+| Scenario | Before µs/tick | Now µs/tick | Change |
+|---|---:|---:|---:|
+| Local match without guest AI | 150.55 | 152.52 | +1.31% |
+| Four bots | 693.54 | 698.73 | +0.75% |
+| Practice | 702.72 | 702.82 | +0.01% |
+| Driving | 939.51 | 937.43 | −0.22% |
+
+Driving was slightly faster in all four long runs. Both matches
+changed direction when we reversed the ten-tick schedule. Dropping
+the slowest 1% of ticks for each version reduced the local match
+difference to +0.64% and left the four-bot difference at +0.74%.
+The table includes all measured ticks.
+
+To check sensitivity to tick order, we repeated the long runs with
+a pseudorandom choice of which version ran first in each two-tick
+pair. We reversed every choice in the next run. We then repeated
+this with a different seed and the opposite instantiation order.
+
+| Scenario | Before µs/tick | Now µs/tick | Change |
+|---|---:|---:|---:|
+| Driving | 942.77 | 943.53 | +0.08% |
+| Practice | 707.82 | 705.52 | −0.32% |
+| Four bots | 685.85 | 680.90 | −0.72% |
+| Local match without guest AI | 146.00 | 144.34 | −1.14% |
+
+All eight long replays agreed on the recorded outputs in each
+scenario. The mean timing changes reversed direction in all four
+scenarios when the schedule changed. The isolated scan shows a
+clear benefit. We could not establish a consistent change in
+whole-game tick time.
+
+### Checking the emitted code
+
+The four modules shrank from 6,886,318 to 6,850,459 bytes (0.52%).
+Of 8,561 functions, 1,990 changed. They lost 10,394 `i64.const` and
+10,394 `i64.add` instructions. We decoded the functions and removed
+adjacent constant-add pairs for comparison. The remaining instructions
+and local declarations were identical, and the sum of the removed
+constants agreed modulo 2⁶⁴ in each function.
+
+A separate check generated 256 modules with shared and private
+pointers, dynamic indices, positive and negative displacements,
+block boundaries and wrapping address calculations. Both loads and
+stores matched a BigInt reference for 524,544 in-bounds accesses.
+All 1,024 out-of-bounds accesses trapped.
+
+### Standard workloads
+
+All eight modules had identical input IR between builds. Their
+combined size fell from 2,698,957 to 2,696,587 bytes. The generated
+functions lost 790 constant additions (1,580 instructions), with
+unchanged local counts. The differences were concentrated in the
+benchmark drivers and output helpers. These workloads give little
+coverage of indexed fields in global arrays compared with the
+isolated scan and game replays.
+
+We used the [default batch counts](TIMING.md) and the same
+[measurement procedure](#measurement-details). Times are minimum µs
+per operation. The final columns compare the new WASM64 time with
+assembly and with `8b06613`, respectively.
+
+| Workload | Assembly | Hand C | Nifty → C | Nifty → AMD64 | WASM64 before | WASM64 now | vs ASM | vs before |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| JSON tree | 328.2 | 414.4 | 495.2 | 839.1 | 1,579.8 | 1,586.0 | +383.3% | +0.4% |
+| Path filling | 10.2 | 110.0 | 36.4 | 52.7 | 49.2 | 46.6 | +357.5% | -5.3% |
+| Snappy repetitive | 35.7 | 46.3 | 63.2 | 88.8 | 131.5 | 132.7 | +271.9% | +0.9% |
+| Snappy random | 17.9 | 17.9 | 50.0 | 65.5 | 57.6 | 57.1 | +218.7% | -0.9% |
+| JSON document | 130.5 | 168.5 | 174.8 | 240.2 | 340.7 | 357.4 | +173.9% | +4.9% |
+| Snappy mixed | 200.8 | 234.0 | 434.8 | 510.7 | 479.3 | 478.5 | +138.3% | -0.2% |
+| Byte histogram | 226.2 | 453.7 | 474.0 | 454.6 | 461.7 | 463.3 | +104.8% | +0.3% |
+| Dot product | 74.8 | 392.6 | 442.6 | 446.5 | 147.6 | 147.5 | +97.2% | -0.1% |
+| Raytracing | 848.6 | 1,596.9 | 2,641.8 | 1,393.2 | 1,224.2 | 1,198.8 | +41.3% | -2.1% |
+| Indexed chain | 171.1 | 171.5 | 168.3 | 168.8 | 197.5 | 194.9 | +13.9% | -1.3% |
+
+The geometric mean of the ten minimum time ratios fell 0.36%.
+We repeated the two largest changes in minimum time and the largest
+change in median time with 100 fresh pairs each. The same binaries
+gave minimum changes of −1.28% for JSON document, +0.18% for path
+filling and +0.95% for dot product. The new version won 51, 54 and
+50 pairs respectively. The initial differences did not repeat.
