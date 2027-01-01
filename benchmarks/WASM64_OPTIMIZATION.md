@@ -1698,3 +1698,122 @@ fell 1.21%. Only one old and four new samples were as fast as the
 old minimum from the ten-sample run. The mixed minimum fell 0.18%
 and the random minimum rose 0.32%. These extra samples are separate
 from the default table.
+
+## Store a shared result with local.tee
+
+Guarded scripts record the memory used by a call and then compare
+the same value with the peak. The selector saved the sum to a local,
+pushed the destination and reloaded the sum. It now pushes the
+destination before the expression. A single `local.tee` saves the
+value for the later comparison and leaves it ready for the store.
+
+```wat
+;; Previous
+local.get $used
+i64.const 544
+i64.add
+local.set $newUsage
+local.get $address
+local.get $newUsage
+i64.store
+
+;; Current
+local.get $address
+local.get $used
+i64.const 544
+i64.add
+local.tee $newUsage
+i64.store
+```
+
+The same rule applies to other shared results immediately followed
+by a store in the same block. The destination must be independent
+of the result. It can be a plain address or a context field with
+a known non-wrapping offset. Displaced raw pointers keep their
+explicit wrapping addition. Only the destination read moves.
+The expression, memory accesses and runtime guards retain their
+original order.
+
+### Game scripts
+
+We compared `edd872e` with the new emitter in the same headless web
+player. Each scenario ran four alternating pairs in fresh Node
+processes. These are minimum mean times for 300 VM steps after 120
+warmup ticks, including host callbacks and excluding compilation
+and GPU rendering. The recorded command counts, HUD numbers,
+reported memory and work, sampled globals and text matched within
+each scenario.
+
+| Scenario | Before µs/tick | Now µs/tick | Change | WASM bytes before | WASM bytes now | Faster pairs |
+|---|---:|---:|---:|---:|---:|---:|
+| Practice | 725.72 | 727.09 | +0.19% | 2,417,081 | 2,412,434 | 3/4 |
+| Four bots | 526.98 | 524.14 | −0.54% | 1,562,834 | 1,559,375 | 2/4 |
+| Local match without guest AI | 155.42 | 154.43 | −0.64% | 2,256,594 | 2,251,257 | 2/4 |
+| Driving | 983.43 | 976.05 | −0.75% | 847,432 | 844,713 | 4/4 |
+
+The geometric mean of minimum time ratios fell 0.44%. We repeated
+the local and four-bot matches with 600 warmup and 1,200 timed ticks
+over four pairs. The local match went from 133.21 to 135.12 µs
+(+1.44%) and won one pair. The four-bot match went from 634.18 to
+641.65 µs (+1.18%) and lost all four pairs.
+
+To balance the measured ticks we alternated versions every ten
+ticks in an ABBA sequence within one player. We reversed the schedule
+and varied instantiation order across four runs of each scenario.
+Each version ran each measured tick twice. The local match went from
+145.48 to 144.97 µs (−0.35%) and the four-bot match went from
+643.73 to 643.41 µs (−0.05%) on these balanced means. The winner
+switched with the schedule. All eight traces matched the longer
+replays. These timings do not show a consistent speedup.
+
+Minimum cold compile times changed by −1.13%, −0.83%, +2.00% and
++2.33% in table order. Each fresh Node process timed only
+`WebAssembly.compile` on bytes in memory. The new modules compiled
+faster in 25 of 48 pairs.
+
+The four modules shrank from 7,083,941 to 7,067,779 bytes (0.23%).
+They lost 7,983 local reads and 7,983 local writes and gained 7,983
+`local.tee` instructions, saving 7,983 instructions in total. These
+are static counts. Across all 5,208 changed functions, every opcode
+and immediate other than local accesses matched in order. Expanding
+tees back to a write and a read exposed 7,827 moved destination
+reads. None crossed a write to that local or a control boundary.
+
+### Standard workloads
+
+The eight modules had identical input IR before and after the
+change. Their combined size fell from 2,708,564 to 2,705,960 bytes.
+The generated bodies lost 1,302 instructions. The affected code
+includes output helpers, so these static savings also include
+instructions outside the timed loops.
+
+We used the [default batch counts](TIMING.md) and the same
+[measurement procedure](#measurement-details). Times are minimum µs
+per operation. The last two columns compare the new WASM64 time with
+assembly and with `edd872e`, respectively.
+
+| Workload | Assembly | Hand C | Nifty → C | Nifty → AMD64 | WASM64 before | WASM64 now | vs ASM | vs before |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| JSON tree | 328.6 | 417.6 | 495.1 | 824.2 | 1,583.6 | 1,571.1 | +378.2% | -0.8% |
+| Path filling | 10.2 | 109.8 | 36.4 | 52.9 | 48.0 | 48.3 | +374.4% | +0.5% |
+| Snappy repetitive | 35.5 | 46.2 | 63.2 | 89.2 | 132.5 | 133.1 | +275.3% | +0.4% |
+| Snappy random | 17.7 | 18.1 | 49.8 | 64.6 | 58.5 | 58.7 | +230.7% | +0.4% |
+| JSON document | 130.5 | 167.5 | 175.2 | 239.7 | 341.0 | 363.5 | +178.4% | +6.6% |
+| Snappy mixed | 200.8 | 234.3 | 433.5 | 518.8 | 502.5 | 505.5 | +151.7% | +0.6% |
+| Dot product | 64.8 | 391.4 | 440.7 | 444.6 | 147.6 | 148.9 | +129.8% | +0.9% |
+| Byte histogram | 226.0 | 452.1 | 471.9 | 454.8 | 461.8 | 462.8 | +104.8% | +0.2% |
+| Raytracing | 849.4 | 1,601.6 | 2,714.2 | 1,392.7 | 1,249.8 | 1,262.0 | +48.6% | +1.0% |
+| Indexed chain | 168.1 | 168.1 | 167.8 | 166.9 | 196.7 | 195.4 | +16.3% | -0.6% |
+
+The geometric mean of minimum time ratios rose 0.90% and the
+geometric mean of median ratios rose 0.21%. JSON document had the
+largest change in minimum time (+6.59%). Its medians were 393.95
+and 393.96 µs. The 1,151-byte region between its clock calls and
+the parser and digest functions were byte-for-byte identical.
+
+In a separate repeat of 100 alternating pairs, the JSON document
+minimum again rose, from 331.08 to 352.45 µs (+6.45%). The median
+rose from 389.82 to 395.59 µs (+1.48%). The new version won 45 of
+those pairs and 52 of the original 100. The increase in minimum
+time repeated, but its cause is unresolved. The table uses only
+the original run.

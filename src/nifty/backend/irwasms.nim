@@ -387,12 +387,16 @@ proc addressParameters(fn: ir.IrFunction, module: ir.IrModule,
 proc stackValues(fn: ir.IrFunction, contexts: seq[bool],
     uses: seq[int32], direct: seq[FrameAddress], parameters, inputs: seq[int32],
     literals: seq[int64], contextOffsets: bool):
-    tuple[stacked: seq[bool], storeBases: seq[int32]] {.raises: [].} =
+    tuple[stacked: seq[bool], storeBases: seq[int32], teeStores: seq[bool]] {.raises: [].} =
   ## Keep single-use intermediate results on the operand stack within a block.
   ## Match operands in their consumption order, including parallel edge copies.
   ## In particular, never move a load or arithmetic operation past another one.
   result.stacked = newSeq[bool](fn.values.len)
   result.storeBases = newSeq[int32](fn.values.len)
+  result.teeStores = newSeq[bool](fn.instructions.len)
+  template canPrepare(base: int32, store: ir.IrInstruction): bool =
+    store.offset == 0 or (contextOffsets and contexts[base] and
+      store.offset in 1'i64 .. int32.high.int64)
   var pending: seq[tuple[value, start: int32]]
   for data in fn.blocks:
     pending.setLen(0)
@@ -431,8 +435,7 @@ proc stackValues(fn: ir.IrFunction, contexts: seq[bool],
             consume()
           elif item.op == ir.StoreOp and
               pending[^1].value == int32(fn.operands[item.arguments.first + 1]) and
-              (item.offset == 0 or (contextOffsets and contexts[first] and
-                item.offset in 1'i64 .. int32.high.int64)):
+              canPrepare(first, item):
             # A local read has no effects. Put the address below the entire
             # single-use expression without moving any loads, stores or calls.
             consume()
@@ -454,6 +457,17 @@ proc stackValues(fn: ir.IrFunction, contexts: seq[bool],
           pending.setLen(0)
         pending.add((item.results.first, start))
       else:
+        # A shared result still needs its local. Put the destination below
+        # its expression so the immediately following store can use local.tee.
+        if item.results.count == 1 and uses[item.results.first] > 1 and
+            not contexts[item.results.first] and i < data.instructions.indices.b:
+          let store = fn.instructions[i + 1]
+          if store.op == ir.StoreOp:
+            let base = int32(fn.operands[store.arguments.first])
+            if base != item.results.first and canPrepare(base, store) and
+                int32(fn.operands[store.arguments.first + 1]) == item.results.first:
+              result.storeBases[start] = base + 1
+              result.teeStores[i + 1] = true
         pending.setLen(0)
     if pending.len == 0:
       continue
@@ -702,7 +716,7 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
     let (literals, inputs) = constantOperands(function, uses)
     let direct = directSlots(function, module, uses)
     let parameters = addressParameters(function, module, literals)
-    let (stacked, storeBases) = stackValues(function, contexts, uses, direct,
+    let (stacked, storeBases, teeStores) = stackValues(function, contexts, uses, direct,
       parameters, inputs, literals, contextOffsets)
     let isEntry = index in entries
     if function.signature.parameters.len == 0 or
@@ -981,8 +995,9 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
         of ir.GreaterComparison: 0x55 + ord(unsigned(source))
         of ir.GreaterEqualComparison: 0x59 + ord(unsigned(source)))
 
-    proc instruction(code: var string, item: ir.IrInstruction, selectCompare = -1) =
+    proc instruction(code: var string, at: int, selectCompare = -1) =
       ## Encodes one portable scalar, memory, or call operation.
+      let item = function.instructions[at]
       let kind = if item.results.count == 0: ir.UInt64Type
         else: function.values[item.results.first].valueType
       proc operand(i: int): ir.ValueId =
@@ -1057,8 +1072,9 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
         let
           base = int32(operand(0))
           slot = direct.slotFor(base)
-          # A stacked store value already has its destination underneath it.
-          needsBase = item.op == ir.LoadOp or not stacked[int32(operand(1))]
+          # Both a stacked value and a tee have their destination underneath.
+          needsBase = item.op == ir.LoadOp or
+            (not teeStores[at] and not stacked[int32(operand(1))])
         var offset = 0
         if slot >= 0:
           if needsBase:
@@ -1375,7 +1391,7 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
       code.op(0x72)
       code.indexed(0x0d, 0)
       for i in span.addressOps.indices:
-        code.instruction(function.instructions[i])
+        code.instruction(i)
       code.read(ir.ValueId(span.base))
       code.read(ir.ValueId(span.offset))
       code.op(0x7c)
@@ -1482,11 +1498,11 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
         code.op(Empty)
         for lane in 0 ..< group:
           for i in function.blocks[first + 1].instructions.indices:
-            code.instruction(function.instructions[i])
+            code.instruction(i)
           code.op(0x04)
           code.op(Empty)
           for i in function.blocks[first + 2].instructions.indices:
-            code.instruction(function.instructions[i])
+            code.instruction(i)
           code.op(0x0b)
           code.indexed(0x20, index)
           code.constant(1)
@@ -1507,7 +1523,7 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
           if not contexts[param] and wasmType(function.values[param].valueType) != V128:
             code.read(function.operands[yes.arguments.first])
             code.read(function.operands[no.arguments.first])
-            code.instruction(function.instructions[data.instructions.first])
+            code.instruction(data.instructions.first)
             code.op(0x1b) # select
             code.writeResult(param)
             return
@@ -1534,7 +1550,7 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
               not stacked[int32(function.operands[item.arguments.first + 1])]:
             selectCompare = int(i)
             continue
-        code.instruction(item, selectCompare)
+        code.instruction(i, selectCompare)
         selectCompare = -1
       case terminal.kind
       of ir.JumpTerminator:

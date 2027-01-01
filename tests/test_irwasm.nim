@@ -521,6 +521,44 @@ block:
   doAssert "\x7c\x22\x05\x20\x05\x7e" in code
   discard m.execute(144)
 
+for (base, offset, prepared) in [
+    (ValueId(0), 144, true), (ValueId(3), 0, true),
+    (ValueId(3), 24, false), (ValueId(3), -24, false)]:
+  # Store the sum immediately and use it again after a volatile read.
+  # A raw pointer with a displacement must keep its wrapping addition.
+  var m = moduleForTest()
+  var fn = m.functions[1]
+  let a = fn.constant(Int64Type, 5)
+  discard fn.emit(StoreOp, [], [base, a])
+  fn.instructions[^1].offset = offset
+  let x = fn.emit(LoadOp, [Int64Type], [base])[0]
+  fn.instructions[^1].offset = offset
+  fn.instructions[^1].volatile = true
+  let sum = fn.emit(AddOp, [Int64Type], [x, a])[0]
+  discard fn.emit(StoreOp, [], [base, sum])
+  fn.instructions[^1].offset = offset
+  fn.instructions[^1].volatile = true
+  let y = fn.emit(LoadOp, [Int64Type], [base])[0]
+  fn.instructions[^1].offset = offset
+  fn.instructions[^1].volatile = true
+  let total = fn.emit(AddOp, [Int64Type], [sum, y])[0]
+  m.functions[1] = fn
+  m.storeResult(total)
+  let code = emitWasmIr(m, runtime, 1, @[]).bodies[^1]
+  doAssert ("\x7c\x22\x05\x37" in code) == prepared
+  discard m.execute(20)
+
+block:
+  # The destination itself must exist before it can be read.
+  var m = moduleForTest()
+  var fn = m.functions[1]
+  let p = fn.emit(GlobalAddressOp, [AddressType], [])[0]
+  discard fn.emit(StoreOp, [], [p, p])
+  let bits = fn.emit(LoadOp, [Int64Type], [p])[0]
+  m.functions[1] = fn
+  m.storeResult(bits)
+  discard m.execute(32)
+
 block:
   # The destination precedes the entire expression, including both
   # volatile loads. The large displacement stays on the final store.
