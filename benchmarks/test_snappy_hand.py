@@ -5,8 +5,6 @@ import os
 from pathlib import Path
 import platform
 import random
-import shlex
-import shutil
 import struct
 import subprocess
 import sys
@@ -15,7 +13,7 @@ import tempfile
 Root = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(Root / 'tests'))
 from snappy_reference import decode, literal, literalBlock, varint
-from test_snappy import cases, inputs, prepareInterop
+from test_snappy import cCompiler, cases, inputs, prepareInterop
 
 Harness = r'''
 #include <stdint.h>
@@ -261,7 +259,7 @@ def abiSource():
 def main():
   """Check C with sanitizers and native ARM64 with guarded allocations."""
   parser = argparse.ArgumentParser(description=__doc__)
-  parser.add_argument('--cc', default=os.environ.get('CC', 'cc'))
+  parser.add_argument('--cc')
   parser.add_argument('--supersnappy', type=Path)
   parser.add_argument('--corpus', type=Path)
   parser.add_argument('--assembly', type=Path,
@@ -269,8 +267,8 @@ def main():
   parser.add_argument('--require-sanitizers', action='store_true')
   parser.add_argument('--require-asm', action='store_true')
   args = parser.parse_args()
-  cc = shlex.split(args.cc)
-  if not shutil.which(cc[0]):
+  cc = cCompiler(args.cc)
+  if not cc:
     parser.error('A GCC-compatible C compiler is required (set CC or --cc)')
   tests = [row for row in cases() if row[0] != 'negative-limit']
   # The C ABI uses size_t; a negative output limit is not representable.

@@ -4,6 +4,7 @@ import argparse
 import os
 from pathlib import Path
 import random
+import shlex
 import shutil
 import subprocess
 import sys
@@ -13,6 +14,18 @@ from snappy_reference import decode, literal, literalBlock, varint
 
 Root = Path(__file__).resolve().parent.parent
 Backends = ('c', 'arm64', 'amd64', 'interp')
+
+
+def cCompiler(command=None):
+  """Find a GCC-compatible compiler, including Windows installs without cc."""
+  command = command or os.environ.get('CC')
+  if command:
+    args = [command] if shutil.which(command) else shlex.split(command)
+    return args if args and shutil.which(args[0]) else []
+  for name in ('cc', 'gcc', 'clang'):
+    if shutil.which(name):
+      return [name]
+  return []
 
 
 def cases():
@@ -250,71 +263,72 @@ def main():
   sys.path.insert(0, str(Root / 'benchmarks'))
   import run as infrastructure
   host = infrastructure.hostInfo()
+  cc = cCompiler()
   backends = args.backend or [backend for backend in
     infrastructure.availableBackends(host, args.compiler) if backend in Backends]
+  if not args.backend and cc and 'c' not in backends:
+    backends.insert(0, 'c')
+  if 'c' in backends and not cc:
+    parser.error('A C compiler is required (set CC)')
   tests, raw = cases(), inputs()
   if args.corpus:
     raw.extend(path.read_bytes() for path in sorted(args.corpus.rglob('*')) if path.is_file())
   payload = inputPayload(tests, raw)
   with tempfile.TemporaryDirectory(prefix='nifty-snappy-') as temporary:
     directory = Path(temporary)
-    source = Root / f'.snappy-conformance-{os.getpid()}.nifty'
-    try:
-      interop = prepareInterop(args.supersnappy, directory, raw) if args.supersnappy else None
-      if interop:
-        tests.extend(interop[1])
-        payload = inputPayload(tests, raw)
-      source.write_text(sourceFor(tests, raw))
-      for backend in backends:
-        for opt in ('none', 'speed'):
-          executable = directory / (f'{backend}-{opt}' + ('.exe' if os.name == 'nt' else ''))
-          if backend == 'c':
-            csource = directory / f'{backend}-{opt}.c'
-            run([args.compiler, 'build', source, '--emit-c', '-o', csource])
-            cc = os.environ.get('CC') or next((path for name in ('cc', 'gcc', 'clang')
-                      if (path := shutil.which(name))), None)
-            if not cc:
-              parser.error('A C compiler is required (set CC)')
-            standard = ['-O0' if opt == 'none' else '-O2', '-g',
-                        '-pthread', '-fno-strict-aliasing', '-ffp-contract=off']
-            if os.name == 'nt':
-              standard.append('-static')
-            flags = ['-fsanitize=address,undefined', '-fno-omit-frame-pointer']
-            probe = directory / 'probe.c'
-            probe.write_text('int main(void) { return 0; }\n')
-            probeExe = directory / ('probe.exe' if os.name == 'nt' else 'probe')
-            probeBuild = subprocess.run(
-              [cc, *standard, *flags, str(probe), '-o', str(probeExe), '-lm'],
-              capture_output=True, timeout=60)
-            supported = probeBuild.returncode == 0
-            if supported:
-              try:
-                probeRun = subprocess.run([str(probeExe)], capture_output=True,
-                                          timeout=60)
-                supported = probeRun.returncode == 0 and not probeRun.stderr
-              except OSError:
-                supported = False
-            run([cc, *standard, *(flags if supported else []),
-                 csource, '-o', executable, '-lm'])
-          elif backend != 'interp':
-            run([args.compiler, 'build', source, f'--backend:{backend}', f'--opt:{opt}', '-o', executable])
-          prefix = ['/usr/bin/arch', '-x86_64'] if backend == 'amd64' and host['system'] == 'Darwin' and host['physical_architecture'] == 'arm64' else []
-          command = ([args.compiler, 'interpret', source, f'--opt:{opt}']
-                     if backend == 'interp' else [*prefix, executable])
-          result = run(command, input=payload)
-          assert not result.stderr, result.stderr.decode(errors='replace')
-          compressed = checkOutput(result.stdout, tests, raw)
-          if interop:
-            exact = sum(data == interop[1][index][1]
-                        for index, data in enumerate(compressed))
-            for index, data in enumerate(compressed):
-              (directory / f'nifty-{index}').write_bytes(data)
-            run([interop[0], directory, len(raw), 'check'])
-          print(f'{backend}/{opt}: {len(tests)} decode vectors, {len(raw)} independent round trips passed' +
-                (f'; sanitizers {"enabled" if supported else "unavailable"}' if backend == 'c' else '') +
-                (f'; Supersnappy both directions passed, {exact}/{len(raw)} identical compressed blocks' if interop else ''))
-    finally:
-      source.unlink(missing_ok=True)
+    source = directory / 'conformance.nifty'
+    (directory / 'lib').mkdir()
+    for module in (Root / 'lib').glob('snappy*.nifty'):
+      shutil.copyfile(module, directory / 'lib' / module.name)
+    interop = prepareInterop(args.supersnappy, directory, raw) if args.supersnappy else None
+    if interop:
+      tests.extend(interop[1])
+      payload = inputPayload(tests, raw)
+    source.write_bytes(sourceFor(tests, raw).encode('utf-8'))
+    for backend in backends:
+      for opt in ('none', 'speed'):
+        executable = directory / (f'{backend}-{opt}' + ('.exe' if os.name == 'nt' else ''))
+        if backend == 'c':
+          csource = directory / f'{backend}-{opt}.c'
+          run([args.compiler, 'build', source, f'--opt:{opt}', '--emit-c', '-o', csource])
+          standard = ['-O0' if opt == 'none' else '-O2', '-g',
+                      '-pthread', '-fno-strict-aliasing', '-ffp-contract=off']
+          if os.name == 'nt':
+            standard.append('-static')
+          flags = ['-fsanitize=address,undefined', '-fno-omit-frame-pointer']
+          probe = directory / 'probe.c'
+          probe.write_text('int main(void) { return 0; }\n')
+          probeExe = directory / ('probe.exe' if os.name == 'nt' else 'probe')
+          probeBuild = subprocess.run(
+            [*cc, *standard, *flags, str(probe), '-o', str(probeExe), '-lm'],
+            capture_output=True, timeout=60)
+          supported = probeBuild.returncode == 0
+          if supported:
+            try:
+              probeRun = subprocess.run([str(probeExe)], capture_output=True,
+                                        timeout=60)
+              supported = probeRun.returncode == 0 and not probeRun.stderr
+            except OSError:
+              supported = False
+          run([*cc, *standard, *(flags if supported else []),
+               csource, '-o', executable, '-lm'])
+        elif backend != 'interp':
+          run([args.compiler, 'build', source, f'--backend:{backend}', f'--opt:{opt}', '-o', executable])
+        prefix = ['/usr/bin/arch', '-x86_64'] if backend == 'amd64' and host['system'] == 'Darwin' and host['physical_architecture'] == 'arm64' else []
+        command = ([args.compiler, 'interpret', source, f'--opt:{opt}']
+                   if backend == 'interp' else [*prefix, executable])
+        result = run(command, input=payload)
+        assert not result.stderr, result.stderr.decode(errors='replace')
+        compressed = checkOutput(result.stdout, tests, raw)
+        if interop:
+          exact = sum(data == interop[1][index][1]
+                      for index, data in enumerate(compressed))
+          for index, data in enumerate(compressed):
+            (directory / f'nifty-{index}').write_bytes(data)
+          run([interop[0], directory, len(raw), 'check'])
+        print(f'{backend}/{opt}: {len(tests)} decode vectors, {len(raw)} independent round trips passed' +
+              (f'; sanitizers {"enabled" if supported else "unavailable"}' if backend == 'c' else '') +
+              (f'; Supersnappy both directions passed, {exact}/{len(raw)} identical compressed blocks' if interop else ''))
 
 
 if __name__ == '__main__':

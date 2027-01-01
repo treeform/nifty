@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Compare the Nifty span implementation with the unchanged C rasterizer."""
 import argparse
+from contextlib import ExitStack
 import ctypes
 import os
 from pathlib import Path
@@ -71,36 +72,42 @@ def fixtureEdges(index, size):
 
 def execute(command):
   """Stop at the first compile error, runtime failure, or diagnostic."""
-  result = subprocess.run(command, check=True, capture_output=True,
+  result = subprocess.run(command, capture_output=True,
                           timeout=120)
-  if result.stderr:
-    raise AssertionError(result.stderr.decode("utf-8", "replace"))
+  if result.returncode or result.stderr:
+    raise AssertionError((command, result.returncode, result.stderr.decode("utf-8", "replace")))
   return result.stdout
 
 
 def main():
   """Check exact pixels and failure state across source sizes and targets."""
   parser = argparse.ArgumentParser(description=__doc__)
-  parser.add_argument("--compiler", type=Path, default=Root / "nifty")
-  parser.add_argument("--backend", default="c,arm64")
+  suffix = ".exe" if os.name == "nt" else ""
+  parser.add_argument("--compiler", type=Path, default=Root / ("nifty" + suffix))
+  parser.add_argument("--backend")
   options = parser.parse_args()
-  cc = shutil.which(os.environ.get("CC", "cc"))
+  cc = shutil.which(os.environ.get("CC", "gcc" if os.name == "nt" else "cc"))
   if not cc or not options.compiler.is_file():
     parser.error("A C compiler and a built Nifty compiler are required")
   host = Bench.Bench.hostInfo()
-  backends = options.backend.split(",")
+  backends = options.backend.split(",") if options.backend else ["c", host["physical_architecture"]]
   if any(backend not in ("c", host["physical_architecture"]) for backend in backends):
     parser.error("Select C and/or the physical native backend")
   text = (Root / "benchmarks/path_fill.nifty").read_text()
   text = text[:text.index("proc run() =")]
   cases = 0
   failures = 0
-  with tempfile.TemporaryDirectory(prefix="nifty-path-equivalence-") as temporary:
+  with tempfile.TemporaryDirectory(prefix="nifty-path-equivalence-") as temporary, ExitStack() as cleanup:
     directory = Path(temporary)
-    library = directory / ("reference.dylib" if host["system"] == "Darwin" else "reference.so")
+    extension = {"Windows": ".dll", "Darwin": ".dylib"}.get(host["system"], ".so")
+    library = directory / ("reference" + extension)
     execute([cc, "-O2", "-shared", "-fPIC", "-DPATH_FILL_NO_MAIN",
              str(Root / "benchmarks/path_fill_hand.c"), "-o", str(library)])
     reference = ctypes.CDLL(str(library))
+    if os.name == "nt":
+      # Release the reference DLL before removing the temporary directory.
+      import _ctypes
+      cleanup.callback(_ctypes.FreeLibrary, reference._handle)
     reference.pathFill.argtypes = [ctypes.POINTER(ctypes.c_uint8),
                                     ctypes.POINTER(Edge), ctypes.c_int,
                                     ctypes.c_int]
@@ -124,11 +131,14 @@ def main():
           expected.append(f"case {fixture} {phase} {str(ok).lower()} {digest}".encode())
           expected.append(bytes(value + 97 for value in pixels))
       source = directory / f"size{size}.nifty"
-      configured = Bench.configuredSource(text, size, 1, host["system"], "arm64")
-      source.write_text(configured + f"const FixtureCount = {count}\n" + Driver)
+      configured = Bench.configuredSource(text, size, 1, host["system"], host["physical_architecture"])
+      # The equivalence driver has no timer. Omit the platform clock helper.
+      configured = configured[:configured.index("object Timespec")] + configured[configured.index("func edge("):]
+      source.write_text(configured + f"const FixtureCount = {count}\n" + Driver,
+                        encoding="utf-8", newline="\n")
       for backend in backends:
         for optimization in ("none", "speed"):
-          executable = directory / f"size{size}-{backend}-{optimization}"
+          executable = directory / f"size{size}-{backend}-{optimization}{suffix}"
           execute([str(options.compiler), "build", str(source),
                    "--backend:" + backend, "--opt:" + optimization,
                    "-o", str(executable)])

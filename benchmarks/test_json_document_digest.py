@@ -2,6 +2,7 @@
 """Check the benchmark digest against scalar bytes and Python JSON values."""
 import argparse
 import json
+import os
 from pathlib import Path
 import random
 import subprocess
@@ -39,25 +40,23 @@ def fixtures():
     expected = [scalar(data[begin:begin + length], seed)
                 for seed in seeds for begin in range(5) for length in range(69)]
     expected += [scalar(data[3:4353], seed) for seed in seeds]
-    expected += [-1] * 6
+    expected += [-1] * 4
     body = ["proc runText() =", "  var bytes: string",
             "  for byte in 0 ..< 256:", "    discard bytes.addByte(byte)",
             "  var state: 0 .. 4294967295 = 17", "  for i in 0 ..< 4097:",
             "    state = (state * 1664525 + 1013904223) % 4294967296",
             "    discard bytes.addByte(state / 16777216)",
-            "  var seeds: array[5, int]"]
+            "  var seeds: array[5, 0 .. 1000000006]"]
     body += [f"  seeds[{i}] = {seed}" for i, seed in enumerate(seeds)]
     body += ["  for index in 0 ..< 5:", "    for begin in 0 ..< 5:",
              "      for length in 0 ..< 69:",
-             "        echo documentDigestText(bytes, begin, begin + length, seeds[index])",
+             "        echo documentDigestTextBody(bytes, begin, begin + length, seeds[index])",
              "  for index in 0 ..< 5:",
-             "    echo documentDigestText(bytes, 3, 4353, seeds[index])",
-             "  echo documentDigestText(bytes, -1, 0, 0)",
-             "  echo documentDigestText(bytes, 1, 0, 0)",
-             "  echo documentDigestText(bytes, 0, -1, 0)",
-             "  echo documentDigestText(bytes, 0, 4354, 0)",
-             "  echo documentDigestText(bytes, 0, 0, -1)",
-             "  echo documentDigestText(bytes, 0, 0, 1000000007)", "",
+             "    echo documentDigestTextBody(bytes, 3, 4353, seeds[index])",
+             "  echo documentDigestTextBody(bytes, -1, 0, 0)",
+             "  echo documentDigestTextBody(bytes, 1, 0, 0)",
+             "  echo documentDigestTextBody(bytes, 0, -1, 0)",
+             "  echo documentDigestTextBody(bytes, 0, 4354, 0)", "",
              "proc inspect(text: string) =", "  var doc: JsonDocument",
              "  var error: JsonError", "  if parseJsonDocument(text, doc, error):",
              "    echo digestDocument(doc)", "  else:", "    echo -1", "",
@@ -128,7 +127,8 @@ def execute(command):
 def main():
     """Compile real C/native/interpreter programs and compare every result."""
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--compiler", type=Path, default=Root / "nifty")
+    suffix = ".exe" if os.name == "nt" else ""
+    parser.add_argument("--compiler", type=Path, default=Root / ("nifty" + suffix))
     options = parser.parse_args()
     compiler = str(options.compiler.resolve())
     benchmark = (Root / "benchmarks/json_document.nifty").read_text()
@@ -137,11 +137,22 @@ def main():
     with tempfile.TemporaryDirectory(prefix="nifty-json-digest-") as temporary:
         directory = Path(temporary)
         source = directory / "digest.nifty"
-        source.write_text('import "' + str(Root / "lib/jsondoc") + '"\n\n' + routines + body)
+        source.write_text('import "' + (Root / "lib/jsondoc").as_posix() + '"\n\n' + routines + body,
+                          encoding="utf-8", newline="\n")
+        # The benchmark now enforces the seed range in its function signature.
+        for seed in (-1, Modulus):
+            invalid = directory / "invalid_seed.nifty"
+            invalid.write_text(routines[routines.index("func documentDigestTextBody("):
+                                        routines.index("proc digestDocument(")] +
+                               f'thread main() =\n  echo documentDigestTextBody("", 0, 0, {seed})\n',
+                               encoding="utf-8", newline="\n")
+            rejected = subprocess.run([compiler, "interpret", invalid], capture_output=True,
+                                      text=True, timeout=60)
+            assert rejected.returncode != 0 and "1000000006" in rejected.stderr, rejected
         backends = ["c", Oracle.Ray.hostInfo()["physical_architecture"], "interp"]
         for backend in backends:
             for mode in ("none", "speed"):
-                executable = directory / (backend + "-" + mode)
+                executable = directory / (backend + "-" + mode + suffix)
                 if backend == "interp":
                     output = execute([compiler, "interpret", str(source), "--opt:" + mode])
                 else:
