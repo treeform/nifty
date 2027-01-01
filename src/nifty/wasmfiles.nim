@@ -92,7 +92,7 @@ proc buildWasmProgram*(plan: NativePlan,
     image = emitWasmIr(result.plan.module, runtime, entries[0], symbols,
       stackBytes = WasmStackBytes, entryFunctions = entries, containers = containers)
   result.bytes = filledModule(runtime, image.bodies, metadata,
-    image.types, image.indirectTypes)
+    image.types, image.indirectTypes, tableEntries = image.offsets.len)
   result.codeBytes = image.codeBytes
 
 when not defined(windows):

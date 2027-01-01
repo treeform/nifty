@@ -3,7 +3,7 @@ import
   std/bitops,
   common, context, wasmbinaries, wasmmodules,
   irs as ir, irchecks, ircontexts, irbranches, irprocedures, irwasmdots, irwasmsums,
-  irwasmspans
+  irwasmspans, irwasmcounters
 
 type WasmContainerKind* = enum
   DispatchContainer, ClearLength, PopOwned, MoveOwned
@@ -436,6 +436,7 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
   var
     types = runtime.types
     indirectTypes: seq[int]
+    needsCounters = false
   for function in module.functions:
     let data = wasmSignature(function.signature)
     result.types.add(data)
@@ -497,6 +498,7 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
       dotAccumulator = -1
       weightedAccumulator = -1
       spanAddress = -1
+      counterAddress = -1
       containerSlot = -1
     locals.add(I64)
     if plan.direct:
@@ -548,6 +550,15 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
               weightedAccumulator = ValueBase + locals.len
               locals.add([V128, V128, V128])
             code.emitWeightedSum(reduction, locations, weightedAccumulator)
+      if not runtime.sharedMemory and parameters.count == 1 and target > source:
+        let counters = selectWasmCounters(function, source, literals)
+        if counters.count > 0:
+          if counterAddress < 0:
+            counterAddress = ValueBase + locals.len
+            locals.add(I64)
+          needsCounters = true
+          code.emitCounters(counters, locations, counterAddress,
+            runtime.importedFunctions + runtime.functions.len + module.functions.len)
       if plan.direct:
         if target != source + 1:
           code.branchTo(0x0c, target, depth)
@@ -1225,4 +1236,13 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
     result.codeBytes += compiled.len
     if result.codeBytes > maxBytes:
       error("WASM code size exceeds limits")
+    result.bodies.add(compiled)
+  if needsCounters:
+    let compiled = counterBody()
+    result.codeBytes += compiled.len
+    if result.codeBytes > maxBytes:
+      error("WASM code size exceeds limits")
+    # This signature already exists for the private runtime entry. Appending
+    # the helper cannot shift any of the indirect type indices above.
+    result.types.add(WasmType(parameters: @[I64, I64], bytes: signature([I64, I64])))
     result.bodies.add(compiled)

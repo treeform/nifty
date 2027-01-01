@@ -129,7 +129,7 @@ proc execute(module: IrModule, expected: int64,
   ## Validates and executes the filled binary with a real WASM64 engine.
   let image = emitWasmIr(module, runtime, 1, symbols, containers = containers)
   result = filledModule(runtime, image.bodies, "", image.types,
-    image.indirectTypes)
+    image.indirectTypes, tableEntries = image.offsets.len)
   if runner.len == 0:
     return
   inc sequence
@@ -481,6 +481,92 @@ for enterBody in [false, true]:
   doAssert ("\x45\x0d" in code) == not enterBody # i32.eqz, br_if
   doAssert ("\x41\x02\x49" in code) == enterBody
   discard module.execute(17)
+
+proc checkCounters(count, initial, expected: int, helper = true,
+    nearEnd = false, overlap = false, volatileRead = false, storeOffset = 0) =
+  ## All input bytes start at zero. With overlap, writes to counters zero
+  ## and one change the keys at offsets 1 and 9 before the loop reads them.
+  var module = moduleForTest()
+  var fn = module.functions[1]
+  let
+    top = runtime.memoryPages * 65536
+    source = fn.constant(AddressType, uint64(top - count - 4096))
+    table = fn.constant(AddressType, uint64(if nearEnd: top - 8
+      elif overlap: top - count - 4095 else: top - 2048))
+    zero = fn.constant(Int64Type, 0)
+    one = fn.constant(Int64Type, 1)
+    width = fn.constant(Int64Type, 8)
+    limit = fn.constant(Int64Type, uint64(count))
+    seed = fn.constant(Int64Type, uint64(initial))
+  discard fn.emit(StoreOp, [], [table, seed])
+
+  template jump(dest: int, args: untyped) =
+    fn.blocks[^1].terminator = IrTerminator(kind: JumpTerminator,
+      edges: Span(first: int32(fn.edges.len), count: 1))
+    fn.edge(dest, args)
+  template below(value: ValueId, yes, no: int) =
+    let condition = fn.emit(CompareOp, [BoolType], [value, limit])[0]
+    fn.instructions[^1].comparison = LessComparison
+    fn.blocks[^1].terminator = IrTerminator(kind: BranchTerminator,
+      arguments: fn.arguments([condition]),
+      edges: Span(first: int32(fn.edges.len), count: 2))
+    fn.edge(yes, [])
+    fn.edge(no, [])
+
+  jump(1, [zero])
+  let index = fn.parameters(1)[0]
+  below(index, 2, 5)
+  discard fn.parameters(0)
+  let
+    address = fn.emit(OffsetAddressOp, [AddressType], [source, index])[0]
+    key = fn.emit(LoadOp, [UInt8Type], [address])[0]
+  fn.instructions[^1].volatile = volatileRead
+  proc slot(): ValueId =
+    let
+      wide = fn.emit(ConvertOp, [Int64Type], [key],
+        conversion = ZeroExtendConversion)[0]
+      offset = fn.emit(MultiplyOp, [Int64Type], [wide, width])[0]
+    fn.emit(OffsetAddressOp, [AddressType], [table, offset])[0]
+  let
+    read = slot()
+    current = fn.emit(LoadOp, [Int64Type], [read])[0]
+  below(current, 3, 4)
+  discard fn.parameters(0)
+  let
+    write = slot()
+    incremented = fn.emit(AddOp, [Int64Type], [current, one])[0]
+  discard fn.emit(StoreOp, [], [write, incremented])
+  fn.instructions[^1].offset = storeOffset
+  jump(4, [])
+  discard fn.parameters(0)
+  let next = fn.emit(AddOp, [Int64Type], [index, one])[0]
+  jump(1, [next])
+  discard fn.parameters(0)
+  let finalCount = fn.emit(LoadOp, [Int64Type], [table])[0]
+  module.functions[1] = fn
+  module.storeResult(finalCount)
+  let image = emitWasmIr(module, runtime, 1, @[])
+  doAssert image.bodies.len == module.functions.len + 1 + int(helper)
+  let binary = module.execute(expected)
+  # The private helper follows the IR bodies but stays out of the table.
+  var reader = WasmReader(bytes: binary, position: 8)
+  while reader.byte() != 4:
+    discard reader.name()
+  var section = WasmReader(bytes: reader.name())
+  doAssert section.unsigned() == 1
+  doAssert section.byte() == 0x70
+  doAssert section.unsigned() == runtime.tableFlags
+  doAssert section.unsigned() == runtime.tableSize + module.functions.len
+
+checkCounters(4095, 0, 4095, helper = false)
+checkCounters(4096, 0, 4096)
+checkCounters(8199, 7, 8199)   # Exact headroom for two blocks, saturated tail.
+checkCounters(8199, 8, 8199)   # Fall back before the first update.
+checkCounters(4096, 5000, 5000)
+checkCounters(4096, 0, 4096, nearEnd = true) # Only the first slot is readable.
+checkCounters(4096, 0, 4094, overlap = true)
+checkCounters(4096, 0, 4096, helper = false, volatileRead = true)
+checkCounters(4096, 0, 0, helper = false, storeOffset = 8)
 
 proc guardedModule(start, limit, step: int64, isVolatile: bool): IrModule =
   ## Increment one memory counter only on even iterations. Each update must

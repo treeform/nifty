@@ -289,19 +289,24 @@ proc internType*(types: var seq[WasmType], data: WasmType): int {.raises: [].} =
 proc filledModule*(runtime: WasmModule, bodies: seq[string],
     metadata: string,
     types: seq[WasmType] = @[],
-    indirectTypes: seq[WasmType] = @[]): string {.raises: [BackendError].} =
+    indirectTypes: seq[WasmType] = @[],
+    tableEntries = -1): string {.raises: [BackendError].} =
   ## Appends compiled functions and data while preserving runtime indexes.
+  ## Trailing direct-call helpers must not become indirect call targets.
   if bodies.len < 2 or metadata.len > 1024 * 1024:
     error("WASM64 image exceeds runtime region limits")
   if types.len != 0 and types.len != bodies.len - 1:
     error("WASM64 function types must match the emitted bodies")
+  if tableEntries < -1 or tableEntries >= bodies.len:
+    error("WASM64 table entry count exceeds the emitted bodies")
   var module = runtime
   var reader = WasmReader(bytes: bodies[0])
   module.bodies[module.entry - module.importedFunctions] = reader.name()
   reader.finished()
   var functions: seq[int]
   for i in 1 ..< bodies.len:
-    functions.add(module.functions.len + module.importedFunctions)
+    if tableEntries < 0 or i <= tableEntries:
+      functions.add(module.functions.len + module.importedFunctions)
     var selected = module.scriptType
     if types.len > 0:
       selected = module.types.internType(types[i - 1])

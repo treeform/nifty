@@ -428,3 +428,62 @@ selector changes produced identical binaries for dot product, histogram,
 indexed chain and raytracing. In particular, the lower dot product minimum
 is inconclusive. Its median moved less than 1% and its sixth-fastest
 sample went from 199.9 to 198.7 µs.
+
+## Hoist checks for byte-indexed counter updates
+
+The [histogram kernel](kernels.nifty) reads a byte, loads its 64-bit
+counter and increments it only if it is below a ceiling. The
+[AMD64 reference](amd64/kernels_hand.S) distributes increments over
+four banks. The WASM64 selector keeps one table and preserves the order
+of every byte read and counter update, including when the input and
+counters overlap.
+
+For a counted loop starting at zero, the [selector](../src/nifty/backend/irwasmcounters.nim)
+identifies the largest prefix consisting of complete 4,096-byte blocks.
+It checks that all 256 counters lie inside private linear memory, then
+checks each signed counter against the ceiling minus the prefix length.
+Even if every key is identical, the counter can reach the ceiling only
+on the final increment or later. If either check fails the original loop
+starts at zero. Otherwise it resumes after the prefix to handle any tail.
+Volatile accesses and shared memory retain the original code.
+
+A first version emitted the unchecked updates inside the caller. In a
+20-pair trial its minimum fell just 4.9%. Node's compilation trace showed
+the large caller running in Liftoff. Moving the updates to a 238-byte
+helper let V8 compile that loop separately with TurboFan. Each block
+takes one direct call and the helper processes eight bytes per iteration.
+It has no entry in the indirect function table.
+
+The [selector tests](../tests/test_irwasm.nim) cover exact headroom,
+saturation, overlapping storage, a partially accessible table at the end
+of memory, mismatched stores and volatile reads. An additional local
+test compared all 32,256 counters in 126 cases against an independent
+reference. Node, Wasmtime, AMD64, generated C and the interpreter matched
+in both optimization modes.
+
+We compared `120ade4` with this change on Windows, a Ryzen 9 5900X and
+Node.js 24.22.3 using the [default batch counts](TIMING.md) and
+[measurement procedure](#measurement-details). Times are minima in µs
+per operation, sorted by WASM64 slowdown against assembly.
+
+| Workload | Assembly | Hand C | Nifty → C | Nifty → AMD64 | WASM64 before | WASM64 now | vs ASM | vs before |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Path filling | 10.3 | 111.3 | 37.1 | 53.5 | 66.6 | 66.3 | +541.5% | -0.5% |
+| Snappy repetitive | 35.9 | 47.1 | 64.4 | 90.1 | 219.6 | 223.9 | +524.5% | +2.0% |
+| JSON tree | 343.8 | 425.7 | 508.2 | 851.3 | 1,968.7 | 1,989.8 | +478.8% | +1.1% |
+| JSON document | 135.2 | 171.2 | 182.1 | 242.0 | 455.8 | 461.3 | +241.3% | +1.2% |
+| Snappy random | 19.6 | 19.0 | 50.0 | 66.6 | 57.4 | 58.9 | +200.3% | +2.7% |
+| Snappy mixed | 202.7 | 239.5 | 453.2 | 532.4 | 521.6 | 517.4 | +155.3% | -0.8% |
+| Raytracing | 862.9 | 1,620.7 | 2,681.6 | 1,407.5 | 1,990.8 | 2,004.7 | +132.3% | +0.7% |
+| Dot product | 79.4 | 399.7 | 447.7 | 453.4 | 170.3 | 167.6 | +111.1% | -1.6% |
+| Byte histogram | 229.7 | 458.8 | 478.5 | 462.4 | 1,759.1 | 465.5 | +102.7% | -73.5% |
+| Indexed chain | 170.9 | 170.1 | 169.8 | 169.9 | 209.2 | 207.2 | +21.3% | -1.0% |
+
+Byte histogram won all 100 pairs. Its minimum fell 73.5% (3.78× speedup)
+and its median fell from 1,840.9 to 488.2 µs. The module grew by 403 bytes.
+
+The three memory and arithmetic kernels share a source file. In each
+module, only the histogram and its driver changed, plus the new helper.
+The dot product and indexed chain loops were unchanged. The other five
+modules, covering seven workloads, were byte-identical across builds.
+We attribute the speedup to histogram alone.
