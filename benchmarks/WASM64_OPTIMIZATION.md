@@ -193,3 +193,64 @@ in both the standalone function and the inlined copy.
 values, grouped updates, scalar tails and rejection of volatile or
 non-unit-stride loops. Both optimization modes passed the WASM64 corpus
 and the [floating-point matrix](../tests/test_float_matrix.nim).
+
+## Small integer constants and scaled addresses
+
+The [WASM64 emitter](../src/nifty/backend/irwasms.nim) can now issue an
+`i64.const` at each use of a signed or unsigned 64-bit literal whose bit
+pattern takes at most two signed LEB128 bytes. This avoids a local for
+the constant and lets a baseline compiler see immediates inside loops.
+Multiplication by one of these positive power-of-two constants becomes
+an immediate shift, or just the other operand for a factor of one.
+Both operations wrap modulo 2⁶⁴. Narrow integers and floating-point
+operations keep their original lowering.
+
+In the [indexed chain](amd64/kernels_hand.S), each loaded index determines
+the next address. The hand-written AMD64 load scales the index by four in
+its addressing mode. In V8's Liftoff output for the inlined loop, we saw
+a reload of the scale and `imulq` become `shlq` by two. The counter now
+increments by an immediate. The separate address addition and the bounds
+checks remain.
+
+Across the eight modules, the generated Nifty functions contain 406
+`i64.mul` instructions, down from 748, and 342 additional `i64.shl`
+instructions. They declare 14.1% fewer locals and use 13.9% fewer local
+reads and writes. All eight modules shrank, from 3,163,781 to 3,110,219
+bytes in total including the runtime.
+
+We compared `9bf3b20` and this change on the same Ryzen 9 5900X running
+Windows with Node.js 24.22.3. The [measurement procedure](#measurement-details)
+and [default sample counts](TIMING.md) are unchanged. The table shows
+minimum µs per operation. The last two columns compare the new WASM64
+minimum with assembly and with the previous WASM64 minimum. Negative
+changes mean less time.
+
+| Workload | Assembly | Hand C | Nifty → C | Nifty → AMD64 | WASM64 before | WASM64 now | vs ASM | vs before |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Path filling | 10.7 | 117.2 | 38.2 | 56.1 | 180.4 | 174.8 | +1,530.6% | -3.1% |
+| JSON tree | 352.7 | 441.0 | 550.6 | 896.4 | 3,349.6 | 3,271.4 | +827.6% | -2.3% |
+| Byte histogram | 231.7 | 462.8 | 483.9 | 465.1 | 2,432.2 | 1,782.3 | +669.3% | -26.7% |
+| Snappy repetitive | 38.5 | 51.6 | 70.4 | 93.8 | 265.8 | 234.7 | +510.1% | -11.7% |
+| JSON document | 140.6 | 174.8 | 186.4 | 258.6 | 523.2 | 475.8 | +238.4% | -9.1% |
+| Snappy random | 21.3 | 21.3 | 53.2 | 69.2 | 62.8 | 63.5 | +198.3% | +1.1% |
+| Snappy mixed | 219.6 | 251.6 | 486.2 | 573.3 | 543.6 | 547.2 | +149.2% | +0.7% |
+| Raytracing | 861.2 | 1,621.1 | 2,713.8 | 1,397.2 | 2,073.3 | 2,041.0 | +137.0% | -1.6% |
+| Dot product | 80.8 | 411.8 | 463.8 | 467.6 | 154.9 | 162.4 | +101.0% | +4.8% |
+| Indexed chain | 171.7 | 172.4 | 171.0 | 171.9 | 246.4 | 211.6 | +23.2% | -14.1% |
+
+The histogram improved in 100 of 100 pairs and the indexed chain in
+90 of 100. The chain is now faster than it was before the operand stack
+change in the preceding section. The geometric mean of the ten ratios
+of new to old minima was 0.933, giving each workload equal weight.
+
+Mixed and random Snappy had slightly higher minima and slightly lower
+medians. Dot product was slower by 4.8% at the minimum in the full run.
+Repeating 100 pairs with the compiler order reversed gave 167.4 µs
+before and 161.8 µs after, a 3.3% decrease. The new compiler won 46 pairs
+in the first run and 47 in the second. The SIMD loop instructions matched
+after local renumbering in both the standalone and inlined functions.
+The timing changes for these three workloads are inconclusive.
+
+The table uses a complete rerun of the four reference backends. An
+earlier run under heavy machine load stopped on a Windows lock-file
+sharing error. No samples from that interrupted run are included.

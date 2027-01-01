@@ -1,5 +1,6 @@
 ## Emits memory64 WebAssembly exclusively from the shared verified IR.
 import
+  std/bitops,
   common, context, wasmbinaries, wasmmodules,
   irs as ir, irchecks, ircontexts, irbranches, irprocedures, irwasmdots
 
@@ -179,8 +180,27 @@ proc normalize(code: var string, kind: ir.IrType) {.raises: [].} =
   else:
     discard
 
+const NoLiteral = int64.low
+
+proc integerLiterals(fn: ir.IrFunction): seq[int64] {.raises: [].} =
+  ## Record full-width integer constants from live instruction spans.
+  ## Reserve int64.low for unknown values, which use the normal local path.
+  result = newSeq[int64](fn.values.len)
+  for value in result.mitems:
+    value = NoLiteral
+  for data in fn.blocks:
+    for i in data.instructions.indices:
+      let item = fn.instructions[i]
+      if item.op == ir.ConstantOp and not item.volatile and
+          fn.values[item.results.first].valueType in {ir.Int64Type, ir.UInt64Type}:
+        result[item.results.first] = cast[int64](item.bits)
+
+proc immediate(value: int64): bool =
+  ## At most two signed LEB128 bytes, comparable to a local index.
+  value in -8192'i64 .. 8191'i64
+
 proc stackValues(fn: ir.IrFunction, contexts: seq[bool],
-    uses: seq[int32]): seq[bool] {.raises: [].} =
+    uses: seq[int32], literals: seq[int64]): seq[bool] {.raises: [].} =
   ## Keep single-use intermediate results on the operand stack within a block.
   ## Match only the initial operands consumed in order by the instruction below.
   ## In particular, never move a load or arithmetic operation past another one.
@@ -190,6 +210,8 @@ proc stackValues(fn: ir.IrFunction, contexts: seq[bool],
     pending.setLen(0)
     for i in data.instructions.indices:
       let item = fn.instructions[i]
+      if item.op == ir.ConstantOp and immediate(literals[item.results.first]):
+        continue
       if pending.len > 0:
         let prefix = case item.op
           of ir.AddOp, ir.SubtractOp, ir.MultiplyOp, ir.RemainderOp,
@@ -226,11 +248,11 @@ proc stackValues(fn: ir.IrFunction, contexts: seq[bool],
       else:
         pending.setLen(0)
 
-proc guardedLimits(fn: ir.IrFunction, branches: IrBranchPlan): seq[int64] {.raises: [].} =
+proc guardedLimits(fn: ir.IrFunction, branches: IrBranchPlan,
+    literals: seq[int64]): seq[int64] {.raises: [].} =
   ## Find small counted loops whose body has a single optional update.
   ## Match H(i < limit) -> test -> [update] -> increment -> H(i + 1).
   result = newSeq[int64](fn.blocks.len)
-  var literals: seq[int64]
   for h in 0 ..< fn.blocks.len - 3:
     let
       header = fn.blocks[h]
@@ -264,13 +286,6 @@ proc guardedLimits(fn: ir.IrFunction, branches: IrBranchPlan): seq[int64] {.rais
           small = false
     if not small:
       continue
-    if literals.len == 0:
-      literals = newSeq[int64](fn.values.len)
-      for data in fn.blocks:
-        for i in data.instructions.indices:
-          let item = fn.instructions[i]
-          if item.op == ir.ConstantOp:
-            literals[item.results.first] = cast[int64](item.bits)
     let
       index = header.parameters.first
       check = fn.instructions[header.instructions.first]
@@ -366,7 +381,8 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
     let contexts = contextAliases(function, module.pointerBytes)
     let uses = valueUseCounts(function)
     let branches = branchComparisons(function, uses)
-    let stacked = stackValues(function, contexts, uses)
+    let literals = integerLiterals(function)
+    let stacked = stackValues(function, contexts, uses, literals)
     let isEntry = index in entries
     if function.signature.parameters.len == 0 or
         function.signature.parameters[0] != ir.AddressType or
@@ -398,7 +414,7 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
     # The extra stack parameter is a WASM calling convention detail.
     let ValueBase = 1 + function.signature.parameters.len
     for i, value in function.values:
-      if branches.conditions[i] or stacked[i]:
+      if branches.conditions[i] or stacked[i] or immediate(literals[i]):
         locations.add(-1)
       elif contexts[i]:
         locations.add(1)
@@ -418,11 +434,18 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
     else:
       locals.add(I32)
     proc read(code: var string, value: ir.ValueId) =
-      ## A stacked operand is already in position. Otherwise fetch its local.
+      ## A stacked operand is already in position. Small constants have no local.
       if stacked[int32(value)]:
+        return
+      if immediate(literals[int32(value)]):
+        code.constant(literals[int32(value)])
         return
       doAssert locations[int32(value)] >= 0
       code.indexed(0x20, locations[int32(value)])
+    proc writeResult(code: var string, value: int) =
+      ## Keep the result on the stack only when its consumer expects it there.
+      if not stacked[value]:
+        code.indexed(0x21, locations[value])
     proc branchTo(code: var string, opcode, target, depth: int) =
       ## WASM counts labels outwards from the innermost active scope.
       doAssert labelDepth[target] in 1 .. depth
@@ -472,6 +495,8 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
           code.op(0x7c)
       case item.op
       of ir.ConstantOp, ir.FrameSizeOp:
+        if immediate(literals[item.results.first]):
+          return
         let bits = if item.op == ir.FrameSizeOp: uint64(frameBytes)
           else: item.bits
         if kind == ir.Float32x2Type:
@@ -726,6 +751,18 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
           ir.RemainderOp, ir.AndOp, ir.OrOp, ir.XorOp, ir.NotOp,
           ir.NegateOp, ir.SqrtOp, ir.ShiftLeftOp, ir.ShiftRightOp,
           ir.ArithmeticRightOp:
+        if item.op == ir.MultiplyOp and kind in {ir.Int64Type, ir.UInt64Type}:
+          # A shift has the same wrapping semantics. In particular, a scaled
+          # address need not reload the element size or use a general multiply.
+          for side in 0 .. 1:
+            let scale = literals[int32(operand(side))]
+            if immediate(scale) and scale > 0 and (scale and (scale - 1)) == 0:
+              code.read(operand(1 - side))
+              if scale != 1:
+                code.constant(countTrailingZeroBits(scale))
+                code.op(0x86) # i64.shl
+              code.writeResult(item.results.first)
+              return
         if item.op == ir.NegateOp and not floating(kind):
           code.constant(0)
         code.read(operand(0))
@@ -791,10 +828,9 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
           code.normalize(kind)
       for value in countdown(int(item.results.first + item.results.count) - 1,
           int(item.results.first)):
-        if not stacked[value]:
-          code.indexed(0x21, locations[value])
+        code.writeResult(value)
     let limits = if plan.direct and not runtime.sharedMemory:
-        guardedLimits(function, branches) else: @[]
+        guardedLimits(function, branches, literals) else: @[]
     proc emitBlock(code: var string, first, depth: int) =
       ## Both control-flow layouts use identical SSA and terminator lowering.
       let data = function.blocks[first]

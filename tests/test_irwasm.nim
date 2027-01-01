@@ -160,8 +160,39 @@ block:
   arithmetic.functions[1] = fn
   arithmetic.storeResult(product)
   let code = emitWasmIr(arithmetic, runtime, 1, @[]).bodies[^1]
-  doAssert "\x42\x07\x42\x03\x7d\x42\x02\x7e" in code
+  doAssert "\x42\x07\x42\x03\x7d\x42\x01\x86" in code
   discard arithmetic.execute(8)
+
+block:
+  # A shared scale on the left must not displace a stacked right operand.
+  # Use it again on the right, with a product that wraps modulo 2^64.
+  var scaled = moduleForTest()
+  var fn = scaled.functions[1]
+  let
+    scale = fn.constant(UInt64Type, 4)
+    high = fn.constant(UInt64Type, 0x4000000000000000'u64)
+    plus = fn.emit(AddOp, [UInt64Type], [high, scale])[0]
+    first = fn.emit(MultiplyOp, [UInt64Type], [scale, plus])[0]
+    second = fn.emit(MultiplyOp, [UInt64Type], [first, scale])[0]
+    sum = fn.emit(AddOp, [UInt64Type], [second, first])[0]
+  scaled.functions[1] = fn
+  scaled.storeResult(sum)
+  let code = emitWasmIr(scaled, runtime, 1, @[]).bodies[^1]
+  doAssert "\x42\x04\x7c\x42\x02\x86" in code
+  doAssert code.count("\x42\x02\x86") == 2
+  discard scaled.execute(80)
+
+for (factor, expected) in [(0'i64, 0'i64), (1'i64, 7'i64), (-4'i64, -28'i64),
+    (3'i64, 21'i64), (4096'i64, 28672'i64), (8192'i64, 57344'i64)]:
+  var multiply = moduleForTest()
+  var fn = multiply.functions[1]
+  let
+    x = fn.constant(Int64Type, 7)
+    y = fn.constant(Int64Type, cast[uint64](factor))
+    product = fn.emit(MultiplyOp, [Int64Type], [x, y])[0]
+  multiply.functions[1] = fn
+  multiply.storeResult(product)
+  discard multiply.execute(expected)
 
 block:
   # Preserve operand order when only the right side is on top. The reused
