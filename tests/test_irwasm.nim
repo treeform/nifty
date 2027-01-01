@@ -1136,6 +1136,53 @@ block:
   doAssert "\x22\x05\x20\x7f\x7c\x22\x80\x01\x20\x80\x01\x7e" in code
   discard m.execute(36)
 
+for shape in ["limit", "peak", "unrelated"]:
+  # A shared load or sum is compared with a later volatile load. Keep
+  # the value for the store on either exit. Never cross a separate read.
+  for reverse in [false, true]:
+    for kind in [Int64Type, UInt64Type]:
+      var m = moduleForTest()
+      var fn = m.functions[1]
+      let
+        ctx = ValueId(0)
+        x = fn.constant(kind, uint64.high)
+        y = fn.constant(kind, 3)
+        dest = fn.emit(GlobalAddressOp, [AddressType], [])[0]
+      discard fn.emit(StoreOp, [], [ctx, x])
+      fn.instructions[^1].offset = 8
+      discard fn.emit(StoreOp, [], [dest, y])
+      let input = fn.emit(LoadOp, [kind], [ctx])[0]
+      fn.instructions[^1].offset = 8
+      fn.instructions[^1].volatile = true
+      let shared = if shape == "peak":
+          fn.emit(AddOp, [kind], [input, x])[0]
+        else: input
+      let ptrValue = if shape != "limit":
+          fn.emit(LoadOp, [AddressType], [ctx])[0]
+        else: dest
+      let address = if shape == "unrelated": dest else: ptrValue
+      let other = fn.emit(LoadOp, [kind], [address])[0]
+      fn.instructions[^1].volatile = true
+      let operands = if reverse: [other, shared] else: [shared, other]
+      let test = fn.emit(CompareOp, [BoolType], operands)[0]
+      fn.instructions[^1].comparison = LessComparison
+      fn.blocks[0].terminator = IrTerminator(kind: BranchTerminator,
+        arguments: fn.arguments([test]), edges: Span(count: 2))
+      fn.edge(1, [])
+      fn.edge(2, [])
+      for taken in [true, false]:
+        discard fn.parameters(0)
+        let value = if taken: shared else: fn.emit(AddOp, [kind], [shared, y])[0]
+        discard fn.emit(StoreOp, [], [ptrValue, value])
+        fn.finish()
+      m.functions[1] = fn
+      let code = emitWasmIr(m, runtime, 1, @[]).bodies[^1]
+      let op = (if reverse: 0x57 else: 0x59) + ord(kind == UInt64Type)
+      doAssert ("\x29\x00\x00" & char(op) & "\x0d" in code) == (shape != "unrelated")
+      let first = if shape == "peak": -2'i64 else: -1'i64
+      let less = (kind == Int64Type) xor reverse
+      discard m.execute(if less: first else: first + 3)
+
 block:
   # The true arm falls through. The false arm must branch when the original
   # predicate is false, including unordered floating-point comparisons.

@@ -1954,3 +1954,148 @@ The large minimum improvement for repetitive compression did
 not repeat. The path filling minimum and median rose in both
 runs. The consistent benefit across these workloads and the game
 scripts was reduced module size.
+
+## Keep shared integer inputs on the WASM64 stack for branches
+
+In guarded scripts, a depth check reads the current depth and the
+limit from the same context. The successful path needs the depth
+again. The old emitter saved the depth to a local, loaded the limit,
+then fetched the depth back for the comparison.
+
+```wat
+;; Before
+local.get $context
+i64.load offset=24 align=1
+local.set $depth
+local.get $context
+i64.load offset=32 align=1
+local.get $depth
+i64.le_s
+br_if $tooDeep
+
+;; After
+local.get $context
+i64.load offset=24 align=1
+local.tee $depth
+local.get $context
+i64.load offset=32 align=1
+i64.ge_s
+br_if $tooDeep
+```
+
+The comparison now has the operands in the opposite order.
+The emitter reverses the integer relation and still handles the
+fall-through arm independently. The same pattern applies when a
+branch compares a sum with a counter loaded through a pointer.
+Only a contiguous chain of dependent loads can separate the
+shared load or sum from the comparison. The matching comparison
+consumes the stack copy. Other uses still read the local.
+
+The order of memory accesses, including volatile reads, stays the
+same. The emitter keeps the limits and all branches intact. Floating-point
+comparisons use their existing path.
+
+### Game replays
+
+We compared `71bb12a` and the new emitter in one headless web
+player on a Ryzen 9 5900X running Windows AMD64 and Node 24.22.3.
+The times below are the minimum of four mean times per version, in
+µs per tick. We alternated the execution order, starting a fresh
+process for each run with 120 warmup ticks and 300 measured ticks.
+The timer includes host callbacks and excludes compilation and GPU
+rendering.
+
+| Scenario | Before µs/tick | Now µs/tick | Change | WASM bytes before | WASM bytes now | Faster pairs |
+|---|---:|---:|---:|---:|---:|---:|
+| Local match without guest AI | 153.93 | 156.17 | +1.46% | 2,221,734 | 2,211,141 | 2/4 |
+| Practice | 717.63 | 717.79 | +0.02% | 2,381,117 | 2,370,083 | 3/4 |
+| Driving | 976.33 | 975.83 | −0.05% | 826,571 | 821,685 | 2/4 |
+| Four bots | 525.92 | 524.68 | −0.24% | 1,534,480 | 1,525,956 | 4/4 |
+
+The new build won 11 of 16 pairs. The geometric mean of the minimum
+time ratios rose 0.30%. Across all 32 runs, the recorded command counts,
+HUD numbers, reported peak memory and work, sampled globals and text
+agreed within each scenario.
+
+Minimum cold compilation times changed by +0.32%, −0.41%, +1.67%
+and +0.74% in table order. We timed `WebAssembly.compile` on bytes
+already in memory, using fresh Node processes and 12 measured pairs
+per module.
+
+We also switched versions every ten ticks in one player, varying
+both the schedule and the instantiation order across four runs per
+scenario. After 600 warmup ticks, each version ran each of the next
+1,200 ticks twice. The table below shows the mean of those matched
+samples.
+
+| Scenario | Before µs/tick | Now µs/tick | Change |
+|---|---:|---:|---:|
+| Four bots | 643.13 | 650.35 | +1.12% |
+| Local match without guest AI | 141.05 | 141.29 | +0.17% |
+| Practice | 705.35 | 706.20 | +0.12% |
+| Driving | 934.11 | 931.10 | −0.32% |
+
+The recorded traces matched across all four runs of each scenario.
+In both matches the winner switched with the tick schedule. The
+replays show no consistent speedup.
+
+The four modules shrank from 6,963,902 to 6,928,865 bytes (0.50%).
+Decoding 8,561 functions showed 17,212 fewer `local.get` instructions.
+Of these sites, 7,483 matched the direct limit load and 9,704 matched
+the pointer and counter loads. Another 25 used other addresses.
+The counts describe the generated code, independently of how often
+a given check runs.
+
+We checked that each changed sequence replaced a `local.set` with a
+`local.tee`, preserved the intervening loads, removed one read of
+the same local and used the equivalent integer predicate. The remaining
+instructions, including branch targets, matched byte for byte. A separate
+test compared 7,892,352 branch decisions and subsequent uses against
+a BigInt reference across all six comparisons, both operand orders,
+both fall-through choices and eight signed and unsigned integer types.
+
+### Standard workloads
+
+The eight modules had byte-identical input IR between builds. JSON
+document lost 17 local reads, JSON tree 16, Snappy three and path
+filling one. The other four modules were byte-identical. Together
+the modules shrank by 75 bytes, from 2,699,032 to 2,698,957.
+
+We used the [default batch counts](TIMING.md) and the same
+[measurement procedure](#measurement-details). Times are minimum µs
+per operation. The last two columns compare the new WASM64 time with
+assembly and with `71bb12a`, respectively.
+
+| Workload | Assembly | Hand C | Nifty → C | Nifty → AMD64 | WASM64 before | WASM64 now | vs ASM | vs before |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| JSON tree | 327.5 | 416.3 | 493.0 | 815.7 | 1,574.1 | 1,593.8 | +386.7% | +1.2% |
+| Path filling | 10.2 | 110.2 | 36.5 | 53.1 | 47.9 | 49.1 | +381.8% | +2.5% |
+| Snappy random | 18.4 | 17.8 | 49.7 | 65.6 | 61.2 | 61.3 | +233.2% | +0.2% |
+| Snappy repetitive | 35.7 | 46.4 | 63.4 | 89.0 | 136.1 | 117.7 | +229.4% | -13.5% |
+| JSON document | 133.4 | 166.9 | 175.4 | 241.6 | 357.2 | 351.2 | +163.3% | -1.7% |
+| Snappy mixed | 201.6 | 236.4 | 436.4 | 515.3 | 513.6 | 508.6 | +152.3% | -1.0% |
+| Dot product | 63.6 | 393.2 | 440.6 | 447.4 | 146.8 | 148.7 | +133.8% | +1.3% |
+| Byte histogram | 226.8 | 453.7 | 472.9 | 453.9 | 461.1 | 469.3 | +106.9% | +1.8% |
+| Raytracing | 855.4 | 1,607.8 | 2,709.0 | 1,384.4 | 1,286.8 | 1,306.1 | +52.7% | +1.5% |
+| Indexed chain | 168.4 | 168.4 | 168.2 | 167.6 | 197.9 | 197.6 | +17.3% | -0.1% |
+
+The geometric mean of minimum time ratios fell 0.89%, while the
+geometric mean of median time ratios rose 0.34%. The minimum for
+byte histogram rose 1.77% with identical binaries.
+
+The large change for repetitive compression came from ten pairs.
+We repeated Snappy, JSON tree and path filling with 100 alternating
+pairs each. These measurements are separate from the defaults above.
+The times are minimum µs per operation.
+
+| Workload | Before | Now | Minimum change | Median change | Faster pairs |
+|---|---:|---:|---:|---:|---:|
+| Snappy mixed | 473.60 | 474.69 | +0.23% | -0.45% | 60/100 |
+| Snappy random | 56.63 | 56.39 | -0.41% | +0.14% | 42/100 |
+| Snappy repetitive | 109.95 | 109.48 | -0.43% | +0.58% | 48/100 |
+| JSON tree | 1,570.74 | 1,563.86 | -0.44% | +0.54% | 50/100 |
+| Path filling | 48.92 | 48.47 | -0.93% | +0.60% | 46/100 |
+
+The large improvement for repetitive compression and the higher
+minima for path filling and JSON tree did not repeat. The reliable
+benefit here is smaller modules, especially for guarded game code.

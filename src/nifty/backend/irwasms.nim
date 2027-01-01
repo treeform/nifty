@@ -499,6 +499,45 @@ proc stackValues(fn: ir.IrFunction, contexts: seq[bool],
       if pending[^1].value == first:
         result.stacked[first] = true
 
+proc teeBranchInputs(fn: ir.IrFunction, branches: IrBranchPlan,
+    stacked: seq[bool], uses: seq[int32]): seq[int32] =
+  ## Keep a shared integer under the load chain feeding the other side
+  ## of a branch. Record the exact comparison since later uses of the
+  ## shared value still need to read its local.
+  result = newSeq[int32](fn.values.len)
+  for owner, index in branches.comparisons:
+    let first = fn.blocks[owner].instructions.first
+    if index < first + 2:
+      continue
+    let
+      test = fn.instructions[index]
+      left = int32(fn.operands[test.arguments.first])
+      right = int32(fn.operands[test.arguments.first + 1])
+    if stacked[left] == stacked[right] or floating(fn.values[left].valueType):
+      continue
+    let
+      shared = if stacked[left]: right else: left
+      loaded = if stacked[left]: left else: right
+    if uses[shared] < 2:
+      continue
+    var i = index - 1
+    if fn.instructions[i].op != ir.LoadOp or fn.instructions[i].results.first != loaded:
+      continue
+    # Depth checks load a limit directly. Peak checks first load a pointer,
+    # then its counter. Each intermediate pointer may also have a later use.
+    while i > first:
+      let prev = fn.instructions[i - 1]
+      if prev.results.count != 1:
+        break
+      if prev.results.first == shared:
+        if prev.op in {ir.LoadOp, ir.AddOp}:
+          result[shared] = test.results.first + 1
+        break
+      if prev.op != ir.LoadOp or prev.results.first !=
+          int32(fn.operands[fn.instructions[i].arguments.first]):
+        break
+      dec i
+
 proc allocateLocals(fn: ir.IrFunction, valueBase: int,
     contexts, conditions, stacked: seq[bool], uses: seq[int32],
     direct: seq[FrameAddress], parameters, inputs: seq[int32]):
@@ -732,6 +771,7 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
     let parameters = addressParameters(function, module, literals)
     let (stacked, storeBases, teeStores) = stackValues(function, contexts, uses, direct,
       parameters, inputs, literals, contextOffsets)
+    let teeInputs = teeBranchInputs(function, branches, stacked, uses)
     let isEntry = index in entries
     if function.signature.parameters.len == 0 or
         function.signature.parameters[0] != ir.AddressType or
@@ -821,7 +861,9 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
         code.indexed(0x20, index)
     proc writeResult(code: var string, value: int) =
       ## Keep the result on the stack only when its consumer expects it there.
-      if not stacked[value]:
+      if teeInputs[value] != 0:
+        code.indexed(0x22, locations[value]) # local.tee
+      elif not stacked[value]:
         code.setLocal(locations[value])
     proc branchTo(code: var string, opcode, target, depth: int) =
       ## WASM counts labels outwards from the innermost active scope.
@@ -1001,8 +1043,11 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
         ir.GreaterComparison, ir.GreaterEqualComparison,
         ir.LessComparison, ir.LessEqualComparison]
       var predicate = if invert: opposite[item.comparison] else: item.comparison
-      if stacked[int32(right)] and not stacked[int32(left)]:
-        # read(right) emits nothing, so read(left) puts the left operand on top.
+      # A tee puts the shared input below the stacked load. Otherwise the
+      # local read goes on top of it. Reverse the relation for right-first.
+      let paired = teeInputs[int32(left)] == item.results.first + 1 or
+        teeInputs[int32(right)] == item.results.first + 1
+      if (stacked[int32(right)] and not stacked[int32(left)]) xor paired:
         predicate = swapped[predicate]
       if predicate in {ir.EqualComparison, ir.NotEqualComparison} and
           (literals[int32(left)] == 0 or literals[int32(right)] == 0):
@@ -1011,8 +1056,9 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
         if predicate == ir.NotEqualComparison:
           code.op(0x45) # i32.eqz
         return
-      code.read(left)
-      code.read(right)
+      if not paired:
+        code.read(left)
+        code.read(right)
       code.op(case predicate
         of ir.EqualComparison: 0x51
         of ir.NotEqualComparison: 0x52
