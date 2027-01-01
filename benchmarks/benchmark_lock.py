@@ -13,6 +13,31 @@ import sys
 import time
 import uuid
 
+if os.name == "nt":
+    from ctypes import WinDLL, wintypes
+
+    kernel = WinDLL("kernel32")
+    kernel.CreateJobObjectW.argtypes = (wintypes.LPVOID, wintypes.LPCWSTR)
+    kernel.CreateJobObjectW.restype = wintypes.HANDLE
+    kernel.AssignProcessToJobObject.argtypes = (wintypes.HANDLE, wintypes.HANDLE)
+    kernel.AssignProcessToJobObject.restype = wintypes.BOOL
+    kernel.TerminateJobObject.argtypes = (wintypes.HANDLE, wintypes.UINT)
+    kernel.TerminateJobObject.restype = wintypes.BOOL
+    kernel.CloseHandle.argtypes = (wintypes.HANDLE,)
+    kernel.CloseHandle.restype = wintypes.BOOL
+
+    def process_job(process):
+        """Group the command and its children for immediate timeout cleanup."""
+        job = kernel.CreateJobObjectW(None, None)
+        if job:
+            # Use the original process handle so a short-lived command's PID
+            # cannot be confused with a different process. Some outer jobs
+            # disallow nesting, in which case we retain the taskkill fallback.
+            if kernel.AssignProcessToJobObject(job, process._handle):
+                return job
+            kernel.CloseHandle(job)
+        return None
+
 
 class LockError(RuntimeError):
     """The lock could not be acquired or safely released."""
@@ -93,17 +118,20 @@ def run_process(command, *, timeout=None, env=None, capture_output=True):
     else:
         options["start_new_session"] = True
     process = subprocess.Popen(command, **options)
+    job = None
     try:
+        if os.name == "nt":
+            job = process_job(process)
         stdout, stderr = process.communicate(timeout=timeout)
     except BaseException:
         if os.name == "nt":
-            # /T includes compiler/runtime children, which could otherwise keep
-            # consuming CPU after their parent is interrupted or times out.
-            try:
-                subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"],
-                               capture_output=True, timeout=10, check=False)
-            except (OSError, subprocess.TimeoutExpired):
-                pass
+            # Starting taskkill can take longer than the timeout itself.
+            if not job or not kernel.TerminateJobObject(job, 1):
+                try:
+                    subprocess.run(["taskkill", "/PID", str(process.pid), "/T", "/F"],
+                                   capture_output=True, timeout=10, check=False)
+                except (OSError, subprocess.TimeoutExpired):
+                    pass
         else:
             try:
                 os.killpg(process.pid, signal.SIGKILL)
@@ -113,6 +141,9 @@ def run_process(command, *, timeout=None, env=None, capture_output=True):
             process.kill()
         process.communicate()
         raise
+    finally:
+        if job:
+            kernel.CloseHandle(job)
     return subprocess.CompletedProcess(command, process.returncode, stdout, stderr)
 
 

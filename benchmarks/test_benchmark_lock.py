@@ -122,6 +122,17 @@ class BenchmarkLockTests(unittest.TestCase):
         time.sleep(1.2)
         self.assertFalse(late.exists())
 
+    @unittest.skipUnless(os.name == "nt", "Windows job fallback")
+    def test_timeout_without_nested_job_support(self):
+        with patch.object(locks, "process_job", return_value=None), \
+                patch.object(locks.subprocess, "run", wraps=subprocess.run) as fallback:
+            with self.assertRaises(subprocess.TimeoutExpired):
+                locks.run_process([sys.executable, "-c", "import time; time.sleep(10)"],
+                                  timeout=0.1, env=self.env)
+        command = fallback.call_args.args[0]
+        self.assertEqual(command[0], "taskkill")
+        self.assertIn("/T", command)
+
     def test_command_wall_time_excludes_acquisition_and_handoff(self):
         # Fake clock reads assert placement, without fragile elapsed-time limits.
         active = []

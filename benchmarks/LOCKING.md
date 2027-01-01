@@ -33,6 +33,9 @@ must adopt this launcher or manually follow the protocol before benchmarking.
 `owner.json` records a unique ownership token, PID, hostname, start time,
 working directory, and executable name. Normal completion, command failure,
 and handled interruption/timeout release the lock after stopping the command.
+On Windows the Python launcher assigns the command to a job object so it
+can stop the group without waiting for a helper to start. It falls back
+to `taskkill /T /F` if the job is unavailable or termination fails.
 A forcibly killed runner can leave a lock behind. In that case, inspect the
 owner and verify that its process and descendants have stopped, then remove
 the metadata and empty directory manually. Automatic stale-lock stealing is
