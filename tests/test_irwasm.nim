@@ -1224,6 +1224,66 @@ block:
       discard m.execute(int64(taken))
 
 block:
+  # A value-producing chain with mixed operators should keep all three
+  # comparisons as i32 until the final join. Extra incoming edges and
+  # potentially trapping right-hand sides must retain their branches.
+  proc checkChain(bits: int, extra = "") =
+    var m = moduleForTest()
+    var fn = m.functions[1]
+    let
+      zero = fn.constant(Int64Type, 0)
+      one = fn.constant(Int64Type, 1)
+      x = fn.constant(Int64Type, uint64(bits and 1))
+      y = fn.constant(Int64Type, uint64((bits shr 1) and 1))
+      z = fn.constant(Int64Type, uint64((bits shr 2) and 1))
+    var test = fn.emit(CompareOp, [BoolType], [x, zero])[0]
+    fn.instructions[^1].comparison = NotEqualComparison
+    for i in 0 .. 1:
+      let pos = int32(fn.edges.len)
+      fn.blocks[^1].terminator = IrTerminator(kind: BranchTerminator,
+        arguments: fn.arguments([test]), edges: Span(first: pos, count: 2))
+      # (x != 0 and y != 0) or z == 1
+      for arm in 0 .. 1:
+        if arm == 1 - i:
+          fn.edge(2 * i + 2, [test])
+        else:
+          fn.edge(2 * i + 1, [])
+      discard fn.parameters(0)
+      var value = if i == 0: y else: z
+      if extra == "trap" and i == 0:
+        value = fn.emit(DivideOp, [Int64Type], [value, x])[0]
+      let limit = fn.constant(Int64Type, uint64(i))
+      let right = fn.emit(CompareOp, [BoolType], [value, limit])[0]
+      fn.instructions[^1].comparison = if i == 0: NotEqualComparison else: EqualComparison
+      fn.blocks[^1].terminator = IrTerminator(kind: JumpTerminator,
+        edges: Span(first: pos + 2, count: 1))
+      fn.edge(2 * i + 2, [right])
+      test = fn.parameters(1)[0]
+      fn.values[int32(test)].valueType = BoolType
+    let
+      wide = fn.emit(ConvertOp, [Int64Type], [test], conversion = ZeroExtendConversion)[0]
+      answer = fn.emit(AddOp, [Int64Type], [wide, one])[0]
+    m.functions[1] = fn
+    m.storeResult(answer)
+    if extra == "edge":
+      discard m.functions[1].parameters(0)
+      let flag = m.functions[1].constant(BoolType, 1)
+      m.functions[1].blocks[^1].terminator = IrTerminator(kind: JumpTerminator,
+        edges: Span(first: 6, count: 1))
+      m.functions[1].edge(2, [flag])
+    let code = emitWasmIr(m, runtime, 1, @[]).bodies[^1]
+    doAssert ("\x72\xad" in code) == (extra == "")
+    if extra == "":
+      doAssert "\x71" in code and "\x0d" notin code
+      doAssert code.count("\xad") == 1
+    discard m.execute(1 + int64((bits and 3) == 3 or (bits and 4) != 0))
+
+  for bits in 0 .. 7:
+    checkChain(bits)
+    checkChain(bits, "trap")
+    checkChain(bits, "edge")
+
+block:
   # A short-circuit edge can bypass a Boolean join used only by a branch.
   # The skipped side would trap. The evaluated side must perform its store.
   for short in [true, false]:

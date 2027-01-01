@@ -2710,3 +2710,186 @@ rose 0.56%. The new version was faster in 48 pairs. Minimum times
 for repetitive, mixed and random compression fell by 0.66%, 0.01%
 and 1.03%, respectively. Results for random input changed direction
 from the default run. The compression loop itself was unchanged.
+
+## Combine comparison chains that produce a Boolean value
+
+One game checks whether a point is inside a grid using four tests.
+
+```text
+x >= 0 and y >= 0 and x < size and y < size
+```
+
+The function already had both coordinates and the size in locals.
+The previous emitter still branched after each of the first three
+comparisons. Each join passed a Boolean through an i64 local, then
+narrowed it to i32 for the next branch.
+
+The new emitter combines the comparison results on the operand stack
+with `i32.and` or `i32.or` and widens just the final value. The grid
+function shrank from 311 instructions to 288.
+
+We require a private right-hand block containing only a comparison
+and optional constants already scheduled for emission at their uses.
+The comparison reads values available on either path. A load, call,
+division or conversion in the skipped path keeps the branch. The
+join must have exactly the two expected predecessors. Mixed chains
+retain the original grouping, and floating-point comparisons keep
+their original relations, including for unordered inputs.
+
+We compared `b3a63a8` and the new emitter on Windows AMD64 with a
+Ryzen 9 5900X and Node 24.22.3.
+
+### Grid scan
+
+We compiled the same verified IR for both versions. A loop reads
+both signed 32-bit coordinates before evaluating the four tests
+above and counts points inside a grid of size 262,144. We varied
+the fraction of negative x coordinates and placed y above the
+upper limit about one eighth of the time, then shuffled the points.
+
+We tested two sets of four distributions. For each set, ten fresh
+Node processes ran 32 warmup pairs and ten measured pairs per
+distribution, alternating execution order. We checked every scan
+against a reference count. Times are µs per 262,144 points.
+
+| Negative x | Min before | Min now | Change | Median before | Median now | Faster pairs |
+|---:|---:|---:|---:|---:|---:|---:|
+| 100% | 284.9 | 285.4 | +0.18% | 294.20 | 294.00 | 32/100 |
+| 0% | 303.9 | 285.4 | −6.09% | 310.35 | 291.55 | 99/100 |
+| 1% | 315.0 | 284.3 | −9.75% | 324.45 | 291.30 | 96/100 |
+| 90% | 400.3 | 283.6 | −29.15% | 406.30 | 288.20 | 99/100 |
+| 10% | 423.7 | 282.2 | −33.40% | 430.50 | 286.85 | 100/100 |
+| 75% | 575.0 | 282.3 | −50.90% | 596.25 | 288.70 | 100/100 |
+| 25% | 606.0 | 280.9 | −53.65% | 621.10 | 286.70 | 100/100 |
+| 50% | 870.9 | 285.7 | −67.19% | 899.85 | 295.70 | 100/100 |
+
+The largest saving came at a 50/50 split, where the first branch
+was hardest to predict. At 100% negative x the old code could
+always skip three comparisons. There the minimum rose 0.18% and
+the median fell 0.07%. The new loop took nearly the same time
+across all eight distributions.
+
+### Game replays
+
+We ran the previous and new versions in alternating order over four
+pairs of fresh processes per game. The same headless web player ran
+each scenario for 120 warmup ticks and 300 measured ticks including
+host callbacks. The timer excluded compilation and GPU rendering.
+We report the minimum of the four batch means in µs per tick.
+
+| Scenario | Before µs/tick | Now µs/tick | Change | WASM bytes before | WASM bytes now | Faster pairs |
+|---|---:|---:|---:|---:|---:|---:|
+| Driving | 966.88 | 971.64 | +0.49% | 815,958 | 815,653 | 1/4 |
+| Four bots | 522.93 | 524.26 | +0.25% | 1,506,694 | 1,505,819 | 3/4 |
+| Local match without guest AI | 153.52 | 153.62 | +0.06% | 2,181,575 | 2,179,890 | 3/4 |
+| Practice | 740.35 | 723.43 | −2.29% | 2,340,098 | 2,337,459 | 4/4 |
+
+The geometric mean of minimum time ratios fell 0.38%. Minimum cold
+compilation times changed by −4.51%, −4.02%, +1.32% and −3.45% in
+table order. The cold measurements timed only `WebAssembly.compile`
+on bytes already in memory in fresh Node processes, with 12
+measured pairs per scenario.
+
+For a second comparison we alternated modules in the same running
+player. We randomly chose the first version in each two-tick pair
+and reversed the choices in the next replay. We repeated this
+with another seed and the opposite instantiation order. After 600
+warmup ticks, both versions ran each of the next 1,200 ticks twice.
+These are the means for the matched ticks.
+
+| Scenario | Before µs/tick | Now µs/tick | Change |
+|---|---:|---:|---:|
+| Practice | 695.16 | 702.58 | +1.07% |
+| Driving | 936.86 | 937.84 | +0.10% |
+| Local match without guest AI | 146.43 | 146.13 | −0.20% |
+| Four bots | 651.96 | 649.68 | −0.35% |
+
+Practice won all four short pairs and lost the first four long
+comparisons. We ran two more sets of four long replays with new
+random schedules. The changes in mean time were −0.71% and −0.59%.
+Across all 12 long replays practice averaged 712.75 µs before and
+712.10 µs after (−0.09%). The game results do not show a consistent
+improvement in whole ticks.
+
+The recorded outputs matched within each scenario and replay length.
+We compared command counts, numeric HUD values, reported peak memory
+and work, sampled globals and text.
+
+The four modules shrank from 6,844,325 to 6,838,821 bytes. Of
+8,561 functions, 259 changed. Each changed function used fewer
+instructions. The new code replaces 475 conditional branches with
+257 ANDs and 218 ORs. It removes 474 local declarations and
+3,273 instructions in total, including 475 extensions and 475 wraps.
+The order of memory accesses, calls and integer divisions in the
+emitted code stayed the same.
+
+We also counted how often the optimized comparisons ran in a
+separate replay. The instrumented modules recorded one evaluation
+per new `i32.and` or `i32.or`. The last column counts left operands
+that would previously have skipped the right comparison. These
+counts cover the same 1,200 ticks as the longer comparison. We
+excluded all instrumented runs from the timings.
+
+| Scenario | Sites reached | Evaluations | Would skip right |
+|---|---:|---:|---:|
+| Driving | 12/25 | 91,204 | 60,460 |
+| Four bots | 8/76 | 142,374 | 19,200 |
+| Local match without guest AI | 12/144 | 1,177,149 | 63,780 |
+| Practice | 17/230 | 5,905,358 | 1,249,843 |
+
+The grid check ran 338,991 times in the local match. None of its
+three Boolean operators ever skipped the next comparison. That
+explains why the shuffled 50/50 scan is a poor predictor of the
+change in the game. In practice mode another helper ran almost
+20 million times just to clamp a coordinate. It already used two
+selects for the clamp and retained all four runtime checks.
+
+### Standard workloads
+
+The two compilers produced identical input IR for all eight modules.
+Only the two JSON modules changed. In each, `jsonNumberDigit` lost
+one branch, one local and eight instructions. Both modules shrank by
+13 bytes. The six other modules were byte-identical.
+
+We used the [default batch counts](TIMING.md) and the same
+[measurement procedure](#measurement-details). Times are minimum µs
+per operation. The final columns compare the new WASM64 time with
+assembly and with `b3a63a8`, respectively.
+
+| Workload | Assembly | Hand C | Nifty → C | Nifty → AMD64 | WASM64 before | WASM64 now | vs ASM | vs before |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Path filling | 10.1 | 110.6 | 36.5 | 53.1 | 55.5 | 54.8 | +440.8% | -1.1% |
+| JSON tree | 338.2 | 418.7 | 523.5 | 860.3 | 1,574.0 | 1,574.7 | +365.6% | +0.0% |
+| Snappy repetitive | 35.6 | 46.6 | 64.0 | 89.5 | 129.3 | 114.0 | +220.2% | -11.8% |
+| Snappy random | 19.0 | 18.7 | 49.1 | 65.3 | 57.6 | 57.8 | +204.9% | +0.3% |
+| JSON document | 133.9 | 169.3 | 177.5 | 241.3 | 345.7 | 341.3 | +154.9% | -1.3% |
+| Snappy mixed | 201.4 | 236.0 | 443.9 | 523.6 | 485.2 | 485.4 | +141.0% | +0.0% |
+| Dot product | 68.7 | 393.4 | 444.2 | 449.2 | 164.3 | 158.2 | +130.3% | -3.7% |
+| Byte histogram | 226.4 | 455.1 | 475.7 | 455.6 | 481.8 | 475.6 | +110.0% | -1.3% |
+| Raytracing | 854.0 | 1,606.4 | 2,690.8 | 1,402.3 | 1,225.6 | 1,229.0 | +43.9% | +0.3% |
+| Indexed chain | 168.0 | 168.8 | 168.2 | 167.9 | 198.2 | 196.4 | +16.9% | -0.9% |
+
+The geometric mean of the minimum time ratios fell 2.03%. Much of
+this came from variations in unchanged binaries. In 100 more pairs
+the minimum for repetitive compression rose 1.21%, reversing the
+11.84% drop in the default run. Both builds emitted the same bytes.
+
+In the same repeat, the JSON document minimum fell 2.40% and the
+tree minimum fell 0.01%. Their medians rose 1.38% and 0.99%,
+respectively. The new versions won 46 and 47 of the 100 pairs.
+The lower document minimum alone does not establish a reliable
+improvement across runs.
+
+### Correctness checks
+
+The selector test runs all eight input combinations for a mixed
+AND/OR chain and verifies the generated opcodes. It also checks a
+join with an extra predecessor and a division that would trap if
+evaluated on the skipped path.
+
+Separate comparisons covered 2,954,880 decisions including unordered
+floating-point inputs. We also compared 112,000 decisions on mixed
+chains of up to 128 terms against the previous emitter. All 2,070
+rows from the floating-point reference corpus matched on Node,
+Wasmtime, AMD64, generated C and the interpreter, with both
+optimization settings.

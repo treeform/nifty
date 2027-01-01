@@ -758,6 +758,75 @@ proc rangeBranches(fn: ir.IrFunction, plan: var ControlPlan, uses: seq[int32],
     result[h + 2] = RangeBranch(value: x + 1, lower: lower,
       width: high -% lower, outside: outside)
 
+proc predicateChains(fn: ir.IrFunction, plan: var ControlPlan,
+    uses, inputs: seq[int32], ranges: seq[RangeBranch],
+    conditions: var seq[bool]): seq[int] =
+  ## Combine Boolean values on the i32 stack when the skipped path is
+  ## just a comparison of available operands. A positive entry is the
+  ## combining opcode. A negative one skips the folded right-hand block.
+  if not plan.direct:
+    return
+  var incoming: seq[int]
+  for h in 0 ..< fn.blocks.len - 2:
+    let
+      head = fn.blocks[h]
+      tail = fn.blocks[h + 1]
+      join = fn.blocks[h + 2]
+    if head.terminator.kind != ir.BranchTerminator or
+        tail.terminator.kind != ir.JumpTerminator or tail.parameters.count != 0 or
+        tail.instructions.count notin 1 .. 3 or join.parameters.count != 1 or
+        (ranges.len != 0 and ranges[h + 2].value != 0):
+      continue
+    let
+      test = int32(fn.operands[head.terminator.arguments.first])
+      start = head.terminator.edges.first
+      arm = ord(int32(fn.edges[start].target) != h + 2)
+      short = fn.edges[start + arm]
+      finish = fn.edges[tail.terminator.edges.first]
+    if int32(short.target) != h + 2 or int32(fn.edges[start + 1 - arm].target) != h + 1 or
+        int32(finish.target) != h + 2 or int32(fn.operands[short.arguments.first]) != test or
+        uses[test] != 2:
+      continue
+    if head.instructions.count == 0:
+      # The previous pair leaves the next left operand on the stack.
+      if h < 2 or result.len == 0 or result[h - 2] <= 0 or head.parameters.first != test:
+        continue
+    else:
+      let left = fn.instructions[head.instructions.indices.b]
+      if left.op != ir.CompareOp or left.results.first != test:
+        continue
+    let right = fn.instructions[tail.instructions.indices.b]
+    if right.op != ir.CompareOp or uses[right.results.first] != 1 or
+        int32(fn.operands[finish.arguments.first]) != right.results.first:
+      continue
+    # Never speculate a load, call, division or even a conversion. Only
+    # constants already emitted at their use can precede this comparison.
+    var pure = true
+    for i in tail.instructions.first ..< tail.instructions.indices.b:
+      let item = fn.instructions[i]
+      if item.op != ir.ConstantOp or inputs[item.results.first] == 0:
+        pure = false
+    if not pure:
+      continue
+    if incoming.len == 0:
+      incoming.setLen(fn.blocks.len)
+      for data in fn.blocks:
+        for e in data.terminator.edges.indices:
+          inc incoming[int32(fn.edges[e].target)]
+    if incoming[h + 1] != 1 or incoming[h + 2] != 2:
+      continue
+    let scope = plan.opens[h].find((h + 2, false))
+    if scope < 0:
+      continue
+    plan.opens[h].delete(scope)
+    dec plan.closes[h + 2]
+    conditions[test] = true
+    conditions[right.results.first] = true
+    if result.len == 0:
+      result.setLen(fn.blocks.len)
+    result[h] = if arm == 0: 0x72 else: 0x71 # i32.or or i32.and
+    result[h + 1] = -1
+
 proc allocateLocals(fn: ir.IrFunction, valueBase: int,
     contexts, conditions, stacked: seq[bool], uses: seq[int32],
     direct: seq[FrameAddress], parameters, inputs: seq[int32]):
@@ -990,6 +1059,7 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
     var branches = branchComparisons(function, uses)
     var (literals, inputs) = constantOperands(function, uses)
     let ranges = rangeBranches(function, plan, uses, literals, branches.conditions)
+    let predicates = predicateChains(function, plan, uses, inputs, ranges, branches.conditions)
     let direct = directSlots(function, module, uses)
     let parameters = addressParameters(function, module, literals)
     let offsets = addressOffsets(function, module, uses, inputs, literals, direct, parameters)
@@ -1777,6 +1847,10 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
     proc emitBlock(code: var string, first, depth: int) =
       ## Both control-flow layouts use identical SSA and terminator lowering.
       let data = function.blocks[first]
+      # The first block emits the entire chain up to the final join.
+      let predicate = if predicates.len == 0: 0 else: predicates[first]
+      if predicate < 0 or (predicate > 0 and data.instructions.count == 0):
+        return
       # The join emits the range test. Preserve the head's other instructions.
       if ranges.len != 0 and ranges[first + 1].value != 0:
         return
@@ -1853,6 +1927,20 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
         code.instruction(i, selectCompare)
         selectCompare = -1
       if rangeHead:
+        return
+      if predicate > 0:
+        # The last instruction left its comparison as i32. Combine each
+        # private right-hand side and widen only the final Boolean.
+        var h = first
+        while true:
+          let tail = function.blocks[h + 1]
+          code.comparison(function.instructions[tail.instructions.indices.b], false)
+          code.op(predicates[h])
+          h += 2
+          if predicates[h] <= 0 or function.blocks[h].instructions.count != 0:
+            break
+        code.op(0xad) # i64.extend_i32_u
+        code.writeResult(function.blocks[h].parameters.first)
         return
       case terminal.kind
       of ir.JumpTerminator:
