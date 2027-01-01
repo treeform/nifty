@@ -25,6 +25,11 @@ type ControlPlan = object
   opens: seq[seq[tuple[target: int, isLoop: bool]]]
   closes: seq[int]
 
+proc emptyReturn(data: ir.IrBlock): bool {.inline.} =
+  ## The implicit function label can stand in for this entire block.
+  data.instructions.count == 0 and data.terminator.kind == ir.ReturnTerminator and
+    data.terminator.arguments.count == 0
+
 proc controlPlan(function: ir.IrFunction): ControlPlan {.raises: [].} =
   ## Plan nested WASM labels in layout order. A block exits at a forward
   ## target, a loop restarts at a backward target. Adjacent edges fall through.
@@ -39,6 +44,8 @@ proc controlPlan(function: ir.IrFunction): ControlPlan {.raises: [].} =
   for source, data in function.blocks:
     for index in data.terminator.edges.indices:
       let target = int(int32(function.edges[index].target))
+      if function.blocks[target].emptyReturn():
+        continue
       if target <= source:
         loopEnd[target] = source + 1
       elif target > source + 1:
@@ -603,6 +610,13 @@ proc guardedLimits(fn: ir.IrFunction, branches: IrBranchPlan,
     if bound >= 64:
       result[h] = bound
 
+proc needsFrame(fn: ir.IrFunction): bool =
+  ## Slot addresses and the hidden stack argument of Nifty calls are the
+  ## only consumers of the frame base. Host calls use a separate ABI.
+  for item in fn.instructions:
+    if item.op in {ir.SlotAddressOp, ir.CallOp, ir.IndirectCallOp}:
+      return true
+
 proc forwardsContext(module: ir.IrModule): bool {.raises: [].} =
   ## The runtime passes a live context address to each entry. Only rely on
   ## this ABI inside the module if all calls forward that argument unchanged.
@@ -748,9 +762,16 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
     let ValueBase = 1 + function.signature.parameters.len
     var (locations, locals) = allocateLocals(function, ValueBase, contexts,
       branches.conditions, stacked, uses, direct, parameters, inputs)
+    # Keep the frame in a dedicated local when its index fits in one byte.
+    # For larger indices, reuse the hidden stack parameter after the check
+    # to shorten every frame access. Its incoming value is dead by then.
     let
-      frame = ValueBase + locals.len
-      dispatchLocal = frame + 1
+      needsBase = function.needsFrame()
+      nextLocal = ValueBase + locals.len
+      frame = if needsBase and nextLocal < 128: nextLocal else: 0
+    if frame != 0:
+      locals.add(I64)
+    let dispatchLocal = ValueBase + locals.len
     var
       labelDepth: seq[int]
       dotAccumulator = -1
@@ -758,7 +779,6 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
       spanAddress = -1
       counterAddress = -1
       containerSlot = -1
-    locals.add(I64)
     if plan.direct:
       labelDepth.setLen(function.blocks.len)
     else:
@@ -805,8 +825,14 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
         code.setLocal(locations[value])
     proc branchTo(code: var string, opcode, target, depth: int) =
       ## WASM counts labels outwards from the innermost active scope.
-      doAssert labelDepth[target] in 1 .. depth
-      code.indexed(opcode, depth - labelDepth[target])
+      if function.blocks[target].emptyReturn():
+        if opcode == 0x0c:
+          code.op(0x0f) # return
+        else:
+          code.indexed(0x0d, depth) # br_if to the function label
+      else:
+        doAssert labelDepth[target] in 1 .. depth
+        code.indexed(opcode, depth - labelDepth[target])
     proc edge(code: var string, edgeIndex, source, depth: int) =
       ## Copies edge arguments in parallel using the WASM operand stack.
       let
@@ -1603,7 +1629,10 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
       of ir.ReturnTerminator:
         for argument in terminal.arguments.indices:
           code.read(function.operands[argument])
-        code.op(0x0f)
+        # A final void return falls through the remaining empty scopes.
+        # The dispatcher must still exit its loop explicitly.
+        if not plan.direct or first != function.blocks.high or returnTypes.len > 0:
+          code.op(0x0f)
         return
       else:
         error("Unsupported complete WASM IR terminator")
@@ -1639,10 +1668,11 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
     code.indexed(0x10, runtime.symbol("nifty_stack_failure", 0))
     code.op(0x00)
     code.op(0x0b)
-    code.indexed(0x20, 0)
-    code.constant(frameBytes)
-    code.op(0x7d)
-    code.indexed(0x21, frame)
+    if needsBase:
+      code.indexed(0x20, 0)
+      code.constant(frameBytes)
+      code.op(0x7d)
+      code.indexed(0x21, frame)
     if plan.direct:
       var depth = 0
       for i, closes in plan.closes:

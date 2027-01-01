@@ -1817,3 +1817,140 @@ rose from 389.82 to 395.59 µs (+1.48%). The new version won 45 of
 those pairs and 52 of the original 100. The increase in minimum
 time repeated, but its cause is unresolved. The table uses only
 the original run.
+
+## Lean WASM64 function entry and direct exits
+
+In the earlier build, a leaf function with no local storage still
+subtracted its frame size from the incoming stack top and saved the
+result to an unused local. The limit check and the stack reservation
+are distinct. The check must still trap on the same call even when
+the frame address is unused.
+
+The emitter now checks the original limit in every ordinary function.
+It computes the frame base only for functions that address a slot or
+pass a reduced stack top to a direct or indirect Nifty call. A frame
+local with an index below 128 takes one byte to address. At index
+128 and above the emitter reuses the hidden stack parameter so that
+each access still takes one index byte. The caller's stack value
+is unchanged. Host calls have their own calling convention.
+
+An earlier candidate reused the parameter for every frame. That
+reduced the combined game modules by only 108 more bytes and slowed
+the indexed chain. In 100 alternating pairs the minimum rose 5.71%
+and the median rose 6.13%. Swapping just the frame local in the
+measured function reproduced the slowdown with the original exit
+code. Retaining the dedicated local also helped dot product in
+the same comparison. The tables below use the revised emitter.
+
+An empty block that only returns from a void function no longer needs
+a separate WASM scope. A conditional branch can target the implicit
+function label at the current nesting depth. An unconditional jump
+can return immediately. A final void return in the direct layout
+falls through to the end. The dispatcher still explicitly returns
+from its loop, and typed return bundles retain their result handling.
+
+### Game replays
+
+We compared `9ec2c00` and the new emitter in the same headless web
+player on a Ryzen 9 5900X running Windows AMD64 and Node 24.22.3.
+The table gives the minimum of four mean times per version, in µs
+per tick. Each run used a fresh process, 120 warmup ticks and 300
+measured ticks. We alternated the execution order. The timer
+includes host callbacks and excludes compilation and GPU rendering.
+
+| Scenario | Before µs/tick | Now µs/tick | Change | WASM bytes before | WASM bytes now | Faster pairs |
+|---|---:|---:|---:|---:|---:|---:|
+| Four bots | 520.84 | 524.22 | +0.65% | 1,559,375 | 1,534,480 | 1/4 |
+| Driving | 978.48 | 981.68 | +0.33% | 844,713 | 826,571 | 1/4 |
+| Practice | 734.11 | 724.49 | −1.31% | 2,412,434 | 2,381,117 | 1/4 |
+| Local match without guest AI | 155.66 | 152.67 | −1.92% | 2,251,257 | 2,221,734 | 3/4 |
+
+The geometric mean of the minimum time ratios fell 0.57%. The new
+build won six of 16 pairs. The minimum for practice improved even
+though the median rose from 744.30 to 770.25 µs. Across all 32 runs,
+the recorded command counts, HUD numbers, reported peak memory and
+work, sampled globals and text matched within each scenario.
+
+Minimum cold compilation times fell by 1.67%, 0.23%, 0.44% and 0.50%
+in table order. Each fresh Node process timed only
+`WebAssembly.compile` on bytes in memory. There were 12 measured
+pairs per module.
+
+For a longer comparison we alternated versions every ten ticks
+within one player. We reversed the schedule and varied instantiation
+order over four runs per scenario. After 600 warmup ticks, each
+version ran each of the next 1,200 ticks twice. These are balanced
+means. The recorded traces agreed across all four runs per scenario.
+
+| Scenario | Before µs/tick | Now µs/tick | Change |
+|---|---:|---:|---:|
+| Driving | 928.19 | 933.40 | +0.56% |
+| Local match without guest AI | 145.34 | 146.09 | +0.51% |
+| Four bots | 638.46 | 639.03 | +0.09% |
+| Practice | 699.53 | 698.07 | −0.21% |
+
+Driving was slightly slower in all four longer runs. The winner in
+both matches switched with the tick schedule. These replays show
+no consistent overall speedup.
+
+Across the four modules, 3,442 functions skipped the frame
+subtraction and 133 reused the incoming stack parameter. The
+emitter eliminated 3,575 locals, 11,088 block scopes and 44,504
+instructions in total. The combined size fell from 7,067,779 to
+6,963,902 bytes (1.47%). These are static counts.
+
+We decoded both sets of functions and compared the stack checks,
+then followed both arms of each reachable conditional branch.
+After accounting for local renumbering, frame setup and direct
+exits, the instruction and operand comparisons matched. Separate
+tests exercised nested early returns and call chains just below,
+at and above the stack limit.
+
+### Standard workloads
+
+The eight modules had byte-identical input IR between builds. Their
+combined size fell from 2,705,960 to 2,699,032 bytes. The generated
+bodies lost 934 instructions and 158 local declarations. For dot product,
+byte histogram and indexed chain, the instructions between the clock
+calls matched the original build byte for byte.
+
+We used the [default batch counts](TIMING.md) and the same
+[measurement procedure](#measurement-details). Times are minimum µs
+per operation. The last two columns compare the new WASM64 time with
+assembly and with `9ec2c00`, respectively.
+
+| Workload | Assembly | Hand C | Nifty → C | Nifty → AMD64 | WASM64 before | WASM64 now | vs ASM | vs before |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Path filling | 10.2 | 110.0 | 36.5 | 52.8 | 46.7 | 48.5 | +375.6% | +3.7% |
+| JSON tree | 338.8 | 418.6 | 502.7 | 834.1 | 1,562.7 | 1,598.2 | +371.7% | +2.3% |
+| Snappy random | 18.0 | 18.1 | 49.9 | 66.3 | 59.4 | 59.0 | +228.0% | -0.6% |
+| Snappy repetitive | 35.6 | 46.4 | 63.6 | 88.7 | 134.3 | 110.5 | +210.2% | -17.7% |
+| JSON document | 131.0 | 167.8 | 175.5 | 240.2 | 345.4 | 346.1 | +164.2% | +0.2% |
+| Snappy mixed | 202.0 | 237.1 | 435.8 | 519.8 | 496.3 | 494.8 | +144.9% | -0.3% |
+| Dot product | 66.5 | 391.3 | 442.3 | 448.2 | 148.6 | 148.7 | +123.6% | +0.1% |
+| Byte histogram | 226.0 | 452.1 | 472.6 | 454.3 | 464.7 | 465.6 | +106.0% | +0.2% |
+| Raytracing | 863.5 | 1,626.0 | 2,714.3 | 1,403.9 | 1,243.4 | 1,239.3 | +43.5% | -0.3% |
+| Indexed chain | 168.3 | 168.5 | 167.9 | 167.6 | 197.5 | 198.6 | +18.0% | +0.6% |
+
+The geometric mean of minimum time ratios fell 1.38%. The geometric
+mean of median ratios rose 0.71%. A single workload accounted for
+the aggregate improvement. Repetitive compression had a 17.72%
+lower minimum across ten pairs. The other nine minima together
+rose 0.63% by geometric mean.
+
+We ran 100 additional alternating pairs for the three Snappy inputs,
+JSON tree and path filling using the same binaries. These extra
+samples are separate from the default table.
+
+| Workload | Before µs | Now µs | Minimum change | Median change | Faster pairs |
+|---|---:|---:|---:|---:|---:|
+| Path filling | 48.94 | 49.41 | +0.95% | +1.56% | 45/100 |
+| Snappy random | 56.73 | 56.75 | +0.04% | +0.44% | 43/100 |
+| JSON tree | 1,571.39 | 1,564.34 | -0.45% | +0.26% | 44/100 |
+| Snappy repetitive | 110.38 | 109.82 | -0.51% | +0.33% | 55/100 |
+| Snappy mixed | 477.15 | 473.58 | -0.75% | -0.02% | 51/100 |
+
+The large minimum improvement for repetitive compression did
+not repeat. The path filling minimum and median rose in both
+runs. The consistent benefit across these workloads and the game
+scripts was reduced module size.

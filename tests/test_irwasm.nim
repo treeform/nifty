@@ -991,6 +991,37 @@ block:
   doAssert "\x63\x1c\x01\x7b" in code
   discard m.execute(7)
 
+for path in 0 .. 2:
+  # A nested br_if and an unconditional jump can both exit directly.
+  # The other arm reaches a nonempty block before falling off the end.
+  var m = moduleForTest()
+  var fn = m.functions[1]
+  for i in 0 .. 1:
+    let test = fn.constant(BoolType, uint64(path == i))
+    fn.blocks[^1].terminator = IrTerminator(kind: BranchTerminator,
+      arguments: fn.arguments([test]), edges: Span(first: int32(2 * i), count: 2))
+    fn.edge(3 + i, [])
+    fn.edge(i + 1, [])
+    discard fn.parameters(0)
+  fn.blocks[^1].terminator = IrTerminator(kind: JumpTerminator,
+    edges: Span(first: 4, count: 1))
+  fn.edge(4, [])
+  discard fn.parameters(0)
+  let
+    address = fn.emit(GlobalAddressOp, [AddressType], [])[0]
+    value = fn.constant(Int64Type, 73)
+  discard fn.emit(StoreOp, [], [address, value])
+  fn.blocks[^1].terminator = IrTerminator(kind: JumpTerminator,
+    edges: Span(first: 5, count: 1))
+  fn.edge(4, [])
+  discard fn.parameters(0)
+  fn.finish()
+  m.functions[1] = fn
+  let code = emitWasmIr(m, runtime, 1, @[]).bodies[^1]
+  doAssert "\x0d\x01\x0f\x0b" in code
+  doAssert code.endsWith("\x37\x00\x00\x0b")
+  discard m.execute(if path == 0: 73 else: 0)
+
 block:
   # Short-circuit either arm. A skipped right-hand side must never run.
   for taken in [false, true]:
@@ -1175,7 +1206,48 @@ block:
 
   var empty = moduleForTest()
   empty.functions[1].finish()
-  doAssert empty.localCount() == 1 # Just the frame, no parameter copies.
+  doAssert empty.localCount() == 0
+  # The guard still traps on stack exhaustion, even with no slot or call.
+  let leaf = emitWasmIr(empty, runtime, 1, @[]).bodies[^1]
+  doAssert leaf.endsWith("\x54\x04\x40\x10\x02\x00\x0b\x0b")
+  discard empty.execute(0)
+
+  # A caller with no slots must still pass the reduced top to its callee.
+  var caller = moduleForTest()
+  var callee = function(@[AddressType], @[])
+  callee.finish()
+  caller.functions.add(callee)
+  discard caller.functions[1].emit(CallOp, [], [ValueId(0)], target = 2)
+  caller.functions[1].finish()
+  let call = emitWasmIr(caller, runtime, 1, @[]).bodies[2]
+  doAssert "\x20\x00\x42\x10\x7d\x21\x05\x20\x05\x20\x01\x10" in call
+  discard caller.execute(0)
+
+  # Block parameters have dedicated locals. Force the frame to index 127
+  # and then 128, where using the dead stack parameter saves a byte per read.
+  for count in [122, 123]:
+    var m = moduleForTest()
+    var fn = m.functions[1]
+    var args: seq[ValueId]
+    for i in 0 ..< count:
+      args.add(fn.constant(Int64Type, uint64(i)))
+    fn.blocks[0].terminator = IrTerminator(kind: JumpTerminator, edges: Span(count: 1))
+    fn.edge(1, args)
+    let values = fn.parameters(count)
+    fn.slots.add(IrSlot(byteCount: 8, alignment: 8))
+    let base = fn.emit(SlotAddressOp, [AddressType], [])[0]
+    discard fn.emit(StoreOp, [], [base, values[^1]])
+    let
+      output = fn.emit(GlobalAddressOp, [AddressType], [])[0]
+      value = fn.emit(LoadOp, [Int64Type], [base])[0]
+    discard fn.emit(StoreOp, [], [output, value])
+    fn.finish()
+    m.functions[1] = fn
+    let code = emitWasmIr(m, runtime, 1, @[]).bodies[^1]
+    let frame = if count == 122: "\x7f" else: "\x00"
+    doAssert "\x7d\x21" & frame in code
+    doAssert "\x20" & frame & "\x29\x00\x00" in code
+    discard m.execute(int64(count - 1))
 
   var module = moduleForTest()
   var fn = module.functions[1]
