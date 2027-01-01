@@ -314,6 +314,61 @@ proc stackValues(fn: ir.IrFunction, contexts: seq[bool],
       else:
         pending.setLen(0)
 
+proc allocateLocals(fn: ir.IrFunction, valueBase: int,
+    contexts, conditions, stacked: seq[bool], uses: seq[int32],
+    literals: seq[int64]): tuple[locations, locals: seq[int]] {.raises: [].} =
+  ## Allocate only active definitions. Keep parameters and values that can
+  ## survive a block in dedicated locals, including across loop back edges.
+  var
+    locations = newSeq[int](fn.values.len)
+    locals: seq[int]
+    available: array[V128 .. I64, seq[int]]
+    blockUses = newSeq[int32](fn.values.len)
+    temporary = newSeq[bool](fn.values.len)
+  proc allocate(i: int, reuse: bool) =
+    ## Keep separate pools for integers, each float precision and vectors.
+    if conditions[i] or stacked[i] or immediate(literals[i]):
+      locations[i] = -1
+    elif contexts[i]:
+      locations[i] = 1
+    else:
+      let kind = wasmType(fn.values[i].valueType)
+      temporary[i] = reuse
+      if reuse and available[kind].len > 0:
+        locations[i] = available[kind].pop()
+      else:
+        locations[i] = valueBase + locals.len
+        locals.add(kind)
+  proc release(i: int) =
+    ## A temporary becomes available once its final operand has been read.
+    if temporary[i] and blockUses[i] == 0:
+      available[wasmType(fn.values[i].valueType)].add(locations[i])
+  for b, data in fn.blocks:
+    for i in data.parameters.indices:
+      if b == 0:
+        # Entry has no predecessors. Its parameters are already WASM locals.
+        locations[i] = 1 + int(i) - int(data.parameters.first)
+      else:
+        allocate(i, false)
+    # The second pass consumes every count, resetting them for the next block.
+    for index in data.instructions.indices:
+      for arg in fn.instructions[index].arguments.indices:
+        inc blockUses[int32(fn.operands[arg])]
+    for index in data.instructions.indices:
+      let item = fn.instructions[index]
+      # Lowering reads all operands before writing any result.
+      for arg in item.arguments.indices:
+        let i = int32(fn.operands[arg])
+        dec blockUses[i]
+        release(i)
+      # Only share results entirely consumed by this block's instructions.
+      # Terminators, edges and other blocks contribute to uses alone.
+      for i in item.results.indices:
+        allocate(i, blockUses[i] == uses[i])
+      for i in item.results.indices:
+        release(i)
+  (move(locations), move(locals))
+
 proc guardedLimits(fn: ir.IrFunction, branches: IrBranchPlan,
     literals: seq[int64]): seq[int64] {.raises: [].} =
   ## Find small counted loops whose body has a single optional update.
@@ -470,8 +525,6 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
     var
       slots: seq[int]
       frameBytes = 0
-      locals: seq[int]
-      locations: seq[int]
     for slot in function.slots:
       frameBytes = aligned(frameBytes, int(slot.alignment))
       slots.add(frameBytes)
@@ -481,14 +534,8 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
       error("IR WASM frame exceeds limits")
     # The extra stack parameter is a WASM calling convention detail.
     let ValueBase = 1 + function.signature.parameters.len
-    for i, value in function.values:
-      if branches.conditions[i] or stacked[i] or immediate(literals[i]):
-        locations.add(-1)
-      elif contexts[i]:
-        locations.add(1)
-      else:
-        locations.add(ValueBase + locals.len)
-        locals.add(wasmType(value.valueType))
+    var (locations, locals) = allocateLocals(function, ValueBase, contexts,
+      branches.conditions, stacked, uses, literals)
     let
       frame = ValueBase + locals.len
       dispatchLocal = frame + 1
@@ -1203,12 +1250,6 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
     code.constant(frameBytes)
     code.op(0x7d)
     code.indexed(0x21, frame)
-    let parameters = function.blocks[0].parameters
-    for i in 0 ..< int(parameters.count):
-      if contexts[int(parameters.first) + i]:
-        continue
-      code.indexed(0x20, i + 1)
-      code.indexed(0x21, locations[int(parameters.first) + i])
     if plan.direct:
       var depth = 0
       for i, closes in plan.closes:

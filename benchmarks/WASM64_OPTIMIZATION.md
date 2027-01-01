@@ -550,3 +550,76 @@ Mixed and random Snappy improved in only 4 and 6 of 10 pairs. The three
 kernel modules changed only in their reporting function. Dot product
 and byte histogram had slightly higher minima and slightly lower medians.
 We saw no consistent change in those five workloads.
+
+## Reuse WASM64 locals within a block
+
+The [WASM64 emitter](../src/nifty/backend/irwasms.nim) used to reserve
+a local for nearly every IR value that needed storage. It also copied
+incoming arguments into fresh locals. It now reads parameters directly
+and assigns storage only to definitions in the final instruction stream.
+
+An instruction result can share a local if all its uses are instructions
+in the defining block. After the last read, another result of the same
+WASM type can use that local. Integers, f32, f64 and v128 each have a
+separate pool. Block parameters and values read by terminators, edges
+or other blocks retain their own locations. The [selector tests](../tests/test_irwasm.nim)
+check local counts and execute mixed integer and float operations with
+values that survive a jump.
+
+Across all eight benchmark modules, locals in the generated functions
+fell from 33,012 to 11,505 (65.1% fewer). Shorter local indices also
+reduced instruction size. The complete modules shrank from 3,085,624
+to 2,971,394 bytes (3.7%). In JSON tree, `jsonParseBody` went from 526
+locals to 84 and `jsonStringScanBody` from 415 to 91.
+
+All eight optimized IR dumps were byte-identical before and after.
+Decoding the 291 generated function bodies confirmed that apart from
+local declarations and indices, the only instruction changes were
+755 removed parameter copies. A separate trial that kept more aggregate
+copies and clears as bulk operations slowed raytracing and JSON
+document, so the scalar expansion policy is unchanged.
+
+We compared `c049f1a` with this change on Windows, a Ryzen 9 5900X and
+Node.js 24.22.3 using the [default batch counts](TIMING.md) and
+[measurement procedure](#measurement-details). Times are minima in µs
+per operation, sorted by WASM64 slowdown against assembly.
+
+| Workload | Assembly | Hand C | Nifty → C | Nifty → AMD64 | WASM64 before | WASM64 now | vs ASM | vs before |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| JSON tree | 340.1 | 428.2 | 522.0 | 858.6 | 1,799.0 | 1,654.0 | +386.3% | -8.1% |
+| Path filling | 10.3 | 111.9 | 36.9 | 53.5 | 49.7 | 50.2 | +386.2% | +0.9% |
+| Snappy repetitive | 36.4 | 47.1 | 65.3 | 91.0 | 125.7 | 135.7 | +272.5% | +8.0% |
+| Snappy random | 19.3 | 19.2 | 50.5 | 67.2 | 60.8 | 60.0 | +210.3% | -1.3% |
+| JSON document | 134.8 | 170.6 | 181.1 | 251.3 | 361.5 | 365.2 | +170.9% | +1.0% |
+| Snappy mixed | 211.2 | 240.1 | 457.5 | 533.5 | 512.8 | 510.2 | +141.6% | -0.5% |
+| Dot product | 75.2 | 399.3 | 449.7 | 457.2 | 159.1 | 157.7 | +109.7% | -0.9% |
+| Byte histogram | 228.9 | 458.6 | 480.4 | 459.6 | 465.3 | 471.6 | +106.0% | +1.4% |
+| Raytracing | 857.0 | 1,614.6 | 3,008.1 | 1,401.6 | 1,256.8 | 1,270.4 | +48.2% | +1.1% |
+| Indexed chain | 170.0 | 170.8 | 169.3 | 169.6 | 210.9 | 210.1 | +23.6% | -0.4% |
+
+JSON tree improved in 19 of 20 pairs. Its median fell from 1,995.4
+to 1,758.9 µs. Repetitive Snappy slowed in 9 of 10 pairs, with a
+median of 175.6 µs, up from 139.3 µs. Path filling slowed in 77 of
+100 pairs (median 55.5 to 58.4 µs). The other seven minima moved by
+less than 1.5% each. The geometric mean of the ten minimum time ratios
+was essentially flat (+0.06%).
+
+### Effects of runtime compilation
+
+We ran separate diagnostics to investigate the regressions. These runs
+are excluded from the table.
+
+- With normal V8 tiering, a 50-sample comparison confirmed the repetitive
+  Snappy slowdown (median 136.5 to 145.1 µs). Restoring only the previous
+  `run` driver while retaining the new compressor and decoder gave a median
+  of 116.9 µs. The surrounding function affects how fast the same loop
+  runs inside the timed interval.
+- With `node --no-liftoff`, the repetitive Snappy minimum changed from
+  85.9 to 85.3 µs (20 pairs) and path filling from 27.5 to 27.7 µs
+  (25 pairs). The much smaller differences suggest that the timing of
+  runtime compilation contributes to the regressions.
+- We also measured launch through exit with normal Node settings, including
+  setup and output. Over 30 pairs the median for the entire Snappy process
+  (all three distributions) fell from 163.1 to 158.3 ms, improving in 24
+  pairs. Path filling fell from 108.6 to 106.2 ms, improving in 23 pairs.
+  These process times include work outside the benchmark timers.

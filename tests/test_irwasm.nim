@@ -456,6 +456,50 @@ proc parameters(fn: var IrFunction, count: int): seq[ValueId] =
     result.add(ValueId(fn.values.len))
     fn.values.add(IrValue(valueType: Int64Type))
 
+block:
+  proc localCount(module: IrModule): int =
+    ## Count declared locals independently of how the encoder groups them.
+    var reader = WasmReader(bytes: emitWasmIr(module, runtime, 1, @[]).bodies[^1])
+    discard reader.unsigned() # Body size
+    let groups = reader.unsigned()
+    for i in 0 ..< groups:
+      result += reader.unsigned()
+      discard reader.byte()
+
+  var empty = moduleForTest()
+  empty.functions[1].finish()
+  doAssert empty.localCount() == 1 # Just the frame, no parameter copies.
+
+  var module = moduleForTest()
+  var fn = module.functions[1]
+  let
+    live = fn.constant(Int64Type, 9000)
+    sent = fn.constant(Int64Type, 9001)
+  # Both values also have a local use. One survives the jump directly,
+  # the other is transferred as an edge argument after the calculation.
+  discard fn.emit(AddOp, [Int64Type], [live, sent])
+  var
+    n = fn.constant(Int64Type, 3)
+    x = fn.constant(Float64Type, cast[uint64](1.0))
+  for i in 0 ..< 20:
+    # Using each input twice forces a local instead of a stacked operand.
+    n = fn.emit(AddOp, [Int64Type], [n, n])[0]
+    x = fn.emit(AddOp, [Float64Type], [x, x])[0]
+  let
+    whole = fn.emit(ConvertOp, [Int64Type], [x], conversion = FloatIntegerConversion)[0]
+    total = fn.emit(AddOp, [Int64Type], [n, whole])[0]
+  fn.blocks[^1].terminator = IrTerminator(kind: JumpTerminator,
+    edges: Span(count: 1))
+  fn.edge(1, [sent, total])
+  let
+    args = fn.parameters(2)
+    subtotal = fn.emit(AddOp, [Int64Type], [live, args[0]])[0]
+    answer = fn.emit(AddOp, [Int64Type], [subtotal, args[1]])[0]
+  module.functions[1] = fn
+  module.storeResult(answer)
+  doAssert module.localCount() <= 10
+  discard module.execute(9000 + 9001 + (4 shl 20))
+
 proc loopModule(enterBody: bool): IrModule =
   ## Two paths into a counting loop. Entering the body directly forces
   ## dispatch, while jumping past the loop admits a structured exit.
