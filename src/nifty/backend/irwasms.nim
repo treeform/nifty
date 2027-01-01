@@ -2,7 +2,7 @@
 import
   std/bitops,
   common, context, wasmbinaries, wasmmodules,
-  irs as ir, irchecks, ircontexts, irbranches, irprocedures, irwasmdots, irwasmsums,
+  irs as ir, irchecks, ircontexts, irbranches, irorders, irprocedures, irwasmdots, irwasmsums,
   irwasmspans, irwasmcounters
 
 type WasmContainerKind* = enum
@@ -509,7 +509,19 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
     let data = wasmSignature(declared)
     result.indirectTypes.add(data)
     indirectTypes.add(types.internType(data))
-  for index, function in module.functions:
+  for index, original in module.functions:
+    # Inlining can leave a helper after its continuation. Its return edge
+    # then looks like a loop with a second entrance. Try a loop-contiguous
+    # layout before falling back to a program counter for the whole function.
+    var
+      plan = controlPlan(original)
+      ordered: ir.IrFunction
+    if not plan.direct:
+      ordered = original
+      if ordered.orderBlocks():
+        plan = controlPlan(ordered)
+    let function {.cursor.} =
+      if plan.direct and ordered.blocks.len > 0: ordered else: original
     let contexts = contextAliases(function, module.pointerBytes)
     let uses = valueUseCounts(function)
     let branches = branchComparisons(function, uses)
@@ -548,7 +560,6 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
     let
       frame = ValueBase + locals.len
       dispatchLocal = frame + 1
-      plan = controlPlan(function)
     var
       labelDepth: seq[int]
       dotAccumulator = -1

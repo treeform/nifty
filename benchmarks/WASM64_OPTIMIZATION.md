@@ -691,3 +691,66 @@ We ran three separate diagnostics, excluded from the table.
   discarded warmup per build, median time per set fell from 56.76 to
   55.03 ms (3.0%), improving in 26 of 40 pairs. This configuration
   compiles every function up front, unlike the default Node runs.
+
+## Recovering direct branches after inlining
+
+An inlined helper can sit after its continuation in the IR. A jump back
+to that continuation then looks like a loop, even in straight-line code.
+When the first layout cannot use nested WASM labels, the emitter now
+tries the existing block ordering pass on a private copy of that
+function. The pass places each loop header before its body. The emitter
+uses the new order only if it permits direct branches. Functions that
+already fit the WASM label structure skip the retry.
+
+The [selector regression](../tests/test_irwasm.nim) puts the body of a
+counting loop before its header, checks the direct loop and verifies that
+the input IR is unchanged. The two-entry loop still takes the fallback.
+We also executed all 30 permutations of the non-entry blocks of these
+two fixtures in Wasmtime.
+
+### Guarded scripts
+
+For four local game workloads, the embedding host adds depth and memory
+checks before inlining. We ran the same headless web player with the
+layout retry disabled and enabled. Each process ran 120 warmup ticks and
+300 measured ticks with fixed 16 ms input steps. We alternated the
+starting version across four pairs per workload. Timing includes the
+VM step and host calls. It excludes compilation and GPU rendering.
+
+Of 8,561 game functions, 1,798 used the dispatcher before the retry
+and one still needed it afterwards. Total game module size fell from
+11,888,200 to 9,830,166 bytes (17.3%). The new version took less time
+in all 16 pairs. Minimum time per tick fell by 7.25% to 42.59% across
+the four scenarios. One scenario ran without an external bot because
+the web player cannot launch guest processes. The same limitation
+applied to both versions.
+
+We checked command counts, HUD numbers and reported memory each tick,
+and sampled exposed scalar state and canvas text every ten ticks.
+Those traces matched across all eight runs of each scenario.
+
+### Standard workloads
+
+All eight standard WASM64 binaries and their optimized IR were
+byte-identical to those from `adece40`. The timing differences between
+the two WASM64 columns measure run variation. These workloads already
+used direct branches throughout.
+
+We used the [default batch counts](TIMING.md) and
+[measurement procedure](#measurement-details) on Windows with a Ryzen 9
+5900X and Node.js 24.22.3. The table shows minimum µs per operation,
+sorted by WASM64 slowdown against assembly. Both percentages refer to
+the new WASM64 minimum.
+
+| Workload | Assembly | Hand C | Nifty → C | Nifty → AMD64 | WASM64 before | WASM64 now | vs ASM | vs before |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| JSON tree | 356.2 | 446.5 | 531.7 | 905.0 | 1,672.2 | 1,692.2 | +375.1% | +1.2% |
+| Path filling | 10.5 | 113.2 | 37.3 | 54.2 | 49.3 | 49.9 | +374.6% | +1.2% |
+| Snappy repetitive | 36.6 | 48.0 | 65.5 | 91.8 | 140.6 | 153.6 | +320.0% | +9.2% |
+| Snappy random | 19.9 | 19.9 | 51.6 | 66.9 | 61.1 | 60.7 | +204.9% | -0.6% |
+| JSON document | 134.5 | 169.7 | 182.9 | 246.1 | 385.1 | 383.1 | +184.8% | -0.5% |
+| Snappy mixed | 210.2 | 245.1 | 459.8 | 545.6 | 518.4 | 522.0 | +148.3% | +0.7% |
+| Dot product | 80.7 | 405.4 | 457.6 | 462.3 | 176.0 | 168.0 | +108.2% | -4.5% |
+| Byte histogram | 234.0 | 468.3 | 487.7 | 468.3 | 467.7 | 473.3 | +102.3% | +1.2% |
+| Raytracing | 858.1 | 1,625.2 | 2,708.7 | 1,414.4 | 1,247.5 | 1,304.4 | +52.0% | +4.6% |
+| Indexed chain | 173.7 | 173.8 | 173.0 | 172.5 | 213.7 | 213.9 | +23.2% | +0.1% |

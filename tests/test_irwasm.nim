@@ -601,6 +601,23 @@ for enterBody in [false, true]:
   doAssert ("\x41\x02\x49" in code) == enterBody
   discard module.execute(17)
 
+block:
+  # The header is still the only way into the loop, but the body precedes
+  # it in storage. Reorder for WASM without changing the caller's IR.
+  var module = loopModule(false)
+  template fn: untyped = module.functions[1]
+  swap(fn.blocks[1], fn.blocks[2])
+  for edge in fn.edges.mitems:
+    if int32(edge.target) in 1 .. 2:
+      edge.target = BlockId(3 - int32(edge.target))
+  let
+    before = module.dumpFunction(1)
+    code = emitWasmIr(module, runtime, 1, @[]).bodies[^1]
+  doAssert module.dumpFunction(1) == before
+  doAssert "\x03\x40" in code
+  doAssert "\x41\x02\x49" notin code
+  discard module.execute(17)
+
 proc checkCounters(count, initial, expected: int, helper = true,
     nearEnd = false, overlap = false, volatileRead = false, storeOffset = 0) =
   ## All input bytes start at zero. With overlap, writes to counters zero
