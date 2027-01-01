@@ -8,7 +8,7 @@ type NativeOptimization* = enum
 proc optimizeNative*(plan: NativePlan,
     optimization = SpeedOptimization,
     specializeMath = true, fastMultiplyHigh = false,
-    directArm64Sqrt = false): NativePlan =
+    directArm64Sqrt = false, inlineConfig = defaultInlineConfig()): NativePlan =
   ## Simplifies storage, expands bounded calls, then cleans the resulting CFG.
   scopeFloats()
   result = plan
@@ -17,7 +17,7 @@ proc optimizeNative*(plan: NativePlan,
     if specializeMath:
       discard result.specializeNativeMaths(directArm64Sqrt)
     optimizeIr(result.module, fastMultiplyHigh = fastMultiplyHigh)
-    var config = defaultInlineConfig()
+    var config = inlineConfig
     for round in 0 ..< 3:
       let stats = inlineIr(result.module, config)
       if stats.callsInlined == 0:
@@ -26,3 +26,11 @@ proc optimizeNative*(plan: NativePlan,
       config.maxCalls -= stats.callsInlined
       optimizeIr(result.module, fastMultiplyHigh = fastMultiplyHigh)
   verifyIr(result.module)
+
+proc optimizeWasm*(plan: NativePlan,
+    optimization = SpeedOptimization): NativePlan =
+  ## WASM engines optimize per function. Keep larger routines separate so
+  ## their hot calls can tier up independently of setup and reporting code.
+  var config = defaultInlineConfig()
+  config.maxCalleeInstructions = 160
+  optimizeNative(plan, optimization, specializeMath = false, inlineConfig = config)

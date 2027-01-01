@@ -245,10 +245,13 @@ options:
         let path = if outPath.len > 0: outPath else: base & ".ir"
         if backend == "wasm64":
           validateWasmOutput(path, srcPath)
-        writeFile(path, optimizeNative(plan, optimization,
-          specializeMath = backend != "wasm64",
-          fastMultiplyHigh = backend in ["arm64", "amd64"],
-          directArm64Sqrt = backend == "arm64").module.dumpModule())
+        let optimized = if backend == "wasm64":
+            optimizeWasm(plan, optimization)
+          else:
+            optimizeNative(plan, optimization,
+              fastMultiplyHigh = backend in ["arm64", "amd64"],
+              directArm64Sqrt = backend == "arm64")
+        writeFile(path, optimized.module.dumpModule())
         echo path
         quit(0)
       if backend == "wasm64":

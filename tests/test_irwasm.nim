@@ -1,6 +1,7 @@
 ## Exercises the WASM selector directly, independently of source lowering.
 import
   std/[os, osproc, strutils],
+  nifty/[nativeplans, nativeoptimizations],
   nifty/backend/[common, irs, irwasms, wasmbinaries, wasmmodules]
 
 proc runtimeBytes(): string =
@@ -123,6 +124,37 @@ proc storeResult(module: var IrModule, value: ValueId) =
 let runtime = parseModule(runtimeBytes())
 let runner = findExe("wasmtime")
 var sequence = 0
+
+block:
+  # Volatile stores keep the instruction counts stable through cleanup.
+  # Size the caller so the normal growth limit admits either callee.
+  proc stores(fn: var IrFunction, count: int) =
+    let value = fn.constant(Int64Type, 3)
+    for i in 1 ..< count:
+      discard fn.emit(StoreOp, [], [ValueId(1), value])
+      fn.instructions[^1].volatile = true
+
+  proc calls(plan: NativePlan): int =
+    let fn = plan.module.functions[1]
+    for data in fn.blocks:
+      for i in data.instructions.indices:
+        if fn.instructions[i].op == CallOp:
+          inc result
+
+  for size in [160, 161]:
+    var
+      module = moduleForTest()
+      callee = function(@[AddressType, AddressType], @[])
+    callee.stores(size)
+    callee.finish()
+    module.functions.add(callee)
+    module.functions[1].stores(32)
+    discard module.functions[1].emit(CallOp, [], [ValueId(0), ValueId(1)], target = 2)
+    module.functions[1].finish()
+    let plan = NativePlan(module: module)
+    doAssert plan.optimizeWasm(NoOptimization).calls == 1
+    doAssert plan.optimizeWasm(SpeedOptimization).calls == int(size > 160)
+    doAssert plan.optimizeNative(SpeedOptimization).calls == 0
 
 proc execute(module: IrModule, expected: int64,
     symbols: seq[string] = @[], containers: seq[WasmContainer] = @[]): string =

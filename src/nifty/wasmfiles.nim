@@ -68,7 +68,7 @@ proc buildWasmProgram*(plan: NativePlan,
   let entries = validateWasmPlan(plan)
   let mt = isMultiThreadPlan(plan)
   result.multiThread = mt
-  result.plan = optimizeNative(plan, optimization, specializeMath = false)
+  result.plan = optimizeWasm(plan, optimization)
   var
     symbols: seq[string]
     containers: seq[WasmContainer]

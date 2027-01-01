@@ -487,3 +487,66 @@ module, only the histogram and its driver changed, plus the new helper.
 The dot product and indexed chain loops were unchanged. The other five
 modules, covering seven workloads, were byte-identical across builds.
 We attribute the speedup to histogram alone.
+
+## Keep larger WASM64 functions separate
+
+At `--opt:speed`, the [WASM64 pipeline](../src/nifty/nativeoptimizations.nim)
+now considers functions with up to 160 active IR instructions for
+inlining. The previous limit was 768. A smaller limit lets V8 compile
+heavily used routines independently of a large caller. Small helpers
+can still inline, and the caller and module budgets are unchanged.
+The WASM64 IR dump and binary emitter use the same optimization path.
+
+We tested several limits on callee size and total caller size. A very
+small callee limit made mixed Snappy slower. A tighter caller budget
+also lost some of the JSON document improvement. The chosen limit gave
+a better balance across the workloads in the trials.
+
+- The Snappy compressor fragment calls `snappyLiteral` twice and shrank
+  from 9,746 to 6,212 bytes. The decoder keeps two calls to its
+  little-endian reader and shrank from 16,202 to 14,842 bytes.
+- The raytracer's render function shrank from 6,615 to 1,534 bytes.
+  Both the renderer and its inlined copy call `traceRay` directly.
+- Path filling now calls `fill` at both sites. Further inlining elsewhere
+  grew that module by 1,373 bytes. The other seven modules shrank.
+  Combined size fell from 3,120,980 to 3,085,624 bytes.
+
+In a separate diagnostic run, `--trace-wasm-compilation-times` showed V8
+optimizing `fill`, `traceRay` and `naturalColor` individually. TurboFan
+reported 5 ms each for the Snappy compressor fragment and decoder,
+down from 11 ms each. Those are compiler timings for a single run.
+The measurements below use the normal engine without tracing.
+
+The [regression tests](../tests/test_irwasm.nim) check the cutoff at
+160 and 161 instructions, the unoptimized path and native inlining.
+Across all eight benchmark sources, unoptimized WASM64 binaries,
+optimized AMD64 and ARM64 IR, and generated C remained byte-identical.
+
+We compared `497661f` with this change on Windows, a Ryzen 9 5900X and
+Node.js 24.22.3 using the [default batch counts](TIMING.md) and
+[measurement procedure](#measurement-details). Times are minima in µs
+per operation, sorted by WASM64 slowdown against assembly.
+
+| Workload | Assembly | Hand C | Nifty → C | Nifty → AMD64 | WASM64 before | WASM64 now | vs ASM | vs before |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| JSON tree | 336.6 | 422.8 | 491.3 | 849.6 | 2,049.2 | 1,813.4 | +438.7% | -11.5% |
+| Path filling | 10.3 | 111.1 | 36.7 | 53.3 | 66.3 | 49.6 | +383.2% | -25.2% |
+| Snappy repetitive | 35.9 | 47.3 | 63.8 | 89.6 | 223.8 | 127.6 | +255.5% | -43.0% |
+| Snappy random | 19.1 | 18.5 | 50.5 | 66.5 | 60.5 | 59.2 | +210.0% | -2.2% |
+| JSON document | 134.2 | 170.2 | 179.1 | 244.5 | 443.4 | 368.6 | +174.6% | -16.9% |
+| Snappy mixed | 204.8 | 238.1 | 446.5 | 528.0 | 524.4 | 514.7 | +151.4% | -1.8% |
+| Dot product | 66.9 | 397.1 | 445.3 | 454.0 | 162.7 | 163.8 | +144.8% | +0.7% |
+| Byte histogram | 229.0 | 455.2 | 478.7 | 460.9 | 463.7 | 466.2 | +103.6% | +0.6% |
+| Raytracing | 866.9 | 1,616.4 | 2,646.8 | 1,403.3 | 2,004.0 | 1,253.6 | +44.6% | -37.4% |
+| Indexed chain | 169.3 | 170.0 | 168.8 | 169.0 | 210.9 | 209.4 | +23.6% | -0.7% |
+
+Repetitive Snappy, raytracing and path filling improved in all 10, 20
+and 100 pairs respectively. JSON document improved in 98 of 100 pairs
+and JSON tree in 18 of 20. Their medians also fell. The results include
+V8's runtime optimization during the timed region and can differ for
+other engines or longer-running programs.
+
+Mixed and random Snappy improved in only 4 and 6 of 10 pairs. The three
+kernel modules changed only in their reporting function. Dot product
+and byte histogram had slightly higher minima and slightly lower medians.
+We saw no consistent change in those five workloads.
