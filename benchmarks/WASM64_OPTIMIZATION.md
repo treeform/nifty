@@ -1580,3 +1580,121 @@ binaries. The indexed-chain minimum fell 8.69% and the median fell
 and its median rose 3.27%, with 28 faster pairs. The histogram
 minimum rose 0.97% and its median rose 0.31%, with 26 faster pairs.
 These repeats are separate from the default table.
+
+## Keep jump arguments and return values on the operand stack
+
+A loop often passes a newly computed value to its next iteration.
+The previous selector wrote that value to a temporary with `local.tee`
+and immediately copied it to the loop parameter. The temporary had
+no later use. A simple update can now write the destination directly.
+
+```wat
+;; Previous
+local.get $index
+i64.const 1
+i64.add
+local.tee $next
+local.set $index
+br $loop
+
+;; Current
+local.get $index
+i64.const 1
+i64.add
+local.set $index
+br $loop
+```
+
+For an unconditional jump, the selector matches single-use results
+at the top of the stack against the arguments in reverse order.
+It pushes the other sources before writing any destinations. It then
+pops those extra operands first and the existing stack values last.
+This preserves parallel assignment even when loop parameters swap.
+Passing a parameter to itself needs no copy. Conditional jumps retain
+their separate paths. A first return value can stay on the stack
+below the remaining results in signature order.
+
+### Game scripts
+
+We compared `08ca445` with the new emitter in the same headless web
+player. Each scenario ran four alternating pairs in fresh Node
+processes. These are minimum mean times for 300 VM steps after 120
+warmup ticks, including host callbacks and excluding compilation
+and GPU rendering. The recorded command counts, HUD numbers,
+reported memory and work, sampled globals and text matched within
+each scenario.
+
+| Scenario | Before µs/tick | Now µs/tick | Change | WASM bytes before | WASM bytes now | Faster pairs |
+|---|---:|---:|---:|---:|---:|---:|
+| Local match without guest AI | 154.85 | 156.03 | +0.76% | 2,271,727 | 2,256,594 | 0/4 |
+| Four bots | 523.12 | 520.40 | −0.52% | 1,575,284 | 1,562,834 | 2/4 |
+| Driving | 976.54 | 969.25 | −0.75% | 851,780 | 847,432 | 3/4 |
+| Practice | 730.09 | 718.26 | −1.62% | 2,432,425 | 2,417,081 | 1/4 |
+
+The geometric mean of minimum time ratios fell 0.53%. We repeated
+the local match and practice with 600 warmup and 1,200 timed ticks
+in four pairs. The local match went from 133.99 to 135.91 µs
+(+1.43%) and won three pairs. Practice went from 674.53 to
+675.47 µs (+0.14%) and won one pair.
+
+To balance the measured ticks we alternated the versions every ten
+ticks in an ABBA sequence within one player. We reversed the sequence
+and varied instantiation order over four runs of each scenario.
+Each version ran each measured tick twice. The balanced mean for
+the local match went from 144.99 to 143.08 µs (−1.31%), with the
+winner switching when the tick schedule flipped. Practice went from
+696.31 to 701.87 µs (+0.80%). All eight traces agreed with the
+longer replays. These timings do not show a consistent speedup.
+
+Minimum cold compile times changed by +4.79%, −1.25%, −1.14% and
++1.28% in table order. Each fresh Node process timed only
+`WebAssembly.compile` on bytes in memory. The new modules compiled
+faster in 29 of 48 pairs.
+
+The four modules shrank from 7,131,216 to 7,083,941 bytes (0.66%).
+They declare 16,115 fewer locals (8.36%). Removing 14,630 local
+tees, 1,493 local reads and 1,493 local writes saved 17,616
+instructions. These are static counts. Across all 3,175 changed
+functions, every opcode and immediate other than local accesses
+matched in order. A separate loop test checked 147,456 results
+against a reference implementation of parallel assignment. Cases
+included permutations, unchanged parameters and up to 130 values
+plus the loop counter.
+
+### Standard workloads
+
+The eight modules had identical input IR before and after the change.
+Their combined size fell from 2,712,329 to 2,708,564 bytes. The
+generated bodies lost 927 locals and 1,469 instructions. All
+non-local instructions matched, including the vector helpers.
+
+We used the [default batch counts](TIMING.md) and the same
+[measurement procedure](#measurement-details). Times are minimum µs
+per operation. The last two columns compare the new WASM64 time with
+assembly and with `08ca445`, respectively.
+
+| Workload | Assembly | Hand C | Nifty → C | Nifty → AMD64 | WASM64 before | WASM64 now | vs ASM | vs before |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| JSON tree | 327.6 | 413.0 | 491.4 | 809.3 | 1,596.0 | 1,552.2 | +373.8% | -2.7% |
+| Path filling | 10.2 | 109.9 | 36.3 | 52.7 | 48.4 | 47.5 | +366.3% | -1.9% |
+| Snappy repetitive | 35.3 | 46.6 | 63.4 | 88.7 | 113.6 | 136.9 | +288.0% | +20.5% |
+| Snappy random | 17.9 | 18.0 | 50.3 | 65.6 | 60.3 | 59.4 | +231.4% | -1.5% |
+| JSON document | 132.7 | 167.8 | 174.6 | 240.6 | 353.1 | 342.9 | +158.5% | -2.9% |
+| Snappy mixed | 200.5 | 234.9 | 434.9 | 516.4 | 499.4 | 502.8 | +150.8% | +0.7% |
+| Dot product | 69.1 | 390.7 | 442.9 | 448.1 | 153.5 | 149.3 | +116.1% | -2.7% |
+| Byte histogram | 226.7 | 453.9 | 473.1 | 455.0 | 461.9 | 463.1 | +104.3% | +0.3% |
+| Raytracing | 847.9 | 1,605.2 | 2,831.6 | 1,397.0 | 1,263.2 | 1,263.9 | +49.1% | +0.1% |
+| Indexed chain | 168.4 | 168.5 | 168.1 | 167.6 | 200.1 | 195.7 | +16.2% | -2.2% |
+
+Six of ten minima improved. The geometric mean of minimum time
+ratios rose 0.56% and the geometric mean of median ratios fell
+0.23%. The largest swing was repetitive Snappy. Its old minimum
+of 113.6 µs was far below the second fastest old sample of 139.1 µs.
+
+We repeated all three Snappy workloads for 100 alternating pairs
+using the same binaries. The repetitive minimum went from 109.14
+to 110.43 µs (+1.19%). The new version won 62 pairs and its median
+fell 1.21%. Only one old and four new samples were as fast as the
+old minimum from the ten-sample run. The mixed minimum fell 0.18%
+and the random minimum rose 0.32%. These extra samples are separate
+from the default table.

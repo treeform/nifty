@@ -389,7 +389,7 @@ proc stackValues(fn: ir.IrFunction, contexts: seq[bool],
     literals: seq[int64], contextOffsets: bool):
     tuple[stacked: seq[bool], storeBases: seq[int32]] {.raises: [].} =
   ## Keep single-use intermediate results on the operand stack within a block.
-  ## Match only the initial operands consumed in order by the instruction below.
+  ## Match operands in their consumption order, including parallel edge copies.
   ## In particular, never move a load or arithmetic operation past another one.
   result.stacked = newSeq[bool](fn.values.len)
   result.storeBases = newSeq[int32](fn.values.len)
@@ -455,6 +455,28 @@ proc stackValues(fn: ir.IrFunction, contexts: seq[bool],
         pending.add((item.results.first, start))
       else:
         pending.setLen(0)
+    if pending.len == 0:
+      continue
+    let terminal = data.terminator
+    if terminal.kind == ir.JumpTerminator:
+      # A jump takes exactly one edge. Match the top of the operand stack
+      # against its arguments in reverse, skipping values read from locals.
+      let
+        edge = fn.edges[terminal.edges.first]
+        target = fn.blocks[int32(edge.target)].parameters
+      for i in countdown(edge.arguments.count - 1, 0):
+        let value = int32(fn.operands[edge.arguments.first + i])
+        if not contexts[target.first + i] and pending[^1].value == value:
+          result.stacked[value] = true
+          discard pending.pop()
+          if pending.len == 0:
+            break
+    elif terminal.kind == ir.ReturnTerminator and terminal.arguments.count > 0:
+      # Return values must be in signature order. Only the first one can
+      # already be on top before the remaining operands are read.
+      let first = int32(fn.operands[terminal.arguments.first])
+      if pending[^1].value == first:
+        result.stacked[first] = true
 
 proc allocateLocals(fn: ir.IrFunction, valueBase: int,
     contexts, conditions, stacked: seq[bool], uses: seq[int32],
@@ -777,12 +799,26 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
         edge = function.edges[edgeIndex]
         target = int(int32(edge.target))
         parameters = function.blocks[target].parameters
-      for i in 0 ..< int(edge.arguments.count):
-        if not contexts[int(parameters.first) + i]:
-          code.read(function.operands[int(edge.arguments.first) + i])
-      for i in countdown(int(parameters.count) - 1, 0):
-        if not contexts[int(parameters.first) + i]:
-          code.setLocal(locations[int(parameters.first) + i])
+      template argument(i: int32): int32 =
+        int32(function.operands[edge.arguments.first + i])
+      template transfer(i: int32): bool =
+        not contexts[parameters.first + i] and argument(i) != parameters.first + i
+      # Read every source before overwriting any loop parameter. Values
+      # produced on the stack are below the locals and constants read here.
+      var hasStacked = false
+      for i in 0 ..< edge.arguments.count:
+        if transfer(i):
+          if stacked[argument(i)]:
+            hasStacked = true
+          else:
+            code.read(ir.ValueId(argument(i)))
+      for i in countdown(parameters.count - 1, 0):
+        if transfer(i) and not stacked[argument(i)]:
+          code.setLocal(locations[parameters.first + i])
+      if hasStacked:
+        for i in countdown(parameters.count - 1, 0):
+          if transfer(i) and stacked[argument(i)]:
+            code.setLocal(locations[parameters.first + i])
       # Vector reads may reorder the two streams. Use them only in private
       # memory, after the entry edge has installed the scalar initial values.
       if not runtime.sharedMemory and parameters.count == 2 and target > source:

@@ -1004,6 +1004,50 @@ block:
   discard m.execute(1)
 
 block:
+  # Two single-use expressions with a literal between their destinations.
+  # Pop the literal first, then the two expressions in reverse stack order.
+  # Also exercise the fallback when the computed values are swapped.
+  for swap in [false, true]:
+    var m = moduleForTest()
+    var fn = m.functions[1]
+    let
+      a = fn.constant(Int64Type, 7)
+      b = fn.constant(Int64Type, 3)
+      sum = fn.emit(AddOp, [Int64Type], [a, b])[0]
+      diff = fn.emit(SubtractOp, [Int64Type], [a, b])[0]
+    fn.blocks[0].terminator = IrTerminator(kind: JumpTerminator, edges: Span(count: 1))
+    fn.edge(1, if swap: [diff, b, sum] else: [sum, b, diff])
+    let
+      args = fn.parameters(3)
+      product = fn.emit(MultiplyOp, [Int64Type], [args[0], args[1]])[0]
+      answer = fn.emit(SubtractOp, [Int64Type], [product, args[2]])[0]
+    m.functions[1] = fn
+    m.storeResult(answer)
+    let code = emitWasmIr(m, runtime, 1, @[]).bodies[^1]
+    if not swap:
+      doAssert "\x7c\x42\x07\x42\x03\x7d\x42\x03\x21\x06\x21\x07" in code
+    discard m.execute(if swap: 2 else: 26)
+
+block:
+  # A computed result may stay below the rest of a return bundle.
+  var m = moduleForTest()
+  var pair = function(@[AddressType], @[Float64Type, Float64Type], true)
+  let
+    a = pair.constant(Float64Type, cast[uint64](9.0))
+    b = pair.constant(Float64Type, cast[uint64](4.0))
+    x = pair.emit(SubtractOp, [Float64Type], [a, b])[0]
+    y = pair.constant(Float64Type, cast[uint64](4.0))
+  pair.finish([x, y])
+  m.functions.add(pair)
+  let
+    values = m.functions[1].emit(CallOp, [Float64Type, Float64Type], [ValueId(0)], target = 2)
+    answer = m.functions[1].emit(SubtractOp, [Float64Type], values)[0]
+    raw = m.functions[1].emit(ConvertOp, [Int64Type], [answer])[0]
+  m.storeResult(raw)
+  doAssert "\xa1\x44\0\0\0\0\0\0\x10\x40\x0f" in emitWasmIr(m, runtime, 1, @[]).bodies[^1]
+  discard m.execute(cast[int64](1.0))
+
+block:
   # A fallthrough edge can forward its first local. The next local's index
   # crosses the one-byte LEB boundary, so patch only its opcode.
   var m = moduleForTest()
