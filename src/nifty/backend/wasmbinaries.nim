@@ -53,15 +53,20 @@ proc memory*(code: var string, opcode: int, offset = 0) {.raises: [].} =
   code.unsigned(0)
   code.unsigned(offset)
 
+proc floatingBits*(code: var string, bits: uint64, single = false)
+    {.raises: [].} =
+  ## Emit raw IEEE bits without converting NaN payloads through a host float.
+  code.op(if single: 0x43 else: 0x44)
+  for i in 0 ..< (if single: 4 else: 8):
+    code.op(int((bits shr (i * 8)) and 255))
+
 proc floating*(code: var string, value: float64, single = false)
     {.raises: [].} =
   ## Emits the exact IEEE representation of a floating constant.
-  code.op(if single: 0x43 else: 0x44)
   let bits =
     if single: cast[uint32](value.float32).uint64
     else: cast[uint64](value)
-  for i in 0 ..< (if single: 4 else: 8):
-    code.op(int((bits shr (i * 8)) and 255))
+  code.floatingBits(bits, single)
 
 proc section*(module: var string, id: int, payload: string) {.raises: [].} =
   ## Appends a complete binary section without an assembler or linker.

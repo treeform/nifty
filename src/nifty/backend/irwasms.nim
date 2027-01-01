@@ -248,18 +248,27 @@ proc normalize(code: var string, kind: ir.IrType) {.raises: [].} =
 
 const NoLiteral = int64.low
 
-proc integerLiterals(fn: ir.IrFunction): seq[int64] {.raises: [].} =
-  ## Record integer constants with the same extension as a WASM load.
-  ## Reserve int64.low for unknown values, which use the normal local path.
-  result = newSeq[int64](fn.values.len)
-  for value in result.mitems:
+proc immediate(value: int64): bool =
+  ## At most two signed LEB128 bytes, comparable to a local index.
+  value in -8192'i64 .. 8191'i64
+
+proc constantOperands(fn: ir.IrFunction, uses: seq[int32]):
+    tuple[literals: seq[int64], inputs: seq[int32]] {.raises: [].} =
+  ## Record normalized integer values for folding, reserving int64.low for
+  ## unknowns. A nonzero input names the one-based instruction to emit at use.
+  result.literals = newSeq[int64](fn.values.len)
+  result.inputs = newSeq[int32](fn.values.len)
+  for value in result.literals.mitems:
     value = NoLiteral
   for data in fn.blocks:
     for i in data.instructions.indices:
       let item = fn.instructions[i]
       if item.op == ir.ConstantOp and not item.volatile:
-        let bits = cast[int64](item.bits)
-        result[item.results.first] = case fn.values[item.results.first].valueType
+        let
+          value = item.results.first
+          kind = fn.values[value].valueType
+          bits = cast[int64](item.bits)
+        result.literals[value] = case kind
           of ir.BoolType: bits and 1
           of ir.CharType, ir.UInt8Type: bits and 255
           of ir.UInt16Type: bits and 65535
@@ -269,10 +278,12 @@ proc integerLiterals(fn: ir.IrFunction): seq[int64] {.raises: [].} =
           of ir.Int32Type: bits shl 32 shr 32
           of ir.Int64Type, ir.UInt64Type: bits
           else: NoLiteral
-
-proc immediate(value: int64): bool =
-  ## At most two signed LEB128 bytes, comparable to a local index.
-  value in -8192'i64 .. 8191'i64
+        # A single-use literal can be placed at its operand without spilling
+        # another expression to a local. Only small integers qualify at multiple uses.
+        let literal = result.literals[value]
+        if immediate(literal) or (uses[value] == 1 and
+            (literal != NoLiteral or floating(kind))):
+          result.inputs[value] = int32(i) + 1
 
 proc guardedDivision(fn: ir.IrFunction, item: ir.IrInstruction,
     literals: seq[int64]): bool {.raises: [].} =
@@ -374,8 +385,9 @@ proc addressParameters(fn: ir.IrFunction, module: ir.IrModule,
       result[item.results.first] = result[source]
 
 proc stackValues(fn: ir.IrFunction, contexts: seq[bool],
-    uses: seq[int32], direct: seq[FrameAddress], parameters: seq[int32], literals: seq[int64],
-    contextOffsets: bool): tuple[stacked: seq[bool], storeBases: seq[int32]] {.raises: [].} =
+    uses: seq[int32], direct: seq[FrameAddress], parameters, inputs: seq[int32],
+    literals: seq[int64], contextOffsets: bool):
+    tuple[stacked: seq[bool], storeBases: seq[int32]] {.raises: [].} =
   ## Keep single-use intermediate results on the operand stack within a block.
   ## Match only the initial operands consumed in order by the instruction below.
   ## In particular, never move a load or arithmetic operation past another one.
@@ -389,7 +401,7 @@ proc stackValues(fn: ir.IrFunction, contexts: seq[bool],
       if item.results.count == 1 and (parameters[item.results.first] != 0 or
           direct.slotFor(item.results.first) >= 0):
         continue
-      if item.op == ir.ConstantOp and immediate(literals[item.results.first]):
+      if item.op == ir.ConstantOp and inputs[item.results.first] != 0:
         continue
       var start = item.results.first
       template consume() =
@@ -446,8 +458,8 @@ proc stackValues(fn: ir.IrFunction, contexts: seq[bool],
 
 proc allocateLocals(fn: ir.IrFunction, valueBase: int,
     contexts, conditions, stacked: seq[bool], uses: seq[int32],
-    direct: seq[FrameAddress], parameters: seq[int32],
-    literals: seq[int64]): tuple[locations, locals: seq[int]] {.raises: [].} =
+    direct: seq[FrameAddress], parameters, inputs: seq[int32]):
+    tuple[locations, locals: seq[int]] {.raises: [].} =
   ## Allocate only active definitions. Keep parameters and values that can
   ## survive a block in dedicated locals, including across loop back edges.
   var
@@ -458,7 +470,7 @@ proc allocateLocals(fn: ir.IrFunction, valueBase: int,
     temporary = newSeq[bool](fn.values.len)
   proc allocate(i: int, reuse: bool) =
     ## Keep separate pools for integers, each float precision and vectors.
-    if conditions[i] or stacked[i] or immediate(literals[i]) or direct.slotFor(int32(i)) >= 0:
+    if conditions[i] or stacked[i] or inputs[i] != 0 or direct.slotFor(int32(i)) >= 0:
       locations[i] = -1
     elif parameters[i] != 0:
       locations[i] = parameters[i]
@@ -665,11 +677,11 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
     let contexts = contextAliases(function, module.pointerBytes)
     let uses = valueUseCounts(function)
     let branches = branchComparisons(function, uses)
-    let literals = integerLiterals(function)
+    let (literals, inputs) = constantOperands(function, uses)
     let direct = directSlots(function, module, uses)
     let parameters = addressParameters(function, module, literals)
     let (stacked, storeBases) = stackValues(function, contexts, uses, direct,
-      parameters, literals, contextOffsets)
+      parameters, inputs, literals, contextOffsets)
     let isEntry = index in entries
     if function.signature.parameters.len == 0 or
         function.signature.parameters[0] != ir.AddressType or
@@ -699,7 +711,7 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
     # The extra stack parameter is a WASM calling convention detail.
     let ValueBase = 1 + function.signature.parameters.len
     var (locations, locals) = allocateLocals(function, ValueBase, contexts,
-      branches.conditions, stacked, uses, direct, parameters, literals)
+      branches.conditions, stacked, uses, direct, parameters, inputs)
     let
       frame = ValueBase + locals.len
       dispatchLocal = frame + 1
@@ -727,11 +739,16 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
         code.constant(offset)
         code.op(0x7c)
     proc read(code: var string, value: ir.ValueId) =
-      ## A stacked operand is already in position. Small constants have no local.
+      ## A stacked operand is already in position. Immediate operands have no local.
       if stacked[int32(value)]:
         return
-      if immediate(literals[int32(value)]):
-        code.constant(literals[int32(value)])
+      let input = inputs[int32(value)]
+      if input != 0:
+        let kind = function.values[int32(value)].valueType
+        if floating(kind):
+          code.floatingBits(function.instructions[input - 1].bits, kind == ir.Float32Type)
+        else:
+          code.constant(literals[int32(value)])
         return
       let slot = direct.slotFor(int32(value))
       if slot >= 0:
@@ -951,25 +968,21 @@ proc emitWasmIr*(module: ir.IrModule, runtime: WasmModule,
       case item.op
       of ir.ConstantOp, ir.FrameSizeOp:
         let literal = literals[item.results.first]
-        if immediate(literal):
+        if inputs[item.results.first] != 0:
           return
         if literal != NoLiteral:
-          # Large constants still get locals, already extended at compile time.
+          # Shared large integers are already extended at compile time.
           code.constant(literal)
           code.writeResult(item.results.first)
           return
         let bits = if item.op == ir.FrameSizeOp: uint64(frameBytes)
           else: item.bits
-        if kind == ir.Float32x2Type:
+        if floating(kind):
+          code.floatingBits(bits, kind == ir.Float32Type)
+        elif kind == ir.Float32x2Type:
           code.vectorConstant(bits)
         else:
           code.constant(cast[int64](bits))
-        if kind == ir.Float32Type:
-          code.op(0xa7)
-          code.op(0xbe)
-        elif kind == ir.Float64Type:
-          code.op(0xbf)
-        else:
           code.normalize(kind)
       of ir.SlotAddressOp:
         code.indexed(0x20, frame)

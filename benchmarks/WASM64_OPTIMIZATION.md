@@ -1455,3 +1455,128 @@ using 60 alternating pairs of the same binaries. The document minimum
 rose 0.14% and the tree minimum fell 0.39%. Their medians rose 0.33%
 and 0.93% respectively. These follow-up samples are separate from
 the default table.
+
+## Place scalar literals at their operands
+
+The WASM64 backend used to emit floating-point constants as signed
+integers followed by reinterpretation. Single precision also needed
+an integer wrap. The emitter now writes the low 32 or all 64 bits
+of the IR literal directly in little-endian order. This preserves
+signed zeros, subnormals, infinities and NaN payloads without a host
+floating-point conversion.
+
+A single-use scalar literal can now go straight to its operand even
+when it is too large to duplicate cheaply. This also lets an earlier
+load or calculation stay on the stack. For example, subtracting a
+constant from a value loaded at runtime can change as follows.
+
+```wat
+;; Previous
+i64.const 0x3ff4000000000000
+f64.reinterpret_i64
+local.set $rhs
+local.get $address
+f64.load
+local.get $rhs
+f64.sub
+
+;; Current
+local.get $address
+f64.load
+f64.const 1.25
+f64.sub
+```
+
+The selector keeps shared floats and large integers in locals.
+It retains the existing two-byte immediate rule for shared small
+integers and the fallback for the reserved integer bit pattern
+`int64.low`. This change does not reorder arithmetic,
+memory accesses or host calls.
+
+### Game scripts
+
+We compared `afc30bc` and the new emitter in one headless web player.
+Each scenario ran four alternating pairs in fresh Node processes.
+We timed batches of 300 VM steps after 120 warmup ticks. The steps
+include host callbacks and exclude compilation and GPU rendering.
+The observed command counts, reported memory and work, HUD numbers,
+sampled scalar state and text agreed across runs of each scenario.
+
+| Scenario | Before µs/tick | Now µs/tick | Change | WASM bytes before | WASM bytes now | Faster pairs |
+|---|---:|---:|---:|---:|---:|---:|
+| Four bots | 521.68 | 529.32 | +1.46% | 1,581,799 | 1,575,284 | 2/4 |
+| Driving | 980.37 | 985.49 | +0.52% | 864,454 | 851,780 | 3/4 |
+| Local match without guest AI | 157.56 | 156.22 | −0.84% | 2,272,975 | 2,271,727 | 2/4 |
+| Practice | 717.34 | 709.68 | −1.07% | 2,436,145 | 2,432,425 | 2/4 |
+
+The geometric mean of minimum time ratios rose 0.01%. The longer
+replays used 600 warmup and 1,200 timed steps. Driving went from
+910.67 to 921.25 µs (+1.16%) and the four-bot match from 633.89
+to 638.43 µs (+0.72%). Both were faster in one of four pairs.
+
+In a separate check we alternated versions every ten ticks in an
+ABBA sequence within one player. We reversed the schedule and varied
+instantiation order over four runs. Each version ran each measured
+tick twice. The balanced mean for driving went from 959.07 to
+947.70 µs (−1.19%). The four-bot mean went from 651.34 to 654.66 µs
+(+0.51%) and the winner depended on which ticks each version ran.
+All eight traces agreed with the longer replays. These measurements
+do not show a consistent runtime improvement.
+
+Minimum cold compile times changed by +4.88%, −1.46%, +4.31% and
++2.70% in table order. Each fresh Node process timed only
+`WebAssembly.compile` on bytes in memory. The new modules compiled
+faster in 21 of 48 pairs.
+
+The four modules shrank from 7,155,373 to 7,131,216 bytes (0.34%).
+Using 933 direct f32 and 5,199 direct f64 constants removed 7,065
+wrap and reinterpret instructions. The modules also lost 2,718
+local writes, 2,718 local reads and 766 local tees, for a total of
+13,267 fewer instructions. These are static counts.
+
+We checked all 1,526 changed functions. After treating integer
+reinterpretations of constants as raw float bits, the multiset of
+literal values in each function matched. Ignoring local accesses and
+grouping operand-reversed integer comparisons, the remaining opcodes
+and immediates matched in order. The embedded runtimes were regenerated
+because their source stamp includes the binary writer. Both runtime
+payloads stayed byte-for-byte identical.
+
+### Standard workloads
+
+All eight modules had identical input IR and retained the same
+embedded runtime code. Their combined size fell from 2,722,735 to
+2,712,329 bytes. The generated bodies lost 2,118 instructions.
+An IR operand with one use can still appear multiple times in WASM
+when its loop is unrolled. In the indexed-chain setup, each of eight
+extra copies of a mask replaces a local read.
+
+We used the [default batch counts](TIMING.md) and the same
+[measurement procedure](#measurement-details). Times are minimum µs
+per operation. The last two columns compare the new WASM64 time with
+assembly and with `afc30bc`, respectively.
+
+| Workload | Assembly | Hand C | Nifty → C | Nifty → AMD64 | WASM64 before | WASM64 now | vs ASM | vs before |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| JSON tree | 330.8 | 416.0 | 498.6 | 813.0 | 1,624.5 | 1,602.7 | +384.4% | -1.3% |
+| Path filling | 10.2 | 110.0 | 36.4 | 52.6 | 47.7 | 47.5 | +367.6% | -0.3% |
+| Snappy repetitive | 35.5 | 46.5 | 63.7 | 88.4 | 134.5 | 133.5 | +276.4% | -0.8% |
+| Snappy random | 18.0 | 18.2 | 49.2 | 65.4 | 58.6 | 58.9 | +227.0% | +0.4% |
+| JSON document | 129.5 | 167.8 | 176.2 | 242.1 | 363.7 | 365.9 | +182.6% | +0.6% |
+| Snappy mixed | 200.3 | 234.6 | 437.3 | 517.0 | 499.8 | 493.9 | +146.6% | -1.2% |
+| Dot product | 64.8 | 393.6 | 440.6 | 447.5 | 149.9 | 151.1 | +133.2% | +0.8% |
+| Byte histogram | 226.6 | 454.1 | 473.2 | 454.7 | 454.1 | 458.5 | +102.3% | +1.0% |
+| Raytracing | 847.5 | 1,595.0 | 2,623.8 | 1,394.8 | 1,239.2 | 1,238.2 | +46.1% | -0.1% |
+| Indexed chain | 168.3 | 168.1 | 167.3 | 167.6 | 217.5 | 198.3 | +17.8% | -8.9% |
+
+The geometric mean of minimum time ratios fell 1.01% and the
+geometric mean of median ratios fell 0.73%. The indexed chain ran
+faster in 85 of 100 pairs. Its inner loop now compares against
+65,553 iterations and 65,536 elements directly. Both checks remain.
+
+We ran 60 more alternating pairs of each kernel using the same
+binaries. The indexed-chain minimum fell 8.69% and the median fell
+8.07%, with 57 faster pairs. The dot product minimum rose 3.47%
+and its median rose 3.27%, with 28 faster pairs. The histogram
+minimum rose 0.97% and its median rose 0.31%, with 26 faster pairs.
+These repeats are separate from the default table.

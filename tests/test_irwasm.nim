@@ -189,6 +189,74 @@ let changed = edited.functions[1].constant(Int64Type, 5678)
 edited.storeResult(changed)
 doAssert arena.execute(1234) != edited.execute(5678)
 
+# Round-trip raw constants through reinterpretation. In particular a host
+# float conversion must not quiet a signaling NaN or change its payload.
+for (kind, bits, encoded) in [
+    (Float32Type, 0x80000000'u64, "\x43\0\0\0\x80"),
+    (Float32Type, 0xdeadbeef7f800123'u64, "\x43\x23\x01\x80\x7f"),
+    (Float32Type, 1'u64, "\x43\x01\0\0\0"),
+    (Float64Type, 0x8000000000000000'u64, "\x44\0\0\0\0\0\0\0\x80"),
+    (Float64Type, 0xfff0000000000123'u64, "\x44\x23\x01\0\0\0\0\xf0\xff"),
+    (Float64Type, 0x7ff800000000abcd'u64, "\x44\xcd\xab\0\0\0\0\xf8\x7f")]:
+  var m = moduleForTest()
+  var fn = m.functions[1]
+  let x = fn.constant(kind, bits)
+  let single = kind == Float32Type
+  let raw = fn.emit(ConvertOp, [if single: UInt32Type else: UInt64Type], [x])[0]
+  let value = if single:
+      fn.emit(ConvertOp, [UInt64Type], [raw], conversion = ZeroExtendConversion)[0]
+    else: raw
+  m.functions[1] = fn
+  m.storeResult(value)
+  doAssert encoded in emitWasmIr(m, runtime, 1, @[]).bodies[^1]
+  discard m.execute(if single: int64(bits and 0xffffffff'u64) else: cast[int64](bits))
+
+block:
+  # Keep the shared float in a local and put the single-use right operand
+  # after the load. Reversing either subtraction would change the result.
+  var m = moduleForTest()
+  var fn = m.functions[1]
+  let
+    shared = fn.constant(Float64Type, cast[uint64](4.5))
+    rhs = fn.constant(Float64Type, cast[uint64](1.25))
+    address = fn.emit(GlobalAddressOp, [AddressType], [])[0]
+    x = fn.emit(LoadOp, [Float64Type], [address])[0]
+    diff = fn.emit(SubtractOp, [Float64Type], [x, rhs])[0]
+    sub = fn.emit(SubtractOp, [Float64Type], [shared, diff])[0]
+    total = fn.emit(AddOp, [Float64Type], [sub, shared])[0]
+    raw = fn.emit(ConvertOp, [Int64Type], [total])[0]
+  m.functions[1] = fn
+  m.storeResult(raw)
+  let code = emitWasmIr(m, runtime, 1, @[]).bodies[^1]
+  var encoded = ""
+  encoded.floating(4.5)
+  doAssert code.count(encoded) == 1
+  encoded.setLen(0)
+  encoded.memory(0x2b)
+  encoded.floating(1.25)
+  encoded.op(0xa1)
+  doAssert encoded in code
+  discard m.execute(cast[int64](10.25))
+
+block:
+  # The large right operand is defined first. Keep the load on the stack
+  # and materialize the literal after it, preserving subtraction order.
+  var m = moduleForTest()
+  var fn = m.functions[1]
+  let
+    large = fn.constant(Int64Type, 123456789)
+    address = fn.emit(GlobalAddressOp, [AddressType], [])[0]
+    x = fn.emit(LoadOp, [Int64Type], [address])[0]
+    difference = fn.emit(SubtractOp, [Int64Type], [x, large])[0]
+  m.functions[1] = fn
+  m.storeResult(difference)
+  var encoded = ""
+  encoded.memory(0x29)
+  encoded.constant(123456789)
+  encoded.op(0x7d)
+  doAssert encoded in emitWasmIr(m, runtime, 1, @[]).bodies[^1]
+  discard m.execute(-123456789)
+
 block:
   # A tree of single-use values needs no intermediate local.set/local.get.
   var arithmetic = moduleForTest()
